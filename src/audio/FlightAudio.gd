@@ -44,8 +44,23 @@ var voice := 0
 var source_pos := Vector2.ZERO
 var alerts: Array[AudioStreamPlayer2D] = []
 
+const BUSES := ["Master","Score","Effects"]
+
+func set_levels(levels: Array) -> void:
+	for i in BUSES.size():
+		var bus := AudioServer.get_bus_index(BUSES[i])
+		var gain := float(levels[i])/100
+		AudioServer.set_bus_mute(bus,gain==0)
+		AudioServer.set_bus_volume_db(bus,linear_to_db(maxf(0.0001,gain*gain)))
+
 func _ready() -> void:
+	for bus: String in BUSES:
+		if AudioServer.get_bus_index(bus)<0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count-1,bus)
 	add_child(music)
+	music.active.bus = "Score"
+	music.outgoing.bus = "Score"
 	variation.seed = 708
 	cues["boost"] = _ignition(true)
 	cues["reverse"] = _ignition(false)
@@ -90,16 +105,19 @@ func _ready() -> void:
 		alert.panning_strength = 0.62
 		alert.attenuation = 0.5
 		alerts.append(alert)
+		alert.bus = "Effects"
 		add_child(alert)
 	for i in 21:
 		var player := AudioStreamPlayer.new()
 		voices.append(player)
+		player.bus = "Effects"
 		add_child(player)
 	for i in 3:
 		var layer := AudioStreamPlayer.new()
 		layer.stream = _rotor(i)
 		layer.volume_db = -72
 		motors.append(layer)
+		layer.bus = "Effects"
 		add_child(layer)
 
 # Build seamless, band-limited loops once. Speed bends the carriers, while
@@ -446,7 +464,10 @@ func shutdown() -> void:
 	# stop() queues the last mix fade on the audio thread. The OGG
 	# playback objects are still owned by that thread until it drains.
 	var period := AudioServer.get_time_since_last_mix()+AudioServer.get_time_to_next_mix()
-	await get_tree().create_timer(clampf(4.0*period,0.10,0.18),true,false,true).timeout
+	# A fixed simulation step can run faster than the device mixer.
+	var drain_until := Time.get_ticks_usec()+ceili(clampf(4.0*period,0.10,0.18)*1e6)
+	while Time.get_ticks_usec()<drain_until:
+		await get_tree().process_frame
 
 func _exit_tree() -> void:
 	music.stop()

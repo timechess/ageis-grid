@@ -46,9 +46,12 @@ func enter() -> void:
 	key(KEY_H)
 	check(lab.menu and not lab.flow.enemies.visible and not lab.steady,"no development shortcuts on title")
 	key(KEY_TAB)
-	key(KEY_LEFT)
 	key(KEY_ENTER)
-	key(KEY_ESCAPE)
+	check(lab.flow.settings.visible,"settings available")
+	for i in 3: key(KEY_DOWN)
+	key(KEY_RIGHT)
+	for i in 4: key(KEY_UP) # Wrap from Language to Apply
+	key(KEY_ENTER)
 	var angle := lab.flow.clock
 	lab.flow._process(0.2)
 	check(lab.steady and not lab.flow.hero.is_processing() and angle==lab.flow.clock,"reduced motion title")
@@ -147,9 +150,12 @@ func cancel() -> void:
 	check(lab.steady,"motion cannot change from a stray function key")
 	key(KEY_ESCAPE)
 	key(KEY_TAB)
-	key(KEY_LEFT)
 	key(KEY_ENTER)
-	key(KEY_ESCAPE)
+	check(lab.flow.settings.visible,"settings available")
+	for i in 3: key(KEY_DOWN)
+	key(KEY_RIGHT)
+	for i in 4: key(KEY_UP) # Wrap from Language to Apply
+	key(KEY_ENTER)
 	key(KEY_ESCAPE)
 	check(not lab.halted,"pause controls return to combat")
 	check(not lab.steady and lab.ship.tune.hitstop and lab.ship.tune.kick,"restore full motion")
@@ -236,6 +242,75 @@ func hangar() -> void:
 		check(run.rescues==run.RESCUES-1-i and not lab.duel.finished,"same pool for R and button")
 	lab.flow.title()
 
+func settings_click(i: int,dx := 0.0) -> void:
+	var page := lab.flow.settings
+	for down: bool in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = page.origin+page.rect(i).get_center()+Vector2(dx,0)
+		event.pressed = down
+		lab._input(event)
+
+func preferences() -> void:
+	const Prefs := Lab.Preferences
+	var page := lab.flow.settings
+	var path := "user://preferences-%s.cfg"%Time.get_ticks_usec()
+	var first := Prefs.new()
+	first.open(path,"zh")
+	check(not first.english,"new Chinese profile")
+	first.open(path,"fr")
+	check(first.english,"English fallback on a new profile")
+	check(Prefs.SIZES[Prefs.max_index(Vector2i(1366,728))]==Vector2i(1152,648),"keep window chrome in usable area")
+	lab.preferences.file = path
+	lab.audio.muted = false
+	lab.preferences.muted = false
+	page.open()
+	settings_click(0)
+	settings_click(4,40)
+	key(KEY_ESCAPE)
+	check(not page.visible and not Lab.L.english and not FileAccess.file_exists(path),"dismiss previews without saving")
+	page.open()
+	settings_click(0)
+	settings_click(4,40)
+	settings_click(5,140)
+	settings_click(6,100)
+	settings_click(page.BIND+1)
+	key(KEY_W)
+	check(page.capture==1 and page.error!="" and page.edit.keys[1]==KEY_SHIFT,"conflict cannot steal a key")
+	key(KEY_ESCAPE)
+	check(page.visible and page.capture<0,"escape cancels only key capture")
+	for i in 4:
+		settings_click(page.BIND+i)
+		key([KEY_E,KEY_Q,KEY_Z,KEY_X][i])
+	settings_click(page.APPLY)
+	var loaded := Prefs.new()
+	loaded.open(path,"zh")
+	check(loaded.english and Lab.L.english and loaded.keys.slice(0,4)==[KEY_E,KEY_Q,KEY_Z,KEY_X],"saved language and controls")
+	check(Lab.L.t("按住 {move_up} 提速").contains("E") and Lab.L.t("急转约 60° + {dash}").contains("Q"),"tutorial follows live bindings")
+	check(loaded.levels==[50,82,69],"independent slider persistence")
+	check(is_equal_approx(AudioServer.get_bus_volume_db(0),linear_to_db(0.25)),"master gain")
+	check(lab.audio.music.active.bus=="Score" and lab.audio.alerts[0].bus=="Effects","audio routing")
+	lab.flow._start(2,false)
+	lab.duel.charge = 100
+	key(KEY_SHIFT)
+	key(KEY_SPACE)
+	press(true)
+	check(not lab.tap and not lab.activate and lab.pending==Z,"retired keys no longer fire")
+	key(KEY_Q)
+	key(KEY_X)
+	key(KEY_Z)
+	check(lab.tap and lab.activate and lab.pending!=Z,"new bindings drive flight events")
+	check(InputMap.action_get_events("move_up")[0].physical_keycode==KEY_E,"held controls use new key")
+	key(KEY_ESCAPE)
+	page.open()
+	settings_click(page.RESET)
+	settings_click(0)
+	settings_click(page.APPLY)
+	check(not Lab.L.english and lab.preferences.keys==Prefs.DEFAULT and lab.halted,"defaults preserve pause")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	lab.preferences.file = ""
+	lab.flow.title()
+
 func _ready() -> void:
 	add_child(lab)
 	lab.set_physics_process(false)
@@ -243,6 +318,7 @@ func _ready() -> void:
 	timing()
 	cancel()
 	hangar()
+	preferences()
 	lab.queue_free()
 	await get_tree().process_frame
 	print("Control checks: ",count," failures: ",failures)

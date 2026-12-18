@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center">
-  <strong>Windows x64</strong> · 单人 · 简体中文 · 试玩版 0.7.1
+  <strong>Windows x64</strong> · 单人 · 简体中文 / English · 试玩版 0.8.0
 </p>
 
 <p align="center">
@@ -65,19 +65,29 @@
 | 主炮连射 | 按住鼠标左键 |
 | 加力，高速转向时点火漂移 | <kbd>Shift</kbd> |
 | 启动超频 | <kbd>空格</kbd> |
+| 休整港刷新或冻结 | <kbd>R</kbd> 或 <kbd>F</kbd> |
 | 暂停或继续 | <kbd>Esc</kbd> |
 | 切换全部声音或仅切换音乐 | <kbd>M</kbd> 或 <kbd>B</kbd> |
+
+标题页和暂停菜单都可以打开 **设置**。首次运行按系统语言选择简体中文或英文。可切换窗口与全屏、选择窗口尺寸、精简动效、分别调整总音量、音乐和音效。右侧可改绑上表中除瞄准和暂停以外的八项操作。选「应用」保存，或按 <kbd>Esc</kbd> 取消。
+
+<details>
+<summary>查看设置界面</summary>
+
+![显示、音量和按键设置](docs/images/settings.jpg)
+
+</details>
 
 <details>
 <summary>存档、继续航程与旧版进度</summary>
 
-游戏会自动保存。战斗中退出后，从本波开头继续。备份前请退出游戏，复制下列目录里的 `voyage-*` 文件。
+游戏会自动保存。战斗中退出后，从本波开头继续。备份前请退出游戏，复制下列目录里的 `voyage-*` 文件和 `settings.cfg`。
 
 ```text
 %APPDATA%\Godot\app_userdata\星轨协议 · 试玩版
 ```
 
-0.7.1 尚无本版存档时，可以读取 0.7.0 的航程、通关记录和遭遇图鉴，之后分开保存。
+尚无 0.8.0 存档时，按 0.7.1、0.7.0 的顺序尝试读取航程、通关记录和遭遇图鉴。新进度另存，旧版文件保留。
 
 </details>
 
@@ -99,6 +109,9 @@
 
 # 导出、启动检查、打包，默认写入 build/
 ./tools/Export-FlightLab.ps1
+
+# 带 itch 应用启动清单的 Windows 版本
+./tools/Export-FlightLab.ps1 -Itch -OutputDirectory ./build/itch
 ```
 
 [Test-FlightLab.ps1](tools/Test-FlightLab.ps1) 不带参数时执行无界面回归。[Export-FlightLab.ps1](tools/Export-FlightLab.ps1) 支持用 `-OutputDirectory` 指定输出目录。详见[测试与发布约定](docs/架构.md#测试与发布约定)。
@@ -110,7 +123,7 @@
 进入 **Actions → Windows Release → Run workflow**，选择分支，保留默认选项运行。工作流从工程读取版本，测试通过后导出 Windows x64 试玩包，并自动将 ZIP 和 `SHA256SUMS.txt` 发布到 Releases。
 
 - 只想试构建时，取消勾选「发布到 GitHub Releases」，在本次运行的 **Artifacts** 下载产物。
-- 新版本可直接推送与工程版本匹配的标签，例如 `v0.7.1`。同一版本需要重新打包时，使用新标签，例如 `v0.7.1+1`。发布不会移动已有标签。
+- 新版本可直接推送与工程版本匹配的标签，例如 `v0.8.0`。同一版本需要重新打包时，使用新标签，例如 `v0.8.0+1`。发布不会移动已有标签。
 
 [工作流配置](.github/workflows/release.yml) · [版本与发包说明](docs/架构.md#发布-windows-试玩包)
 

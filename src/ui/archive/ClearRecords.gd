@@ -81,7 +81,7 @@ func key_pressed(key: Key) -> void:
 func _draw() -> void:
 	if not visible: return
 	var history := list()
-	background("通关记录","本版本    /    已通关 %d 次"%history.size())
+	background("通关记录",L.t("本版本    /    已通关 %d 次")%history.size())
 	for ship in route: ship.hide()
 	if history.is_empty():
 		var p := Vector2(960,455)
@@ -110,6 +110,7 @@ func _draw() -> void:
 		mid(Rect2(1531,939,174,53),"%d / %d"%[page+1,pages()],22)
 		if page+1<pages(): tab(Rect2(1705,939,139,53),"page 1","下一页")
 		controls.append("Page Up / Down  翻页")
+	for i in controls.size(): controls[i] = L.t(controls[i])
 	text(66,1043,"       ".join(controls),21,DIM)
 
 func draw_history(history: Array,saved: Dictionary) -> void:
@@ -123,8 +124,8 @@ func draw_history(history: Array,saved: Dictionary) -> void:
 		registers.entry(b,MINT,i==selected,over)
 		var score: int = item.endless.get("score",item.score)
 		text(92,b.get_center().y-7,item.date,20,DIM)
-		text(92,b.get_center().y+26,"%d 分"%score,28 if score<1000000000 else 19,WHITE,254)
-		text(296,b.get_center().y+23,"无尽 %02d 波"%item.endless.wave if item.endless.size() else "主航程",20,GOLD,185,HORIZONTAL_ALIGNMENT_RIGHT)
+		text(92,b.get_center().y+26,L.t("%d 分")%score,28 if score<1000000000 else 19,WHITE,254)
+		text(296,b.get_center().y+23,L.t("无尽 %02d 波")%item.endless.wave if item.endless.size() else "主航程",20,GOLD,185,HORIZONTAL_ALIGNMENT_RIGHT)
 	var grouped := history.size()>PER_PAGE
 	if grouped:
 		if first>0: tab(Rect2(66,948,128,48),"select %d"%(first-PER_PAGE),"上一组")
@@ -158,7 +159,7 @@ func draw_history(history: Array,saved: Dictionary) -> void:
 		ship.position = offset+p-box.get_center()*ship.scale
 		ship.queue_redraw()
 		var x := cell.x+(98 if compact else 195)
-		text(x,p.y-8,"第 %02d 波"%Run.Voyage.BOSS[i],19,DIM)
+		text(x,p.y-8,L.t("第 %02d 波")%Run.Voyage.BOSS[i],19,DIM)
 		text(x,p.y+23,Stats.ROWS[key][0],22 if compact else 28,GOLD if i==3 else WHITE)
 
 func draw_report(saved: Dictionary,view: Dictionary) -> void:
@@ -173,9 +174,9 @@ func draw_report(saved: Dictionary,view: Dictionary) -> void:
 	var left := 886
 	var label := "总分" if extra else "通关"
 	text(left,198,label,20,DIM)
-	text(left,246,"%d 分"%view.score,36 if view.score<1000000000 else 21,GOLD,292)
+	text(left,246,L.t("%d 分")%view.score,36 if view.score<1000000000 else 21,GOLD,292)
 	if overtime:
-		text(566,268,"无尽 +%d 分"%(view.score-saved.score) if extra else "总分 %d 分"%saved.endless.score,21,DIM,313)
+		text(566,268,L.t("无尽 +%d 分")%(view.score-saved.score) if extra else L.t("总分 %d 分")%saved.endless.score,21,DIM,313)
 	var captions := ["累计输出","承伤","击破首领" if extra else "剩余救援"]
 	var values := [str(view.dealt),"%.1f"%view.taken,str(view.bosses if extra else saved.rescues)]
 	for i in 3:
@@ -183,7 +184,7 @@ func draw_report(saved: Dictionary,view: Dictionary) -> void:
 		draw_line(Vector2(x-24,181),Vector2(x-24,248),FRAME,1.5)
 		text(x,198,captions[i],20,DIM)
 		text(x,246,values[i],30 if values[i].length()<11 else 17,WHITE,207)
-	if extra: text(left,281,"无尽   /   第 %d 波"%view.wave,20,MINT)
+	if extra: text(left,281,L.t("无尽   /   第 %d 波")%view.wave,20,MINT)
 
 # Added emblems stay with their name when a heavily modified module wraps.
 static func tag_layout(words: PackedStringArray) -> Dictionary:
@@ -211,7 +212,7 @@ func modules(build: Dictionary) -> void:
 		var x := 566+(i%2)*645
 		var y := 398+(i>>1)*113
 		var b := Rect2(x,y,630,100)
-		var part: String = Run.PART[i>>1]+" %d"%(1+i%2)
+		var part: String = L.t(Run.PART[i>>1])+" %d"%(1+i%2)
 		if slot.is_empty():
 			panel(b,BG)
 			text(x+30,y+59,part,21,DIM)
@@ -225,12 +226,12 @@ func modules(build: Dictionary) -> void:
 		badges.append_array(slot.get("added",[]))
 		var words := PackedStringArray()
 		for j in badges.size():
-			words.append(("+" if j>=card.tags.size() else "")+P.NAMES[badges[j]])
+			words.append(("+" if j>=card.tags.size() else "")+L.t(P.NAMES[badges[j]]))
 		var layout := tag_layout(words)
 		var y1 := y+(36 if layout.double else 45)
 		text(x+115,y1,part,20,DIM)
 		text(x+205,y1,card.name,26,GOLD if slot.elite else WHITE)
-		text(x+440,y1,"%d 阶    %s"%[card.tier,"精锐" if slot.elite else "普通"],20,GOLD if slot.elite else DIM,158,HORIZONTAL_ALIGNMENT_RIGHT)
+		text(x+440,y1,L.fmt("%d 阶    %s",[card.tier,"精锐" if slot.elite else "普通"]),20,GOLD if slot.elite else DIM,158,HORIZONTAL_ALIGNMENT_RIGHT)
 		for j in badges.size():
 			var t: int = badges[j]
 			var at: Vector2 = Vector2(x+115,y+(60 if layout.double else 78))+layout.points[j]
@@ -242,7 +243,7 @@ func modules(build: Dictionary) -> void:
 		if not p.active(t): continue
 		var tone := Color(EffectText.ACCENT[t])
 		draw_texture_rect(ICON[t],Rect2(left,975,34,34),false,tone)
-		text(left+40,1001,"%s  %d 层"%[P.NAMES[t],build.layers[t]],20,tone,154)
+		text(left+40,1001,L.fmt("%s  %d 层",[P.NAMES[t],build.layers[t]]),20,tone,154)
 		left += 198
 	if left==663: text(left,1003,"未激活",20,DIM)
 
@@ -277,8 +278,8 @@ func factions(build: Dictionary) -> void:
 		draw_texture_rect(ICON[t],Rect2(x+18,y+14,56,56),false,ink if lit else Color(ink,0.53))
 		text(x+89,y+36,P.NAMES[t],24,ink)
 		var note := "进阶" if p.advanced(t) else ("激活" if lit else "未激活")
-		text(x+89,y+66,"%d 件    %s"%[build.pieces[t],note],19,WHITE if lit else DIM)
-		var layers := "不叠层" if t in [P.SEAT,P.SOLO] else "%d 层"%build.layers[t]
+		text(x+89,y+66,L.fmt("%d 件    %s",[build.pieces[t],note]),19,WHITE if lit else DIM)
+		var layers := "不叠层" if t in [P.SEAT,P.SOLO] else L.t("%d 层")%build.layers[t]
 		text(x+216,y+53,layers,24,WHITE if lit else DIM,172,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func contracts(view: Dictionary) -> void:
@@ -286,50 +287,50 @@ func contracts(view: Dictionary) -> void:
 	if not entries.size(): text(566,454,"尚未选择无尽苦难" if extra else "尚未选择苦难",24,DIM)
 	for j in range(page*ROWS,mini((page+1)*ROWS,entries.size())):
 		var c: Dictionary = entries[j]
-		var name := "%s %s"%[Ordeals.KINDS[c.kind],["I","II","III"][c.grade]]
+		var name := L.fmt("%s %s",[Ordeals.KINDS[c.kind],["I","II","III"][c.grade]])
 		if extra:
 			var y := 393+66*(j%ROWS)
 			registers.etching(Rect2(566,y,1283,58),Color("607c8e"),false)
-			text(585,y+38,"第 %d 波"%c.endless,21,DIM)
+			text(585,y+38,L.t("第 %d 波")%c.endless,21,DIM)
 			text(715,y+38,name,21,GOLD)
 			text(884,y+38,Ordeals.text(c),20)
-			text(1272,y+38,"已激活阵营 +%d 层"%c.layers,19,MINT,350)
-			text(1625,y+38,"分数 +%d%%"%c.score,20,WHITE,197,HORIZONTAL_ALIGNMENT_RIGHT)
+			text(1272,y+38,L.t("已激活阵营 +%d 层")%c.layers,19,MINT,350)
+			text(1625,y+38,L.t("分数 +%d%%")%c.score,20,WHITE,197,HORIZONTAL_ALIGNMENT_RIGHT)
 			continue
 		var y := 396+j*183
 		var n: int = c.recipient if c.id==Run.TRANSFER else c.id
 		var card: Dictionary = D[n]
 		var tone := art.primary(n,card.tags)
-		var reward: String = card.name
-		if c.id==Run.TRANSFER: reward += " + "+P.NAMES[c.tag]
+		var reward: String = L.t(card.name)
+		if c.id==Run.TRANSFER: reward += " + "+L.t(P.NAMES[c.tag])
 		registers.etching(Rect2(566,y,1283,164),tone,false)
 		var edge := Color("efa78e")
 		for i in int(c.grade)+1:
 			var point := Vector2(598+i*11,y+22)
 			draw_line(point,point+Vector2(-7,17),edge,5,true)
-		text(644,y+39,"第 %02d 波"%c.wave,21,DIM)
+		text(644,y+39,L.t("第 %02d 波")%c.wave,21,DIM)
 		text(592,y+84,name,27,edge)
 		text(592,y+128,Ordeals.text(c),23,WHITE)
 		draw_line(Vector2(1021,y+22),Vector2(1021,y+142),FRAME,1.5)
 		Plate.dial(self,Vector2(1138,y+82),59,tone)
 		art.paint(self,offset,n,Vector2(1138,y+82),84,card.tags)
-		text(1260,y+43,"转职追加" if c.id==Run.TRANSFER else "%d 阶插件"%card.tier,19,DIM)
+		text(1260,y+43,"转职追加" if c.id==Run.TRANSFER else L.t("%d 阶插件")%card.tier,19,DIM)
 		text(1260,y+87,reward,24 if EffectText.text_width(reward,24)<=313 else 20,tone,313)
-		text(1260,y+125,"资金 +%d"%c.funds,21,MINT)
-		text(1500,y+73,"本次计分  × %s"%Logbook.multiplier(1.0+c.score/100.0),24,GOLD,316,HORIZONTAL_ALIGNMENT_RIGHT)
+		text(1260,y+125,L.t("资金 +%d")%c.funds,21,MINT)
+		text(1500,y+73,L.t("本次计分  × %s")%Logbook.multiplier(1.0+c.score/100.0),24,GOLD,316,HORIZONTAL_ALIGNMENT_RIGHT)
 		# Read the actual next receipt. Each bonus applies after the boss.
 		for award: Dictionary in view.awards:
 			if award.wave==c.wave+1:
-				text(1500,y+116,"第 %02d 波起  × %s"%[award.wave,Logbook.multiplier(award.rate)],20,DIM,316,HORIZONTAL_ALIGNMENT_RIGHT)
+				text(1500,y+116,L.fmt("第 %02d 波起  × %s",[award.wave,Logbook.multiplier(award.rate)]),20,DIM,316,HORIZONTAL_ALIGNMENT_RIGHT)
 				break
 
 	if not extra and not entries.is_empty():
 		var base := 0
 		for a: Dictionary in view.awards: base += roundi(a.base)
 		draw_line(Vector2(566,949),Vector2(1849,949),FRAME,1.5)
-		text(588,994,"各波基础分合计    %d 分"%base,22,DIM)
-		text(1050,994,"倍率加分    +%d 分"%(view.score-base),22,MINT)
-		text(1490,994,"通关    %d 分"%view.score,24,GOLD,327,HORIZONTAL_ALIGNMENT_RIGHT)
+		text(588,994,L.t("各波基础分合计    %d 分")%base,22,DIM)
+		text(1050,994,L.t("倍率加分    +%d 分")%(view.score-base),22,MINT)
+		text(1490,994,L.t("通关    %d 分")%view.score,24,GOLD,327,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func score_rows(entries: Array) -> void:
 	if not entries.size(): text(566,454,"击破无尽首领后获得分数",24,DIM)
@@ -339,8 +340,8 @@ func score_rows(entries: Array) -> void:
 		var boss: bool = c.boss!=""
 		registers.etching(Rect2(566,y,1283,58),GOLD if boss else Color("435970"),boss)
 		if boss: Chart.flare(self,Vector2(741,y+30),12,GOLD)
-		text(585,y+38,"第 %02d 波"%(c.endless if extra else c.wave),21,GOLD if boss else DIM)
+		text(585,y+38,L.t("第 %02d 波")%(c.endless if extra else c.wave),21,GOLD if boss else DIM)
 		var label: String = Stats.ROWS[c.boss][0] if c.boss!="" else Run.Voyage.NAMES[c.wave]
 		text(774,y+38,label,22,WHITE)
-		text(1093,y+38,"基础 %s    × %s"%[String.num(c.base,4),Logbook.multiplier(c.rate)],20,DIM,445)
-		text(1450,y+38,"+%d 分"%c.points,24,MINT,369,HORIZONTAL_ALIGNMENT_RIGHT)
+		text(1093,y+38,L.fmt("基础 %s    × %s",[String.num(c.base,4),Logbook.multiplier(c.rate)]),20,DIM,445)
+		text(1450,y+38,L.t("+%d 分")%c.points,24,MINT,369,HORIZONTAL_ALIGNMENT_RIGHT)

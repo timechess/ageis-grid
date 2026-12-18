@@ -1,5 +1,7 @@
 extends RefCounted
 
+const L := preload("res://src/ui/FlightText.gd")
+
 # Read only the demonstration's requested input. Held controls and the short
 # impulse markers are separate so a tap never masquerades as sustained thrust.
 const Chart := preload("res://src/ui/StarChart.gd")
@@ -10,7 +12,7 @@ const DIM := Color("9cb6ce")
 const LINE := Color("3d5b75")
 const D := Vector2.DOWN
 const R := Vector2.RIGHT
-const LABELS := ["W","Shift","左键","空格"]
+const LABELS := ["{move_up}","{dash}","{fire}","{overdrive}"]
 const WIDTHS := [72,126,112,112]
 var aim := R
 var last_dash := -100
@@ -71,6 +73,7 @@ func draw(c: Control,stage: int,frame: int,total: int,copy: String) -> void:
 	_key(c,first+1,left+R*(WIDTHS[first]+16),boost if stage!=2 else false,frame-(last_pulse if stage==2 else last_dash))
 	Chart.label(c,base+Vector2(-half+39,56),"操作演示",23,AIR)
 	Chart.label(c,base+Vector2(half-379,56),"结束后进入练习",22,DIM,340,HORIZONTAL_ALIGNMENT_RIGHT)
+	copy = L.t(copy)
 	var sz := 32
 	while sz>25 and Chart.FONT.get_string_size(copy,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x>half*2-92: sz -= 1
 	Chart.label(c,base+Vector2(-half,119),copy,sz,Chart.WHITE,half*2,HORIZONTAL_ALIGNMENT_CENTER)
@@ -129,7 +132,7 @@ static func strike_zone(c: CanvasItem,point: Vector2,pilot: Vector2,radius: floa
 	if left<157 and left> -28 and pilot.y>270:
 		var cue := pilot-D*97+u*27
 		var gap := clampf(left*0.25,0,38)+35
-		Chart.label(c,cue-R*53,"Shift",24,Chart.WHITE if close else DIM,106,HORIZONTAL_ALIGNMENT_CENTER)
+		Chart.label(c,cue-R*53,"{dash}",24,Chart.WHITE if close else DIM,106,HORIZONTAL_ALIGNMENT_CENTER)
 		for s: int in [-1,1]:
 			var tip := cue+Vector2(s*gap,-8)
 			c.draw_polyline(PackedVector2Array([tip+Vector2(s*8,-8),tip,tip+Vector2(s*8,8)]),ink,2.5,true)
@@ -175,11 +178,11 @@ static func ignition(c: CanvasItem,point: Vector2,count: int) -> void:
 # in velocity are judged by FlightModel, never by this instrument.
 static func maneuver(ship: Model,precise: bool) -> String:
 	if ship.drift_ready: return "完美漂移" if ship.perfect_turn else "普通漂移"
-	if ship.sustaining: return "松开 Shift 再提速" if precise else "按住 Shift 急转"
+	if ship.sustaining: return L.t("松开 {dash} 再提速" if precise else "按住 {dash} 急转")
 	if not ship.can_ignite(): return "等待点火"
 	if ship.vel.length()<(Model.PERFECT_DRIFT_SPEED if precise else Model.DRIFT_SPEED):
-		return "按住 W 提速"
-	return "急转 70° 以上 + Shift" if precise else "急转约 60° + Shift"
+		return L.t("按住 {move_up} 提速")
+	return L.t("急转 70° 以上 + {dash}" if precise else "急转约 60° + {dash}")
 
 static func turn_meter(c: Control,ship: Model,precise: bool,opacity: float) -> void:
 	var speed := ship.vel.length()
@@ -189,7 +192,7 @@ static func turn_meter(c: Control,ship: Model,precise: bool,opacity: float) -> v
 	var accent := Color(GOLD if ready else AIR,opacity)
 	var p := Vector2(c.size.x/2,119)
 	# Truncate speed so 399.9 never displays as 400 before the cue.
-	var label := "速度  %d"%floori(speed)
+	var label := L.t("速度  %d")%floori(speed)
 	if speed<threshold: label += " / %d"%int(threshold)
 	Chart.label(c,p-R*230,label,23,Color(DIM,opacity),204,HORIZONTAL_ALIGNMENT_RIGHT)
 	Chart.label(c,p+R*4,maneuver(ship,precise),24,accent)
@@ -209,13 +212,13 @@ var stamped_at := 0.0
 static func result(lab: Variant) -> String:
 	var s: Variant = lab.duel.style
 	match lab.lesson:
-		1: return "穿屏 %d 次    ·    通过 %d 枚航标    ·    停泊完成"%[lab.crossings,lab.gate-1]
-		2: return "主炮命中 %d 次    ·    超频 %.1f 秒"%[lab.hits,lab.duel.pulse_ticks/60.0]
-		3: return "漂移 %d 次    ·    尾迹消散后计次"%lab.ship.drift_count
-		4: return "完美漂移 %d 次    ·    %s"%[s.counts.get("完美漂移",0),"彗尾焰流" if lab.flow.flame_example else "双翼尾迹"]
-		5: return "尾迹聚爆 %d 次    ·    1.6 秒内命中 4 次"%s.counts.get("尾迹聚爆",0)
-		6: return "精准冲撞 %d 次    ·    点火后 0.15 秒内命中"%s.counts.get("精准冲撞",0)
-		7: return "定向弹射 %d 次    ·    最长连撞 %d 段"%[s.counts.get("定向弹射",0),s.peak_chain]
+		1: return L.t("穿屏 %d 次    ·    通过 %d 枚航标    ·    停泊完成")%[lab.crossings,lab.gate-1]
+		2: return L.t("主炮命中 %d 次    ·    超频 %.1f 秒")%[lab.hits,lab.duel.pulse_ticks/60.0]
+		3: return L.t("漂移 %d 次    ·    尾迹消散后计次")%lab.ship.drift_count
+		4: return L.fmt("完美漂移 %d 次    ·    %s",[s.counts.get("完美漂移",0),"彗尾焰流" if lab.flow.flame_example else "双翼尾迹"])
+		5: return L.t("尾迹聚爆 %d 次    ·    1.6 秒内命中 4 次")%s.counts.get("尾迹聚爆",0)
+		6: return L.t("精准冲撞 %d 次    ·    点火后 0.15 秒内命中")%s.counts.get("精准冲撞",0)
+		7: return L.t("定向弹射 %d 次    ·    最长连撞 %d 段")%[s.counts.get("定向弹射",0),s.peak_chain]
 	return ""
 
 func finish(c: Control,stage: int,title: String,record: String,age: float,shortcuts: String) -> void:
@@ -258,6 +261,6 @@ func finish(c: Control,stage: int,title: String,record: String,age: float,shortc
 	Chart.flare(c,center,11,AIR)
 	var left := p-R*360
 	Chart.label(c,left-D*91,"训练完成",48,Chart.WHITE,720,HORIZONTAL_ALIGNMENT_CENTER)
-	Chart.label(c,left-D*21,"%02d / 07    ·    %s"%[stage,title],30,GOLD,720,HORIZONTAL_ALIGNMENT_CENTER)
+	Chart.label(c,left-D*21,L.fmt("%02d / 07    ·    %s",[stage,title]),30,GOLD,720,HORIZONTAL_ALIGNMENT_CENTER)
 	Chart.label(c,left+D*47,record,27,Chart.WHITE,720,HORIZONTAL_ALIGNMENT_CENTER)
 	Chart.label(c,left+D*224,shortcuts,22,DIM,720,HORIZONTAL_ALIGNMENT_CENTER)

@@ -3,7 +3,8 @@
 param(
     [string]$Godot = 'Godot_v4.7.1-stable_win64_console.exe',
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../build'),
-    [uri]$SourceUrl
+    [uri]$SourceUrl,
+    [switch]$Itch
 )
 $ErrorActionPreference = 'Stop'
 $engine = (Get-Command $Godot -CommandType Application -TotalCount 1).Source
@@ -13,7 +14,8 @@ $tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path
 $tempPath = Join-Path $tempRoot ('Ageis-Export-' + [guid]::NewGuid().ToString('N'))
 $stage = Join-Path $tempPath 'project'
 $out = Join-Path $tempPath 'artifacts'
-$windows = '星轨协议-试玩版-Windows.zip'
+$exe = if ($Itch) { 'Aegis Grid.exe' } else { '星轨协议.exe' }
+$zhFile = if ($Itch) { 'Readme-zh-CN.txt' } else { '试玩说明.txt' }
 
 function Invoke-FlightExport {
     param([string]$Label, [string[]]$Flags)
@@ -65,6 +67,7 @@ try {
     Copy-Item -Recurse -LiteralPath "$base/src","$base/assets" -Destination $stage
     Copy-Item -LiteralPath "$base/ship_icon.png","$base/ship_icon.png.import","$base/project.godot","$base/export_presets.cfg" -Destination $stage
     $version = (Select-String -LiteralPath "$stage/project.godot" -Pattern '^config/version="([^"]+)"').Matches[0].Groups[1].Value
+    $windows = if ($Itch) { "Aegis-Grid-$version-Windows-x86_64.zip" } else { '星轨协议-试玩版-Windows.zip' }
     $presets = Get-Content -LiteralPath "$stage/export_presets.cfg" -Raw -Encoding UTF8
     if (($presets -split '(?m)^platform=').Count -ne 2 -or !$presets.Contains('platform="Windows Desktop"') -or
         !$presets.Contains('binary_format/architecture="x86_64"') -or
@@ -74,9 +77,9 @@ try {
         throw "Expected an embedded Windows x86_64 preset with file and product version $version.0."
     }
     Invoke-FlightExport -Label 'Import' -Flags @('--import')
-    Invoke-FlightExport -Label 'Windows' -Flags @('--export-release','Windows Desktop',"$out/星轨协议.exe")
+    Invoke-FlightExport -Label 'Windows' -Flags @('--export-release','Windows Desktop',"$out/$exe")
     $log = Join-Path $tempPath 'smoke.log'
-    $process = Start-Process -FilePath "$out/星轨协议.exe" -ArgumentList @('--headless','--quit-after','10','--log-file',('"' + $log + '"')) -WindowStyle Hidden -WorkingDirectory $out -PassThru
+    $process = Start-Process -FilePath "$out/$exe" -ArgumentList @('--headless','--quit-after','10','--log-file',('"' + $log + '"')) -WindowStyle Hidden -WorkingDirectory $out -PassThru
     if (!$process.WaitForExit(60000)) { $process.Kill(); throw 'Packaged game did not exit in time' }
     $smoke = Get-Content -Raw -LiteralPath $log
     if ($process.ExitCode -or $smoke -notmatch 'Godot Engine' -or $smoke -match 'ERROR:|WARNING:|SCRIPT ERROR') {
@@ -84,28 +87,45 @@ try {
         throw 'Windows smoke test failed'
     }
 
-    $guide = Get-Content -LiteralPath "$base/docs/试玩说明.md" -Raw -Encoding UTF8
-    if ($SourceUrl) {
-        $guide += "`n本次构建的完整源码 / Corresponding source`n$($SourceUrl.AbsoluteUri)`n"
+    foreach ($language in 'en','zh') {
+        $src = if ($language -eq 'en') { 'Play.md' } else { '试玩说明.md' }
+        $dst = if ($language -eq 'en') { 'Readme.txt' } else { $zhFile }
+        $guide = Get-Content -LiteralPath "$base/docs/$src" -Raw -Encoding UTF8
+        if ($guide.Split("`n")[0] -notlike "* $version*") { throw "Update docs/$src to $version before packaging." }
+        $guide = $guide.Replace('星轨协议.exe', $exe)
+        if ($Itch) {
+            $guide += "`nAegis-Grid-$version-Source.zip`n"
+        }
+        if ($SourceUrl) { $guide += "`n$($SourceUrl.AbsoluteUri)`n" }
+        $guide = $guide -replace '(?m)^#+ ','' -replace '\*\*','' -replace '\r?\n',[Environment]::NewLine
+        [IO.File]::WriteAllText("$out/$dst", $guide, [Text.UTF8Encoding]::new($true))
     }
-    $guide = $guide -replace '(?m)^#+ ','' -replace '\*\*','' -replace '\r?\n',[Environment]::NewLine
-    [IO.File]::WriteAllText("$out/试玩说明.txt", $guide, [Text.UTF8Encoding]::new($true))
     Copy-Item -LiteralPath "$base/LICENSE" -Destination "$out/LICENSE.txt"
     Copy-Item -LiteralPath "$base/docs/licenses/GODOT_LICENSE.txt","$base/docs/licenses/GODOT_COPYRIGHT.txt" -Destination $out
     $license = Get-Content -LiteralPath "$base/assets/fonts/OFL.txt" -Raw -Encoding UTF8
     [IO.File]::WriteAllText("$out/OFL.txt", "Flight Lab CN is a renamed subset of Source Han Sans CN Medium 2.005." + [Environment]::NewLine + $license)
 
-    $files = '星轨协议.exe','试玩说明.txt','LICENSE.txt','OFL.txt','GODOT_LICENSE.txt','GODOT_COPYRIGHT.txt'
-    $items = foreach ($name in $files) { Get-Item -LiteralPath (Join-Path $out $name) }
+    $files = $exe,$zhFile,'Readme.txt','LICENSE.txt','OFL.txt','GODOT_LICENSE.txt','GODOT_COPYRIGHT.txt'
+    if ($Itch) {
+        $manifest = @(
+            '[[actions]]'
+            'name = "play"'
+            ('path = "' + $exe + '"')
+            'platforms = ["windows"]'
+        )
+        [IO.File]::WriteAllLines("$out/.itch.toml", [string[]]$manifest)
+        $files += '.itch.toml'
+    }
+    $items = foreach ($name in $files) { Get-Item -Force -LiteralPath (Join-Path $out $name) }
     New-FlightZip -File "$out/$windows" -Items $items
-    $sums = foreach ($file in $windows,'星轨协议.exe') {
+    $sums = foreach ($file in $windows,$exe) {
         (Get-FileHash -LiteralPath "$out/$file" -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $file
     }
     [IO.File]::WriteAllLines("$out/SHA256SUMS.txt", [string[]]$sums)
     $null = [IO.Directory]::CreateDirectory($release)
     if ($release -eq (Join-Path $base "build")) { [IO.File]::WriteAllText("$release/.gdignore", "") }
-    Get-ChildItem -LiteralPath $out -File | Copy-Item -Destination $release -Force
-    foreach ($item in Get-ChildItem -LiteralPath $out -Recurse -File) {
+    Get-ChildItem -LiteralPath $out -File -Force | Copy-Item -Destination $release -Force
+    foreach ($item in Get-ChildItem -LiteralPath $out -Recurse -File -Force) {
         $dst = Join-Path $release ([IO.Path]::GetRelativePath($out, $item.FullName))
         if ((Get-FileHash -LiteralPath $dst).Hash -ne (Get-FileHash -LiteralPath $item.FullName).Hash) { throw "Bad copy to $dst" }
     }

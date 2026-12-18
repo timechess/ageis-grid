@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "可留空，自动读取工程版本。重新打包可用 v0.7.1+1 格式"
+        description: "可留空，自动读取工程版本。重新打包可用 v0.8.0+1 格式"
         type: string
         required: false
       publish:
@@ -109,9 +109,9 @@ jobs:
           repo="$GITHUB_SERVER_URL/$GH_REPO"
           gh release create "$TAG" Aegis-Grid-Windows-x86_64.zip SHA256SUMS.txt \
             --target "$GITHUB_SHA" --title "星轨协议 · $TAG" \
-            --notes "Windows x86_64 · 解压 Aegis-Grid-Windows-x86_64.zip，运行 星轨协议.exe。试玩说明随包附带。
+            --notes "Windows x86_64 · 解压 Aegis-Grid-Windows-x86_64.zip，运行 星轨协议.exe。可在设置中切换简体中文和英文，内附双语试玩说明。
 
-          Extract the ZIP and run 星轨协议.exe. The game is in Simplified Chinese.
+          Extract the ZIP and run 星轨协议.exe. Switch between English and Simplified Chinese in Settings. Both guides are included.
 
           [对应源码 / Corresponding source]($repo/archive/$GITHUB_SHA.zip) · GPL-3.0-only"
           {

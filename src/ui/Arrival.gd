@@ -1,5 +1,7 @@
 extends Control
 
+const L := preload("res://src/ui/FlightText.gd")
+
 const Chart := preload("StarChart.gd")
 const Sortie := preload("SortieArt.gd")
 const FONT := preload("res://assets/fonts/Dock.otf")
@@ -45,7 +47,7 @@ func handle(event: InputEvent) -> void:
 		finish()
 
 func line(y: float,msg: String,sz: int,c: Color) -> void:
-	draw_string(FONT,Vector2(-480,y),msg,HORIZONTAL_ALIGNMENT_CENTER,960,sz,c)
+	L.draw(self,FONT,Vector2(-480,y),msg,HORIZONTAL_ALIGNMENT_CENTER,960,sz,c)
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("050e1a",0.93))
@@ -74,9 +76,9 @@ func _draw() -> void:
 		draw_arc(p,size_r-8,a,a+1.44,48,Color(MINT,0.82),2.4,true)
 		Chart.flare(self,Vector2.from_angle(a)*(size_r-8),8,Chart.WHITE)
 	Sortie.insignia(self,Vector2(0,-size_r+2),MINT,false)
-	line(-93,"第 %d 波    /    15"%wave,28,MINT)
+	line(-93,L.t("第 %d 波    /    15")%wave,28,MINT)
 	line(11+15*(1-t),"休整港",76,Chart.WHITE)
-	line(95,"可用资金    %d"%funds,36,Color(GOLD,smoothstep(0.11,0.30,elapsed) if animate else 1.0))
+	line(95,L.t("可用资金    %d")%funds,36,Color(GOLD,smoothstep(0.11,0.30,elapsed) if animate else 1.0))
 	for i in 15:
 		var x := (i-7)*17.0
 		var pt := Vector2(x,160+0.0019*(13200-x*x))

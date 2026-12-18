@@ -1,4 +1,6 @@
 extends RefCounted
+
+const L := preload("res://src/ui/FlightText.gd")
 # Shared instrument surfaces. All points are in the caller's local coordinates.
 const FONT := preload("res://assets/fonts/Dock.otf")
 const WHITE := Color("edf9ff")
@@ -101,7 +103,7 @@ static func tab(c: CanvasItem,b: Rect2,ink: Color,on: bool,over: bool) -> void:
 	if on: flare(c,Vector2(v.x,q.y),6.2,GOLD)
 
 static func label(c: CanvasItem,p: Vector2,body: String,sz: int,color: Color,w := -1.0,align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	c.draw_string(FONT,p,body,align,w,sz,color)
+	L.draw(c,FONT,p,body,align,w,sz,color)
 
 # A cool silver face for the one focused primary action. Motion belongs
 # to the bevel, leaving both the label and a long saved score unobstructed.

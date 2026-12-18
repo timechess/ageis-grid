@@ -115,7 +115,7 @@ func _draw() -> void:
 	if not visible or current=="": return
 	var known_now := known(current)
 	var accent: Color = COLORS[chapter] if known_now else DIM
-	background("敌人图鉴","已遭遇    %02d / %02d"%[flow.session.archive.seen.size(),Stats.ROWS.size()])
+	background("敌人图鉴",L.t("已遭遇    %02d / %02d")%[flow.session.archive.seen.size(),Stats.ROWS.size()])
 	for i in 3: tab(Rect2(66+168*i,168,157,61),"section %d"%i,LABELS[i],i==chapter,COLORS[i])
 	for i: int in SECTIONS[chapter].length():
 		var k: String = SECTIONS[chapter][i]
@@ -137,8 +137,8 @@ func _draw() -> void:
 		draw_line(Vector2(1246,536),Vector2(1820,536),FRAME,1.5)
 		text(1246,598,"基础属性     /     待确认",24,DIM)
 		text(1246,656,"作战技能     /     待确认",24,DIM)
-	var controls := "1 – 3  切换类别       方向键或滚轮  浏览"
-	if known_now and chapter==2: controls += "       空格  切换技能页"
+	var controls := L.t("1 – 3  切换类别       方向键或滚轮  浏览")
+	if known_now and chapter==2: controls += L.t("       空格  切换技能页")
 	text(66,1040,controls,21,DIM)
 
 func draw_scope(accent: Color) -> void:
@@ -151,7 +151,7 @@ func draw_scope(accent: Color) -> void:
 		draw_line(c+dir*254,c+dir*(268 if i%6==0 else 259),Color(accent,0.47),1.6,true)
 	for i in 4:
 		draw_arc(c,281,i*PI/2-0.17,i*PI/2+0.17,14,accent,2.4,true)
-	text(602,211,"%s    /    %02d"%[LABELS[chapter],index+1],22,accent,544,HORIZONTAL_ALIGNMENT_CENTER)
+	text(602,211,L.fmt("%s    /    %02d",[LABELS[chapter],index+1]),22,accent,544,HORIZONTAL_ALIGNMENT_CENTER)
 	text(602,924,Stats.ROWS[current][Stats.NAME].get_slice(" · ",0) if known(current) else "未识别目标",36,WHITE if known(current) else DIM,544,HORIZONTAL_ALIGNMENT_CENTER)
 	if chapter==2 and known(current):
 		badge.c = self
@@ -163,6 +163,7 @@ func draw_scope(accent: Color) -> void:
 
 static func skill_lines(body: String,sz: int,points := false) -> PackedStringArray:
 	var lines := PackedStringArray()
+	body = L.t(body)
 	var list := body.replace("。","。\n") if points else body.replace("。「","。\n「")
 	for move in list.split("\n",false):
 		lines.append_array(EffectText.effect_lines(move,591 if points else 615,sz))
@@ -172,7 +173,7 @@ func details(accent: Color) -> void:
 	var entry: Array = Stats.ROWS[current]
 	text(1213,208,"基础属性",28,accent)
 	text(1213,208,"未计波次和苦难",19,DIM,624,HORIZONTAL_ALIGNMENT_RIGHT)
-	var cycle := "分阶段" if chapter==2 else "%.2f 秒"%(entry[Stats.INTERVAL]/60.0)
+	var cycle := "分阶段" if chapter==2 else L.t("%.2f 秒")%(entry[Stats.INTERVAL]/60.0)
 	var values := [str(entry[Stats.HP]),str(entry[Stats.DAMAGE]).trim_suffix(".0"),str(entry[Stats.RADIUS]),cycle]
 	registers.film(Rect2(1205,229,636,112),Color(accent,0.086),Color(SURFACE,0.24))
 	registers.rule(1205,229,636,Color(accent,0.68))

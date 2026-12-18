@@ -1,5 +1,7 @@
 extends Control
 
+const L := preload("res://src/ui/FlightText.gd")
+
 const Chart := preload("StarChart.gd")
 var art := preload("ModuleArt.gd").new()
 var marks := preload("IndexArt.gd").new()
@@ -71,7 +73,7 @@ func handle(event: InputEvent) -> void:
 			elif TOGGLE.has_point(pointer): toggle()
 
 func label(x: float,y: float,msg: String,sz := 22,c := TEXT,w := -1.0,align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	draw_string(FONT,Vector2(x,y),msg,align,w,sz,c)
+	L.draw(self,FONT,Vector2(x,y),msg,align,w,sz,c)
 
 func badge(t: int,x: float,y: float,side: float,c: Color) -> void:
 	draw_texture_rect(ICON[t],Rect2(x,y,side,side),false,c)
@@ -98,8 +100,8 @@ func supply() -> void:
 		if n not in run.blocked: counts[Run.DATA[n].tier] += 1
 	for rank in range(1,7):
 		var x := 263+197*(rank-1)
-		label(x,996,"%d 阶"%rank,19,DIM)
-		label(x+58,996,"%d 款"%counts[rank],21,TEXT)
+		label(x,996,L.t("%d 阶")%rank,19,DIM)
+		label(x+58,996,L.t("%d 款")%counts[rank],21,TEXT)
 
 func column(t: int,x: float,w: float) -> void:
 	var entries: Array = run.excluded[t]
@@ -112,7 +114,7 @@ func column(t: int,x: float,w: float) -> void:
 	draw_line(Vector2(x+14,482),Vector2(x+w-14,482),EDGE)
 	if t>=6:
 		draw_line(Vector2(x+14,830),Vector2(x+w-14,830),EDGE)
-		label(x+21,877,"仍有 %d 款可用"%remaining[t],19,MINT)
+		label(x+21,877,L.t("仍有 %d 款可用")%remaining[t],19,MINT)
 		if entries.is_empty(): label(x+20,520,"无插件移出",18,DIM)
 	var pitch := minf(37,(411.0 if t<6 else 330.0)/maxi(1,entries.size()))
 	for i in entries.size():
@@ -123,12 +125,12 @@ func column(t: int,x: float,w: float) -> void:
 		var side := minf(pitch-4,27)
 		art.paint(self,offset,n,Vector2(left+side/2,top+side/2),side+3,d.tags)
 		label(left+34,top+minf(21,side-1),d.name,18,TEXT)
-		label(left+w-62,top+minf(20,side-2),"%d 阶"%d.tier,16,DIM)
+		label(left+w-62,top+minf(20,side-2),L.t("%d 阶")%d.tier,16,DIM)
 
 func overview() -> void:
 	label(66,178,"常规大阵营",30,TEXT)
 	label(283,176,"本局可用的主要打法",22,DIM)
-	label(1240,176,"剩余救援 %d 次    ·    重试与改装共用"%run.rescues,22,TEXT,614,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(1240,176,L.t("剩余救援 %d 次    ·    重试与改装共用")%run.rescues,22,TEXT,614,HORIZONTAL_ALIGNMENT_RIGHT)
 	var open_idx := 0
 	var locked_idx := 0
 	for t in 6:
@@ -139,7 +141,7 @@ func overview() -> void:
 			marks.etching(Rect2(x,473,584,83),Color("a47470"),false)
 			badge(t,x+25,485,58,tone.lerp(DIM,0.62))
 			label(x+104,523,P.NAMES[t],25,Chart.DIM)
-			label(x+314,523,"限池   ·   移出 %d 款"%run.excluded[t].size(),21,RED,237,HORIZONTAL_ALIGNMENT_RIGHT)
+			label(x+314,523,L.t("限池   ·   移出 %d 款")%run.excluded[t].size(),21,RED,237,HORIZONTAL_ALIGNMENT_RIGHT)
 			continue
 		var x := 66+602*open_idx
 		open_idx += 1
@@ -154,7 +156,7 @@ func overview() -> void:
 		label(x+292,295,P.NAMES[t],34,TEXT)
 		label(x+292,341,METHODS[t],23,tone.lerp(TEXT,0.34))
 		draw_line(Vector2(x+293,367),Vector2(x+539,367),Color(tone,0.42),1.6)
-		label(x+292,410,"可用插件    %d 款"%remaining[t],22,Chart.DIM)
+		label(x+292,410,L.t("可用插件    %d 款")%remaining[t],22,Chart.DIM)
 		draw_line(Vector2(x+24,208),Vector2(x+257,208),tone,3.0)
 		Chart.flare(self,Vector2(x+142,208),9,tone)
 	label(66,628,"小阵营",30)
@@ -167,15 +169,15 @@ func overview() -> void:
 		marks.etching(Rect2(x,y,288,116),color.lerp(Color("344957"),0.55),false)
 		badge(t,x+20,y+26,64,color)
 		label(x+99,y+49,P.NAMES[t],24,TEXT)
-		label(x+99,y+88,("限池" if limited else "常规")+"  ·  可用 %d 款"%remaining[t],20,RED if limited else DIM)
+		label(x+99,y+88,L.t("限池" if limited else "常规")+L.t("  ·  可用 %d 款")%remaining[t],20,RED if limited else DIM)
 
 func excluded_list() -> void:
 	banner(false,127)
 	banner(true,219)
 	label(66,374,"移出卡池",29)
-	label(200,372,"%d 件"%run.blocked.size(),21,DIM)
+	label(200,372,L.t("%d 件")%run.blocked.size(),21,DIM)
 	label(355,372,"保留的插件仍可激活受限小阵营并叠层。",21,MINT)
-	label(1296,372,"剩余救援 %d 次    重试与改装共用"%run.rescues,21,TEXT)
+	label(1296,372,L.t("剩余救援 %d 次    重试与改装共用")%run.rescues,21,TEXT)
 	var x := 66
 	for t: int in run.bans:
 		var w := 248 if t<6 else 240
@@ -194,7 +196,7 @@ func _draw() -> void:
 	Chart.control(self,BACK,MINT,false,BACK.has_point(pointer))
 	label(1640,72,"返回标题" if run.wave==0 else "关闭",22,TEXT,214,HORIZONTAL_ALIGNMENT_CENTER)
 	Chart.control(self,TOGGLE,MINT,details,TOGGLE.has_point(pointer))
-	var tab := "返回概览" if details else "移出清单   %d 件"%run.blocked.size()
+	var tab := L.t("返回概览") if details else L.t("移出清单   %d 件")%run.blocked.size()
 	label(1266,72,tab+"     Tab",22,MINT,351,HORIZONTAL_ALIGNMENT_CENTER)
 	if details: excluded_list()
 	else:

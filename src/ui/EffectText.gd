@@ -1,5 +1,7 @@
 extends RefCounted
 
+const L := preload("res://src/ui/FlightText.gd")
+
 # Common typography for the dock, handbook, training and archive.
 # Cache only values derived from immutable card data and font metrics.
 const P := preload("res://src/build/Pacts.gd")
@@ -22,6 +24,10 @@ static func text_width(s: String,sz: int) -> float:
 static func words(body: String) -> PackedStringArray:
 	var pos := 0
 	var tokens := PackedStringArray()
+	if L.english:
+		for word in body.split(" ",false):
+			tokens.append((" " if tokens.size() else "")+word)
+		return tokens
 	while pos<body.length():
 		var begin := pos
 		# Keep opening marks, signs and multipliers with their operand.
@@ -51,6 +57,7 @@ static func words(body: String) -> PackedStringArray:
 	return tokens
 
 static func effect_lines(body: String,w: float,sz: int,exact := false) -> PackedStringArray:
+	body = L.t(body)
 	if "\n" in body:
 		var paragraphs := PackedStringArray()
 		for line in body.split("\n",false): paragraphs.append_array(effect_lines(line,w,sz,exact))
@@ -125,16 +132,16 @@ static func amounts(canvas: Control,at: Vector2,body: String,sz: int,text: Color
 		canvas.draw_string(FONT,p,body.substr(start,i-start),HORIZONTAL_ALIGNMENT_LEFT,-1,sz,accent if numeric else text)
 
 static func face_lines(n: int,w: float) -> Dictionary:
-	var key := n*1024+roundi(w)
+	var key := (n*2+int(L.english))*1024+roundi(w)
 	if face_cache.has(key): return face_cache[key]
 	var d: Dictionary = D[n]
 	# The shelf has its own copy. Never shorten or parse a rules sentence.
-	var lines: PackedStringArray = d.brief.split("\n")
+	var lines: PackedStringArray = L.brief(d).split("\n")
 	var sz := 21
 	for line: String in lines:
-		while sz>19 and text_width(line,sz)>w: sz -= 1
+		while sz>(15 if L.english else 19) and text_width(line,sz)>w: sz -= 1
 	if lines.size()==1 and text_width(lines[0],sz)>w:
-		lines = effect_lines(d.brief,w,sz)
+		lines = effect_lines(L.brief(d),w,sz)
 	var pitch := 30
 	var top := 369-roundi((lines.size()-1)*pitch*0.5)
 	var face := {"lines":lines,"font":sz,"pitch":pitch,"top":top}
@@ -148,7 +155,8 @@ static var quantity := RegEx.create_from_string(r"(\d+(?:\.\d+)?%?)( (?:个百�
 static var change_cache := {}
 
 static func promotion(n: int) -> String:
-	if change_cache.has(n): return change_cache[n]
+	var key := 2*n+int(L.english)
+	if change_cache.has(key): return change_cache[key]
 	var d: Dictionary = D[n]
 	var result := ""
 	if n==41: result = "满槽 1→2    空一槽 2/3→3/4 枚"
@@ -167,24 +175,25 @@ static func promotion(n: int) -> String:
 			if normal[i].get_string()==elite[i].get_string(): continue
 			var a := normal[i].get_string(1)
 			if normal[i].get_string(2)!=elite[i].get_string(2): return ""
-			spans.append(a+" → "+elite[i].get_string())
+			spans.append(a+" → "+(elite[i].get_string(1) if L.english else elite[i].get_string()))
 		result = "    ·    ".join(spans)
-	change_cache[n] = result
+	result = L.t(result)
+	change_cache[key] = result
 	return result
 
 static func limits(d: Dictionary) -> String:
-	if d.get("consume",false): return "一次性" if d.get("instant",false) else "一次性 · 每港 1 次"
-	if d.kind=="叠层": return ("每港最多 %d 次" if d.get("target",0)==-3 else "每波最多 %d 次")%d.cap
-	if d.kind=="经济": return "每轮最多 %d 次"%d.cap
-	if d.cd: return "冷却 "+String.num(d.cd/60.0,2).trim_suffix(".0")+" 秒"
-	return str(d.get("limit",""))
+	if d.get("consume",false): return L.t("一次性" if d.get("instant",false) else "一次性 · 每港 1 次")
+	if d.kind=="叠层": return L.t("每港最多 %d 次" if d.get("target",0)==-3 else "每波最多 %d 次")%d.cap
+	if d.kind=="经济": return L.t("每轮最多 %d 次")%d.cap
+	if d.cd: return L.t("冷却 ")+String.num(d.cd/60.0,2).trim_suffix(".0")+L.t(" 秒")
+	return L.t(str(d.get("limit","")))
 
 # Explanations are opt-in. Match the live description so the handbook,
 # in-port dossier and issued badges never require a separate ID list.
 const TERMS := {
 	"完美漂移":"速度达 400，0.2 秒内点火，鼠标转 70°、航向转 24°。",
-	"弹射":"激活破阵，带盾撞开后瞄准方向，松开再按 Shift。",
-	"加力":"按住 Shift 持续推进，燃料耗尽时中止。",
+	"弹射":"激活破阵，带盾撞开后瞄准方向，松开再按 {dash}。",
+	"加力":"按住 {dash} 持续推进，燃料耗尽时中止。",
 	"有效连撞":"激活破阵，带盾冲撞间隔不超过 1.75 秒。同舰须弹射。",
 	"破盾":"舰体自身护盾从正值降至 0。外盾耗尽不算。",
 	"擦弹":"速度超过 260，从普通敌弹旁掠过且未被击中。",
@@ -194,7 +203,7 @@ const TERMS := {
 	"直击":"主炮弹体直接命中，副弹、爆炸与追加光束不算。",
 	"本体":"敌舰主体，炮台、钟塔、鳞节等可破坏部件不算。",
 	"刻痕":"蚀刻学会的持续伤害。最多 10 层，再次施加会刷新时长。",
-	"超频":"能量充满且主炮未锁定时按空格启动，开火不积热。",
+	"超频":"能量充满且主炮未锁定时按{overdrive}启动，开火不积热。",
 	"过载":"激活赤线重工后，热量达到 75% 时主炮增伤、提速。",
 	"满热":"热量达到上限。激活赤线后，可消耗护盾或护甲继续射击。",
 	"过热锁定":"主炮过热后暂时无法开火，等待冷却即可。",
@@ -208,11 +217,11 @@ const TERMS := {
 	"大阵营":"赤线、破阵、借时、蚀刻、彗尾、折盾，决定作战方式。",
 	"小阵营":"六大阵营之外的徽章。荣誉席位与独行不叠层。",
 	"重抽":"重新抽取奖励候选，不会刷新货架或花费资金。",
-	"手动刷新":"按 R 刷新，先用免费次数，用完后每次花 1 点资金。",
+	"手动刷新":"按 {roll} 刷新，先用免费次数，用完后每次花 1 点资金。",
 	"付费刷新":"花费 1 点资金刷新。免费刷新和抵港自动补货都不算。",
 	"转职":"为插件增加一个阵营徽章，原有阵营和效果保留。",
 	"本港":"从这次抵港到下一次出击。跨港后次数重新计算。",
-	"点火":"按 Shift 触发冲刺的瞬间。按住持续加力只点火一次。",
+	"点火":"按 {dash} 触发冲刺的瞬间。按住持续加力只点火一次。",
 	"副弹":"随主炮同时发射的小型弹体，不触发主炮命中效果。",
 	"基础撞击":"不含连撞、精准冲撞和插件追加伤害的撞击伤害。",
 	"带盾":"舰体自身护盾大于 0。只有外盾时不满足条件。",

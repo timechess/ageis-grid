@@ -61,6 +61,9 @@ var camera := preload("res://src/render/FlightCamera.gd").new()
 var hull := FlightHull.new()
 var rings := preload("res://src/render/DiegeticHUD.gd").new()
 var wake := preload("res://src/render/Wake.gd").new()
+const Preferences := preload("Preferences.gd")
+const L := preload("res://src/ui/FlightText.gd")
+var preferences := Preferences.new()
 var audio := preload("res://src/audio/FlightAudio.gd").new()
 var instruments := Instruments.new()
 var sky := ShaderMaterial.new()
@@ -176,7 +179,11 @@ func _ready() -> void:
 		flow.lab = self
 		overlay.add_child(flow)
 		flow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		if get_tree().current_scene==self: flow.session.archive.open()
+		if get_tree().current_scene==self:
+			flow.session.archive.open()
+			if DisplayServer.get_name()!="headless":
+				preferences.open()
+				apply_preferences(preferences,true)
 		flow.title()
 		if get_tree().current_scene==self and DisplayServer.get_name()!="headless":
 			get_tree().auto_accept_quit = false
@@ -534,6 +541,28 @@ func set_steady(value: bool) -> void:
 	flow.dock.ship.set_process(flow.dock.visible and not steady)
 	instruments.queue_redraw()
 
+func preview_mix(prefs: Preferences) -> void:
+	if audio.muted!=prefs.muted:
+		audio.muted = prefs.muted
+		audio.silence()
+	if audio.music_enabled==prefs.music_off: audio.toggle_music()
+	audio.set_levels(prefs.levels)
+
+func apply_preferences(prefs: Preferences,initial := false) -> void:
+	var resize := initial or prefs.fullscreen!=preferences.fullscreen or prefs.resolution!=preferences.resolution
+	preferences = prefs
+	L.english = prefs.english
+	flow.book.last_view = -1
+	prefs.apply_controls()
+	preview_mix(prefs)
+	if steady!=prefs.steady: set_steady(prefs.steady)
+	if get_tree().current_scene==self:
+		get_window().title = "Aegis Grid  ·  Demo" if prefs.english else "星轨协议 · 试玩版"
+		if resize: prefs.apply_window(get_window())
+	flow.queue_redraw()
+	instruments.queue_redraw()
+	queue_redraw()
+
 func toggle_sound() -> void:
 	audio.muted = not audio.muted
 	audio.silence()
@@ -541,33 +570,37 @@ func toggle_sound() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not manual: return
-	if event is InputEventKey and event.pressed and not event.echo:
+	if flow.settings.visible:
+		flow.settings.handle(event)
+		return
+	if event is InputEventKey:
 		if event.ctrl_pressed or event.meta_pressed or event.alt_pressed: return
-		if event.keycode==KEY_B:
-			audio.toggle_music()
-			return
-		if event.keycode==KEY_M:
-			toggle_sound()
-			return
+		if event.pressed and not event.echo:
+			if preferences.matches("music",event):
+				audio.toggle_music()
+				preferences.music_off = not audio.music_enabled
+				preferences.save()
+				return
+			if preferences.matches("mute",event):
+				toggle_sound()
+				preferences.muted = audio.muted
+				preferences.save()
+				return
+	if preferences.matches("fire",event) and not event.is_pressed(): block_click = false
 	if flow.handle(event): return
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
-		if not event.pressed: block_click = false
-		elif not halted and not duel.finished and not block_click:
-			waiting = false
-			tap = true
-			if not ship.locked and ship.fire_cd<=5: fire_buffer = 5
-	if not event is InputEventKey or not event.pressed or event.echo: return
-	match event.keycode:
-		KEY_SHIFT:
-			if not halted and not duel.finished:
-				waiting = false
-				pending = _look()
-		KEY_SPACE:
-			if not halted and (duel_mode or lesson==2) and not duel.finished:
-				if waiting: waiting = false
-				else:
-					activate = true
-					if duel.pulse==0 and duel.charge>=95: pulse_buffer = 12
+	if halted or duel.finished or not event.is_pressed() or event.is_echo(): return
+	if preferences.matches("fire",event) and not block_click:
+		waiting = false
+		tap = true
+		if not ship.locked and ship.fire_cd<=5: fire_buffer = 5
+	elif preferences.matches("dash",event):
+		waiting = false
+		pending = _look()
+	elif preferences.matches("overdrive",event) and (duel_mode or lesson==2):
+		if waiting: waiting = false
+		else:
+			activate = true
+			if duel.pulse==0 and duel.charge>=95: pulse_buffer = 12
 
 func select_preset(which: int) -> void:
 	profile = which
@@ -1210,14 +1243,14 @@ func _course() -> void:
 				var arrow := Vector2.from_angle(k*PI/2)
 				var n := arrow.orthogonal()*9
 				draw_polyline(PackedVector2Array([p+arrow*101+n,p+arrow*89,p+arrow*101-n]),Color("bafff0"),3.2,true)
-		draw_string(FONT,p+Vector2(-26,10),"%02d"%(i+1),HORIZONTAL_ALIGNMENT_CENTER,52,30 if next else 24,c)
+		L.draw(self,FONT,p+Vector2(-26,10),"%02d"%(i+1),HORIZONTAL_ALIGNMENT_CENTER,52,30 if next else 24,c)
 	var center: Vector2 = GATES[3]-origin
 	var ink := Color(AQUA,1.0 if gate>=3 else 0.25)
 	for i in 12:
 		var a := TAU*i/12
 		draw_arc(center,105,a,a+0.43,12,ink,3,true)
 	if moored>0: draw_arc(center,96,-PI/2,-PI/2+TAU*moored/30.0,80,AQUA,4,true)
-	draw_string(FONT,center+Vector2(-50,7),"停泊",HORIZONTAL_ALIGNMENT_CENTER,100,19,ink)
+	L.draw(self,FONT,center+Vector2(-50,7),"停泊",HORIZONTAL_ALIGNMENT_CENTER,100,19,ink)
 	if mark_time>0:
 		var f := mark_time/30.0
 		draw_arc(GATES[gate-1]-origin,(105 if gate==4 else 75)+50*(1-f),0,TAU,70,Color(AQUA,f),3,true)
@@ -1239,6 +1272,6 @@ func _target() -> void:
 	draw_circle(mark,6+flash*2,col)
 	draw_circle(mark,3,Color.WHITE)
 	var above := camera.relative(mark).y>-get_viewport_rect().size.y/2+165
-	draw_string(FONT,mark+Vector2(-54,-50 if above else 64),"靶标  %02d"%hits,HORIZONTAL_ALIGNMENT_CENTER,108,18,col)
+	L.draw(self,FONT,mark+Vector2(-54,-50 if above else 64),L.t("靶标  %02d")%hits,HORIZONTAL_ALIGNMENT_CENTER,108,18,col)
 
 # Orient only the two muzzle sparks with the actual firing axis.

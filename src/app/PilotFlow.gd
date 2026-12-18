@@ -1,5 +1,7 @@
 extends Control
 
+const L := preload("res://src/ui/FlightText.gd")
+var settings := preload("res://src/ui/Settings.gd").new()
 const DuelEffects := preload("res://src/render/DuelEffects.gd")
 const LessonPanel := preload("res://src/ui/LessonPanel.gd")
 var panel := LessonPanel.new()
@@ -67,6 +69,9 @@ func _ready() -> void:
 		view.flow = self
 		add_child(view)
 		view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	settings.flow = self
+	add_child(settings)
+	settings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(gate)
 	gate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hero.scale = Vector2.ONE*6.15
@@ -224,9 +229,10 @@ func _example_frame() -> int:
 	return frame-COMET_START if flame_example and drift_demo==DriftDemo.BOTH else frame
 
 func _swap_hint() -> String:
-	return "T    换双翼尾迹" if flame_example else "T    换彗尾焰流"
+	return L.t("T    换双翼尾迹" if flame_example else "T    换彗尾焰流")
 
 func _process(dt: float) -> void:
+	if settings.visible: return
 	if not lab.steady: clock += dt
 	if enemies.visible or records.visible or desk.visible or dock.visible or book.visible or bans.visible: return
 	if updates:
@@ -266,49 +272,33 @@ func _button_rect(i: int) -> Rect2:
 		return Title.button(size,i,MENU_ORDER.find(i),session.archive.progress.size()>0)
 	return Rect2(size*0.5+Vector2(-330+342*i,109),Vector2(318,68))
 
-func _option_rect(i: int) -> Rect2:
-	if lab.menu: return Title.options(size,i)
-	return Rect2(size/2+Vector2(-330+i*223,1),Vector2(212,53))
+func _option_rect() -> Rect2:
+	if lab.menu: return Title.options(size)
+	return Rect2(size/2+Vector2(-330,1),Vector2(660,60))
 
 func _draw_options() -> void:
-	var titles := ["声音","音乐","动效"]
-	var labels := ["关" if lab.audio.muted else "开","开" if lab.audio.music_enabled else "关","精简" if lab.steady else "标准"]
-	for i in 3:
-		var rect := _option_rect(i)
-		var lit := option_focus==i or rect.has_point(get_local_mouse_position())
-		if lab.menu:
-			Title.draw_options(self,rect,i,titles[i],labels[i],lit)
-			continue
-		var shade := GREEN if lit else MUTED
-		Chart.control(self,rect,shade,lit,lit)
-		_label(rect.position+Vector2(14,34),titles[i],20,shade)
-		_label(rect.position+Vector2(0,34),labels[i],20,GREEN if labels[i]!="关" else MUTED,rect.size.x-14,HORIZONTAL_ALIGNMENT_RIGHT)
-
-func _toggle_option(i: int) -> void:
-	match i:
-		0: lab.toggle_sound()
-		1: lab.audio.toggle_music()
-		2: lab.set_steady(not lab.steady)
-	lab.audio.notify("ui_clasp",1.08)
-	queue_redraw()
+	var b := _option_rect()
+	var lit := option_focus==0 or b.has_point(get_local_mouse_position())
+	var ink := GREEN if lit else MUTED
+	Chart.plate(self,b,Color("143549") if lit else Color("0c1b2c"),ink if lit else Chart.LINE,11)
+	var p := b.position+Vector2(0,b.size.y*0.5)
+	settings.sliders(self,p+R*34,ink)
+	_label(p+Vector2(74,9),"Settings" if L.english else "设置",26,ink)
+	_label(p+Vector2(0,7),"English  /  简体中文" if L.english else "简体中文  /  English",20,ink,b.size.x-59,HORIZONTAL_ALIGNMENT_RIGHT)
+	Chart.chevron(self,b.end-Vector2(28,b.size.y/2),8,ink,2.5)
 
 func _options_input(event: InputEvent,key: int) -> bool:
 	if key==KEY_TAB:
-		var step := -1 if (event as InputEventKey).shift_pressed else 1
-		option_focus = posmod(option_focus+1+step,4)-1
+		option_focus = 0 if option_focus<0 else -1
 		return true
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 		option_focus = -1
-		for i in 3:
-			if _option_rect(i).has_point(event.position):
-				_toggle_option(i)
-				return true
+		if _option_rect().has_point(event.position):
+			settings.open()
+			return true
 	if option_focus<0: return false
 	if key in [KEY_ENTER,KEY_SPACE,KEY_KP_ENTER]:
-		_toggle_option(option_focus)
-		return true
-	if key in [KEY_LEFT,KEY_RIGHT]:
-		option_focus = posmod(option_focus+(1 if key==KEY_RIGHT else -1),3)
+		settings.open()
 		return true
 	if key in [KEY_ESCAPE,KEY_UP,KEY_DOWN]:
 		option_focus = -1
@@ -370,6 +360,9 @@ static func menu_step(current: int,key: Key,saved: bool) -> int:
 	return MENU_ORDER[2*row+side]
 
 func handle(event: InputEvent) -> bool:
+	if settings.visible:
+		settings.handle(event)
+		return true
 	if gate.visible and (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed():
 		gate.finish()
 	if lab.campaign and lab.campaign.endless and lab.duel.finished and lab.duel.armor>0 and not dock.visible: return true
@@ -584,13 +577,13 @@ func play_frame() -> void:
 
 
 func _label(pos: Vector2, text: String, height: int, ink: Color, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	draw_string(font,pos,text,align,width,height,ink)
+	L.draw(self,font,pos,text,align,width,height,ink)
 
 func _center(y: float, text: String, height: int, ink: Color) -> void:
 	_label(Vector2(0,y),text,height,ink,size.x,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _next_lesson() -> String:
-	return "下节    "+TITLES[lab.lesson+1] if lab.lesson<TITLES.size()-1 else "休整期教学"
+	return L.t("下节    ")+L.t(TITLES[lab.lesson+1]) if lab.lesson<TITLES.size()-1 else "休整期教学"
 
 func _button(i: int, text: String) -> void:
 	var box := _button_rect(i)
@@ -601,7 +594,7 @@ func _button(i: int, text: String) -> void:
 		_label(box.position+Vector2(19,box.size.y/2+9),text,26,ink)
 	else:
 		var pt := 26 if complete and i==0 else 30
-		_label(box.position+Vector2(32,box.size.y/2+pt/3.0),text,pt,ink)
+		_label(box.position+Vector2(32,box.size.y/2+pt/3.0),text,pt,ink,box.size.x-110)
 	var end := box.end-Vector2(36,box.size.y*0.5)
 	draw_line(end-R*28,end,ink,2,true)
 	draw_polyline(PackedVector2Array([end-Vector2(11,10),end,end-Vector2(11,-10)]),ink,2,true)
@@ -614,16 +607,16 @@ func _title() -> void:
 	var saved := session.archive.progress
 	var progress := ""
 	if saved.size():
-		progress = "第 %d 波"%saved.wave if saved.wave else "查看限池"
-		if saved.endless: progress = "无尽 %02d"%saved.plan.endless
-		elif saved.stop=="rescue": progress += " · 等待救援"
-		elif saved.stop=="fitting" or (saved.stop=="won" and saved.wave==15): progress = "无尽前整备"
-		elif saved.stop=="draft": progress += " · 苦难奖励"
-		elif saved.stop=="dock": progress += " · 休整港"
-		elif saved.stop=="won": progress += " · 已通过"
-		elif saved.stop=="battle": progress += " · 出击"
-		if saved.stop=="overtime": progress += " · 选择苦难"
-		progress += "   /   %d 分"%saved.ledger.score
+		progress = L.t("第 %d 波")%saved.wave if saved.wave else L.t("查看限池")
+		if saved.endless: progress = L.t("无尽 %02d")%saved.plan.endless
+		elif saved.stop=="rescue": progress += L.t(" · 等待救援")
+		elif saved.stop=="fitting" or (saved.stop=="won" and saved.wave==15): progress = L.t("无尽前整备")
+		elif saved.stop=="draft": progress += L.t(" · 苦难奖励")
+		elif saved.stop=="dock": progress += L.t(" · 休整港")
+		elif saved.stop=="won": progress += L.t(" · 已通过")
+		elif saved.stop=="battle": progress += L.t(" · 出击")
+		if saved.stop=="overtime": progress += L.t(" · 选择苦难")
+		progress += L.t("   /   %d 分")%saved.ledger.score
 	for i: int in menu_order():
 		Title.navigation(self,_button_rect(i),i,i==selected and option_focus<0,clock,progress)
 	if session.archive.warning!="":
@@ -634,29 +627,29 @@ func _caption() -> String:
 	match lab.lesson:
 		1:
 			if lab.crossings==0:
-				if frame<74: return "鼠标朝右，按住 W 沿舰首方向推进。"
-				return "轻点 Shift 加速，穿过右边界。"
+				if frame<74: return "鼠标朝右，按住 {move_up} 沿舰首方向推进。"
+				return "轻点 {dash} 加速，穿过右边界。"
 			if lab.gate==0: return "从左边界返回。保持瞄准方向，驶向亮起的 01 号航标。"
-			if lab.gate<3: return "按顺序穿过 3 枚航标。转向后按 W，可以修正航向。"
-			if lab.gate==3: return "驶入停泊圈，松开 W 和 Shift。速度降到 35 以下，保持半秒。"
+			if lab.gate<3: return "按顺序穿过 3 枚航标。转向后按 {move_up}，可以修正航向。"
+			if lab.gate==3: return "驶入停泊圈，松开 {move_up} 和 {dash}。速度降到 35 以下，保持半秒。"
 			return "停泊完成。练习时先穿屏，再依次通过 3 枚航标，最后停稳。"
 		2:
 			if lab.ship.locked: return "左弧变红，主炮已锁定。热量降至零后自动解锁。"
 			if lab.duel.pulse>0: return "超频持续 6 秒，主炮每秒多发 4 枚，开火不积热。"
-			if lab.duel.pulse_ticks>0: return "超频结束。练习从 90 点能量开始，命中 %d 次后按空格。"%TARGET_HITS
-			if frame<129: return "鼠标瞄准，按住左键开火。左侧弧线显示热量。"
-			if frame<203: return "松开左键，停火散热。"
+			if lab.duel.pulse_ticks>0: return L.t("超频结束。练习从 90 点能量开始，命中 %d 次后按{overdrive}。")%TARGET_HITS
+			if frame<129: return "鼠标瞄准，按住{fire}开火。左侧弧线显示热量。"
+			if frame<203: return "松开{fire}，停火散热。"
 			if frame<325: return "右侧银色五格是燃料，内侧青环是护盾。"
 			if frame<443: return "持续开火会积热。热量满后，主炮暂时锁定。"
 			if frame<738: return "主炮已解锁。普通主炮每次命中获得 1 点超频能量。"
-			return "能量达到 100 点、主炮未锁定时，按空格启动超频。"
+			return "能量达到 100 点、主炮未锁定时，按{overdrive}启动超频。"
 		3:
-			if frame<89: return "鼠标朝右，按住 W 把速度提高到 300 以上。"
-			if lab.ship.drift_count==0: return "迅速向右上方转约 60°，同时按住 Shift。"
+			if frame<89: return "鼠标朝右，按住 {move_up} 把速度提高到 300 以上。"
+			if lab.ship.drift_count==0: return "迅速向右上方转约 60°，同时按住 {dash}。"
 			if lab.trail.segments.is_empty() or lab.trail.segments.back().durability<=0:
 				if frame<466: return "尾迹耐久耗尽。尾迹能拦截普通子弹，无法拦截光束。"
-				return "每次漂移补充 %d 点超频能量。练习时，尾迹消散后才计次。"%Duel.DRIFT_CHARGE
-			return "尾迹初始耐久 %d 点。命中目标和拦截普通子弹都会消耗耐久。"%TrailRules.DURABILITY
+				return L.t("每次漂移补充 %d 点超频能量。练习时，尾迹消散后才计次。")%Duel.DRIFT_CHARGE
+			return L.t("尾迹初始耐久 %d 点。命中目标和拦截普通子弹都会消耗耐久。")%TrailRules.DURABILITY
 		4:
 			if not school.passed(lab): return School.TIPS[0]
 			if _example_frame()<320: return School.NOTES[0]
@@ -669,9 +662,9 @@ func _caption() -> String:
 		6:
 			return School.NOTES[2] if school.passed(lab) else School.TIPS[2]
 		7:
-			if not school.moved: return "破阵舰团已激活。按住 W 接近右靶，进金圈按 Shift，准备向左弹射。"
-			if not school.passed(lab): return "松开 Shift，瞄准左侧新靶，在 0.6 秒内再按 Shift。"
-			if frame<366: return "已弹射命中。关键是撞击后 0.6 秒内重新按下 Shift，长按无法弹射。"
+			if not school.moved: return "破阵舰团已激活。按住 {move_up} 接近右靶，进金圈按 {dash}，准备向左弹射。"
+			if not school.passed(lab): return "松开 {dash}，瞄准左侧新靶，在 0.6 秒内再按 {dash}。"
+			if frame<366: return "已弹射命中。关键是撞击后 0.6 秒内重新按下 {dash}，长按无法弹射。"
 			return School.NOTES[3]
 	return ""
 
@@ -681,9 +674,9 @@ func _trail_meter() -> void:
 	if not lab.trail.segments.is_empty(): remaining = lab.trail.segments.back().durability
 	var ink := GREEN if remaining>0 else GOLD
 	if lab.trail.segments.is_empty() and lab.trail.blocks>0:
-		_center(69,"达成    漂移拦截    × %d"%lab.trail.blocks,27,GOLD)
+		_center(69,L.t("达成    漂移拦截    × %d")%lab.trail.blocks,27,GOLD)
 		return
-	_center(69,"尾迹耐久    %d / %d"%[remaining,TrailRules.DURABILITY],26,ink)
+	_center(69,L.t("尾迹耐久    %d / %d")%[remaining,TrailRules.DURABILITY],26,ink)
 	var start := Vector2(size.x/2-156,87)
 	draw_rect(Rect2(start,Vector2(312,6)),Color("284054"))
 	if remaining>0: draw_rect(Rect2(start,Vector2(312.0*remaining/TrailRules.DURABILITY,6)),ink)
@@ -705,9 +698,9 @@ func _training_meter() -> void:
 	var active := d.pulse>0
 	var y := size.y-(253 if lab.demo else 165)
 	var value := d.pulse/float(Duel.PULSE) if active else d.charge/100.0
-	var text := "超频    %d / 100"%d.charge
-	if active: text = "超频    %.1f 秒"%(d.pulse/60.0)
-	elif d.charge==100: text = "冷却后可超频" if lab.ship.locked else "空格    启动超频"
+	var text := L.t("超频    %d / 100")%d.charge
+	if active: text = L.t("超频    %.1f 秒")%(d.pulse/60.0)
+	elif d.charge==100: text = "冷却后可超频" if lab.ship.locked else "{overdrive}    启动超频"
 	_center(y,text,24,Color("d0b7ff"))
 	var start := Vector2(size.x/2-156,y+16)
 	draw_rect(Rect2(start,Vector2(312,6)),Color("373054"))
@@ -736,47 +729,47 @@ func _training() -> void:
 	var tip := ""
 	match stage:
 		1:
-			goal = "穿过航标    %d / 3"%mini(lab.gate,3)
-			tip = "鼠标转向    W 推进    Shift 冲刺    依次穿过亮起的航标"
+			goal = L.t("穿过航标    %d / 3")%mini(lab.gate,3)
+			tip = "鼠标转向    {move_up} 推进    {dash} 冲刺    依次穿过亮起的航标"
 			if lab.crossings==0:
 				goal = "穿过屏幕边界    0 / 1"
-				tip = "将鼠标移至右侧，按住 W 穿过右边界，从左边界进入。"
+				tip = "将鼠标移至右侧，按住 {move_up} 穿过右边界，从左边界进入。"
 			elif lab.gate>=3:
 				goal = "在停泊圈内停稳"
-				tip = "驶入停泊圈后松开 W 和 Shift。速度低于 35，保持半秒即可停稳。"
+				tip = "驶入停泊圈后松开 {move_up} 和 {dash}。速度低于 35，保持半秒即可停稳。"
 		2:
-			goal = "命中移动靶    %d / %d"%[mini(lab.hits,TARGET_HITS),TARGET_HITS]
-			tip = "鼠标瞄准，按住左键开火。起始能量 90 点，每次命中获得 1 点。"
+			goal = L.t("命中移动靶    %d / %d")%[mini(lab.hits,TARGET_HITS),TARGET_HITS]
+			tip = "鼠标瞄准，按住{fire}开火。起始能量 90 点，每次命中获得 1 点。"
 			if lab.duel.pulse>0:
-				goal = "超频中    ·    命中 %d 次"%lab.hits
+				goal = L.t("超频中    ·    命中 %d 次")%lab.hits
 				tip = "超频期间可以持续开火，主炮不积热。"
 			elif lab.hits>=TARGET_HITS and lab.duel.pulse_ticks==0:
 				goal = "启动超频"
-				tip = "等待主炮冷却后按空格。" if lab.ship.locked else "超频能量已满。按空格启动超频，按住左键持续射击。"
+				tip = "等待主炮冷却后按{overdrive}。" if lab.ship.locked else "超频能量已满。按{overdrive}启动超频，按住{fire}持续射击。"
 		3:
 			var done := completed_drifts()
-			goal = "完成漂移    %d / %d"%[done,DRIFTS]
-			tip = "按 W 提速，快速转向约 60° 并按住 Shift。尾迹消失后计数。"
+			goal = L.t("完成漂移    %d / %d")%[done,DRIFTS]
+			tip = "按 {move_up} 提速，快速转向约 60° 并按住 {dash}。尾迹消失后计数。"
 			if lab.ship.drift_count>done:
 				tip = "最后一段尾迹消散后，自动完成训练。" if lab.ship.drift_count>=DRIFTS else "尾迹消散后计次。多次漂移可连续触发。"
 	if stage>=4:
 		goal = School.GOALS[stage-4]
 		tip = School.TIPS[stage-4]
-		if stage==5 and lab.tick==0: goal = "背对橙靶    /    轻点 Shift"
+		if stage==5 and lab.tick==0: goal = "背对橙靶    /    轻点 {dash}"
 		if stage in [6,7] and not school.moved and not school.passed(lab):
 			if lab.duel.style.counts.has("冲撞"):
 				goal = "未达成精准冲撞    ·    R 重试"
-				tip = "等舰心进入金圈再按 Shift，点火后 0.15 秒内撞中橙靶。"
-			elif stage==7: goal = "精准撞击右靶    /    进圈按 Shift"
+				tip = "等舰心进入金圈再按 {dash}，点火后 0.15 秒内撞中橙靶。"
+			elif stage==7: goal = "精准撞击右靶    /    进圈按 {dash}"
 	if stage==7 and school.moved and not school.passed(lab):
 		var style: Variant = lab.duel.style
 		if style.returning():
 			goal = "弹射中"
 			tip = ""
-		elif style.redirect>=style.now: tip = "松开 Shift，瞄准新靶，再按一次 Shift。"
+		elif style.redirect>=style.now: tip = "松开 {dash}，瞄准新靶，再按一次 {dash}。"
 		else:
 			goal = "未连撞命中    ·    R 重试"
-			tip = "撞击后只有 0.6 秒，先松开 Shift，再瞄准新靶点火。"
+			tip = "撞击后只有 0.6 秒，先松开 {dash}，再瞄准新靶点火。"
 	if stage==4:
 		if lab.ship.drift_count>0 and not lab.ship.perfect_turn and lab.duel.style.now-lab.duel.style.last_drift<102:
 			tip = "这次是普通漂移。点火前速度需达到 400，0.2 秒内转向至少 70°。"
@@ -784,8 +777,8 @@ func _training() -> void:
 		var strip := Rect2(size.x/2-246,90,492,55)
 		LessonPanel.turn_meter(self,lab.ship,stage==4,lab.instruments.visibility_for(strip))
 	if victory_hold>0:
-		goal = "达成    "+TITLES[stage]
-		if stage==2: goal = "超频已启动    ·    命中 %d 次"%lab.hits
+		goal = L.t("达成    ")+L.t(TITLES[stage])
+		if stage==2: goal = L.t("超频已启动    ·    命中 %d 次")%lab.hits
 		tip = ""
 	_center(72,goal,32,GREEN)
 	_center(size.y-87,tip,25,WHITE)
@@ -820,17 +813,17 @@ func _coach() -> void:
 		if school.moved and not school.passed(lab) and lab.duel.style.redirect>=lab.duel.style.now:
 			LessonPanel.target_arrow(self,pilot,point,false)
 	if not demo or lab.lesson==4:
-		var meters := "燃料  %d    /    护盾  %d"%[lab.ship.fuel,lab.duel.shield]
-		if demo or lab.lesson!=4: meters = "速度  %d    /    "%floori(lab.ship.vel.length())+meters
+		var meters := L.t("燃料  %d    /    护盾  %d")%[lab.ship.fuel,lab.duel.shield]
+		if demo or lab.lesson!=4: meters = L.t("速度  %d    /    ")%floori(lab.ship.vel.length())+meters
 		_label(Vector2(50,119),meters,22,MUTED)
 	if not lab.demo:
 		_label(Vector2(size.x-410,66),"半速练习    G 恢复原速" if slow_lesson else "G    切换半速练习",22,GREEN,360,HORIZONTAL_ALIGNMENT_RIGHT)
 	if demo and school.passed(lab):
-		_center(104,"达成    "+School.GOALS[lab.lesson-4],30,GOLD)
+		_center(104,L.t("达成    ")+L.t(School.GOALS[lab.lesson-4]),30,GOLD)
 	if lab.lesson==4:
 		var ink := Chart.GOLD if flame_example else LessonPanel.AIR
-		_label(Vector2(50,165),"当前    "+("彗尾焰流" if flame_example else "双翼尾迹"),26,ink)
-		_label(Vector2(50,205),_swap_hint()+("并重播" if demo else "并重练"),23,WHITE)
+		_label(Vector2(50,165),L.t("当前    ")+L.t("彗尾焰流" if flame_example else "双翼尾迹"),26,ink)
+		_label(Vector2(50,205),_swap_hint()+L.t("并重播" if demo else "并重练"),23,WHITE)
 
 func _style() -> void:
 	var s: Variant = lab.duel.style
@@ -875,10 +868,11 @@ func _style() -> void:
 			draw_line(at-Vector2(3,-3),at+Vector2(3,-3),INK,7,true)
 			draw_line(at-Vector2(3,-3),at+Vector2(3,-3),ink if s.chain>index else Color(MUTED,0.48),4,true)
 		if not dry and lab.lesson:
-			var cue := "已锁定" if armed else "Shift  弹射"
+			var cue := "已锁定" if armed else "{dash}  弹射"
 			if lab.lesson==7 and not armed and not school.passed(lab):
 				var tenths := maxi(1,ceili((s.redirect-s.now)/6.0))
-				cue = "再按 Shift    %.1f 秒"%(tenths*0.1)
+				cue = L.t("再按 {dash}    %.1f 秒")%(tenths*0.1)
+			cue = L.t(cue)
 			var width := font.get_string_size(cue,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x
 			var at := point+Vector2(-width*0.5,-radius-29)
 			if at.y<227 or at.x<18 or at.x+width>size.x-18: at = Vector2(size.x-296,351)
@@ -922,11 +916,13 @@ func _streak(s: Variant) -> void:
 		draw_line(marker+Vector2(-2,4),marker+Vector2(2,-4),Color(WHITE,fade),2.5,true)
 
 func _grade_text(end: Vector2,msg: String,pt: int,ink: Color) -> void:
+	msg = L.t(msg)
 	var at := end-R*font.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x
 	draw_string_outline(font,at,msg,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,5,Color(INK,ink.a))
 	_label(at,msg,pt,ink)
 
 func _draw() -> void:
+	if settings.visible: return
 	if enemies.visible or records.visible or desk.visible or dock.visible or book.visible or bans.visible: return
 	if session.prompt!="":
 		session.draw_prompt()
@@ -955,14 +951,14 @@ func _draw() -> void:
 			_button(0,primary)
 			if can_refit():
 				_button(1,"返港改装")
-				_center(size.y/2+222,"两项均消耗 1 次救援    ·    剩余 %d 次"%lab.campaign.rescues,21,MUTED)
+				_center(size.y/2+222,L.t("两项均消耗 1 次救援    ·    剩余 %d 次")%lab.campaign.rescues,21,MUTED)
 			else: _button(1,"保存并返回标题" if lab.campaign else "返回标题")
 		return
 	if lab.halted or complete:
 		draw_rect(Rect2(Z,size),Color(INK,0.78))
 		if complete:
-			var shortcuts := "R    再练一次"
-			if lab.lesson==4: shortcuts += "          "+_swap_hint()+"并重练"
+			var shortcuts := L.t("R    再练一次")
+			if lab.lesson==4: shortcuts += "          "+_swap_hint()+L.t("并重练")
 			panel.finish(self,lab.lesson,TITLES[lab.lesson],LessonPanel.result(lab),1.0 if lab.steady else clock-panel.stamped_at,shortcuts)
 			_button(0,_next_lesson())
 			_button(1,"返回标题")
@@ -980,6 +976,7 @@ func _draw() -> void:
 			var tip: String = lab.sector.hint()
 			if lab.sector.boss and lab.sector.boss.regalia.left>0:
 				tip = lab.sector.boss.regalia.tip
+			tip = L.t(tip)
 			var pt := 21
 			while pt>16 and font.get_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x>760: pt -= 1
 			_center(origin.y-150,tip,pt,GOLD)
@@ -1002,11 +999,11 @@ func patch_notes() -> void:
 	Chart.glow(self,origin+Vector2(248,69),Vector2(351,92),Color("368fbe26"))
 	draw_rect(Rect2(origin+Vector2(0,28),Vector2(5,77)),Color("81cbd7"))
 	_label(origin+Vector2(55,78),"版本更新日志",42,WHITE)
-	_label(origin+Vector2(364,75),"V %s     /     %s"%[NOTES[notes_page].version, NOTES[notes_page].title],27,GREEN)
+	_label(origin+Vector2(364,75),L.fmt("V %s     /     %s",[NOTES[notes_page].version, NOTES[notes_page].title]),27,GREEN)
 	var switcher := log_switch()
 	var hover := switcher.has_point(get_local_mouse_position())
 	Chart.control(self,switcher,GREEN,false,hover)
-	_label(switcher.position+Vector2(0,36),"←    查看 %s"%NOTES[(notes_page+1)%NOTES.size()].version,23,GREEN if hover else WHITE,switcher.size.x,HORIZONTAL_ALIGNMENT_CENTER)
+	_label(switcher.position+Vector2(0,36),L.t("←    查看 %s")%NOTES[(notes_page+1)%NOTES.size()].version,23,GREEN if hover else WHITE,switcher.size.x,HORIZONTAL_ALIGNMENT_CENTER)
 	var btn := log_close()
 	var lit := btn.has_point(get_local_mouse_position())
 	Chart.control(self,btn,GREEN,false,lit)
@@ -1035,4 +1032,4 @@ func patch_notes() -> void:
 		_label(origin+Vector2(209,y+47),"%02d"%(i+1),21,ink)
 		_label(origin+Vector2(264,y+49),sections[i][0],28,WHITE)
 		for j in 2:
-			_label(origin+Vector2(209,y+90+j*36),sections[i][j+1],22,MUTED)
+			_label(origin+Vector2(209,y+90+j*36),sections[i][j+1],22,MUTED,1240)

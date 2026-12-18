@@ -1,10 +1,12 @@
 extends RefCounted
 
+const L := preload("res://src/ui/FlightText.gd")
+
 const P := preload("res://src/build/Pacts.gd")
 # Displayed values are calculated from the current pact definitions.
 const TEXT := [
 	["每次积热增加热量上限的 5%，达到 75% 后每次增加 4 点，并进入过载，主炮射速提高 {0}%，伤害提高 {1}%。满热后可继续开火 {2} 秒，随后锁定并冷却。满热期间无法散热，每秒消耗 {3} 点护盾，不足时消耗护甲，至少保留 1 点。消耗会重置回盾等待，无法支付时立即锁定。", "满热时可持续开火。停火期间每秒消耗降至 {1} 点，连续停火 {0} 秒后解除满热并开始散热。重新开火会重置计时并恢复原消耗。"],
-	["有盾撞击造成（护盾上限 40% + 撞击前护盾 60%）× {0}% 的伤害，受到的撞击伤害降低 {1}%。冲刺撞击免疫撞伤并回复护盾上限 8% 的护盾（精准冲撞改为回复 12%，回盾冷却 0.8 秒）。弹开后 0.6 秒内再按 Shift 可满速定向弹射，连续冲撞最多 5 段。", "护盾上限增加 {0} 点，相当于护甲上限的 25%。"],
+	["有盾撞击造成（护盾上限 40% + 撞击前护盾 60%）× {0}% 的伤害，受到的撞击伤害降低 {1}%。冲刺撞击免疫撞伤并回复护盾上限 8% 的护盾（精准冲撞改为回复 12%，回盾冷却 0.8 秒）。弹开后 0.6 秒内再按 {dash} 可满速定向弹射，连续冲撞最多 5 段。", "护盾上限增加 {0} 点，相当于护甲上限的 25%。"],
 	["非超频期间主炮命中获得 3 点超频能量。超频能量充满后启动超频持续 8 秒，期间主炮射速额外提高 {0}%，伤害提高 {1}%（同类加成相加）。", "超频能量达到 25 点即可提前启动，主动结束时按剩余时间折算返还超频能量。能量耗尽后每秒消耗 10 点护盾维持超频（不足时改扣护甲，至少保留 1 点护甲），最多续时 3 秒；支付后 1 秒内暂停自然回盾。"],
 	["主炮命中时对目标施加 1 层刻痕，每层每 0.5 秒造成 {0} 点持续伤害，持续 10 秒，最多叠加 10 层。再次施加刻痕时刷新所有层数的持续时间。", "尾迹每次造成伤害也会施加 1 层刻痕。每层刻痕伤害提高 30%（已计入数值，每 0.5 秒造成 {0} 点伤害）。"],
 	["漂移尾迹变为向外扩张的焰流，每次造成尾迹伤害 {0}% 的基础伤害，直至耐久耗尽或飞出屏幕。普通漂移产生的焰流最终伤害提高 25%，完美漂移改为提高 55%（二者不叠加）。同一敌舰在 1.6 秒内受到 4 次焰流伤害时触发尾迹聚爆，对该目标额外造成 240% 尾迹伤害，对周围敌舰造成一半伤害。", "焰流伤害提高 5%。冲刺点火也会释放焰流，但不会触发漂移相关效果。"],
@@ -35,10 +37,10 @@ static func etch_readout(build: P) -> String:
 	if not build.active(P.ETCH): return ""
 	var tick := roundi(build.tick_damage()*P.ETCH_LIMIT)
 	var rate := roundi(60.0/P.BASE_INTERVAL)
-	var text := "%d 层刻痕    每次 %d    每秒 %d"%[P.ETCH_LIMIT,tick,tick*rate]
+	var text := L.t("%d 层刻痕    每次 %d    每秒 %d")%[P.ETCH_LIMIT,tick,tick*rate]
 	if build.etch_interval<P.BASE_INTERVAL:
 		var full := roundi(60.0/build.etch_interval)
-		text += "    ·    满盾时每秒 %d（%d 次）"%[tick*full,full]
+		text += L.t("    ·    满盾时每秒 %d（%d 次）")%[tick*full,full]
 	return text
 
 static func describe(build: P,t: int) -> Array[String]:
@@ -85,4 +87,4 @@ static func describe(build: P,t: int) -> Array[String]:
 			P.COOL: second = [pct(p.no_heat)]
 			P.FUEL: second = [pct(1-p.cost)]
 			P.WAVE: second = [pct(p.immune)]
-	return [TEXT[t][0].format(first),TEXT[t][1].format(second)]
+	return [L.t(TEXT[t][0]).format(first),L.t(TEXT[t][1]).format(second)]

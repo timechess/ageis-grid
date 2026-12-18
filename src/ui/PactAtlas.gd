@@ -1,5 +1,7 @@
 extends RefCounted
 
+const L := preload("res://src/ui/FlightText.gd")
+
 # A tier is a horizontal orbit. Sparse major factions have room for
 # secondary crests, dense minor factions keep the same six baselines.
 const Run := preload("res://src/campaign/DockRun.gd")
@@ -30,8 +32,8 @@ static func draw(d: Control, t: int) -> void:
 	d.hangar.console(Rect2(716,64,1112,952),GOLD,true)
 	_description(d,r,t,tone)
 	d.label(762,144,"本局货池",32,WHITE)
-	d.label(924,142,"%d 款"%total,21,DIM)
-	d.label(1244,141,"商店 %d 阶"%r.tier,21,ICE)
+	d.label(924,142,L.t("%d 款")%total,21,DIM)
+	d.label(1244,141,L.t("商店 %d 阶")%r.tier,21,ICE)
 	Chart.flare(d,Vector2(1436,133),8,GOLD)
 	d.label(1454,141,"持有",20,GOLD)
 	d.btn(1620,99,148,54,"关闭  Esc","close",DIM)
@@ -44,7 +46,7 @@ static func draw(d: Control, t: int) -> void:
 		d.hangar.rule(734,y-68,1060,Color(INK,0.85))
 		d.hangar.tick(Vector2(778,y-68),4,6,color)
 		d.hangar.flush()
-		d.mid(743,y+3,104,"%d 阶"%(j+1),24,color)
+		d.mid(743,y+3,104,L.t("%d 阶")%(j+1),24,color)
 		d.rank_marks(768,y+19,j+1,color)
 		if not open:
 			d.draw_arc(Vector2(796,y-41),6,PI,TAU,14,color,2.4,true)
@@ -72,10 +74,10 @@ static func _description(d: Control, r: Run, t: int, tone: Color) -> void:
 		if hot: Chart.glow(d,arrow,Vector2(41,56),Color(tone,0.36))
 		Chart.chevron(d,arrow+Vector2(side*6,0),side*14,tone if hot else DIM,3)
 	d.mid(x,367,528,P.NAMES[t],37,WHITE)
-	var status := "%d 件"%p.pieces[t]
-	if t not in [P.SEAT,P.SOLO]: status += "    ·    %d 层"%p.layers[t]
-	if t in r.bans: status += "    ·    限池"
-	if t<6 and p.active(P.SEAT): status += "    ·    荣誉席位"
+	var status := L.t("%d 件")%p.pieces[t]
+	if t not in [P.SEAT,P.SOLO]: status += L.t("    ·    %d 层")%p.layers[t]
+	if t in r.bans: status += L.t("    ·    限池")
+	if t<6 and p.active(P.SEAT): status += L.t("    ·    荣誉席位")
 	d.mid(x,411,528,status,22,tone)
 	var effects: Array = d.faction_summary(t)
 	var y := 482
@@ -83,7 +85,7 @@ static func _description(d: Control, r: Run, t: int, tone: Color) -> void:
 		var enabled := p.active(t) if not j else p.advanced(t)
 		var accent := (tone if not j else GOLD) if enabled else DIM
 		var cap := p.required(t,j==1)
-		d.label(x,y,("%d 件激活" if not j else "%d 件进阶")%cap,23,accent)
+		d.label(x,y,L.t("%d 件激活" if not j else "%d 件进阶")%cap,23,accent)
 		for k in cap:
 			var lit := enabled or (k<p.pieces[t] and t!=P.SOLO)
 			d.hangar.tick(Vector2(x+136+k*18,y-9),6,8,accent if lit else INK)

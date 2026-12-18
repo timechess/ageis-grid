@@ -1,5 +1,6 @@
-
 extends Node2D
+
+const L := preload("res://src/ui/FlightText.gd")
 
 const Sector := preload("res://src/combat/Sector.gd")
 const Z := Vector2.ZERO
@@ -442,7 +443,7 @@ func paint() -> void:
 			ring(here,r+10+d.intro,AMBER,2,0,TAU*scale_in+0.001)
 			if not u.parent:
 				pen.flush()
-				draw_string(FONT,here+Vector2(-125,r+44),Sector.Stats.caption(u.k),HORIZONTAL_ALIGNMENT_CENTER,250,23,WHITE)
+				L.draw(self,FONT,here+Vector2(-125,r+44),Sector.Stats.caption(u.k),HORIZONTAL_ALIGNMENT_CENTER,250,23,WHITE)
 		else:
 			var p := here+Vector2(-r*0.72,r+14)
 			pen.edge(p,p+X*r*1.44,INK,7)

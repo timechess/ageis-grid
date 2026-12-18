@@ -1,5 +1,7 @@
 extends Control
 
+const L := preload("res://src/ui/FlightText.gd")
+
 const Chart := preload("StarChart.gd")
 const Plate := preload("ModulePlate.gd")
 const ModuleArt := preload("ModuleArt.gd")
@@ -42,8 +44,8 @@ const LESSONS := [
 		[Rect2(1501,782,365,64),"查看档案","点击按钮或右键对照普通与精锐。点「术语释义」可查完美漂移的条件。"]]],
 	["管理市场",FROZEN,[
 		[Rect2(597,97,188,68),"商店升阶","每次休整最多升阶一次。高阶商店可出售更高阶的插件，达到 3 阶和 5 阶时各增加一个货位。"],
-		[Rect2(1182,97,118,68),"冻结货架   F","结冰的未售商品保留至下次休整。再次按 F 可解冻。手动刷新会解除冻结。"],
-		[Rect2(1300,97,164,68),"刷新商品   R","通常花费 1 资金，优先消耗免费次数。订单优先上架，剩余货位随机填充。"]]],
+		[Rect2(1182,97,118,68),"冻结货架   {freeze}","结冰的未售商品保留至下次休整。再次按 {freeze} 可解冻。手动刷新会解除冻结。"],
+		[Rect2(1300,97,164,68),"刷新商品   {roll}","通常花费 1 资金，优先消耗免费次数。订单优先上架，剩余货位随机填充。"]]],
 	["舰体装配",FIT,[
 		[Rect2(358,823,1105,156),"货舱","拖到舰体槽即可装配或交换。货舱中的幸运签、分红、共研也计件。只有注明货舱有效的插件能在货舱发动。"],
 		[Rect2(1064,528,402,135),"部位与搭档","每个部位有两个槽。另一格的生效插件就是搭档。重复装配的同款只生效一件。"],
@@ -169,10 +171,10 @@ func handle(event: InputEvent) -> void:
 			flip(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
 
 func label(x: float,y: float,s: String,sz := 24,c := TEXT,w := -1.0,align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	draw_string(FONT,Vector2(x,y),s,align,w,sz,c)
+	L.draw(self,FONT,Vector2(x,y),s,align,w,sz,c)
 
 func para(x: float,y: float,w: float,s: String,sz := 24,c := TEXT) -> void:
-	draw_multiline_string(FONT,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_LEFT,w,sz,-1,c,TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE)
+	draw_multiline_string(FONT,Vector2(x,y),L.t(s),HORIZONTAL_ALIGNMENT_LEFT,w,sz,-1,c,TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE)
 
 func button(x: float,y: float,w: float,s: String,key: String,on := false) -> void:
 	var rect := Rect2(x,y,w,60)
@@ -210,15 +212,15 @@ func _draw() -> void:
 	var limited := modules and filter>=0
 	var total := DATA.size()-1
 	var count := "%d / %d"%[items.size(),total] if limited else str(total)
-	button(478,47,208,"插件    "+count,"modules",modules)
+	button(478,47,208,L.t("插件    ")+count,"modules",modules)
 	if limited:
 		var tone := Color(EffectText.ACCENT[filter])
 		badge(filter,733,56,42)
 		label(789,87,P.NAMES[filter],24,tone.lerp(TEXT,0.37))
 		button(921,47,198,"显示全部  ×","modules")
 	if modules:
-		var hint := "←  →   翻页     ·     " if items.size()>PER_PAGE else ""
-		label(1190 if limited else 737,87,hint+"Tab   返回阵营",21,DIM)
+		var hint := L.t("←  →   翻页     ·     ") if items.size()>PER_PAGE else ""
+		label(1190 if limited else 737,87,hint+L.t("Tab   返回阵营"),21,DIM)
 	else:
 		label(737,87,"←  →   切换阵营     ·     Tab   查看插件",21,DIM)
 	var col := ModuleArt.primary(selected,DATA[selected].tags) if modules else Color(EffectText.ACCENT[faction])
@@ -320,7 +322,7 @@ func lesson_page() -> void:
 		zones.append([box,"slide "+str(i)])
 		draw_rect(Rect2(box.position+Vector2(0,20),Vector2(45,6)),MINT if i==page else EDGE)
 	label(460,1005,"%02d  /  %02d"%[page+1,LESSONS.size()],23,DIM)
-	label(682,1005,"← →    翻页        Enter    "+("完成教程" if page==LESSONS.size()-1 else "下一页"),22,DIM)
+	label(682,1005,L.t("← →    翻页        Enter    ")+L.t("完成教程" if page==LESSONS.size()-1 else "下一页"),22,DIM)
 	if page>0: button(1390,963,206,"上一页","prev")
 	button(1615,963,238,"完成教程" if page==LESSONS.size()-1 else "下一页   →","next",true)
 
@@ -346,19 +348,19 @@ func pact_page() -> void:
 		if t<6: Chart.glow(self,Vector2(x+57,y+63),Vector2(77,63),Color(accent,0.12))
 		badge(t,x+18,y+24,78)
 		label(x+117,y+57,P.NAMES[t],25)
-		var tag := "大阵营" if t<6 else "小阵营"
-		var threshold := "%d 件"%P.FIRST[t]
-		if P.SECOND[t]: threshold = "%d / %d 件"%[P.FIRST[t],P.SECOND[t]]
-		label(x+117,y+92,tag+"   ·   "+threshold,19,accent.lerp(DIM,0.53))
+		var tag := L.t("大阵营" if t<6 else "小阵营")
+		var threshold := L.t("%d 件")%P.FIRST[t]
+		if P.SECOND[t]: threshold = L.t("%d / %d 件")%[P.FIRST[t],P.SECOND[t]]
+		label(x+117,y+92,tag+"   ·   "+threshold,19,accent.lerp(DIM,0.53),184)
 	badge(faction,1654,214,120)
 	label(1120,250,P.NAMES[faction],40)
-	var category := "大阵营" if faction<6 else "小阵营"
-	if faction<6: category += "   ·   "+preload("BanPanel.gd").METHODS[faction]
-	else: category += "   ·   %d 款关联插件"%DATA.slice(1).filter(func(d: Dictionary) -> bool: return faction in d.tags).size()
+	var category := L.t("大阵营" if faction<6 else "小阵营")
+	if faction<6: category += "   ·   "+L.t(preload("BanPanel.gd").METHODS[faction])
+	else: category += L.t("   ·   %d 款关联插件")%DATA.slice(1).filter(func(d: Dictionary) -> bool: return faction in d.tags).size()
 	label(1121,298,category,22,DIM)
 	if faction not in [P.SOLO,P.SEAT]:
 		button(1119,333,95,"-","less")
-		button(1226,333,233,"预览   %d 层"%layers,"zero")
+		button(1226,333,233,L.t("预览   %d 层")%layers,"zero")
 		button(1471,333,95,"+","more")
 		label(1590,381,"每次 25 层",20,DIM)
 	for j in 2:
@@ -366,7 +368,7 @@ func pact_page() -> void:
 		var y := 467+j*228
 		var c := GOLD if j else MINT
 		draw_line(Vector2(1122,y-21),Vector2(1122,y+1),c,3.5)
-		label(1137,y,("%d 件进阶"%P.SECOND[faction]) if j else ("%d 件激活"%P.FIRST[faction]),23,c)
+		label(1137,y,(L.t("%d 件进阶")%P.SECOND[faction]) if j else (L.t("%d 件激活")%P.FIRST[faction]),23,c)
 		var sz := pact_font(effects[j])
 		var lines: PackedStringArray = EffectText.effect_lines(effects[j],681,sz)
 		for i in lines.size():
@@ -398,7 +400,7 @@ func transfer_chart() -> void:
 		var accent := Color(EffectText.ACCENT[t])
 		draw_circle(p,37,BG)
 		# Break the orbit behind each caption, particularly at the sides.
-		var caption_width := EffectText.text_width(P.NAMES[t],21)+14
+		var caption_width := EffectText.text_width(L.t(P.NAMES[t]),21)+14
 		draw_rect(Rect2(p.x-caption_width*0.5,p.y+33,caption_width,30),BG)
 		if lit:
 			Chart.glow(self,p,Vector2(81,75),Color(accent,0.34))
@@ -420,13 +422,20 @@ func module_page() -> void:
 		var accent := ModuleArt.primary(n,d.tags)
 		index_art.entry(rect,accent,selected==n,rect.has_point(pointer),d.tier)
 		art.paint(self,offset,n,Vector2(x+61,y+65),104,d.tags)
-		label(x+120,y+58,d.name,25)
+		label(x+120,y+58,d.name,25,TEXT,181)
 		var part: String = "消耗" if d.get("instant",false) else PART[d.part]
-		label(x+120,y+95,"%d 阶"%d.tier,21,GOLD if d.tier>=5 else Color("ccdae7"))
-		label(x+172,y+95,part,21,Color("ccdae7"))
-		Plate.seal(self,Vector2(x+232,y+87),d.kind,accent)
-		label(x+248,y+95,d.kind,21,accent.lerp(TEXT,0.55))
-	label(68,989,"全部插件" if filter<0 else P.NAMES[filter]+"    ·    %d 件"%items.size(),24,MINT)
+		var metal := Color("ccdae7")
+		if L.english:
+			label(x+120,y+95,"T%d"%d.tier,19,GOLD if d.tier>=5 else metal)
+			label(x+155,y+95,part,18,metal,68)
+			Plate.seal(self,Vector2(x+235,y+88),d.kind,accent)
+			label(x+249,y+95,d.kind,17,accent.lerp(TEXT,0.55),56)
+		else:
+			label(x+120,y+95,L.t("%d 阶")%d.tier,21,GOLD if d.tier>=5 else metal)
+			label(x+172,y+95,part,21,metal)
+			Plate.seal(self,Vector2(x+232,y+87),d.kind,accent)
+			label(x+248,y+95,d.kind,21,accent.lerp(TEXT,0.55))
+	label(68,989,"全部插件" if filter<0 else L.t(P.NAMES[filter])+L.t("    ·    %d 件")%items.size(),24,MINT)
 	if items.size()>PER_PAGE:
 		button(480,950,158,"上一页","prev")
 		label(677,989,"%02d / %02d"%[page+1,ceili(items.size()/float(PER_PAGE))],23)
@@ -439,7 +448,7 @@ func module_page() -> void:
 	var instant: bool = d.get("instant",false)
 	var kind := "消耗" if instant else str(PART[d.part])
 	var secondary := "   ·   即时使用" if instant else ("   ·   货舱有效" if d.cargo else "")
-	label(1120,298,"%d 阶   ·   %s   ·   %s"%[d.tier,kind,d.kind]+secondary,22,Color("ccdae7"))
+	label(1120,298,L.fmt("%d 阶   ·   %s   ·   %s",[d.tier,kind,d.kind])+L.t(secondary),22,Color("ccdae7"))
 	if d.tags.is_empty(): label(1120,383,"上架时随机获得一个阵营",21,GOLD)
 	for i: int in d.tags.size():
 		var t: int = d.tags[i]
@@ -448,7 +457,7 @@ func module_page() -> void:
 		zones.append([hit,"tag "+str(t)])
 		Chart.tab(self,hit,Color(EffectText.ACCENT[t]),false,hit.has_point(pointer))
 		badge(t,x+8,355,37)
-		label(x+51,383,P.NAMES[t],19)
+		label(x+51,383,P.NAMES[t],19,TEXT,108)
 	var limit := EffectText.limits(d)
 	for i in (1 if instant else 2):
 		var y := 458+i*163
@@ -476,8 +485,8 @@ func module_page() -> void:
 		label(1648,divider-4,"生效说明" if show_terms else "术语释义",20,MINT,150,HORIZONTAL_ALIGNMENT_CENTER)
 	if show_terms:
 		for i in names.size():
-			label(1120,divider+36+i*29,names[i],19,MINT)
-			label(1224,divider+36+i*29,EffectText.TERMS[names[i]],19,TEXT)
+			label(1120,divider+36+i*29,names[i],19,MINT,122 if L.english else 102)
+			label(1255 if L.english else 1224,divider+36+i*29,EffectText.TERMS[names[i]],19,TEXT,548 if L.english else 577)
 	else:
 		var notes := EffectText.effect_lines(EffectText.rule_text(d),680,22)
 		for i in notes.size(): label(1120,divider+43+i*32,notes[i],22,Color("d3e1ec"))

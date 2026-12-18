@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2268" height="360" viewBox="0 0 756 120">
+  <!-- The A carries the same navigation star as the Chinese mark. -->
+  <defs>
+    <linearGradient id="metal" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="96">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".51" stop-color="#f1fcff"/>
+      <stop offset=".55" stop-color="#daeff8"/>
+      <stop offset="1" stop-color="#a6daef"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(23 12) skewX(-11)" fill="url(#metal)" fill-rule="evenodd">
+    <path d="M0 96 31 0H61L91 96H70L46 18 21 96Z"/>
+    <path fill="#63ffed" d="M46 45 50 62 65 67 50 71 46 89 42 71 27 67 42 62Z"/>
+    <path transform="translate(101)" d="M0 0H76L71 18H20V77H76L71 96H0ZM25 39H67L62 56H25Z"/>
+    <path transform="translate(186)" d="M0 16 16 0H80L75 18H25L20 23V73L25 78H60V57H32L37 40H80V96H16L0 80Z"/>
+    <path transform="translate(280)" d="M0 0H21V96H0Z"/>
+    <path transform="translate(315)" d="M0 16 16 0H80L75 18H24L20 22V38H65L80 53V80L64 96H0L5 78H56L60 74V56H15L0 41Z"/>
+    <path transform="translate(432)" d="M0 16 16 0H80L75 18H25L20 23V73L25 78H60V57H32L37 40H80V96H16L0 80Z"/>
+    <path transform="translate(526)" d="M0 0H64L80 16V46L65 61H57L84 96H59L27 52V44H55L60 39V23L55 18H20V96H0Z"/>
+    <path transform="translate(621)" d="M0 0H21V96H0Z"/>
+    <path transform="translate(656)" d="M0 0H49L72 23V73L49 96H0ZM20 18V78H41L52 67V29L41 18Z"/>
+  </g>
+</svg>

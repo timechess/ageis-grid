@@ -19,11 +19,16 @@ var dirty := false
 
 func open(directory := "user://") -> void:
 	prefix = directory.path_join("voyage-"+version)
-	# The 0.7.1 patch keeps the checkpoint schema and every card ID.
-	# A current save, even a broken one, must never resurrect a retired run.
+	# These builds share the checkpoint schema and every card ID. Even a
+	# broken generation must not resurrect a run from an older version.
 	var source := version
-	if version=="0.7.1" and not FileAccess.file_exists(path(0)) and not FileAccess.file_exists(path(1)):
-		source = "0.7.0"
+	var compatible := ["0.8.0","0.7.1","0.7.0"]
+	if version in compatible:
+		for candidate: String in compatible.slice(compatible.find(version)):
+			var base := directory.path_join("voyage-"+candidate)
+			if FileAccess.file_exists(path(0,base)) or FileAccess.file_exists(path(1,base)):
+				source = candidate
+				break
 	var from_prefix := directory.path_join("voyage-"+source)
 	var best := {}
 	var broken := false

@@ -283,8 +283,8 @@ func hint() -> String:
 		return "钟芯脉冲    ·    青色环带避开钟芯和秒针"
 	if second_hand and second_hand.age<second_hand.windup+second_hand.duration:
 		return "星弹停住时秒针会反扫，切进青色内圈"
-	if mirror_in>0: return "边界即将反弹    ·    "+advice
+	if mirror_in>0: return L.t("边界即将反弹    ·    ")+L.t(advice)
 	if sealed and pending>=core.hp: return "破塔结清伤害，或撑到最后一响"
 	if action=="midnight" and not sealed: return "钟芯暴露，留意最后一道回波"
-	if chime>0 and toll>0: return "第 %02d 响    ·    "%toll+advice
+	if chime>0 and toll>0: return L.t("第 %02d 响    ·    ")%toll+L.t(advice)
 	return super.hint()

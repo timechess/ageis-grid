@@ -1,7 +1,10 @@
 extends RefCounted
 
+const L := preload("res://src/ui/FlightText.gd")
+
 const UI := preload("StarChart.gd")
 const MARK := preload("res://assets/Wordmark.svg")
+const MARK_EN := preload("res://assets/WordmarkEN.svg")
 const R := Vector2.RIGHT
 const D := Vector2.DOWN
 const TEXT := UI.WHITE
@@ -21,11 +24,9 @@ static func button(size: Vector2,i: int,row: int,saved: bool) -> Rect2:
 	if i==7: return Rect2(p+Vector2(396,0),Vector2(166,94))
 	return Rect2(p+Vector2((row%2)*292,124+(row/2-1)*83),Vector2(270,70))
 
-static func options(size: Vector2,i: int) -> Rect2:
-	return Rect2(offset(size)+Vector2(211+i*193,938),Vector2(179,57))
+static func options(size: Vector2) -> Rect2:
+	return Rect2(offset(size)+Vector2(213,929),Vector2(562,68))
 
-# Small, literal line symbols for secondary actions. Their shared origins keep
-# labels aligned even while the selection bracket moves.
 static func icon(c: CanvasItem,p: Vector2,i: int,col: Color) -> void:
 	c.draw_set_transform(p)
 	match i:
@@ -70,16 +71,6 @@ static func icon(c: CanvasItem,p: Vector2,i: int,col: Color) -> void:
 		9:
 			c.draw_arc(Vector2.ZERO,13,-PI*0.32,PI*1.32,36,col,2.5,true)
 			c.draw_line(-D*16,Vector2.ZERO,col,2.6,true)
-		10:
-			c.draw_polyline(PackedVector2Array([Vector2(-12,-4),Vector2(-6,-4),Vector2(1,-11),Vector2(1,11),Vector2(-6,4),Vector2(-12,4),Vector2(-12,-4)]),col,2,true)
-			for k in 2: c.draw_arc(Vector2.ZERO,7+k*5,-0.76,0.76,16,col,2,true)
-		11:
-			c.draw_polyline(PackedVector2Array([Vector2(-6,7),Vector2(-6,-8),Vector2(10,-12),Vector2(10,4)]),col,2.5,true)
-			for k in 2: c.draw_circle(Vector2(-9+k*16,7-k*3),4.4,col)
-		12:
-			UI.flare(c,Vector2(3,-1),10,col)
-			UI.flare(c,Vector2(-10,7),4,col)
-			c.draw_line(Vector2(-11,-5),Vector2(-5,-11),col,1.8,true)
 	c.draw_set_transform(Vector2.ZERO)
 
 static func navigation(c: Control,b: Rect2,i: int,active: bool,clock: float,progress: String) -> void:
@@ -109,30 +100,23 @@ static func navigation(c: Control,b: Rect2,i: int,active: bool,clock: float,prog
 	else:
 		c.draw_line(p+D*b.size.y,b.end,Color("30495f"),1.3,true)
 	icon(c,p+Vector2(30 if special else 34,y),i,ink if active else Color("84b7ce"))
-	UI.label(c,p+Vector2(57 if special else 74,y+9),LABELS[i],25 if special else 27,ink)
-
-static func draw_options(c: Control,b: Rect2,i: int,name: String,value: String,active: bool) -> void:
-	var ink := MINT if active else DIM
-	if active: UI.plate(c,b,Color("103447"),ink,7)
-	var p := b.position
-	icon(c,p+Vector2(18,29),10+i,ink)
-	UI.label(c,p+Vector2(42,36),name,21,ink)
-	UI.label(c,p+Vector2(0,36),value,21,MINT if value!="关" else DIM,b.size.x-17,HORIZONTAL_ALIGNMENT_RIGHT)
-	if i<2: c.draw_line(b.end+Vector2(6,-41),b.end+Vector2(6,-16),UI.LINE,1.6,true)
+	UI.label(c,p+Vector2(57 if special else 74,y+9),LABELS[i],25 if special else 27,ink,b.size.x-(69 if special else 108))
 
 static func brand(c: Control) -> void:
 	var p := offset(c.size)+Vector2(209,217)
 	UI.glow(c,p+Vector2(280,79),Vector2(486,174),Color("388dd02d"))
-	c.draw_texture_rect(MARK,Rect2(p+Vector2(0,6),Vector2(584,145)),false,Color("17537894"))
-	c.draw_texture_rect(MARK,Rect2(p,Vector2(584,145)),false)
+	var mark := MARK_EN if L.english else MARK
+	var bounds := Rect2(p+Vector2(-3,23),Vector2(592,94)) if L.english else Rect2(p,Vector2(584,145))
+	c.draw_texture_rect(mark,Rect2(bounds.position+D*6,bounds.size),false,Color("17537894"))
+	c.draw_texture_rect(mark,bounds,false)
 	var y := p.y-39
 	var at := Vector2(p.x+24,y-9)
 	c.draw_arc(at,15,-1.06,4.10,36,ICE,1.8,true)
 	c.draw_line(at+Vector2(-22,11),at+Vector2(21,-11),ICE,1.7,true)
 	UI.flare(c,at,10,MINT)
-	UI.label(c,Vector2(p.x+60,y),"A E G I S    /    G R I D",23,ICE)
-	c.draw_line(Vector2(p.x+306,y-8),Vector2(p.x+402,y-8),Color("41768b"),1.5,true)
-	UI.label(c,Vector2(p.x+420,y),"试玩版   "+str(ProjectSettings.get_setting("application/config/version")),21,DIM,144,HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.label(c,Vector2(p.x+60,y),"星   轨   协   议" if L.english else "A E G I S    /    G R I D",23,ICE)
+	c.draw_line(Vector2(p.x+(246 if L.english else 306),y-8),Vector2(p.x+402,y-8),Color("41768b"),1.5,true)
+	UI.label(c,Vector2(p.x+420,y),L.t("试玩版   ")+str(ProjectSettings.get_setting("application/config/version")),21,DIM,144,HORIZONTAL_ALIGNMENT_RIGHT)
 
 static func astrolabe(c: Control,center: Vector2,t: float) -> void:
 	UI.glow(c,center,Vector2(442,419),Color("02101fdf"))

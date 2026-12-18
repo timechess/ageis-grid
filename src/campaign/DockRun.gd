@@ -1,5 +1,7 @@
 extends RefCounted
 
+const L := preload("res://src/ui/FlightText.gd")
+
 const P := preload("res://src/build/Pacts.gd")
 const DATA := preload("res://src/build/Modules.gd").DATA
 const PART := ["武器","引擎","护盾","核心","货舱"]
@@ -446,13 +448,13 @@ func dispatch(n: int, target: int) -> void:
 	if n not in [28,73,82] or target not in dispatch_targets(n): return
 	if config.get(n,-1)==target:
 		config.erase(n)
-		note = DATA[n].name+"    已取消指定"
+		note = L.t(DATA[n].name)+L.t("    已取消指定")
 		return
 	config[n] = target
 	if n==28:
-		note = "已预订 %s    ·    下次刷新上架，购买另付资金"%DATA[at(target)].name
+		note = L.t("已预订 %s    ·    下次刷新上架，购买另付资金")%L.t(DATA[at(target)].name)
 	else:
-		note = "%s    ·    %s    ·    下次付费刷新生效"%[DATA[n].name,P.NAMES[target]]
+		note = L.fmt("%s    ·    %s    ·    下次付费刷新生效",[DATA[n].name,P.NAMES[target]])
 
 func _queue_copy(manual: bool) -> int:
 	if not manual or not config.has(28): return 0
@@ -518,7 +520,7 @@ func cash(n: int, amount: int) -> void:
 func stage_name(id: int) -> String:
 	var slot := Voyage.BOSS.find(id)
 	if slot<0 or slot>=schedule.size(): return Voyage.NAMES[id]
-	return ("终焉 · " if id==15 else "")+Voyage.Stats.ROWS[schedule[slot]][Voyage.Stats.NAME]
+	return (L.t("终焉 · ") if id==15 else "")+L.t(Voyage.Stats.ROWS[schedule[slot]][Voyage.Stats.NAME])
 
 func enter() -> void:
 	if locked_port() or wave>=15 or pending.size(): return
@@ -527,7 +529,7 @@ func enter() -> void:
 	changes.clear()
 	for t in opening.size():
 		var diff := p.layers[t]-opening[t]
-		if diff>0: changes.append("%s +%d"%[P.NAMES[t],diff])
+		if diff>0: changes.append(L.fmt("%s +%d",[P.NAMES[t],diff]))
 	opening = p.layers.duplicate()
 	wave += 1
 	if schedule.is_empty(): schedule = Voyage.draw_bosses(fleet_rng)
@@ -594,14 +596,15 @@ func refresh() -> void:
 	refill(true,paid)
 	var result := PackedStringArray()
 	if copy:
-		result.append("复铸上架  "+DATA[copy].name if 28 in receipts.values() else "复铸未上架，凭证保留")
+		result.append(L.t("复铸上架  ")+L.t(DATA[copy].name) if 28 in receipts.values() else "复铸未上架，凭证保留")
 	if directed:
 		var count := receipts.values().count(82)
-		if count: result.append("定向上架 %d 款"%count)
+		if count: result.append(L.t("定向上架 %d 款")%count)
 		elif not paid: result.append("免费刷新，保留定向")
 		elif config[82] not in dispatch_targets(82): result.append("定向暂停，阵营未激活")
 		else: result.append("定向无库存或空位，凭证保留")
-	if 21 in receipts.values(): result.append("留货 %d 件"%receipts.values().count(21))
+	if 21 in receipts.values(): result.append(L.t("留货 %d 件")%receipts.values().count(21))
+	for i in result.size(): result[i] = L.t(result[i])
 	note = "    ·    ".join(result)
 
 func upgrade() -> void:
@@ -704,7 +707,7 @@ func transfer(j: int, i: int) -> bool:
 	var t: int = badges[j]
 	if not add_badge(i,t): return false
 	take_offer(j,paid)
-	note = "%s 已追加 %s"%[DATA[at(i)].name,P.NAMES[t]]
+	note = L.fmt("%s 已追加 %s",[DATA[at(i)].name,P.NAMES[t]])
 	return true
 
 func buy(j: int) -> void:

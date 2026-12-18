@@ -1,5 +1,7 @@
 extends RefCounted
 
+const L := preload("res://src/ui/FlightText.gd")
+
 const Stats := preload("res://src/enemies/EnemyStats.gd")
 const Ordeals := preload("Ordeals.gd")
 const BOSS := [4,8,14,15]
@@ -45,8 +47,8 @@ static func draw_bosses(rng: RandomNumberGenerator) -> Array:
 	return result
 
 func title() -> String:
-	if endless: return "无尽  %02d"%endless + ("    "+Stats.ROWS[boss_key][Stats.NAME] if boss_key!="" else "")
-	if boss_key!="": return ("终焉 · " if enhanced else "")+Stats.ROWS[boss_key][Stats.NAME]
+	if endless: return L.t("无尽  %02d")%endless + ("    "+L.t(Stats.ROWS[boss_key][Stats.NAME]) if boss_key!="" else "")
+	if boss_key!="": return (L.t("终焉 · ") if enhanced else "")+L.t(Stats.ROWS[boss_key][Stats.NAME])
 	return NAMES[id]
 
 func scaled(base: float) -> int:

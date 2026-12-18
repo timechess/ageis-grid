@@ -1,4 +1,6 @@
 extends RefCounted
+
+const L := preload("res://src/ui/FlightText.gd")
 # A draft is part of a completed boss battle. Cards are not held in the
 # warehouse until committed. During a draft no other stock actions are legal.
 const TIER := {4:3,8:5,14:6}
@@ -25,14 +27,15 @@ func collect_funds() -> int:
 
 static func text(choice: Dictionary) -> String:
 	var k: int = choice.kind
-	return "敌方%s%s %d%%"%[TERMS[k],"降低" if k==2 else "提高",choice.percent]
+	if L.english and k==2: return L.t("敌方非暴露时受到的伤害降低 %d%%")%choice.percent
+	return L.fmt("敌方%s%s %d%%",[TERMS[k],"降低" if k==2 else "提高",choice.percent])
 
 func summary() -> String:
 	if history.is_empty(): return "尚无苦难"
 	var effects := PackedStringArray()
-	if hull>1: effects.append("耐久+%.1f%%"%[(hull-1)*100])
-	if power>1: effects.append("伤害+%.1f%%"%[(power-1)*100])
-	if received<1: effects.append("非暴露减伤%.1f%%"%[(1-received)*100])
+	if hull>1: effects.append(L.t("耐久+%.1f%%")%[(hull-1)*100])
+	if power>1: effects.append(L.t("伤害+%.1f%%")%[(power-1)*100])
+	if received<1: effects.append(L.t("非暴露减伤%.1f%%")%[(1-received)*100])
 	return "   ".join(effects)
 
 func required(w: int) -> bool:

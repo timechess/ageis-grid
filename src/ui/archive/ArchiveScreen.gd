@@ -1,5 +1,7 @@
 extends Control
 
+const L := preload("res://src/ui/FlightText.gd")
+
 const Chart := preload("res://src/ui/StarChart.gd")
 const EffectText := preload("res://src/ui/EffectText.gd")
 
@@ -40,7 +42,7 @@ func close() -> void:
 	flow.queue_redraw()
 
 func text(x: float, y: float, value: String, sz := 23, ink := WHITE, w := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	draw_string(FONT,Vector2(x,y),value,align,w,sz,ink)
+	L.draw(self,FONT,Vector2(x,y),value,align,w,sz,ink)
 
 func mid(box: Rect2, value: String, sz := 22, ink := WHITE) -> void:
 	text(box.position.x,box.get_center().y+sz*0.36,value,sz,ink,box.size.x,HORIZONTAL_ALIGNMENT_CENTER)

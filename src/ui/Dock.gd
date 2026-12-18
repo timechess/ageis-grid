@@ -1,5 +1,7 @@
 extends Control
 
+const L := preload("res://src/ui/FlightText.gd")
+
 const Chart := preload("StarChart.gd")
 const Plate := preload("ModulePlate.gd")
 const Inlay := preload("ModuleArt.gd")
@@ -101,13 +103,13 @@ func open(run: Run, returning := false) -> void:
 	queue_redraw()
 
 func label(x: float,y: float,s: String,sz := 22,c := TEXT,w := -1.0,align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	draw_string(FONT,Vector2(x,y),s,align,w,sz,c)
+	L.draw(self,FONT,Vector2(x,y),s,align,w,sz,c)
 
 func mid(x: float,y: float,w: float,s: String,sz := 22,c := TEXT) -> void:
 	label(x,y,s,sz,c,w,HORIZONTAL_ALIGNMENT_CENTER)
 
 func para(x: float,y: float,w: float,s: String,sz := 21,c := TEXT) -> void:
-	draw_multiline_string(FONT,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_LEFT,w,sz,-1,c,TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE)
+	draw_multiline_string(FONT,Vector2(x,y),L.t(s),HORIZONTAL_ALIGNMENT_LEFT,w,sz,-1,c,TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE)
 
 func box(rect: Rect2,c := PANEL,edge := LINE) -> void:
 	Chart.plate(self,rect,c,edge,15 if rect.size.y>130 else 9,1.5)
@@ -208,9 +210,9 @@ func available_factions() -> void:
 		Chart.glow(self,p,Vector2(61,64),Color(accent,0.24 if over else 0.15))
 		icon(i,p.x-h/2,p.y-h/2,h,accent)
 		label(147,y-13,P.NAMES[i],23,TEXT)
-		label(147,y+17,METHODS[i].replace("  ·  "," · "),17,accent)
+		label(147,y+17,L.t(METHODS[i]).replace("  ·  "," · "),17,accent)
 		if step>110:
-			label(147,y+47,"%d 件激活     %d 件进阶"%[r.p.required(i),r.p.required(i,true)],17,DIM)
+			label(147,y+47,L.t("%d 件激活     %d 件进阶")%[r.p.required(i),r.p.required(i,true)],17,DIM)
 		row += 1
 	hangar.observatory()
 
@@ -249,9 +251,9 @@ func faction_rows() -> void:
 			var filled := goal if r.p.advanced(t) else r.p.pieces[t]
 			for k in goal:
 				draw_rect(Rect2(133+k*16,center+13,12,5),c if k<filled and (active or t!=P.SOLO) else LINE)
-		var summary := "%d 层"%r.p.layers[t] if t not in [15,17] else "%d/%d"%[r.p.pieces[t],r.p.required(t)]
+		var summary := L.t("%d 层")%r.p.layers[t] if t not in [15,17] else "%d/%d"%[r.p.pieces[t],r.p.required(t)]
 		if not active:
-			summary = "存 %d"%r.p.layers[t] if r.p.layers[t] else "%d/%d 件"%[r.p.pieces[t],r.p.required(t)]
+			summary = L.t("存 %d")%r.p.layers[t] if r.p.layers[t] else L.t("%d/%d 件")%[r.p.pieces[t],r.p.required(t)]
 		label(235,center+7,summary,19,YELLOW if r.p.advanced(t) else c,76,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func stroke_at(center: Vector2, pts: Array, c: Color, width := 2.2) -> void:
@@ -326,11 +328,11 @@ func shelf() -> void:
 		draw_line(hub,hub+v*16,ice,2,true)
 		for side: int in [-1,1]:
 			draw_line(hub+v*8,hub+v*12+v.orthogonal()*side*4,ice,2,true)
-	label(1255,139,"F",19,ice)
+	label(1255,139,"{freeze}",19,ice)
 	btn(1302,105,155,52,"","roll",TEXT)
 	draw_arc(Vector2(1332,131),12,-0.3,4.7,30,TEXT,2.5,true)
 	stroke_at(Vector2(1332,131),[-4,-18,2,-12,-4,-6],TEXT)
-	label(1359,139,"R",19,DIM)
+	label(1359,139,"{roll}",19,DIM)
 	if r.p.free: label(1400,139,"免费",19,AQUA)
 	else:
 		coin(Vector2(1404,131),YELLOW)
@@ -353,11 +355,18 @@ func shelf() -> void:
 		Plate.bevel(self,rect,c,d.tier,lit,false,armed)
 		hangar.rack(rect,c,lit)
 		var type_color := Color(KIND[d.kind])
-		label(x+20,207,"%d阶"%d.tier,17,YELLOW if d.tier>=5 else DIM)
-		Plate.seal(self,Vector2(x+w*0.5-20,200),d.kind,type_color)
-		mid(x+7,206,w,d.kind,17,type_color)
 		var use: String = "即时" if d.get("instant",false) else ("货舱" if d.cargo else Run.PART[d.part])
-		label(x+w-51,206,use,16,YELLOW if d.get("consume",false) else DIM)
+		var use_ink := YELLOW if d.get("consume",false) else DIM
+		if L.english:
+			label(x+13,206,"T%d"%d.tier,17,YELLOW if d.tier>=5 else DIM)
+			Plate.seal(self,Vector2(x+48,200),d.kind,type_color)
+			label(x+60,206,d.kind,16,type_color,48)
+			label(x+109,206,use,16,use_ink,w-120,HORIZONTAL_ALIGNMENT_RIGHT)
+		else:
+			label(x+20,207,L.t("%d阶")%d.tier,17,YELLOW if d.tier>=5 else DIM)
+			Plate.seal(self,Vector2(x+w*0.5-20,200),d.kind,type_color)
+			mid(x+7,206,w,d.kind,17,type_color)
+			label(x+w-51,206,use,16,use_ink)
 		var center := Vector2(x+w*0.5-20,251)
 		art.paint(self,offset,n,center,97 if w>215 else 93,shown)
 		var side := 26.0 if shown.size()>2 else 31.0
@@ -385,7 +394,7 @@ func shelf() -> void:
 		var info := ""
 		if j in r.keep: info = "保留"
 		elif r.receipts.has(j): info = {21:"留货",4:"星图",9:"预订",28:"复铸",82:"定向"}[r.receipts[j]]
-		elif r.base_price(n)>price: info = "省%d"%(r.base_price(n)-price)
+		elif r.base_price(n)>price: info = L.t("省%d")%(r.base_price(n)-price)
 		if j in r.keep or r.receipts.get(j,0)==21:
 			draw_line(Vector2(x+w-17,167),Vector2(x+w-17,189),YELLOW,4.2,true)
 		if r.has(36) and r.echoes.has(n) and r.receipts.get(j,0)!=21:
@@ -427,10 +436,10 @@ func placement() -> int:
 
 func fittings() -> void:
 	label(365,516,"舰体装配",27)
-	label(1150,515,"护甲 %d     护盾 %d     燃料 %d"%[r.p.armor,r.p.shield,r.p.fuel],19,AQUA)
+	label(1150,515,L.t("护甲 %d     护盾 %d     燃料 %d")%[r.p.armor,r.p.shield,r.p.fuel],19,AQUA)
 	var dragging := r.at(drag_from)
 	var part_hint := placement()
-	if part_hint>=0: label(535,515,"装入"+Run.PART[part_hint]+"位生效",19,YELLOW)
+	if part_hint>=0: label(535,515,L.t("装入")+L.t(Run.PART[part_hint])+L.t("位生效"),19,YELLOW)
 	ship.position = offset+Vector2(909,676)
 	ship.visible = not modal_open()
 	var fitted := PackedByteArray()
@@ -448,10 +457,12 @@ func fittings() -> void:
 		if not cargo and i%2==0:
 			var similar := part_hint==part
 			part_mark(part,Vector2(x+13,y-19),YELLOW if similar else DIM)
-			label(x+36,y-12,Run.PART[part],18,YELLOW if similar else DIM)
+			var name_ := L.t(Run.PART[part])
+			var guide := Vector2(x+56+EffectText.text_width(name_,18),y-18)
+			label(x+36,y-12,name_,18,YELLOW if similar else DIM)
 			if similar:
-				draw_dashed_line(Vector2(x+92,y-18),Vector2(x+387,y-18),YELLOW,2.3,9.0)
-			else: draw_line(Vector2(x+92,y-18),Vector2(x+387,y-18),LINE,1.2)
+				draw_dashed_line(guide,Vector2(x+387,y-18),YELLOW,2.3,9.0)
+			else: draw_line(guide,Vector2(x+387,y-18),LINE,1.2)
 			var joint := Vector2(x+193,y-18)
 			if r.has(37) and r.group(part,true).size()>=2 and r.stack_target(37)>=0:
 				var mixed := r.group(part,true)
@@ -521,7 +532,7 @@ func fittings() -> void:
 			var stamp := Rect2(x+w-71,y-21,60,28)
 			Chart.plate(self,stamp,Color("f1cb89"),Color("ffe9ba"),5,1)
 			mid(stamp.position.x,stamp.end.y-7,stamp.size.x,"精锐",20,Chart.INK)
-	label(365,853,"货舱    %d / 10"%(10-r.slots.slice(8).count({})),23)
+	label(365,853,L.t("货舱    %d / 10")%(10-r.slots.slice(8).count({})),23)
 	if not r.fitting:
 		btn(1292,816,165,43,"本轮账单","ledger",YELLOW)
 	var key := key_at(pointer)
@@ -535,8 +546,8 @@ func fittings() -> void:
 		if index>=8 and r.at(index):
 			var counted := PackedStringArray()
 			for t: int in r.tags(index):
-				if t in Run.CARGO_PACTS: counted.append(P.NAMES[t])
-			if counted.size(): hint = "货舱计件    "+"、".join(counted)
+				if t in Run.CARGO_PACTS: counted.append(L.t(P.NAMES[t]))
+			if counted.size(): hint = L.t("货舱计件    ")+L.list(counted)
 	if not hint: hint = r.note
 	if hint: label(365,1018,hint,20,AQUA,1080)
 
@@ -545,8 +556,8 @@ func fittings() -> void:
 func receivers(n: int) -> String:
 	var names := PackedStringArray()
 	for t: int in r.stack_targets(n):
-		names.append(P.NAMES[t]+("" if r.p.active(t) else "（预存）"))
-	return "、".join(names) if names.size() else "暂无符合条件的阵营"
+		names.append(L.t(P.NAMES[t])+("" if r.p.active(t) else L.t("（预存）")))
+	return L.list(names) if names.size() else "暂无符合条件的阵营"
 
 # The cursor card is a sibling above the ship. It must remain readable as it
 # crosses the hangar, and should never cover the actual drop point.
@@ -560,15 +571,15 @@ func draw_drag() -> void:
 	if pos.y+dim.y>1080: pos.y = pointer.y-dim.y-17
 	var x := offset+pos
 	var to := key_at(pointer)
-	var caption: String = "货舱有效" if D[n].cargo else Run.PART[D[n].part]+"型"
+	var caption: String = "货舱有效" if D[n].cargo else part_type(D[n].part)
 	if to.begins_with("slot "):
 		var slot := to.get_slice(" ",1).to_int()
 		if slot!=drag_from:
-			caption = ("交换" if r.at(slot) else "移入")+"  ·  "+Run.PART[mini(4,slot>>1)]
+			caption = L.t("交换" if r.at(slot) else "移入")+"  ·  "+L.t(Run.PART[mini(4,slot>>1)])
 	Chart.plate(drag_badge,Rect2(x,dim),PANEL,Plate.MINT,12,2.4)
 	art.paint(drag_badge,Vector2.ZERO,n,x+Vector2(37,39),60,r.tags(drag_from))
-	drag_badge.draw_string(FONT,x+Vector2(72,33),D[n].name,HORIZONTAL_ALIGNMENT_LEFT,126,20,TEXT)
-	drag_badge.draw_string(FONT,x+Vector2(72,61),caption,HORIZONTAL_ALIGNMENT_LEFT,126,17,AQUA)
+	L.draw(drag_badge,FONT,x+Vector2(72,33),D[n].name,HORIZONTAL_ALIGNMENT_LEFT,126,20,TEXT)
+	L.draw(drag_badge,FONT,x+Vector2(72,61),caption,HORIZONTAL_ALIGNMENT_LEFT,126,17,AQUA)
 
 func inspect_slot() -> int:
 	return drag_from if drag_from>=0 else selected
@@ -585,11 +596,11 @@ func inspector() -> void:
 		var stats := [
 			["已装配","%d / 8"%(8-r.slots.slice(0,8).count({}))],
 			["主炮单发","%.1f"%(r.p.shot(false,false))],
-			["主炮射速","%.1f 发 / 秒"%(P.BASE_HZ*r.p.fire_rate(false,false))],
+			["主炮射速",L.t("%.1f 发 / 秒")%(P.BASE_HZ*r.p.fire_rate(false,false))],
 			["暴击率","%.1f%%"%(100*r.p.crit)],
 			["尾迹伤害","%.1f"%r.p.trail],
-			["护盾回复","%.1f / 秒"%r.p.shield_regen],
-			["超频时长","%.1f 秒"%(r.p.duration/60.0)]]
+			["护盾回复",L.t("%.1f / 秒")%r.p.shield_regen],
+			["超频时长",L.t("%.1f 秒")%(r.p.duration/60.0)]]
 		for j in stats.size():
 			var y := 211+44*j
 			hangar.gauge(Vector2(x+13,y-7),j)
@@ -598,9 +609,9 @@ func inspector() -> void:
 		draw_line(Vector2(1510,520),Vector2(1864,520),LINE)
 		if r.fitting:
 			label(x,575,"本局战绩",23,AQUA)
-			label(x,634,"击败首领    %d"%r.ledger.bosses,22,TEXT)
-			label(x,685,"累计输出    %d"%r.ledger.dealt,22,TEXT)
-			label(x,736,"累计承伤    %.1f"%r.ledger.taken,22,TEXT)
+			label(x,634,L.t("击败首领    %d")%r.ledger.bosses,22,TEXT)
+			label(x,685,L.t("累计输出    %d")%r.ledger.dealt,22,TEXT)
+			label(x,736,L.t("累计承伤    %.1f")%r.ledger.taken,22,TEXT)
 			return
 		label(x,575,"敌舰编队",23,AQUA)
 		if r.voyage.boss_key!="":
@@ -609,17 +620,17 @@ func inspector() -> void:
 			insignia.flush()
 		for i in r.voyage.groups.size():
 			var names := PackedStringArray()
-			for k in r.voyage.groups[i]: names.append(S.Stats.caption(k).replace(" · 精英","★"))
+			for k in r.voyage.groups[i]: names.append(L.t(S.Stats.caption(k)).replace(" · Elite" if L.english else " · 精英","★"))
 			label(x,622+i*72,"%02d"%(i+1),18,DIM)
-			para(x+40,622+i*72,314,"、".join(names),18)
+			para(x+40,622+i*72,314,L.list(names),18)
 		if r.burden.history.size():
-			label(x,778,"苦难    × %d"%r.burden.history.size(),19,Color("ff9d89"))
+			label(x,778,L.t("苦难    × %d")%r.burden.history.size(),19,Color("ff9d89"))
 			label(x,818,r.burden.summary(),17,TEXT)
 		return
 	var d: Dictionary = D[n]
 	var elite: bool = slot>=0 and r.slots[slot].elite
 	var a: Array = r.tags(slot) if slot>=0 else r.offer_tags(offer)
-	label(x,148,"%d 阶    ·    %s"%[d.tier,d.kind],20,tint(n,a))
+	label(x,148,L.fmt("%d 阶    ·    %s",[d.tier,d.kind]),20,tint(n,a))
 	label(x,198,d.name,33)
 	art.paint(self,offset,n,Vector2(1822,163),88,a)
 	var cols := 2 if a.size()<=4 else (3 if a.size()<=9 else 4)
@@ -632,8 +643,8 @@ func inspector() -> void:
 	draw_line(Vector2(x,317),Vector2(1864,317),LINE)
 	var mark := YELLOW if elite else AQUA
 	draw_line(Vector2(x,330),Vector2(x,351),mark,3.6)
-	var usage: String = "货舱有效" if d.cargo else Run.PART[d.part]+"型"
-	label(x+13,350,"一次性    /    即时使用" if d.get("instant",false) else ("精锐" if elite else "普通")+"    /    "+usage,19,mark)
+	var usage: String = L.t("货舱有效") if d.cargo else part_type(d.part)
+	label(x+13,350,"一次性    /    即时使用" if d.get("instant",false) else L.t("精锐" if elite else "普通")+"    /    "+usage,19,mark)
 	effect_text(x,383,354,d,elite,19)
 	var spent: bool = (n==42 and r.triples>0) or (slot<0 and n in DIRECTED and r.uses.get(n,0)>=d.cap)
 	label(x,493,"本港次数已用完    ·    下次抵港可用" if spent else EffectText.limits(d),18,YELLOW if spent else DIM)
@@ -656,22 +667,22 @@ func inspector() -> void:
 			var verb := "指定目标" if not target else "修改或取消"
 			if n==59: verb = "选择置换原件"
 			btn(x,574,352,54,verb,"config %d"%n,AQUA,true)
-		if n==73: label(x,659,"本港 %d / %d 次    已获得 %d 层"%[r.uses.get(73,0),d.cap,r.gains.get(73,0)],18,YELLOW)
+		if n==73: label(x,659,L.t("本港 %d / %d 次    已获得 %d 层")%[r.uses.get(73,0),d.cap,r.gains.get(73,0)],18,YELLOW)
 	elif d.kind=="经济":
 		label(x,546,"本轮收益",21,YELLOW)
 		var profit := int(r.income.get(d.name,0))
-		var revenue := "获得 %d 资金"%profit
+		var revenue := L.t("获得 %d 资金")%profit
 		if n==13:
-			revenue = "离港时可存 2 资金" if r.deposit_balance()>=2 else "存款还差 %d 资金"%(2-r.deposit_balance())
+			revenue = "离港时可存 2 资金" if r.deposit_balance()>=2 else L.t("存款还差 %d 资金")%(2-r.deposit_balance())
 			if r.wave==15: revenue = "最后一波不再存款"
-		if n==7: revenue = "已送 %d 次刷新"%r.uses.get(n,0)
+		if n==7: revenue = L.t("已送 %d 次刷新")%r.uses.get(n,0)
 		if n==50: revenue = "本轮优惠已用" if r.uses.has(n) else ("本轮优惠可用" if r.where(n,1) else "装入引擎，首件享受优惠")
 		label(x,589,revenue,20)
 		if r.has(n): label(x,627,Forecast.economy(r,n),17,AQUA)
 	elif d.has("target") and r.has(n) and r.owners[n]==slot:
 		label(x,546,"本轮记录",21,AQUA)
-		label(x,589,"已触发 %d / %d 次     合计 %d 层"%[r.uses.get(n,0),d.cap,r.gains.get(n,0)],19)
-		var targets := "结算对象    "+receivers(n)
+		label(x,589,L.t("已触发 %d / %d 次     合计 %d 层")%[r.uses.get(n,0),d.cap,r.gains.get(n,0)],19)
+		var targets := L.t("结算对象    ")+receivers(n)
 		if n==118: targets = Forecast.yard(r,Forecast.departure(r))
 		var lines := EffectText.effect_lines(targets,352,17)
 		if lines.size()<=2:
@@ -705,15 +716,16 @@ func inspector() -> void:
 	if drag_from>=0:
 		mid(x,820,350,"拖动装配    ·    Esc 取消",20,AQUA)
 	elif selected>=0 and not r.fitting:
-		btn(x,789,168,50,"出售  +%d"%r.sell_value(selected),"sell",YELLOW)
+		btn(x,789,168,50,L.t("出售  +%d")%r.sell_value(selected),"sell",YELLOW)
 		btn(x+182,789,170,50,"查看档案","info",AQUA)
 	else:
 		btn(x,789,352,50,"查看档案","info",AQUA)
 # The trigger and the outcome use the same words in every view.
 func effect_text(x: float,y: float,w: float,d: Dictionary,elite: bool,sz: int,measure := false) -> float:
-	var body: String = d.elite if elite else d.normal
+	var body := L.t(d.elite if elite else d.normal)
 	var lines := EffectText.effect_lines(body,w,sz)
 	var cut := body.rfind("，",body.find("获得 ")) if d.kind=="叠层" else body.find("，")
+	if L.english: cut = body.find(",")
 	var pos := 0
 	for line: String in lines:
 		while pos<body.length() and body[pos]==" ": pos += 1
@@ -743,12 +755,12 @@ func select_transfer(j: int) -> void:
 		return
 	options.clear()
 	var t: int = r.badges[j]
-	modal = "追加%s    /    选择已装配插件    ·    支付 %d 资金"%[P.NAMES[t],r.price(j)]
+	modal = L.fmt("追加%s    /    选择已装配插件    ·    支付 %d 资金",[P.NAMES[t],r.price(j)])
 	for i: int in targets:
 		var id := r.at(i)
-		var status := "精锐" if r.slots[i].elite else "普通"
-		if r.owners.get(id,-1)!=i: status += "  ·  重复"
-		option("%s %d    %s    /    %s"%[Run.PART[i>>1],1+i%2,D[id].name,status],"transfer %d"%i,id)
+		var status := L.t("精锐" if r.slots[i].elite else "普通")
+		if r.owners.get(id,-1)!=i: status += L.t("  ·  重复")
+		option(L.fmt("%s %d    %s    /    %s",[Run.PART[i>>1],1+i%2,D[id].name,status]),"transfer %d"%i,id)
 
 const DIRECTED := Run.DIRECTED
 
@@ -778,8 +790,8 @@ func protocols() -> void:
 		art.paint(self,offset,n,center,77,data.tags)
 		if not ready: draw_rect(Rect2(center-Vector2.ONE*46,Vector2.ONE*92),Color(BG,0.46))
 		label(449,c.y-4,data.name,27,TEXT if ready else DIM)
-		var tier := "精锐" if r.quality(n)==2 else "%d 阶"%data.tier
-		label(449,c.y+33,"%s    %s"%[tier,"货舱有效" if data.cargo else Run.PART[data.part]+"型"],19,YELLOW if r.quality(n)==2 else DIM)
+		var tier := "精锐" if r.quality(n)==2 else L.t("%d 阶")%data.tier
+		label(449,c.y+33,L.fmt("%s    %s",[tier,"货舱有效" if data.cargo else part_type(data.part)]),19,YELLOW if r.quality(n)==2 else DIM)
 		var lines := EffectText.effect_lines(data.elite if r.quality(n)==2 else data.normal,704,21)
 		for j in lines.size():
 			label(650,c.y+8+(j-(lines.size()-1)*0.5)*32,lines[j],21,TEXT if ready else DIM)
@@ -787,7 +799,7 @@ func protocols() -> void:
 			var assigned := Forecast.target_name(r,n)
 			var button := Rect2(1390,c.y-28,198,56)
 			Chart.control(self,button,ink,not assigned.is_empty(),hot)
-			mid(1390,c.y+8,198,assigned+"  ·  改" if assigned else "指定目标  →",19,ink)
+			mid(1390,c.y+8,198,assigned+L.t("  ·  改") if assigned else "指定目标  →",19,ink)
 		else:
 			mid(1390,c.y+7,198,reason,21,ink)
 
@@ -812,17 +824,17 @@ func configure(n: int) -> void:
 	options.clear()
 	modal = D[absi(n)].name
 	for j: int in r.dispatch_targets(n):
-		var suffix := "    已指定" if j==r.config.get(n,-1) else ""
+		var suffix := L.t("    已指定") if j==r.config.get(n,-1) else ""
 		match n:
 			21:
 				var id := r.offers[j]
-				option("%d   %s%s"%[j+1,D[id].name,"    已保留" if j in r.keep else ""],"keep "+str(j),id)
+				option(L.fmt("%d   %s%s",[j+1,D[id].name,"    已保留" if j in r.keep else ""]),"keep "+str(j),id)
 			28,59:
 				var id := r.at(j)
 				var key := "set " if n==28 else "trade "
-				option(berth(j)+"    "+D[id].name+suffix,key+str(j),id)
-			73: option("%s   ·   %d 层%s"%[P.NAMES[j],r.p.layers[j],suffix],"set %d"%j)
-			82: option(P.NAMES[j]+suffix,"set %d"%j)
+				option(berth(j)+"    "+L.t(D[id].name)+suffix,key+str(j),id)
+			73: option(L.fmt("%s   ·   %d 层%s",[P.NAMES[j],r.p.layers[j],suffix]),"set %d"%j)
+			82: option(L.t(P.NAMES[j])+suffix,"set %d"%j)
 
 const CHOICE_BADGE_Y := 465
 const CHOICE_BADGE_SIZE := 34
@@ -870,13 +882,13 @@ func reward_badges(n: int,x: float,y: float,w: float) -> void:
 	var used := -8.0
 	var labels := PackedStringArray()
 	for t: int in tags:
-		var text: String = P.NAMES[t]+(" · 已激活" if r.p.active(t) else "")
+		var text: String = L.t(P.NAMES[t])+(L.t(" · 已激活") if r.p.active(t) else "")
 		labels.append(text)
 		used += EffectText.text_width(text,size_px)+54
 	if used>w-14:
 		used = -8.0
 		for j in tags.size():
-			labels[j] = P.NAMES[tags[j]]
+			labels[j] = L.t(P.NAMES[tags[j]])
 			used += EffectText.text_width(labels[j],size_px)+54
 	if used>w-14:
 		strip(n,x,y,w,CHOICE_BADGE_SIZE,tags)
@@ -913,7 +925,7 @@ func discovery(j: int) -> void:
 	award.field(rect,center,radius,accent,hot,age)
 	Plate.dial(self,center,radius,accent,0.19*(1.0-smoothstep(0.0,0.64,age))+(0.12*sparkle if hot else 0.0))
 	art.paint(self,offset,n,center,radius*1.83,r.available_tags(n))
-	label(x+24,277+lift,"%d 阶"%d.tier,18,YELLOW if d.tier>=5 else accent)
+	label(x+24,277+lift,L.t("%d 阶")%d.tier,18,YELLOW if d.tier>=5 else accent)
 	label(x+19,277+lift,d.kind,18,Color(KIND[d.kind]),w-61,HORIZONTAL_ALIGNMENT_RIGHT)
 	mid(x,450+lift,w-18,d.name,32 if wide else 25)
 	reward_badges(n,x,CHOICE_BADGE_Y+lift,w-18)
@@ -928,14 +940,15 @@ func discovery(j: int) -> void:
 	var foot := 708.0+lift
 	var type_ink := accent.lerp(TEXT,0.42)
 	draw_line(Vector2(x+27,foot-22),Vector2(x+w-45,foot-22),Color(accent,0.24))
-	Plate.seal(self,Vector2(middle-58,foot+14),d.kind,accent)
-	mid(x,foot+21,w-18,"货舱有效" if d.cargo else Run.PART[d.part]+"型",19,type_ink)
+	var use := L.t("货舱有效") if d.cargo else part_type(d.part)
+	Plate.seal(self,Vector2(middle-20-EffectText.text_width(use,19)*0.5,foot+14),d.kind,accent)
+	mid(x,foot+21,w-18,use,19,type_ink)
 	mid(x,foot+59,w-18,EffectText.limits(d),18,DIM)
 	var task: int = r.pending[0].type
 	var action := "领取" if task==0 else "确定置换"
 	if task in [4,9]:
-		action = ("上架" if task==4 else "预订")+"  ·  预计 %d 资金"%r.quoted(n,int(task==4))
-	var fs := 23 if EffectText.text_width(action,23)<=hit.size.x*0.60 else 18
+		action = L.t("上架" if task==4 else "预订")+L.t("  ·  预计 %d 资金")%r.quoted(n,int(task==4))
+	var fs := 23 if EffectText.text_width(L.t(action),23)<=hit.size.x*0.60 else 18
 	mid(x,rect.end.y-32,w-18,action,fs,YELLOW if hot else accent.lerp(TEXT,0.58))
 
 func popup() -> void:
@@ -945,7 +958,7 @@ func popup() -> void:
 	var title := modal
 	if choices:
 		var task: Dictionary = r.pending[0]
-		title = {0:"三连发现",4:"初见星图  /  选择上架商品",9:"预订下次刷新  /  还可选 %d 件"%task.left,59:"货舱置换"}[task.type]
+		title = {0:"三连发现",4:"初见星图  /  选择上架商品",9:L.t("预订下次刷新  /  还可选 %d 件")%task.left,59:"货舱置换"}[task.type]
 		options.clear()
 		for i: int in task.choices.size():
 			var n: int = task.choices[i]
@@ -953,7 +966,7 @@ func popup() -> void:
 		var ink := YELLOW if task.type==0 else AQUA
 		award.c = self
 		award.stage(ink,sparkle if lights.is_processing() else 1.0)
-		var heading := title.split("  /  ")
+		var heading := L.t(title).split("  /  ")
 		mid(238,143,1444,heading[0],40,ink)
 		if heading.size()>1: mid(238,190,1444,heading[1],23,TEXT)
 	else:
@@ -973,20 +986,20 @@ func popup() -> void:
 		art.paint(self,offset,current,Vector2(416,370),171,shown)
 		mid(270,555,292,d.name,38)
 		strip(current,270,588,292,49,shown)
-		label(601,253,EffectText.limits(d) if d.get("instant",false) else "普通    "+EffectText.limits(d),23,DIM)
+		label(601,253,EffectText.limits(d) if d.get("instant",false) else L.t("普通    ")+EffectText.limits(d),23,DIM)
 		effect_text(601,300,970,d,false,23)
 		if not d.get("instant",false):
 			label(601,453,"精锐",23,YELLOW)
 			effect_text(601,500,970,d,true,23)
 		elif current==Run.TRANSFER and shown.size():
-			label(601,453,("可能追加    " if focus>=0 else "本次追加    ")+P.NAMES[shown[0]],23,YELLOW)
+			label(601,453,L.t("可能追加    " if focus>=0 else "本次追加    ")+L.t(P.NAMES[shown[0]]),23,YELLOW)
 		var names := EffectText.terms(d)
 		if names.size():
 			btn(309,685,216,52,"生效说明" if show_terms else "术语释义","terms",AQUA,show_terms)
 		if show_terms:
 			for i in names.size():
-				label(601,696+i*33,names[i],21,AQUA)
-				label(735,696+i*33,EffectText.TERMS[names[i]],21,TEXT)
+				label(601,696+i*33,names[i],21,AQUA,129)
+				label(735,696+i*33,EffectText.TERMS[names[i]],21,TEXT,830)
 		else:
 			para(601,710,970,"\n".join(EffectText.effect_lines(EffectText.rule_text(d),970,21)),21,DIM)
 		para(300,871,1270,d.story,23,AQUA)
@@ -997,15 +1010,15 @@ func popup() -> void:
 	if choices:
 		for j in options.size(): discovery(j)
 		if r.pending[0].type in [4,9]:
-			mid(254,938,1412,"余额  %d    ·    上架后仍需购买    /    价格按当前优惠计算"%r.p.funds,23,YELLOW)
+			mid(254,938,1412,L.t("余额  %d    ·    上架后仍需购买    /    价格按当前优惠计算")%r.p.funds,23,YELLOW)
 		if r.pending[0].type==59:
 			var idx: int = r.pending[0].slot
-			var warning: String = "移除 "+D[r.at(idx)].name+"    ·    "+Forecast.lost_badges(r,idx)
+			var warning: String = L.t("移除 ")+L.t(D[r.at(idx)].name)+"    ·    "+Forecast.lost_badges(r,idx)
 			mid(254,938,1412,warning,21,YELLOW)
 		if r.pending[0].type==0 and r.rerolls>0:
-			btn(300,901,247,50,"重抽  ×%d"%r.rerolls,"reroll",YELLOW)
+			btn(300,901,247,50,L.t("重抽  ×%d")%r.rerolls,"reroll",YELLOW)
 			if r.discovery_rank==2:
-				for j in options.size(): btn(630+j*285,901,263,50,("已保留" if r.pin==options[j][2] else "保留")+"  "+options[j][0],"pin %d"%j,AQUA)
+				for j in options.size(): btn(630+j*285,901,263,50,L.t("已保留" if r.pin==options[j][2] else "保留")+"  "+L.t(options[j][0]),"pin %d"%j,AQUA)
 		return
 	var active := 0
 	for j in options.size():
@@ -1096,13 +1109,13 @@ func _draw() -> void:
 	if r.fitting:
 		label(365,61,"第 15 波已完成",28,AQUA)
 	else:
-		label(365,61,"第 %d 波    %s"%[r.wave,r.voyage.title()],28,AQUA)
-		label(769,60,"敌舰 %d 批"%r.voyage.groups.size(),21,DIM)
-		if r.burden.history.size(): label(968,60,"苦难  × %d"%r.burden.history.size(),21,Color("ff9d89"))
+		label(365,61,L.fmt("第 %d 波    %s",[r.wave,r.voyage.title()]),28,AQUA)
+		label(769,60,L.t("敌舰 %d 批")%r.voyage.groups.size(),21,DIM)
+		if r.burden.history.size(): label(968,60,L.t("苦难  × %d")%r.burden.history.size(),21,Color("ff9d89"))
 		coin(Vector2(1358,50),YELLOW)
 		label(1383,61,"%02d"%r.p.funds,30,YELLOW)
 		btn(1484,20,218,56,"调度协议","dispatch",AQUA)
-	label(1102,60,"%d 分"%r.ledger.score,22,AQUA,194,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(1102,60,L.t("%d 分")%r.ledger.score,22,AQUA,194,HORIZONTAL_ALIGNMENT_RIGHT)
 	btn(1716,20,174,56,"返回标题","exit",DIM)
 	faction_rows()
 	if r.fitting: staging()
@@ -1112,8 +1125,8 @@ func _draw() -> void:
 	departure()
 	if not r.fitting and key_at(pointer)=="launch":
 		var loss := r.p.funds-(2 if r.can_deposit() else 0)
-		var summary := "剩余救援 %d 次"%r.rescues
-		if loss>0: summary += "    ·    离港扣除余款 %d"%loss
+		var summary := L.t("剩余救援 %d 次")%r.rescues
+		if loss>0: summary += L.t("    ·    离港扣除余款 %d")%loss
 		mid(1484,1018,406,summary,19,DIM)
 	if modal=="阵营羁绊": faction_popup()
 	elif modal=="退出航程": exit_popup()
@@ -1137,11 +1150,11 @@ func ledger() -> void:
 		"分红":YELLOW,"本轮分红":Color("d8b376"),"苦难奖励":Color("de9d83")}
 	var lines := income_sources()
 	var total := r.p.funds+r.spent
-	label(538,173,"第 %d 波"%r.wave,22,DIM)
-	label(757,173,"总收入  %d"%total,24,TEXT)
-	label(951,173,"支出  %d"%r.spent,24,TEXT)
+	label(538,173,L.t("第 %d 波")%r.wave,22,DIM)
+	label(757,173,L.t("总收入  %d")%total,24,TEXT)
+	label(951,173,L.t("支出  %d")%r.spent,24,TEXT)
 	coin(Vector2(1178,163),YELLOW)
-	label(1208,174,"余额  %d"%r.p.funds,29,YELLOW)
+	label(1208,174,L.t("余额  %d")%r.p.funds,29,YELLOW)
 	box(Rect2(295,214,648,527))
 	label(327,265,"资金来源",25,AQUA)
 	draw_line(Vector2(328,290),Vector2(910,290),LINE,1.5)
@@ -1172,15 +1185,15 @@ func ledger() -> void:
 	draw_line(Vector2(998,290),Vector2(1587,290),LINE,1.5)
 	account_pair(335,"插件与分红收入","+%d"%r.earnings(),AQUA)
 	account_pair(382,"折扣与免费刷新节省",str(r.refunds))
-	account_pair(429,"手动刷新","%d 次    /    付费 %d 次"%[r.rolls,r.paid_rolls])
-	account_pair(476,"剩余免费刷新","%d 次"%r.p.free)
+	account_pair(429,"手动刷新",L.t("%d 次    /    付费 %d 次")%[r.rolls,r.paid_rolls])
+	account_pair(476,"剩余免费刷新",L.t("%d 次")%r.p.free)
 	var report := Forecast.departure(r)
 	var deposit := report.saved>0
 	label(998,544,"本次离港",25,YELLOW)
 	draw_line(Vector2(998,562),Vector2(1587,562),LINE,1.5)
-	account_pair(604,"存款","本金 2    /    净息 +%d"%report.saved_bonus if deposit else "本轮无存款")
+	account_pair(604,"存款",L.t("本金 2    /    净息 +%d")%report.saved_bonus if deposit else "本轮无存款")
 	var leftover := r.p.funds-(2 if deposit else 0)
-	account_pair(650,"未存余款","%d    /    其中苦难奖励 %d"%[leftover,r.temporary_balance()],YELLOW)
+	account_pair(650,"未存余款",L.t("%d    /    其中苦难奖励 %d")%[leftover,r.temporary_balance()],YELLOW)
 	if r.has(118): account_pair(696,D[118].name,Forecast.yard(r,report),AQUA)
 	elif r.has(8): account_pair(696,D[8].name,Forecast.economy(r,8),AQUA)
 	var top := 841-21*int(maxi(0,r.changes.size()-1)/6.0)
@@ -1204,7 +1217,7 @@ func exit_popup() -> void:
 	stroke_at(center,[17,-17,17,15,-20,15],AQUA,3)
 	stroke_at(center,[-7,2,-20,15,-7,28],AQUA,3)
 	label(769,436,"返回标题？",37)
-	label(769,481,r.voyage.title() if r.endless else "第 %02d 波    /    %s"%[r.wave,r.voyage.title()],22,AQUA)
+	label(769,481,r.voyage.title() if r.endless else L.fmt("第 %02d 波    /    %s",[r.wave,r.voyage.title()]),22,AQUA)
 	label(646,560,"当前进度会保存在本机，可从标题页继续航程。",24,TEXT)
 	draw_line(Vector2(646,596),Vector2(1274,596),LINE)
 	btn(646,625,288,65,"保存并返回标题","title",AQUA)
@@ -1251,7 +1264,9 @@ func handle(event: InputEvent) -> void:
 			queue_redraw()
 			return
 		if event.keycode==KEY_ESCAPE and not r.pending.size(): execute("close" if modal_open() else "exit")
-		elif pressed=="" and not modal_open() and event.keycode in [KEY_R,KEY_F]: execute("roll" if event.keycode==KEY_R else "lock")
+		elif pressed=="" and not modal_open() and flow:
+			if flow.lab.preferences.matches("roll",event): execute("roll")
+			elif flow.lab.preferences.matches("freeze",event): execute("lock")
 		return
 	if event is InputEventMouse:
 		pointer = event.position-offset
@@ -1303,8 +1318,12 @@ func handle(event: InputEvent) -> void:
 func checkpoint() -> void:
 	if flow and flow.dock==self: flow.session.dock_changed()
 
+static func part_type(part: int) -> String:
+	if L.english: return "Shield" if part==2 else L.t(Run.PART[part])
+	return Run.PART[part]+"型"
+
 static func berth(i: int) -> String:
-	return "%s %d"%[Run.PART[i>>1],i%2+1] if i<8 else "货舱 %d"%(i-7)
+	return L.fmt("%s %d",[Run.PART[i>>1],i%2+1]) if i<8 else L.t("货舱 %d")%(i-7)
 
 func execute(key: String) -> void:
 	if key=="terms" and modal=="插件档案":
@@ -1510,11 +1529,11 @@ static func reward_affiliations(a: Array, active: Array) -> String:
 	var ready := PackedStringArray()
 	var other := PackedStringArray()
 	for t: int in a:
-		if t in active: ready.append(P.NAMES[t])
-		else: other.append(P.NAMES[t])
+		if t in active: ready.append(L.t(P.NAMES[t]))
+		else: other.append(L.t(P.NAMES[t]))
 	var groups := PackedStringArray()
-	if ready.size(): groups.append("已激活  " + "、".join(ready))
-	if other.size(): groups.append("未激活  " + "、".join(other))
+	if ready.size(): groups.append(L.t("已激活  ") + L.list(ready))
+	if other.size(): groups.append(L.t("未激活  ") + L.list(other))
 	return "     ".join(groups)
 
 func claim_button(i: int, b: Rect2, top: float, h: float, text: String, ink: Color, hot: bool) -> void:
@@ -1528,9 +1547,9 @@ func ordeals() -> void:
 	if r.burden.choices.is_empty(): return
 	var warm := Color("ef9b86")
 	var rank: int = r.burden.TIER[r.wave]
-	var title := "苦难奖励    /    第 %d 次"%(1+r.burden.history.size())
+	var title := L.t("苦难奖励    /    第 %d 次")%(1+r.burden.history.size())
 	label(184,94,title,40,TEXT)
-	label(184,149,"选择一件 %d 阶插件。资金仅限下次休整使用，计分倍率和苦难从下一波持续至本局结束。"%rank,23,DIM)
+	label(184,149,L.t("选择一件 %d 阶插件。资金仅限下次休整使用，计分倍率和苦难从下一波持续至本局结束。")%rank,23,DIM)
 	btn(1533,54,202,57,"返回标题","exit",DIM)
 	for i in 3:
 		var x := 184+528*i
@@ -1545,8 +1564,8 @@ func ordeals() -> void:
 		Plate.reward(self,rect,ink,highlighted,d.tier,age)
 		var center := Vector2(x+247,323)
 		award.field(rect,center,81,ink,highlighted,age)
-		label(x+29,252,"%d 阶    ·    %s"%[d.tier,d.kind],22,ink)
-		label(x+29,252,"转职" if n==Run.TRANSFER else Run.PART[d.part]+"型",20,TEXT,436,HORIZONTAL_ALIGNMENT_RIGHT)
+		label(x+29,252,L.fmt("%d 阶    ·    %s",[d.tier,d.kind]),22,ink)
+		label(x+29,252,"转职" if n==Run.TRANSFER else part_type(d.part),20,TEXT,436,HORIZONTAL_ALIGNMENT_RIGHT)
 		Plate.dial(self,center,81,ink,0.18*(1.0-smoothstep(0,0.62,age)))
 		art.paint(self,offset,n,center,145,a)
 		for k in a.size():
@@ -1560,8 +1579,8 @@ func ordeals() -> void:
 		label(x+36,663,EffectText.limits(d),18,DIM)
 		draw_rect(Rect2(x+1,690,492,61),Color(warm,0.096))
 		draw_line(Vector2(x+1,690),Vector2(x+493,690),Color(warm,0.46),1.4)
-		mid(x,732,494,"%s   %s     ·     %s"%[r.burden.KINDS[choice.kind],["I","II","III"][choice.grade],r.burden.text(choice)],21,warm)
-		mid(x,790,494,"资金 +%d      后续分数 +%d%%"%[choice.grade+1,r.burden.bonus(choice.grade)],25,YELLOW)
+		mid(x,732,494,L.fmt("%s   %s     ·     %s",[r.burden.KINDS[choice.kind],["I","II","III"][choice.grade],r.burden.text(choice)]),21,warm)
+		mid(x,790,494,L.t("资金 +%d      后续分数 +%d%%")%[choice.grade+1,r.burden.bonus(choice.grade)],25,YELLOW)
 		var select := "领取插件"
 		if choice.id==Run.TRANSFER: select = "指定转职目标"
 		elif r.burden.targets(r,i).size(): select = "替换货舱插件"
@@ -1569,8 +1588,8 @@ func ordeals() -> void:
 		claim_button(i,rect,849,74,select,YELLOW if pair else AQUA,highlighted)
 		if pair:
 			for j in 3: Chart.flare(self,Vector2(x+215+j*32,844),9,YELLOW)
-	label(184,984,"当前苦难    /    "+r.burden.summary(),21,warm)
-	label(1124,984,"航程 %d 分     ·     计分 ×%s"%[r.ledger.score,r.ledger.multiplier(r.burden.score_rate)],22,AQUA,610,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(184,984,L.t("当前苦难    /    ")+r.burden.summary(),21,warm)
+	label(1124,984,L.fmt("航程 %d 分     ·     计分 ×%s",[r.ledger.score,r.ledger.multiplier(r.burden.score_rate)]),22,AQUA,610,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func begin_claim(i: int) -> void:
 	if i<0 or i>=r.burden.choices.size(): return
@@ -1582,14 +1601,14 @@ func begin_claim(i: int) -> void:
 	options.clear()
 	var choice := r.burden.choices[i]
 	var badge: bool = choice.id==Run.TRANSFER
-	if badge: modal = "追加%s    /    选择已装配插件"%P.NAMES[choice.tag]
+	if badge: modal = L.t("追加%s    /    选择已装配插件")%L.t(P.NAMES[choice.tag])
 	else: modal = "货舱已满    /    选择要丢弃的插件"
 	for dest: int in targets:
 		var id := r.at(dest)
 		var pos := berth(dest)
-		var status := "精锐" if r.slots[dest].elite else "普通"
-		if r.slots[dest].has("added"): status += " · 已转职"
-		option("%s    %s    /    %s"%[pos,D[id].name,status],"take %d"%dest,id)
+		var status := L.t("精锐" if r.slots[dest].elite else "普通")
+		if r.slots[dest].has("added"): status += L.t(" · 已转职")
+		option(L.fmt("%s    %s    /    %s",[pos,D[id].name,status]),"take %d"%dest,id)
 
 func commit_claim(target: int) -> void:
 	if r.burden.accept(r,reward_index,target):
@@ -1612,14 +1631,14 @@ func staging() -> void:
 	draw_line(Vector2(405,341),Vector2(1416,341),LINE)
 	var armor := minf(r.p.armor,r.transition.armor)
 	var shield := minf(r.p.shield,r.transition.shield)
-	label(405,389,"带入无尽    /    护甲 %.1f     护盾 %.1f     燃料 %.1f"%[armor,shield,minf(r.p.fuel,r.transition.fuel)],22,YELLOW)
-	label(405,432,"当前苦难    /    "+r.burden.summary(),20,warm)
+	label(405,389,L.t("带入无尽    /    护甲 %.1f     护盾 %.1f     燃料 %.1f")%[armor,shield,minf(r.p.fuel,r.transition.fuel)],22,YELLOW)
+	label(405,432,L.t("当前苦难    /    ")+r.burden.summary(),20,warm)
 
 func challenges() -> void:
 	ship.hide()
 	var warm := Color("ff9c81")
 	label(184,94,"无尽苦难    /    首领击破",40,TEXT)
-	label(184,150,"本次 +%d 分      累计 %d 分      计分 ×%s"%[r.ledger.last_award(),r.ledger.score,r.ledger.multiplier(r.burden.score_rate)],24,YELLOW)
+	label(184,150,L.fmt("本次 +%d 分      累计 %d 分      计分 ×%s",[r.ledger.last_award(),r.ledger.score,r.ledger.multiplier(r.burden.score_rate)]),24,YELLOW)
 	btn(1533,54,202,57,"返回标题","exit",DIM)
 	for i in r.burden.choices.size():
 		var x := 184+528*i
@@ -1629,7 +1648,7 @@ func challenges() -> void:
 		var age := draft_age-i*0.085 if lights.is_processing() else 1.1
 		var color: Color = [Color("8fdde5"),YELLOW,warm][i]
 		Plate.reward(self,rect,color,focus_card,i+1,age)
-		mid(x,273,494,"狂热   "+["I","II","III"][i],30,color)
+		mid(x,273,494,L.t("狂热   ")+["I","II","III"][i],30,color)
 		var center := Vector2(x+247,407)
 		Chart.glow(self,center,Vector2(206,185),Color(color,0.14+0.15*sin(smoothstep(0,0.6,age)*PI)))
 		Plate.dial(self,center,101,color,0.3*(1.0-smoothstep(0,0.64,age)))
@@ -1637,10 +1656,10 @@ func challenges() -> void:
 		for j in range(1+i):
 			var a := -PI*0.5+(j-i*0.5)*0.53
 			draw_arc(center,80,a-0.2,a+0.2,12,color,3.2,true)
-		mid(x,424,494,"+%d 层"%entry.layers,45,color)
+		mid(x,424,494,L.t("+%d 层")%entry.layers,45,color)
 		mid(x,558,494,"所有已激活的可叠层阵营",22,TEXT)
-		mid(x,620,494,"后续首领分数 +%d%%"%entry.score,27,YELLOW)
+		mid(x,620,494,L.t("后续首领分数 +%d%%")%entry.score,27,YELLOW)
 		Chart.plate(self,Rect2(x+27,665,440,96),Color("311f2c"),Color("ad725b96"),12)
-		mid(x,722,494,"敌方伤害 +%d%%"%entry.percent,28,warm)
+		mid(x,722,494,L.t("敌方伤害 +%d%%")%entry.percent,28,warm)
 		claim_button(i,rect,825,80,"选择并继续",color,focus_card)
 	label(184,969,"敌人伤害与计分倍率从下一波起叠乘。阵营加层立即生效，层数上限为 999。",23,TEXT)

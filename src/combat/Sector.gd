@@ -1,5 +1,7 @@
 extends "Duel.gd"
 
+const L := preload("res://src/ui/FlightText.gd")
+
 const Wing := preload("res://src/enemies/EliteWing.gd")
 const Tactics := preload("res://src/enemies/FleetTactics.gd")
 
@@ -64,7 +66,6 @@ const TRAIL_COST := {
 }
 var units: Array[Unit] = []
 var level: int
-var spec: Array
 var waves: PackedStringArray
 var wave := -1
 var left := 0
@@ -97,7 +98,6 @@ func setup(plan: Voyage) -> void:
 
 func _install_wave() -> void:
 	waves = voyage.groups
-	spec = [voyage.title()]
 	total_hull = voyage.total
 	health = total_hull
 	left = health
@@ -936,7 +936,7 @@ func hint() -> String:
 	if boss: return boss.hint()
 	if intro>0:
 		var names := PackedStringArray()
-		for k in waves[wave]: names.append(Stats.caption(k))
+		for k in waves[wave]: names.append(L.t(Stats.caption(k)))
 		return "    ·    ".join(names)
 	for z in zones:
 		if z.spent or z.expired() or z.age>=z.windup+z.duration: continue

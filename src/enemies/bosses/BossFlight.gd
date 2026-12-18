@@ -1,5 +1,7 @@
 extends RefCounted
 
+const L := preload("res://src/ui/FlightText.gd")
+
 # Shared combat clock. Subclasses own navigation, casts, counterplay and parts.
 # No reference back to the sector is retained on a boss, unit or warning.
 const Unit := preload("res://src/enemies/FleetUnit.gd")
@@ -92,7 +94,7 @@ func title() -> String:
 
 func hint() -> String:
 	if transition>0: return phase_hint if field_live() else title()
-	if stun>0: return "失衡   ·   全力进攻  %.1f s"%(stun/60.0)
+	if stun>0: return L.t("失衡   ·   全力进攻  %.1f s")%(stun/60.0)
 	return advice
 
 func inside(p: Vector2, inset := 140.0) -> Vector2:

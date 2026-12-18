@@ -1,5 +1,7 @@
 extends RefCounted
 
+const L := preload("res://src/ui/FlightText.gd")
+
 # Campaign checkpoints are tied to committed actions, never to a render frame.
 const Run := preload("res://src/campaign/DockRun.gd")
 var archive := preload("res://src/persistence/VoyageArchive.gd").new()
@@ -133,7 +135,7 @@ func draw_prompt() -> void:
 	flow.draw_line(origin-Vector2(108,185),origin+Vector2(108,-185),blue,2.8,true)
 	Chart.flare(flow,origin-Vector2(0,185),9,Chart.WHITE)
 	flow._center(origin.y-93,"等待救援" if rescue else "开始新航程？",42,Color.WHITE)
-	var body := "第 %d 波战败    ·    剩余 %d 次救援"%[archive.progress.wave,archive.progress.rescues] if rescue else "这会覆盖尚未结束的航程。"
+	var body := L.t("第 %d 波战败    ·    剩余 %d 次救援")%[archive.progress.wave,archive.progress.rescues] if rescue else "这会覆盖尚未结束的航程。"
 	flow._center(origin.y-34,body,25,blue if rescue else Chart.GOLD)
 	flow._center(origin.y+18,"重试与返港均消耗 1 次救援，Esc 稍后决定。" if rescue else "通关记录与敌人图鉴会保留。",22,Color("a2bed6"))
 	for i in 2:

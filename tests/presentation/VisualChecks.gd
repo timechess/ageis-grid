@@ -17,7 +17,7 @@ func menu() -> void:
 			var boxes: Array[Rect2] = []
 			for i: int in (Flow.MENU_ORDER if saved else Flow.FRESH_ORDER):
 				boxes.append(Title.button(size,i,Flow.MENU_ORDER.find(i),saved))
-			for i in 3: boxes.append(Title.options(size,i))
+			boxes.append(Title.options(size))
 			for i in boxes.size():
 				check(Rect2(Vector2.ZERO,size).encloses(boxes[i]),"menu inside viewport")
 				for j in i: check(not boxes[j].intersects(boxes[i]),"menu hit targets overlap")
@@ -279,7 +279,46 @@ func part_advice() -> void:
 	lyre.stun = 103
 	check("失衡" in lyre.hint(),"opening takes priority after a break")
 
+# Bound the actual text runs, including the narrowest six-offer shelf.
+func language() -> void:
+	const L := preload("res://src/ui/FlightText.gd")
+	const Text := preload("res://src/ui/EffectText.gd")
+	const Effects := preload("res://src/ui/PactEffects.gd")
+	var old := L.english
+	L.english = true
+	var cjk := RegEx.create_from_string("[一-龥{}]")
+	var format := RegEx.create_from_string(r"%[\d.]*[dfs%]|\{\w+\}")
+	var errors := PackedStringArray()
+	for original: String in L.EN:
+		var translated: String = L.EN[original]
+		if format.search_all(original).map(token)!=format.search_all(translated).map(token) or translated.is_empty():
+			errors.append(original)
+	check(errors.is_empty(),"translation parameters: "+", ".join(errors))
+	check(L.CARDS.size()==L.DATA.size()-1,"one English entry per design")
+	for i in range(1,L.DATA.size()):
+		var d: Dictionary = L.DATA[i]
+		var clean := true
+		for phrase: String in [L.t(d.name),L.brief(d),L.t(d.normal),L.t(d.elite),L.t(d.story),L.t(d.note),Text.promotion(i),Text.limits(d)]:
+			if cjk.search(phrase): clean = false
+		var face := Text.face_lines(i,155)
+		for line: String in face.lines:
+			if Text.text_width(line,face.font)>155: clean = false
+		for effect: String in [d.normal,d.elite]:
+			if Text.effect_lines(effect,354,19).size()>4 or Text.effect_lines(effect,680,23).size()>3: clean = false
+		if Text.effect_lines(d.note,680,22).size()>3 or Text.effect_lines(d.story,675,19).size()>2: clean = false
+		check(clean,"English card or rules overflow: "+d.name)
+	for t in Effects.P.NAMES.size():
+		var description := " ".join(Effects.describe(Effects.P.new(),t))
+		check(not cjk.search(description+L.t(Effects.P.NAMES[t])),"English faction %d"%t)
+	L.english = false
+	check(Text.face_lines(1,155).lines==L.DATA[1].brief.split("\n"),"changing locale invalidates shelf text")
+	L.english = old
+
+func token(hit: RegExMatch) -> String:
+	return hit.get_string()
+
 func _ready() -> void:
+	language()
 	part_advice()
 	rail_forecast()
 	menu()
