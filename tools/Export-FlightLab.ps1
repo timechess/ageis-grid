@@ -111,7 +111,6 @@ try {
             '[[actions]]'
             'name = "play"'
             ('path = "' + $exe + '"')
-            'platforms = ["windows"]'
         )
         [IO.File]::WriteAllLines("$out/.itch.toml", [string[]]$manifest)
         $files += '.itch.toml'
