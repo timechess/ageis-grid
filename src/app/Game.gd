@@ -170,7 +170,6 @@ func _ready() -> void:
 	instruments.lab = self
 	hud.add_child(instruments)
 	instruments.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	get_viewport().size_changed.connect(_resize_arena)
 	if manual:
 		flow = Flow.new()
 		var overlay := CanvasLayer.new()
@@ -189,6 +188,9 @@ func _ready() -> void:
 			get_tree().auto_accept_quit = false
 	else:
 		restart()
+	# Restoring a window size can emit size_changed synchronously. The
+	# initial title()/restart() must attach the duel before Incoming.sync().
+	get_viewport().size_changed.connect(_resize_arena)
 	if DisplayServer.get_name()!="headless":
 		_warm_up()
 

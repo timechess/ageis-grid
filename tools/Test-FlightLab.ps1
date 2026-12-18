@@ -34,8 +34,22 @@ function Invoke-FlightCheck {
     $log = Join-Path $tempPath "$Label.log"
     $stdout = Join-Path $tempPath "$Label.stdout"
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    & $engine --path $base --log-file $log @Flags *> $stdout
-    $code = $LASTEXITCODE
+    $oldData = $env:APPDATA
+    try {
+        if ($IsWindows -and $Label -eq 'Shutdown') {
+            # Boot the actual game scene with a saved, non-default window.
+            # Neither a muted personal profile nor a local save may affect it.
+            $env:APPDATA = Join-Path $tempPath 'profile'
+            $game = (Select-String -LiteralPath "$base/project.godot" '^config/name="([^"]+)"').Matches[0].Groups[1].Value
+            $user = [IO.Directory]::CreateDirectory("$env:APPDATA/Godot/app_userdata/$game").FullName
+            [IO.File]::WriteAllLines("$user/settings.cfg", @('[display]','width=960','language="en"'))
+            $Flags += @('--','restored-window')
+        }
+        & $engine --path $base --log-file $log @Flags *> $stdout
+        $code = $LASTEXITCODE
+    } finally {
+        $env:APPDATA = $oldData
+    }
     Write-Verbose ("{0} {1:F2}s" -f $Label, $watch.Elapsed.TotalSeconds)
     $lines = @(Get-Content -LiteralPath $log -Encoding UTF8)
     $problems = @($lines + (Get-Content -LiteralPath $stdout) | Where-Object { $_ -match 'ERROR:|WARNING:|SCRIPT ERROR|^Fail:' })
