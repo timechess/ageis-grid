@@ -87,7 +87,7 @@ static func caption(code: int,en: bool) -> String:
 			MOUSE_BUTTON_XBUTTON2: return "Mouse 5" if en else "鼠标侧键 2"
 	if code==KEY_SPACE: return "Space" if en else "空格"
 	if code==KEY_SHIFT: return "Shift"
-	if DisplayServer.get_name()=="headless": return OS.get_keycode_string(code)
+	if OS.has_feature("web") or DisplayServer.get_name()=="headless": return OS.get_keycode_string(code)
 	var local := DisplayServer.keyboard_get_keycode_from_physical(code as Key)
 	return OS.get_keycode_string(local if local else code)
 
@@ -125,7 +125,7 @@ static func max_index(area: Vector2i) -> int:
 	return 0
 
 func apply_window(window: Window) -> void:
-	if DisplayServer.get_name()=="headless" or window.is_embedded(): return
+	if OS.has_feature("web") or DisplayServer.get_name()=="headless" or window.is_embedded(): return
 	var work := usable(window)
 	if fullscreen:
 		window.mode = Window.MODE_FULLSCREEN

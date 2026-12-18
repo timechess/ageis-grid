@@ -1,4 +1,4 @@
-name: Windows Release
+name: Game Release
 
 on:
   workflow_dispatch:
@@ -44,7 +44,7 @@ jobs:
           }
           "tag=$tag" >> $env:GITHUB_OUTPUT
 
-      - name: Install verified Godot editor and Windows template
+      - name: Install verified Godot editor and release templates
         run: |
           $engine = ./.github/scripts/Install-Godot.ps1 -Directory $env:RUNNER_TEMP
           (Split-Path -Parent $engine) >> $env:GITHUB_PATH
@@ -52,27 +52,47 @@ jobs:
       - name: Run headless tests
         run: ./tools/Test-FlightLab.ps1
 
-      - name: Export, launch and package the game
+      - name: Export Windows, Linux and Web
         run: |
           $source = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip"
-          ./tools/Export-FlightLab.ps1 -SourceUrl $source
-          $dir = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/package"
-          $name = 'Aegis-Grid-Windows-x86_64.zip'
-          Copy-Item -LiteralPath 'build/星轨协议-试玩版-Windows.zip' -Destination "$dir/$name"
-          $hash = (Get-FileHash -LiteralPath "$dir/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
-          # The release job verifies this file on Linux. Use LF, without a BOM.
-          "$hash  $name`n" | Set-Content -LiteralPath "$dir/SHA256SUMS.txt" -Encoding ascii -NoNewline
+          ./tools/Export-FlightLab.ps1 -OutputDirectory "$env:RUNNER_TEMP/package" -SourceUrl $source
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-x86_64
+          name: aegis-grid
           path: ${{ runner.temp }}/package/
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
 
-  release:
+  verify:
     needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: aegis-grid
+          path: package
+
+      - name: Check the Web root and launch the extracted Linux game
+        working-directory: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum --check --strict SHA256SUMS.txt
+          unzip -q Aegis-Grid-Web.zip -d web
+          for file in index.html index.js index.wasm index.pck index.audio.worklet.js; do
+            test -s "web/$file"
+          done
+          unzip -q Aegis-Grid-Linux-x86_64.zip -d linux
+          test -x linux/AegisGrid.x86_64
+          timeout 60s linux/AegisGrid.x86_64 --headless --quit-after 30 2>&1 | tee startup.log
+          grep -Fq 'Godot Engine' startup.log
+          if grep -E 'ERROR:|SCRIPT ERROR' startup.log; then exit 1; fi
+
+  release:
+    needs: [build, verify]
     if: github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -85,7 +105,7 @@ jobs:
       # No checkout or execution of game code in the job with release permissions.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: windows-x86_64
+          name: aegis-grid
           path: package
 
       - name: Verify and publish
@@ -107,14 +127,16 @@ jobs:
             fi
           fi
           repo="$GITHUB_SERVER_URL/$GH_REPO"
-          gh release create "$TAG" Aegis-Grid-Windows-x86_64.zip SHA256SUMS.txt \
+          gh release create "$TAG" Aegis-Grid-Windows-x86_64.zip Aegis-Grid-Linux-x86_64.zip Aegis-Grid-Web.zip SHA256SUMS.txt \
             --target "$GITHUB_SHA" --title "星轨协议 · $TAG" \
-            --notes "Windows x86_64 · 解压 Aegis-Grid-Windows-x86_64.zip，运行 星轨协议.exe。可在设置中切换简体中文和英文，内附双语试玩说明。
+            --notes "桌面版请完整解压。Windows x64 运行 Aegis Grid.exe，Linux x86_64 运行 ./AegisGrid.x86_64。Web 包可直接上传到 itch.io，或解压后通过本地 HTTP 服务运行。
 
-          Extract the ZIP and run 星轨协议.exe. Switch between English and Simplified Chinese in Settings. Both guides are included.
+          Extract the desktop archive. Run Aegis Grid.exe on Windows or ./AegisGrid.x86_64 on Linux. Upload the Web ZIP to itch.io or serve its contents over HTTP. English and Simplified Chinese are available in Settings.
 
           [对应源码 / Corresponding source]($repo/archive/$GITHUB_SHA.zip) · GPL-3.0-only"
           {
             echo "### [星轨协议 · $TAG]($repo/releases/tag/$TAG)"
-            echo "[下载 Windows 试玩包]($repo/releases/download/$TAG/Aegis-Grid-Windows-x86_64.zip) · [SHA-256]($repo/releases/download/$TAG/SHA256SUMS.txt)"
+            for file in Aegis-Grid-Windows-x86_64.zip Aegis-Grid-Linux-x86_64.zip Aegis-Grid-Web.zip SHA256SUMS.txt; do
+              echo "- [$file]($repo/releases/download/$TAG/$file)"
+            done
           } >> "$GITHUB_STEP_SUMMARY"

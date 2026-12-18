@@ -766,6 +766,14 @@ func _destroy(u: Unit,derived: bool) -> void:
 	if boss and u.owner==boss.core: boss.destroyed(self,u)
 	if boss and u==boss.core:
 		ledger.record_boss(voyage!=null and voyage.endless>0)
+		incoming = ""
+		incoming_at.clear()
+		mirror = false
+		zones.clear()
+		active.clear()
+		sentry = u.p
+		# Snapshot the living joints before endless withdrawal clears them.
+		style.effect.emit("collapse",u.p,u.face)
 		if voyage and voyage.endless:
 			ledger.award(voyage)
 			# Escorts withdraw. No kills, damage credit or death triggers.
@@ -773,13 +781,6 @@ func _destroy(u: Unit,derived: bool) -> void:
 				if escort!=u:
 					escort.hp = 0
 					escort.dead = true
-		incoming = ""
-		incoming_at.clear()
-		mirror = false
-		zones.clear()
-		active.clear()
-		sentry = u.p
-		style.effect.emit("collapse",u.p,u.face)
 	elif _main(u) or u.parent:
 		sentry = u.p
 		style.effect.emit("crack",u.p,u.face)

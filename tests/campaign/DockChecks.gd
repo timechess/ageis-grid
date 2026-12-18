@@ -197,7 +197,13 @@ func _ready() -> void:
 		statement.rebuild()
 		check(ui.unavailable(n).is_empty(),"enabled protocol %d"%n)
 		statement.uses[n] = protocol.cap
-		check(not ui.unavailable(n).is_empty(),"spent protocol %d"%n)
+		if n==73:
+			check(ui.unavailable(n).is_empty() and not statement.eligible_economy(n),"can edit the next order without refreshing this dock's allowance")
+			check("下港" in ui.Forecast.dispatch_status(statement,n),"the assignment is marked for the next visit")
+			statement.wave = 15
+			check(not ui.unavailable(n).is_empty(),"no future orders at the final dock")
+			statement.wave = 0
+		else: check(not ui.unavailable(n).is_empty(),"spent protocol %d"%n)
 		statement.rolls = 0
 		statement.uses.clear()
 		statement.slots[pos] = {}
@@ -218,7 +224,13 @@ func _ready() -> void:
 		check(glossary.size()<=4,"module glossary rows %d"%id)
 		var change := EffectText.promotion(id)
 		check(change.is_empty()==d.get("instant",false),"promotion summary %d"%id)
-		check(EffectText.text_width(change,21)+EffectText.text_width(EffectText.limits(d),21)<=532,"promotion and limit fit %d %s"%[id,change])
+		# The limit sits on the standard row and the comparison on the elite row.
+		var deltas := change.split("·",false)
+		var named: Array = ui.UPGRADE_STATS.get(id,[])
+		var fits := deltas.size()<=3 and (not named.size() or deltas.size()==named.size())
+		for row: String in deltas:
+			if EffectText.text_width(row.strip_edges(),21)>(216 if named.size() else 337): fits = false
+		check(fits and EffectText.text_width(change,21)<=532 and EffectText.text_width(EffectText.limits(d),21)<=352,"dock rows and handbook widths %d %s"%[id,change])
 		check(EffectText.effect_lines(EffectText.rule_text(d),680,22).size()<=3,"limitations fit %d"%id)
 		check(EffectText.effect_lines(d.story,675,19).size()<=2,"logbook text fits %d"%id)
 		check(not d.normal.is_empty() and not d.elite.is_empty(),"effect and upgrade %d"%id)
@@ -234,9 +246,6 @@ func _ready() -> void:
 				if line=="" or EffectText.text_width(line,face.font)>width: ok = false
 			check(ok,"market width %d card %d at %d pt %s"%[width,id,face.font,face.lines])
 		check(EffectText.text_width(EffectText.limits(d),16)<=166,"limit number %d"%id)
-		if d.has("note"):
-			check(686+(EffectText.effect_lines(d.note,352,17).size()-1)*21+ui.FONT.get_descent(17)<789,"inspector note %d"%id)
-			check(EffectText.effect_lines(d.note,680,20).size()<=3,"archive note %d"%id)
 		for elite: bool in [false,true]:
 			check(ui.effect_text(0,383,354,d,elite,19,true)-36+ui.FONT.get_descent(19)<493-ui.FONT.get_ascent(18),"inspector %d"%id)
 			check(ui.effect_text(0,577,352,d,elite,18,true)-35+ui.FONT.get_descent(18)<686-ui.FONT.get_ascent(17),"compare %d"%id)

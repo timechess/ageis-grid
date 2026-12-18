@@ -437,7 +437,8 @@ func hurt(amount: float, kind: int, direction: Vector2) -> bool:
 		ram_ok = style.impact(self,craft,contact_id,direction) if craft else ram_target(pacts.ram(shield))
 		if ram_ok and ramming and style.now-style.last_repair>=48:
 			style.last_repair = style.now
-			shield = minf(pacts.shield,shield+pacts.shield*(0.12 if style.perfect else 0.08))
+			var repair := Pacts.PRECISE_REPAIR if style.perfect else Pacts.RAM_REPAIR
+			shield = minf(pacts.shield,shield+pacts.shield*repair)
 		amount *= 0.0 if ramming else maxf(0,0.7-0.45*pacts.q(Pacts.RAM))
 	if offensive and ramming:
 		if ram_ok: protected_ticks = maxi(protected_ticks,6 if craft and style.repeat_contact else 24)

@@ -205,9 +205,17 @@ func resume_and_finish() -> void:
 		lab.duel.style.bank = lab.duel.style.now+56
 		clear_sector()
 		if wave!=4: check(lab.campaign.ledger.score==total,"no points for endless escorts")
-	await get_tree().process_frame
 	var options := lab.campaign.burden.choices.duplicate(true)
-	check(f.dock.visible and f.dock.drafting and options.size()==3,"boss collapse goes directly to contract")
+	var win_tick := lab.tick
+	check(profile.progress.stop=="overtime" and options.size()==3,"the next contract is saved on the kill frame")
+	await get_tree().process_frame
+	lab._process(0.6)
+	key(KEY_ENTER)
+	key(KEY_ESCAPE)
+	lab.advance(Z,X,true,X)
+	check(not f.dock.visible and lab.duel.finished and lab.tick==win_tick and lab.feedback.finish_delay>0,"collapse keeps the battlefield, ignores input and freezes combat")
+	lab._process(0.6)
+	check(f.dock.visible and f.dock.drafting and lab.campaign.burden.choices==options,"open the saved contract after the finale")
 	restart_at("overtime")
 	check(lab.campaign.burden.choices==options and lab.campaign.ledger.awards.size()==16,"no repeated endless points")
 	key(KEY_RIGHT)

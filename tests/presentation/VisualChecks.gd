@@ -17,7 +17,6 @@ func menu() -> void:
 			var boxes: Array[Rect2] = []
 			for i: int in (Flow.MENU_ORDER if saved else Flow.FRESH_ORDER):
 				boxes.append(Title.button(size,i,Flow.MENU_ORDER.find(i),saved))
-			boxes.append(Title.options(size))
 			for i in boxes.size():
 				check(Rect2(Vector2.ZERO,size).encloses(boxes[i]),"menu inside viewport")
 				for j in i: check(not boxes[j].intersects(boxes[i]),"menu hit targets overlap")
@@ -29,11 +28,11 @@ func keyboard() -> void:
 			for key: Key in [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
 				var next := Flow.menu_step(current,key,saved)
 				check(next in order and current!=next,"focus remains on a visible entry")
-	check(Flow.menu_step(0,KEY_LEFT,false)==1 and Flow.menu_step(0,KEY_RIGHT,false)==5,"horizontal movement chooses a visible tutorial column")
+	check(Flow.menu_step(0,KEY_LEFT,false)==1 and Flow.menu_step(0,KEY_RIGHT,false)==2,"horizontal movement selects flight school or practice")
 	check(Flow.menu_step(0,KEY_DOWN,true)==1,"below continue")
-	check(Flow.menu_step(7,KEY_DOWN,true)==5,"below new voyage")
-	check(Flow.menu_step(5,KEY_UP,false)==0,"fresh primary spans both columns")
-	check(Flow.menu_step(2,KEY_RIGHT,true)==8,"training to records")
+	check(Flow.menu_step(7,KEY_DOWN,true)==2,"below new voyage")
+	check(Flow.menu_step(2,KEY_UP,false)==0,"fresh primary spans both columns")
+	check(Flow.menu_step(9,KEY_LEFT,true)==Flow.SETTINGS and Flow.menu_step(Flow.SETTINGS,KEY_RIGHT,false)==9,"settings immediately left of exit")
 
 # Shared vertices used to be checked once per adjacent triangle. Inspect each
 # vertex once, and only format diagnostics when a winding actually fails.
@@ -295,9 +294,11 @@ func language() -> void:
 			errors.append(original)
 	check(errors.is_empty(),"translation parameters: "+", ".join(errors))
 	check(L.CARDS.size()==L.DATA.size()-1,"one English entry per design")
+	check(Text.promotion(35)=="3s → 4s" and Text.promotion(6)=="3 → 5 stacks","elite previews keep their units")
+	check("shields" in Text.promotion(25) and "fuel" in Text.promotion(25),"distinguish simultaneous gains")
 	for i in range(1,L.DATA.size()):
 		var d: Dictionary = L.DATA[i]
-		var clean := true
+		var clean := Text.text_width(Text.promotion(i),21)<=532 and Text.text_width(Text.limits(d),21)<=352
 		for phrase: String in [L.t(d.name),L.brief(d),L.t(d.normal),L.t(d.elite),L.t(d.story),L.t(d.note),Text.promotion(i),Text.limits(d)]:
 			if cjk.search(phrase): clean = false
 		var face := Text.face_lines(i,155)

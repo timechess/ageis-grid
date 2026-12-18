@@ -333,9 +333,11 @@ func endless() -> void:
 			check(d.voyage==v and d.finished and d.incoming_at.is_empty() and r.ledger.extra_bosses==kills+1,"boss counted once")
 			check(d.escorts()==0 and hostiles(d).is_empty() and r.ledger.dealt==before_retreat,"escorts withdraw without credit")
 			check(r.ledger.score==expected_score and r.ledger.awards.size()==kills+1,"boss, not escorts, scores one receipt")
-			f.session.finish(r,d,lab.ship)
+			lab._present_combat_cues()
+			lab._finish_combat()
+			lab._process(lab.feedback.COLLAPSE_TIME)
 			await get_tree().process_frame
-			check(dock.visible and dock.drafting and r.burden.choices.size()==3,"immediate challenge after boss")
+			check(dock.visible and dock.drafting and r.burden.choices.size()==3,"challenge after the boss finale")
 			var grade := kills%3
 			score_rate *= 1.0+0.05*(grade+1)
 			damage_rate *= 1.05+0.04*grade

@@ -50,6 +50,18 @@ func _ready() -> void:
 		build.layers[t] = 200
 	build.compile_stats()
 	check(is_equal_approx(build.ram(build.shield),build.shield*2.73) and is_equal_approx(build.ram(build.shield/2),build.shield*2.73*0.7) and build.ram(0)==0,"damage calibration")
+	var ram := D.new()
+	ram.equip(build)
+	ram.shield = build.shield*0.5
+	ram.craft = Lab.Model.new()
+	ram.ramming = true
+	for tick: int in [0,24,48]:
+		ram.style.now = tick
+		ram.contact_id = tick
+		if tick>0: ram.style.ignition = tick
+		ram.hurt(30,D.Kind.CONTACT,R)
+		var expected := 0.58 if tick==48 else 0.53
+		check(ram.ram_ok and is_equal_approx(ram.shield,build.shield*expected),"3%% ram, 5%% precise, shared 48-step cooldown at %d"%tick)
 	lab.flow._start(7,false)
 	for k in 85: lab.flow.school.play(lab)
 	s = lab.duel.style

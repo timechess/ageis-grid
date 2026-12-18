@@ -78,16 +78,36 @@ func draw(c: Control,stage: int,frame: int,total: int,copy: String) -> void:
 	while sz>25 and Chart.FONT.get_string_size(copy,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x>half*2-92: sz -= 1
 	Chart.label(c,base+Vector2(-half,119),copy,sz,Chart.WHITE,half*2,HORIZONTAL_ALIGNMENT_CENTER)
 
-static func header(c: Control,title: String,stage: int,demo: bool) -> void:
+# The lesson selector is only interactive in the demo, where clicks and
+# number keys cannot steal a shot or a rebound from the pilot.
+static func chapter_box(size: Vector2,stage: int) -> Rect2:
+	return Rect2(size.x-683+(stage-1)*52,28,52,56)
+
+static func chapter_at(size: Vector2,point: Vector2) -> int:
+	for stage in range(1,8):
+		if chapter_box(size,stage).has_point(point): return stage
+	return 0
+
+static func header(c: Control,titles: Array,stage: int,demo: bool) -> void:
 	var p := Vector2(50,47)
 	Chart.label(c,p+D*20,"%02d  /  07"%stage,23,DIM)
 	c.draw_line(p+R*117-D*9,p+R*107+D*24,LINE,2.4,true)
-	Chart.label(c,p+Vector2(140,21),title,31,Chart.WHITE)
-	for i in 7:
-		var x := p+Vector2(i*13,38)
-		c.draw_line(x,x+R*9,AIR if i<stage else LINE,3,true)
-	if demo:
-		Chart.label(c,Vector2(c.size.x-347,66),"Enter    跳过演示",23,DIM,294,HORIZONTAL_ALIGNMENT_RIGHT)
+	Chart.label(c,p+Vector2(140,21),titles[stage],31,Chart.WHITE)
+	if not demo:
+		for i in 7:
+			var x := p+Vector2(i*13,38)
+			c.draw_line(x,x+R*9,AIR if i<stage else LINE,3,true)
+		return
+	var hot := chapter_at(c.size,c.get_local_mouse_position())
+	for i in range(1,titles.size()):
+		var box := chapter_box(c.size,i)
+		var ink := GOLD if hot==i else (AIR if i==stage else DIM)
+		var lit := i==stage or hot==i
+		if lit: Chart.plate(c,box.grow(-3),Color(ink,0.09),Color(ink,0.7),8)
+		Chart.label(c,box.position+D*36,"%02d"%i,22,ink,box.size.x,HORIZONTAL_ALIGNMENT_CENTER)
+		if not lit: c.draw_line(box.position+Vector2(9,51),box.end-Vector2(9,5),LINE,2,true)
+	var tip: String = titles[hot] if hot else "Enter    跳过演示"
+	Chart.label(c,Vector2(c.size.x-308,64),tip,23,GOLD if hot else DIM,258,HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 # Before the turn, show the angle the mouse is about to traverse. This is

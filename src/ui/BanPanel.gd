@@ -84,11 +84,14 @@ func banner(disabled: bool,y: float) -> void:
 	draw_rect(Rect2(66,y,4,82),ink)
 	label(92,y+50,"限池" if disabled else "常规",24,ink)
 	var idx := 0
+	var count := run.bans.size() if disabled else P.NAMES.size()-run.bans.size()
+	if count==0: return
+	var pitch := 1640.0/count
 	for t in 18:
 		if (t in run.bans)!=disabled: continue
-		var x := 183.0+idx*(1656.0/(run.bans.size() if disabled else 18-run.bans.size()))
+		var x := 200.0+idx*pitch
 		badge(t,x,y+21,40,Color(EffectText.ACCENT[t]).lerp(DIM,0.49 if disabled else 0.0))
-		label(x+46,y+49,Run.P.NAMES[t],21 if disabled else 17,TEXT)
+		label(x+46,y+49,Run.P.NAMES[t],21 if disabled else 17,TEXT,pitch-51)
 		idx += 1
 
 func supply() -> void:
@@ -124,12 +127,12 @@ func column(t: int,x: float,w: float) -> void:
 		var top := 490+i*pitch
 		var side := minf(pitch-4,27)
 		art.paint(self,offset,n,Vector2(left+side/2,top+side/2),side+3,d.tags)
-		label(left+34,top+minf(21,side-1),d.name,18,TEXT)
-		label(left+w-62,top+minf(20,side-2),L.t("%d 阶")%d.tier,16,DIM)
+		label(left+34,top+minf(21,side-1),d.name,18,TEXT,w-110)
+		label(left+w-66,top+minf(20,side-2),L.t("%d 阶")%d.tier,16,DIM,42,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func overview() -> void:
-	label(66,178,"常规大阵营",30,TEXT)
-	label(283,176,"本局可用的主要打法",22,DIM)
+	label(66,178,"常规大阵营",30,TEXT,200)
+	label(292,176,"本局可用的主要打法",22,DIM)
 	label(1240,176,L.t("剩余救援 %d 次    ·    重试与改装共用")%run.rescues,22,TEXT,614,HORIZONTAL_ALIGNMENT_RIGHT)
 	var open_idx := 0
 	var locked_idx := 0
@@ -153,14 +156,14 @@ func overview() -> void:
 		var center := Vector2(x+142,331)
 		marks.specimen(center,98,tone)
 		badge(t,x+78,267,128,tone.lerp(TEXT,0.12))
-		label(x+292,295,P.NAMES[t],34,TEXT)
-		label(x+292,341,METHODS[t],23,tone.lerp(TEXT,0.34))
+		label(x+292,295,P.NAMES[t],34,TEXT,268)
+		label(x+292,341,METHODS[t],23,tone.lerp(TEXT,0.34),268)
 		draw_line(Vector2(x+293,367),Vector2(x+539,367),Color(tone,0.42),1.6)
 		label(x+292,410,L.t("可用插件    %d 款")%remaining[t],22,Chart.DIM)
 		draw_line(Vector2(x+24,208),Vector2(x+257,208),tone,3.0)
 		Chart.flare(self,Vector2(x+142,208),9,tone)
-	label(66,628,"小阵营",30)
-	label(211,626,"保留的插件仍可激活受限小阵营并叠层。",22,DIM)
+	label(66,628,"小阵营",30,TEXT,200)
+	label(292 if L.english else 211,626,"保留的插件仍可激活受限小阵营并叠层。",22,DIM)
 	for t in range(6,18):
 		var x := 66+(t-6)%6*300
 		var y := 660+((t-6)/6)*130
@@ -168,15 +171,15 @@ func overview() -> void:
 		var color := Color(EffectText.ACCENT[t])
 		marks.etching(Rect2(x,y,288,116),color.lerp(Color("344957"),0.55),false)
 		badge(t,x+20,y+26,64,color)
-		label(x+99,y+49,P.NAMES[t],24,TEXT)
-		label(x+99,y+88,L.t("限池" if limited else "常规")+L.t("  ·  可用 %d 款")%remaining[t],20,RED if limited else DIM)
+		label(x+99,y+49,P.NAMES[t],24,TEXT,175)
+		label(x+99,y+88,L.t("限池" if limited else "常规")+L.t("  ·  可用 %d 款")%remaining[t],20,RED if limited else DIM,175)
 
 func excluded_list() -> void:
 	banner(false,127)
 	banner(true,219)
-	label(66,374,"移出卡池",29)
-	label(200,372,L.t("%d 件")%run.blocked.size(),21,DIM)
-	label(355,372,"保留的插件仍可激活受限小阵营并叠层。",21,MINT)
+	label(66,374,"移出卡池",29,TEXT,146)
+	label(226,372,str(run.blocked.size()) if L.english else L.t("%d 件")%run.blocked.size(),23,DIM)
+	label(355,372,"保留的插件仍可激活受限小阵营并叠层。",21,MINT,907)
 	label(1296,372,L.t("剩余救援 %d 次    重试与改装共用")%run.rescues,21,TEXT)
 	var x := 66
 	for t: int in run.bans:
@@ -192,7 +195,7 @@ func _draw() -> void:
 	marks.c = self
 	label(66,85,"本局阵营",43)
 	var legend := "受限大阵营的插件移出卡池。仅有小阵营的插件，全部阵营受限时才移出。"
-	label(306,77,legend if details else "本局阵营已确定，进入休整港后可随时查看。",21,DIM)
+	label(306,77,legend if details else "本局阵营已确定，进入休整港后可随时查看。",21,DIM,927)
 	Chart.control(self,BACK,MINT,false,BACK.has_point(pointer))
 	label(1640,72,"返回标题" if run.wave==0 else "关闭",22,TEXT,214,HORIZONTAL_ALIGNMENT_CENTER)
 	Chart.control(self,TOGGLE,MINT,details,TOGGLE.has_point(pointer))

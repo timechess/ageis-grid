@@ -1,0 +1,182 @@
+"""Export the same clean Godot project to Windows x64, Linux x64 and Web."""
+import argparse
+import configparser
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+
+ROOT = Path(__file__).resolve().parents[1]
+# Preset name, executable (or web entry point), archive suffix.
+TARGETS = {
+    "windows": ("Windows Desktop", "Aegis Grid.exe", "Windows-x86_64"),
+    "linux": ("Linux", "AegisGrid.x86_64", "Linux-x86_64"),
+    "web": ("Web", "index.html", "Web"),
+}
+
+
+def sha256(stream):
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
+def run(label, *args, env=None, timeout=300):
+    result = subprocess.run(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            encoding="utf-8", errors="replace", timeout=timeout)
+    if result.returncode or "ERROR:" in result.stdout or "SCRIPT ERROR" in result.stdout:
+        print(result.stdout, file=sys.stderr)
+        raise SystemExit(f"{label} failed (exit {result.returncode})")
+    for line in result.stdout.splitlines():
+        if "WARNING:" in line:
+            print(line)
+    print(f"{label} OK", flush=True)
+    return result.stdout
+
+
+def check_presets(stage, targets, version):
+    cfg = configparser.ConfigParser(interpolation=None)
+    cfg.read(stage / "export_presets.cfg", encoding="utf-8")
+    for target in targets:
+        name = TARGETS[target][0]
+        sections = [s for s in cfg if cfg[s].get("name") == f'"{name}"']
+        if len(sections) != 1 or cfg[sections[0]]["platform"] != f'"{name}"':
+            raise SystemExit(f"Expected one {name} preset")
+        options = cfg[sections[0] + ".options"]
+        if target == "web":
+            if options.get("variant/thread_support") != "false":
+                raise SystemExit("The embedded Web build needs the single-threaded template")
+            continue
+        if (options.get("binary_format/embed_pck") != "true" or
+                options.get("binary_format/architecture") != '"x86_64"'):
+            raise SystemExit(f"Expected embedded x86_64 resources for {name}")
+        if target == "windows":
+            for field in ("file_version", "product_version"):
+                if options.get("application/" + field) != f'"{version}.0"':
+                    raise SystemExit(f"Update the Windows {field} to {version}.0")
+
+
+def add_documents(folder, version, args):
+    for src, name in [("Play.md", "Readme.txt"), ("试玩说明.md", "Readme-zh-CN.txt")]:
+        guide = (ROOT / "docs" / src).read_text("utf-8")
+        if not guide.splitlines()[0].endswith(" " + version):
+            raise SystemExit(f"Update {src} to {version} before packaging")
+        if args.itch:
+            guide += f"\nAegis-Grid-{version}-Source.zip\n"
+        if args.source_url:
+            guide += "\n" + args.source_url + "\n"
+        guide = re.sub(r"^#+ ", "", guide, flags=re.M).replace("**", "").replace("`", "")
+        (folder / name).write_text(guide, encoding="utf-8-sig")
+    shutil.copyfile(ROOT / "LICENSE", folder / "LICENSE.txt")
+    for name in ("GODOT_LICENSE.txt", "GODOT_COPYRIGHT.txt"):
+        shutil.copyfile(ROOT / "docs/licenses" / name, folder / name)
+    ofl = (ROOT / "assets/fonts/OFL.txt").read_text("utf-8-sig")
+    (folder / "OFL.txt").write_text(
+        "Flight Lab CN is a renamed subset of Source Han Sans CN Medium 2.005.\n" + ofl,
+        encoding="utf-8")
+
+
+def package(folder, path, binary):
+    # Windows ZIP writers normally discard POSIX permissions. Set the host
+    # and mode explicitly so 'unzip' on Linux yields a launchable game.
+    files = sorted(folder.iterdir())
+    with ZipFile(path, "w") as archive:
+        for file in files:
+            entry = ZipInfo.from_file(file, file.name)
+            entry.create_system = 3
+            entry.external_attr = (0o100755 if file == binary else 0o100644) << 16
+            entry.compress_type = ZIP_DEFLATED
+            with file.open("rb") as src, archive.open(entry, "w") as out:
+                shutil.copyfileobj(src, out, 1024 * 1024)
+    with ZipFile(path) as archive:
+        for file in files:
+            with archive.open(file.name) as copy, file.open("rb") as original:
+                if sha256(copy) != sha256(original):
+                    raise SystemExit(f"Corrupt ZIP entry {file.name}")
+        if binary and archive.getinfo(binary.name).external_attr >> 16 != 0o100755:
+            raise SystemExit(f"Missing executable bit on {binary.name}")
+    print(f"{path.name} verified", flush=True)
+
+
+def check_export(target, entry, work):
+    if target == "web":
+        for ext in (".html", ".js", ".wasm", ".pck", ".audio.worklet.js"):
+            if not entry.with_suffix(ext).stat().st_size:
+                raise SystemExit(f"Missing Web runtime file {ext}")
+        return
+    with entry.open("rb") as stream:
+        expected = b"MZ" if target == "windows" else b"\x7fELF\x02"
+        if stream.read(len(expected)) != expected:
+            raise SystemExit(f"Unexpected executable format for {target}")
+    if target == "linux":
+        entry.chmod(0o755)
+    if not sys.platform.startswith({"windows": "win32", "linux": "linux"}[target]):
+        return
+    profile = work / "test-profile"
+    profile.mkdir(exist_ok=True)
+    env = dict(os.environ, APPDATA=str(profile), XDG_DATA_HOME=str(profile))
+    output = run(target + " startup", str(entry), "--headless", "--quit-after", "15",
+                 "--log-file", str(work / "startup.log"), env=env, timeout=60)
+    if "Godot Engine" not in output or "WARNING:" in output:
+        raise SystemExit(output)
+
+
+def build(args, work):
+    stage = work / "game"
+    stage.mkdir()
+    for name in ("src", "assets"):
+        shutil.copytree(ROOT / name, stage / name)
+    for name in ("project.godot", "export_presets.cfg", "ship_icon.png", "ship_icon.png.import"):
+        shutil.copyfile(ROOT / name, stage / name)
+    version = re.search(r'^config/version="(\d+\.\d+\.\d+)"$',
+                        (stage / "project.godot").read_text("utf-8"), re.M)[1]
+    targets = list(dict.fromkeys(args.platforms))
+    check_presets(stage, targets, version)
+    engine = [args.godot, "--headless", "--path", str(stage)]
+    run("Godot import", *engine, "--import")
+    prefix = f"Aegis-Grid-{version}" if args.itch else "Aegis-Grid"
+    sums = []
+    for target in targets:
+        preset, filename, suffix = TARGETS[target]
+        folder = work / target
+        folder.mkdir()
+        entry = folder / filename
+        run(preset, *engine, "--export-release", preset, str(entry))
+        check_export(target, entry, work)
+        if args.itch and target != "web":
+            (folder / ".itch.toml").write_text(
+                f'[[actions]]\nname = "play"\npath = "{filename}"\n', encoding="utf-8")
+        add_documents(folder, version, args)
+        archive = work / f"{prefix}-{suffix}.zip"
+        package(folder, archive, entry if target != "web" else None)
+        with archive.open("rb") as stream:
+            sums.append((sha256(stream), archive))
+    out = args.output.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    if out == ROOT / "build" or ROOT / "build" in out.parents:
+        (ROOT / "build/.gdignore").touch()
+    for expected, archive in sums:
+        copy = shutil.copyfile(archive, out / archive.name)
+        with copy.open("rb") as stream:
+            if sha256(stream) != expected:
+                raise SystemExit(f"Copy failed for {archive.name}")
+    (out / "SHA256SUMS.txt").write_bytes(
+        "".join(f"{digest}  {file.name}\n" for digest, file in sums).encode("ascii"))
+    print(f"Packages in {out}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--godot", default="Godot_v4.7.1-stable_win64_console.exe" if os.name == "nt" else "godot")
+    parser.add_argument("--platforms", nargs="+", choices=TARGETS, type=str.lower, default=list(TARGETS))
+    parser.add_argument("--output", type=Path, default=ROOT / "build")
+    parser.add_argument("--source-url")
+    parser.add_argument("--itch", action="store_true", help="Add versioned names and itch app launchers")
+    with TemporaryDirectory(prefix="AegisGrid-") as temp:
+        build(parser.parse_args(), Path(temp))

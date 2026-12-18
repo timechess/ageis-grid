@@ -153,6 +153,15 @@ func embers(p: Vector2, points: PackedVector2Array, progress: float, span: float
 	for index in range(-1,points.size()):
 		var at := p if index<0 else points[index]
 		var delay := (index+1)*0.032
+		if progress<delay:
+			# Retain the scale silhouette until the fracture wave reaches it.
+			var facing := at.angle_to_point(p if index==0 else points[index-1])
+			var heat := smoothstep(delay-0.09,delay,progress)
+			var edge_color := CHERRY.lerp(GOLD,heat)
+			jewel(at,facing,56,36,BLACK,edge_color)
+			jewel(at,facing,28+12*heat,13+6*heat,edge_color,IVORY)
+			star(at,12+14*heat,IVORY,facing)
+			continue
 		var age := clampf((progress-delay)/(0.91-delay),0,1)
 		var alpha := fade*(1-age)
 		var x := (1-pow(1-age,3))*span

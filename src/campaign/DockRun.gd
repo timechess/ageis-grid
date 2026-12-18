@@ -375,21 +375,23 @@ func refill(manual: bool, paid := false) -> void:
 	echoes.clear()
 	frequency.clear()
 	_return_stock(manual)
-	var copy_order := _queue_copy(manual)
-	var priority := _reserve_priority(paid)
+	var copy_order := recast_stock() if manual else 0
+	var queue := stock_queue(copy_order) if manual else []
+	var priority := _reserve_priority(paid,queue)
 	var fresh := []
 	for j in offers.size():
 		if offers[j]: continue
 		var chosen: int = priority.pop_front() if priority.size() else 0
 		if chosen: receipts[j] = 82
-		while orders.size() and not chosen:
-			var n: int = orders.pop_front()
-			if n not in blocked and pool[n]>0:
-				chosen = n
-				receipts[j] = 28 if n==copy_order else 9
-				if n==copy_order:
-					consume(28)
-					copy_order = 0
+		if not chosen and queue.size():
+			chosen = queue.pop_front()
+			if chosen==copy_order:
+				receipts[j] = 28
+				consume(28)
+				copy_order = 0
+			else:
+				receipts[j] = 9
+				orders.erase(chosen)
 		if not chosen:
 			var options := sample_cards(1,0,-1,[],[],true)
 			if options.is_empty(): continue
@@ -398,34 +400,46 @@ func refill(manual: bool, paid := false) -> void:
 		offers[j] = chosen
 		label_offer(j)
 		fresh.append(chosen)
-	orders.clear()
-	keep.clear()
 	frozen = false
 	if manual:
 		rolls += 1
 		_reward_refresh(fresh)
 
 func _return_stock(manual: bool) -> void:
-	var pinned := keep.duplicate() if manual and eligible_economy(21) else []
-	pinned = pinned.filter(func(j: int) -> bool: return j>=0 and j<offers.size() and offers[j]>0)
-	if not pinned.is_empty(): pinned.resize(mini(pinned.size(),quality(21)))
+	# A berth mark pins the offer itself, including its badge and discount.
+	# Auto-resupply leaves it alone. The pilot's next roll redeems it.
+	if not eligible_economy(21): keep.clear()
+	keep = keep.filter(func(j: int) -> bool: return j>=0 and j<offers.size() and offers[j]>0)
+	if keep.size()>quality(21): keep.resize(quality(21))
 	for j in offers.size():
-		if (manual or not frozen) and j not in pinned and offers[j]:
+		if (manual or not frozen) and j not in keep and offers[j]:
 			pool[offers[j]] += 1
 			offers[j] = 0
 			badges.erase(j)
 			discounts.erase(j)
-		elif j in pinned and offers[j]:
+		elif manual and j in keep:
 			receipts[j] = 21
 			discounts[j] = int(discounts.get(j,0))+1
 	offers.resize(4+int(tier>=3)+int(tier>=5))
-	if pinned.size(): consume(21)
+	if manual and keep.size(): consume(21)
+
+func toggle_mark(j: int) -> void:
+	if j not in dispatch_targets(21): return
+	if j in keep: keep.erase(j)
+	else:
+		if keep.size()>=quality(21): keep.pop_front()
+		keep.append(j)
+	note = ""
 
 # Dispatch is a port action. The weapon-slot restriction belongs to the
 # item being copied, never to the order itself. All choices are opt-in.
+func can_assign(n: int) -> bool:
+	# Joint Order can be redirected for the next visit even after its last use.
+	return not locked_port() and (has(n) if n==73 and wave<15 else eligible_economy(n))
+
 func dispatch_targets(n: int) -> Array:
 	var result := []
-	if locked_port() or not eligible_economy(n): return result
+	if not can_assign(n): return result
 	match n:
 		21:
 			for j in offers.size():
@@ -445,37 +459,37 @@ func dispatch_targets(n: int) -> Array:
 	return result
 
 func dispatch(n: int, target: int) -> void:
-	if n not in [28,73,82] or target not in dispatch_targets(n): return
-	if config.get(n,-1)==target:
-		config.erase(n)
-		note = L.t(DATA[n].name)+L.t("    已取消指定")
-		return
-	config[n] = target
-	if n==28:
-		note = L.t("已预订 %s    ·    下次刷新上架，购买另付资金")%L.t(DATA[at(target)].name)
-	else:
-		note = L.fmt("%s    ·    %s    ·    下次付费刷新生效",[DATA[n].name,P.NAMES[target]])
+	if n not in [28,73,82] or not can_assign(n): return
+	if config.get(n)==target: config.erase(n)
+	elif target in dispatch_targets(n): config[n] = target
+	else: return
+	note = ""
 
-func _queue_copy(manual: bool) -> int:
-	if not manual or not config.has(28): return 0
-	var src: int = config[28]
-	if src not in dispatch_targets(28): return 0
+func recast_stock() -> int:
+	var src: int = config.get(28,-1)
+	if src<0 or src not in dispatch_targets(28): return 0
 	var id := at(src)
-	if pool[id]<=0: return 0
-	orders.push_front(id)
-	return id
+	return id if pool[id]>0 else 0
 
-func priority_room() -> int:
-	return mini(quality(82),maxi(0,offers.count(0)-orders.size()))
+# Work out the exact reservations that fit before rolling for Relic Hunt.
+# Missing stock or an overfull shelf delays a Manifest instead of erasing it.
+func stock_queue(copy_order: int) -> Array:
+	var room := offers.count(0)
+	var queue := [copy_order] if copy_order and room else []
+	for n: int in orders:
+		if queue.size()>=room: break
+		if n not in blocked and pool.get(n,0)>queue.count(n): queue.append(n)
+	return queue
 
-func _reserve_priority(paid: bool) -> Array:
-	# Reserve inventory only after returning the replaced stock. Do not
-	# override a saved purchase or another order to fill a guarantee.
+func priority_room(queue: Array) -> int:
+	return mini(quality(82),maxi(0,offers.count(0)-queue.size()))
+
+func _reserve_priority(paid: bool,queue: Array) -> Array:
 	var priority := []
 	if paid and eligible_economy(82) and config.has(82):
 		var tag: int = config[82]
 		if tag in dispatch_targets(82):
-			priority = sample_cards(priority_room(),tier,-1,[tag],orders)
+			priority = sample_cards(priority_room(queue),tier,-1,[tag],queue)
 			if not priority.is_empty(): consume(82)
 	return priority
 
@@ -524,6 +538,9 @@ func stage_name(id: int) -> String:
 
 func enter() -> void:
 	if locked_port() or wave>=15 or pending.size(): return
+	# Manifest grants one free roll per reservation. A retry restores
+	# combat stats from a separate snapshot, so use the launch balance.
+	p.free = mini(int(berth.get("free",p.free)),orders.size())
 	berth.clear()
 	before.clear()
 	changes.clear()
@@ -538,10 +555,10 @@ func enter() -> void:
 	uses.clear()
 	shared.clear()
 	progress.clear()
-	config.clear()
+	# Port allowances reset. Standing targets survive until cancelled, spent
+	# or unbound. A temporarily inactive faction just suspends its order.
 	gains.clear()
 	income.clear()
-	orders.clear()
 	pending.clear()
 	p.pay_this_wave = 0
 	if p.funds>0: income["分红"] = p.funds
@@ -549,7 +566,6 @@ func enter() -> void:
 	credit("苦难奖励",burden.collect_funds())
 	credit("本金",saved)
 	credit("利息",saved_bonus)
-	p.free = 0
 	saved = 0
 	saved_bonus = 0
 	refunds = 0
@@ -591,21 +607,9 @@ func refresh() -> void:
 		if eligible_economy(7) and tick(7,3-quality(7)):
 			uses[7] = int(uses.get(7,0))+1
 			p.free += 1
-	var directed := config.has(82) and eligible_economy(82)
-	var copy := at(config.get(28,-1)) if eligible_economy(28) else 0
 	refill(true,paid)
-	var result := PackedStringArray()
-	if copy:
-		result.append(L.t("复铸上架  ")+L.t(DATA[copy].name) if 28 in receipts.values() else "复铸未上架，凭证保留")
-	if directed:
-		var count := receipts.values().count(82)
-		if count: result.append(L.t("定向上架 %d 款")%count)
-		elif not paid: result.append("免费刷新，保留定向")
-		elif config[82] not in dispatch_targets(82): result.append("定向暂停，阵营未激活")
-		else: result.append("定向无库存或空位，凭证保留")
-	if 21 in receipts.values(): result.append(L.t("留货 %d 件")%receipts.values().count(21))
-	for i in result.size(): result[i] = L.t(result[i])
-	note = "    ·    ".join(result)
+	# Receipts and order badges are drawn on the actual goods and modules.
+	note = ""
 
 func upgrade() -> void:
 	if locked_port(): return
@@ -659,7 +663,7 @@ func consume(n: int) -> void:
 	if not has(n) or not DATA[n].get("consume",false): return
 	var i: int = owners[n]
 	pool[n] += 3 if slots[i].elite else 1
-	unbind(i)
+	unbind(i,false,true)
 	slots[i] = {}
 	uses[n] = int(uses.get(n,0))+1
 	rebuild()
@@ -754,17 +758,17 @@ func acquire(n: int, paid: int, dest: int, _trigger := false) -> void:
 		for k: int in [a[0],a[1]]:
 			for t: int in slots[k].get("added",[]):
 				if t not in added: added.append(t)
-		unbind(a[1])
+		unbind(a[1],true)
 		slots[a[1]] = {}
 	if target<0: return
-	unbind(target)
+	unbind(target,merge)
 	slots[target] = card(n,merge,paid)
 	if added.size(): slots[target].added = added
 	rebuild()
 	if merge:
 		triples += 1
 		note = ""
-		discovery_rank = quality(42) if triples==1 and has(42) else 0
+		discovery_rank = quality(42) if eligible_economy(42) else 0
 		rerolls = discovery_rank
 		pin = -1
 		discover()
@@ -778,7 +782,7 @@ func discover() -> void:
 func reroll_discovery() -> void:
 	if pending.is_empty() or pending[0].type!=0 or rerolls<=0: return
 	if rerolls==discovery_rank:
-		if not has(42): return
+		if not eligible_economy(42): return
 		consume(42)
 	var at_index: int = pending[0].choices.find(pin)
 	pending.pop_front()
@@ -805,8 +809,17 @@ func trade(i: int) -> void:
 	if locked_port() or not pending.is_empty() or not eligible_economy(59): return
 	var candidates := trade_candidates(i)
 	if candidates.is_empty(): return
-	var choices := Stock.draw(candidates,pool,stock_rng,quality(59))
-	pending.append({"type":59,"slot":i,"choices":choices,"left":1})
+	# Browsing a trade must neither spend the original nor reroll the shop.
+	var sample := RandomNumberGenerator.new()
+	sample.seed = stock_rng.seed
+	sample.state = stock_rng.state
+	var choices := Stock.draw(candidates,pool,sample,quality(59))
+	pending.append({"type":59,"slot":i,"choices":choices,"left":1,"after_trade":sample.state})
+
+func back_from_trade() -> bool:
+	if pending.is_empty() or pending.front().type!=59: return false
+	pending.pop_front()
+	return true
 
 func choose(j: int) -> void:
 	var task: Dictionary = pending.front()
@@ -830,6 +843,7 @@ func choose(j: int) -> void:
 		9: orders.append(n)
 		59:
 			var k: int = task.slot
+			stock_rng.state = task.get("after_trade",stock_rng.state)
 			consume(59)
 			unbind(k)
 			pool[at(k)] += 1
@@ -840,17 +854,26 @@ func choose(j: int) -> void:
 func replace_offer(j: int, n: int) -> void:
 	if n in blocked or pool[n]<=0: return
 	if offers[j]: pool[offers[j]] += 1
+	keep.erase(j)
 	discounts.erase(j)
 	offers[j] = n
 	label_offer(j)
 	pool[n] -= 1
 
 # Preserve dispatch orders when unrelated equipment moves.
-func unbind(i: int) -> void:
-	var n := at(i)
-	if n in [28,73,82] and owners.get(n,-1)==i: config.erase(n)
-	if n==21 and owners.get(21,-1)==i: keep.clear()
+func unbind(i: int, merging := false, spent_order := false) -> void:
+	# A promoted order keeps its target. A promoted original is no longer
+	# a standard module and can never be copied by Recast.
 	if i==config.get(28,-1): config.erase(28)
+	var n := at(i)
+	if merging or n not in [21,28,73,82] or owners.get(n,-1)!=i: return
+	if not spent_order:
+		for other in slots.size():
+			if other==i or at(other)!=n: continue
+			if n==21 and not slots[other].elite and keep.size()>1: keep.resize(1)
+			return
+	config.erase(n)
+	if n==21: keep.clear()
 
 func exchange(i: int, j: int) -> void:
 	if endless or not burden.choices.is_empty(): return
@@ -861,12 +884,8 @@ func exchange(i: int, j: int) -> void:
 	slots[j] = temp
 	rebuild()
 	note = ""
-	if copy in [i,j]:
-		var dest := i if copy==j else j
-		if dest in dispatch_targets(28): config[28] = dest
-		else:
-			config.erase(28)
-			note = "原件已移出可选槽位，复铸令保留"
+	# Follow the actual original through temporary refits, even in cargo.
+	if copy in [i,j]: config[28] = i if copy==j else j
 
 func sale_sources(i: int) -> Dictionary:
 	var items := {}

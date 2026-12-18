@@ -637,7 +637,11 @@ func _process(delta: float) -> void:
 		_display(1.0 if feedback.stopped() else maxf(fraction,blend))
 	var ending := feedback.finish_delay>0
 	var displacement := feedback.advance_fx(delta,hull.position)
-	if ending and feedback.finish_delay<=0: instruments.queue_redraw()
+	if ending and feedback.finish_delay<=0:
+		if campaign and campaign.endless and duel.finished and duel.armor>0 and not campaign.burden.choices.is_empty():
+			flow.show_ordeal(campaign)
+			return
+		instruments.queue_redraw()
 	if demo and lesson==3:
 		# The lesson ends near the north seam. Frame it below the heading,
 		# keeping all world positions and collision geometry untouched.
@@ -732,7 +736,7 @@ func _present(kind: String, origin: Vector2, axis: Vector2, rapid := false) -> v
 	audio.cue(kind,ship.energy*100/ship.pacts.heat,rapid)
 	feedback.receive(kind,origin,axis,tick,ship.tune,rapid,duel.armor_struck)
 	if kind=="win" and sector and sector.boss:
-		feedback.finish_delay = 1.12
+		feedback.finish_delay = feedback.COLLAPSE_TIME
 	elif kind=="loss" or (kind=="win" and not sector):
 		feedback.shatter(duel,ship.heading.angle()+PI/2)
 

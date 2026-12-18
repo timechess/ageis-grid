@@ -38,10 +38,9 @@ func finish(run: Run, duel: Variant, ship: Variant) -> void:
 	if run.endless:
 		if not run.burden.offer_endless(run): return
 		run.capture_resources(ship,duel)
+		# Commit now so quitting during the finale resumes at the choices.
+		# Game opens them when the boss animation has actually finished.
 		archive.remember(run,"overtime")
-		# The current frame must finish presenting boss collapse before
-		# Game is reset for a modal view.
-		flow.call_deferred("show_ordeal",run)
 		return
 	if run.wave==15:
 		run.capture_resources(ship,duel)

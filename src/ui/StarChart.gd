@@ -50,6 +50,12 @@ static func plate(c: CanvasItem,b: Rect2,fill: Color,edge: Color,cut := 10.0,wei
 		points.append(points[0])
 		c.draw_polyline(points,edge,weight,true)
 
+static func sliders(c: CanvasItem,p: Vector2,ink: Color) -> void:
+	for i in 3:
+		var a := p+Vector2(-16,(i-1)*11)
+		c.draw_line(a,a+Vector2(32,0),ink,2.1,true)
+		c.draw_circle(a+Vector2([9,23,14][i],0),4,ink,true,-1,true)
+
 static func flare(c: CanvasItem,p: Vector2,r: float,ink: Color) -> void:
 	var u := Vector2.UP*r
 	var x := Vector2.RIGHT*r

@@ -322,25 +322,25 @@ func _status(d: Duel) -> void:
 			label = L.fmt("%s  -%d / 秒",["护盾" if d.shield>0 else "护甲",Duel.Pacts.HEAT_DRAIN])
 	if label.is_empty(): return
 	var fade := visibility_for(Rect2(42,58,244,37),true)
-	if wait>0: label += "   %.1f s"%(ceilf(wait*10)/10.0)
-	_engraved(Vector2(49,83),label,19,Color(tint,fade))
+	if wait>0: label = L.t(label)+"   %.1f s"%(ceilf(wait*10)/10.0)
+	_engraved(Vector2(49,83),label,19,Color(tint,fade),162 if receipts>=0 else 233)
 	if receipts>=0:
 		for j in 3:
 			var p := Vector2(223+18*j,76)
 			draw_line(p-Vector2(2,-5),p+Vector2(2,-5),Color(tint,fade if j<receipts else 0.35*fade),6,true)
 
+# Both meters stay put when a hit changes the number of digits.
+func _gauge(x: float,pattern: String,value: float,capacity: float,tint: Color,segments: int) -> void:
+	var field := 120.0 if L.english else 98.0
+	var bar := x+field+14.0
+	var ink := Color(tint,visibility_for(Rect2(x-4,14,bar-x+106,44)))
+	_engraved(Vector2(x,46),L.t(pattern)%ceili(value),23,ink,field)
+	_meter(Vector2(bar,34),102,value/capacity,ink,segments)
+
 func _duel(d: Duel) -> void:
 	var cx := size.x*0.5
-	# Keep the hull gauges in the top margin. A pearl can be as close as
-	# 106 world units to the rim, level with the old second row of bars.
-	var hull_alpha := visibility_for(Rect2(45,14,208,44))
-	var shield_alpha := visibility_for(Rect2(275,14,217,44))
-	var danger := Color(ROSE if d.armor<35 else WHITE,hull_alpha)
-	var shield := Color(ROSE if d.shield<=0 else AQUA,shield_alpha)
-	_text(Vector2(48,46),L.t("护甲  %d")%ceili(d.armor),23,danger)
-	_text(Vector2(277,46),L.t("护盾  %d")%ceili(d.shield),23,shield)
-	_meter(Vector2(156,34),101,d.armor/d.pacts.armor,danger,10)
-	_meter(Vector2(385,34),102,d.shield/d.pacts.shield,shield,5)
+	_gauge(48,"护甲  %d",d.armor,d.pacts.armor,ROSE if d.armor<35 else WHITE,10)
+	_gauge(302 if L.english else 280,"护盾  %d",d.shield,d.pacts.shield,ROSE if d.shield<=0 else AQUA,5)
 	if not d.finished: _status(d)
 	if lab.training:
 		var m := d.meter

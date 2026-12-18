@@ -9,6 +9,7 @@ const VIOLET := Color("b195ff")
 const ROSE := Color("ff607a")
 const BRIGHT := Color("f5ffff")
 const MAX_EVENTS := 24
+const COLLAPSE_TIME := 1.18
 
 class Flash:
 	var kind: String
@@ -117,7 +118,7 @@ func receive(kind: String, origin: Vector2, axis: Vector2, tick: int, tuning: Di
 	match kind:
 		"phase","stagger","collapse":
 			tint = accent if kind!="stagger" else Color("ffdf7f")
-			duration = 1.18 if kind=="collapse" else 0.64
+			duration = COLLAPSE_TIME if kind=="collapse" else 0.64
 			force = 6.2 if kind=="collapse" else 4.5
 			if tuning.hitstop: _stop(82 if kind=="collapse" else 42,3)
 		"sever","crack":

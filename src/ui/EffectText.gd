@@ -151,7 +151,7 @@ static func face_lines(n: int,w: float) -> Dictionary:
 # Compare the same figures in otherwise identical rules. Do not present
 # a changed trigger or target as a numeric bonus. Fallback to the full text
 # for an unknown template instead of guessing at a new module's semantics.
-static var quantity := RegEx.create_from_string(r"(\d+(?:\.\d+)?%?)( (?:个百分点|像素|[层点发次件枚款秒倍]))?")
+static var quantity := RegEx.create_from_string(r"(\d+(?:\.\d+)?%?)( (?:个百分点|像素|点(?:资金|超频能量|护盾和燃料|护盾|燃料|外盾|护甲|伤害)?|外盾|燃料|枚瓣片|[层发次件枚款秒倍盾束遍弹]))?")
 static var change_cache := {}
 
 static func promotion(n: int) -> String:
@@ -159,13 +159,11 @@ static func promotion(n: int) -> String:
 	if change_cache.has(key): return change_cache[key]
 	var d: Dictionary = D[n]
 	var result := ""
-	if n==41: result = "满槽 1→2    空一槽 2/3→3/4 枚"
-	elif n==96: result = "160→240%   ·   每层 8→12%   ·   100→150%"
-	elif n==88: result = "8→12%   ·   每层 0.6→0.9%   ·   80→110%"
-	elif n==7: result = "每 2 次付费刷新  →  每次付费刷新"
+	if n==7: result = "每 2 次付费刷新  →  每次付费刷新"
 	elif n==21: result = "保留 1 件  →  最多 2 件"
 	elif n==82: result = "上架 1 款  →  最多 2 款"
 	elif n==28: result = "武器槽  →  任一已装配件"
+	elif n==59: result = "候选 1 款  →  至多 2 款"
 	elif n==42: result = "重抽 1 次  →  2 次，可保留 1 件"
 	elif d.normal!=d.elite and quantity.sub(d.normal,"#",true)==quantity.sub(d.elite,"#",true):
 		var normal := quantity.search_all(d.normal)
@@ -174,9 +172,19 @@ static func promotion(n: int) -> String:
 		for i in normal.size():
 			if normal[i].get_string()==elite[i].get_string(): continue
 			var a := normal[i].get_string(1)
-			if normal[i].get_string(2)!=elite[i].get_string(2): return ""
-			spans.append(a+" → "+(elite[i].get_string(1) if L.english else elite[i].get_string()))
-		result = "    ·    ".join(spans)
+			var b := elite[i].get_string(1)
+			var unit := elite[i].get_string(2)
+			if normal[i].get_string(2)!=unit: return ""
+			if unit==" 点" and d.kind=="经济": unit = " 点资金"
+			if unit==" 个百分点":
+				a += "%"
+				b += "%"
+				unit = ""
+			if unit.is_empty() and not b.ends_with("%") and d.elite.left(elite[i].get_start()).ends_with("半径 "):
+				a = L.t("半径 ")+a
+			if L.english and unit in [" 秒"," 倍"]: a += L.t(unit)
+			spans.append(a+" → "+b+L.t(unit))
+		result = (" · " if spans.size()>2 else "    ·    ").join(spans)
 	result = L.t(result)
 	change_cache[key] = result
 	return result
@@ -195,19 +203,19 @@ const TERMS := {
 	"弹射":"激活破阵，带盾撞开后瞄准方向，松开再按 {dash}。",
 	"加力":"按住 {dash} 持续推进，燃料耗尽时中止。",
 	"有效连撞":"激活破阵，带盾冲撞间隔不超过 1.75 秒。同舰须弹射。",
-	"破盾":"舰体自身护盾从正值降至 0。外盾耗尽不算。",
+	"破盾":"舰体自身的护盾降到 0。",
 	"擦弹":"速度超过 260，从普通敌弹旁掠过且未被击中。",
 	"格挡":"激活破阵或装上贯潮锥，带盾冲刺时挡住正面普通弹。",
-	"外盾":"临时护盾，优先挡伤。不能用来开火或满足带盾条件。",
-	"搭档":"同部位另一槽里生效的插件。重复型号只生效一件。",
-	"直击":"主炮弹体直接命中，副弹、爆炸与追加光束不算。",
-	"本体":"敌舰主体，炮台、钟塔、鳞节等可破坏部件不算。",
+	"外盾":"临时防护层，先于舰体护盾吸收伤害。",
+	"搭档":"同部位另一槽里生效的插件。",
+	"直击":"主炮弹体直接击中目标。",
+	"本体":"敌舰的主舰体，通常位于炮台等部件之间。",
 	"刻痕":"蚀刻学会的持续伤害。最多 10 层，再次施加会刷新时长。",
 	"超频":"能量充满且主炮未锁定时按{overdrive}启动，开火不积热。",
 	"过载":"激活赤线重工后，热量达到 75% 时主炮增伤、提速。",
 	"满热":"热量达到上限。激活赤线后，可消耗护盾或护甲继续射击。",
-	"过热锁定":"主炮过热后暂时无法开火，等待冷却即可。",
-	"普通弹":"可被尾迹拦截的敌弹。穿透弹、光束和撞击不算。",
+	"过热锁定":"主炮过热后暂停射击，冷却后即可开火。",
+	"普通弹":"尾迹可以拦截的敌弹。",
 	"易伤":"目标受到的伤害提高，重复施加只刷新持续时间。",
 	"破招":"在首领出招期间达成该招的打断条件。",
 	"精准冲撞":"激活破阵后，带盾冲刺点火 0.15 秒内撞中敌舰。",
@@ -215,16 +223,16 @@ const TERMS := {
 	"透支":"冲刺时最多借 5 点燃料。下次点火前须先还清。",
 	"换批":"同一波中上一批敌舰被清空，下一批入场。",
 	"大阵营":"赤线、破阵、借时、蚀刻、彗尾、折盾，决定作战方式。",
-	"小阵营":"六大阵营之外的徽章。荣誉席位与独行不叠层。",
-	"重抽":"重新抽取奖励候选，不会刷新货架或花费资金。",
+	"小阵营":"六大阵营之外的徽章。荣誉席位与独行按件数生效。",
+	"重抽":"免费换一组发现奖励。",
 	"手动刷新":"按 {roll} 刷新，先用免费次数，用完后每次花 1 点资金。",
-	"付费刷新":"花费 1 点资金刷新。免费刷新和抵港自动补货都不算。",
+	"付费刷新":"花费 1 点资金刷新商店。",
 	"转职":"为插件增加一个阵营徽章，原有阵营和效果保留。",
-	"本港":"从这次抵港到下一次出击。跨港后次数重新计算。",
-	"点火":"按 {dash} 触发冲刺的瞬间。按住持续加力只点火一次。",
-	"副弹":"随主炮同时发射的小型弹体，不触发主炮命中效果。",
-	"基础撞击":"不含连撞、精准冲撞和插件追加伤害的撞击伤害。",
-	"带盾":"舰体自身护盾大于 0。只有外盾时不满足条件。",
+	"本港":"从抵港到下一次出击。",
+	"点火":"按 {dash} 启动冲刺的瞬间。",
+	"副弹":"随主炮同时射出的小型弹体。",
+	"基础撞击":"连撞、精准冲撞和插件加成前的伤害。",
+	"带盾":"舰体自身还有护盾。",
 	"精锐":"同款普通插件集齐 3 件自动合成，并触发一次发现。",
 	"发现":"合成精锐后免费选一件奖励，比商店高一阶，最高六阶。"
 }

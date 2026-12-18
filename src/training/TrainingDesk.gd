@@ -15,22 +15,22 @@ const MINT := Color("8adfdf")
 const GOLD := Color("ffca79")
 const INK := Color("06121f")
 const TIPS := [
-	"热量达到 75% 时进入过载。满热后可继续开火 5 秒，随后锁定冷却。满热每秒消耗 5 点护盾，不足时扣护甲。进阶后可持续开火，停火期间消耗减半，连续停火 3 秒后开始散热。",
-	"激活破阵舰团且有盾撞击后，0.6 秒内再按 {dash} 可满速弹射。命中敌舰可续接连段，连撞每段增伤 20%，最多 5 段，总倍率最高 3.6 倍。",
-	"主炮命中获得 3 点超频能量（超频期间除外），充满后可超频 8 秒。进阶后达到 25 点即可启动并可主动结束；能量耗尽后每秒消耗 10 点护盾（不足时扣护甲）续时，最多 3 秒。",
+	"75% 热量进入过载。满热后还能射击 5 秒，每秒消耗 5 点护盾，盾尽消耗护甲。进阶可持续开火，停火消耗减半，3 秒后散热。",
+	"带盾冲刺撞击回盾 {0}%，精准冲撞回盾 {1}%。弹开后 0.6 秒内再按 {dash} 定向弹射，连撞每段增伤 20%，最多 5 段。",
+	"主炮命中积累 3 点能量，充满后可超频 8 秒。进阶后 25 点即可启动。能量耗尽后每秒花费 10 点护盾续时，最多 3 秒。",
 	"主炮命中施加刻痕，每 0.5 秒造成一次持续伤害，持续 10 秒，最多叠加 10 层。进阶后尾迹命中也能施加刻痕，且每层伤害提高 30%。",
 	"激活彗尾航社后，漂移释放焰流。1.6 秒内对同一敌舰造成 4 次焰流伤害可触发尾迹聚爆。进阶后点火即可喷焰。",
-	"按护盾上限附加伤害，普通开火消耗 1 点护盾。进阶后护盾低于上限 50%（不含 50%）时开火免除消耗。",
+	"主炮每发消耗 1 点护盾，按护盾上限附加伤害。进阶后，护盾低于 50% 时免除消耗。",
 	"提高主炮伤害。进阶后主炮有概率暴击，造成双倍伤害。",
-	"提升射速。进阶后每 30 层多发射 1 枚副弹，最多 4 枚。每枚造成主炮伤害的 40%，不触发额外效果。",
+	"提高射速。进阶后每 30 层多 1 枚副弹，最多 4 枚，每枚造成 40% 基础主炮伤害。",
 	"提高护甲上限，进阶后持续修复护甲。","提高尾迹伤害和耐久，进阶延长尾迹持续时间。",
 	"提高热量上限，进阶后有概率免除本次积热。","提高燃料上限，进阶降低点火和持续加力消耗。",
 	"刷新商店后有概率获得一次免费刷新，最高 65%。",
-	"每累计增加 10 层获得 2 点资金，每波最多增加 40 层。手动设层仅修改起始层数，不发放资金。",
+	"每获得 10 层追加 2 点资金，每波最多积累 40 层。",
 	"提升护盾上限和恢复速度，进阶后受击时有盾则可能免伤。",
 	"各大阵营改为 2 件激活、5 件进阶。",
 	"每波各阵营第一次获得层数时额外加层。每 10 层共研加 1 层，最高额外加 4 层。",
-	"恰好装备 1 件时，主炮和尾迹基础伤害各提高 25%。"
+	"装配一种独行插件，主炮和尾迹的基础伤害提高 25%。"
 ]
 var flow: Control
 var build: P
@@ -215,14 +215,10 @@ func row(i: int) -> void:
 		draw_line(Vector2(x+12,top),Vector2(x+168,top),accent,2.1)
 		Chart.flare(self,Vector2(x+42,top),4.5,GOLD)
 	draw_texture_rect(BADGES[i],Rect2(x+16,y-35,52,52),false,accent if on or lit else accent.lerp(DIM,0.55))
-	label(x+81,y,P.NAMES[i],24,ICE if on or lit else DIM)
+	L.draw(self,font,Vector2(x+81,y),P.NAMES[i],HORIZONTAL_ALIGNMENT_LEFT,120,24,ICE if on or lit else DIM)
 	var phase := GOLD if build.advanced(i) else (accent if on else DIM)
-	if on:
-		for k in (2 if build.advanced(i) else 1):
-			var anchor := Vector2(x+201-k*12,y-9)
-			draw_colored_polygon(PackedVector2Array([anchor-Vector2(5,0),anchor-Vector2(0,8),anchor+Vector2(5,0),anchor+Vector2(0,8)]),phase)
 	var count := build.pieces[i]
-	if count or lit: label(x+215,y,tier(i),20,phase)
+	if count or lit: L.draw(self,font,Vector2(x+209,y),tier(i),HORIZONTAL_ALIGNMENT_CENTER,79,20,phase)
 	marks.level(Vector2(x+86,y+18),accent,count,build.required(i),build.required(i,true) if P.SECOND[i] else 0)
 	var layers := build.layers[i]
 	for divider: int in [292,390]:
@@ -254,15 +250,15 @@ func _draw() -> void:
 	marks.c = self
 	build.compile_stats()
 	label(0,61,"训练场   /   羁绊装配",43,ICE)
-	var hint := "单击阵营切换档位    ·    单击层数输入数值    ·    滚轮调整，按住 Shift 微调"
+	var hint := "滚轮调整层数    ·    Shift 微调"
 	if editing: hint = L.t("%s   /   层数 0 – 999      Enter  确认      Esc  取消输入")%L.t(P.NAMES[focus])
 	label(0,110,hint,23,GOLD if editing else DIM)
 	var stats := [build.armor,build.shield,build.heat,build.fuel]
 	for j in 4:
-		var x := 1090+j*169
-		draw_line(Vector2(x-18,35),Vector2(x-18,63),Chart.LINE,1.5)
-		label(x,59,["护甲","护盾","热量","燃料"][j],20,DIM)
-		label(x+55,60,str(int(stats[j])),25,ICE)
+		var x := 976+j*190
+		draw_line(Vector2(x-17,35),Vector2(x-17,63),Chart.LINE,1.5)
+		L.draw(self,font,Vector2(x,59),["护甲","护盾","热量","燃料"][j],HORIZONTAL_ALIGNMENT_LEFT,83,20,DIM)
+		L.draw(self,font,Vector2(x+88,60),str(int(stats[j])),HORIZONTAL_ALIGNMENT_RIGHT,64,25,ICE)
 	for j in 3:
 		var x := j*583
 		var section := GOLD if not j else MINT
@@ -280,9 +276,11 @@ func _draw() -> void:
 	marks.flush()
 	draw_line(Vector2(0,745),Vector2(1728,745),Chart.LINE,1.5)
 	draw_line(Vector2(0,745),Vector2(270,745),tone,2.5)
-	label(0,782,L.t(P.NAMES[focus])+"    /    "+limit,24,tone)
-	label(592,782,readout(),23,GOLD)
-	var lines: PackedStringArray = EffectText.effect_lines(TIPS[focus],1728,23)
+	L.draw(self,font,Vector2(0,782),L.t(P.NAMES[focus])+"    /    "+limit,HORIZONTAL_ALIGNMENT_LEFT,552,24,tone)
+	L.draw(self,font,Vector2(592,782),readout(),HORIZONTAL_ALIGNMENT_LEFT,1136,23,GOLD)
+	var tip := L.t(TIPS[focus])
+	if focus==P.RAM: tip = tip.format([roundi(P.RAM_REPAIR*100),roundi(P.PRECISE_REPAIR*100)])
+	var lines := EffectText.effect_lines(tip,1728,23)
 	for i in lines.size():
 		label(0,830+i*ceili(font.get_height(23)),lines[i],23,ICE)
 	for i in 2:
@@ -292,9 +290,12 @@ func _draw() -> void:
 		Chart.control(self,box,edge,false,lit)
 		var caption: String = ["返回标题","全部清空"][i]
 		L.draw(self,font,box.position+Vector2(0,41),caption,HORIZONTAL_ALIGNMENT_CENTER,box.size.x,24,edge if lit else ICE)
-	label(470,959,"上下键  选阵营       空格  切档       左右键  调整件数       数字键  设层数",20,DIM)
+	label(470,959,"上下  选择       空格  切档       左右  件数       数字  层数",20,DIM)
 	var begin := action(2)
 	Chart.launch(self,begin,0.0,false)
 	if begin.has_point(mouse-origin): Chart.frame(self,begin.grow(4),ICE,20,2.0)
-	label(1386,961,"开始训练",27,INK)
-	if not editing: label(1533,960,"Enter",21,INK)
+	L.draw(self,font,begin.position+Vector2(16,42),"开始训练",HORIZONTAL_ALIGNMENT_CENTER,307 if editing else 201,27,INK)
+	if not editing:
+		var cap := Rect2(begin.position+Vector2(226,14),Vector2(76,36))
+		Chart.frame(self,cap,Color(INK,0.64),5,1.5)
+		L.draw(self,font,cap.position+Vector2(0,25),"Enter",HORIZONTAL_ALIGNMENT_CENTER,76,21,INK)

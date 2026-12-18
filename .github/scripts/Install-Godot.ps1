@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-# Portable Windows editor. Only the Windows release template is needed.
+# Portable Windows editor and the three release templates used by the workflow.
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Directory)
 
@@ -39,6 +39,7 @@ Expand-GodotAsset -Asset "$($name)_win64.exe.zip" -Destination $editor -Entries 
 ) -Sha512 'a6b02c527c18ba9936e63562032701432b2dc57d98d6483ceaccb00fe14af16af5773ae8a55e7b4d614edf121c4d9e420d870f804edb1dac16362298a01ce6c4'
 Expand-GodotAsset -Asset "$($name)_export_templates.tpz" -Destination $templates -Entries @(
     'templates/windows_release_x86_64.exe', 'templates/windows_release_x86_64_console.exe',
+    'templates/linux_release.x86_64', 'templates/web_nothreads_release.zip',
     'templates/icudt_godot.dat'
 ) -Sha512 'afcc83d8d3d298038f19c58744a0d660fa75dd4baa33cb55d1011bb2565a2a8c2381728924564cb909e37c205a23f21b521b23bd057993afd43ae4da0b2f9d47'
 

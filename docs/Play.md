@@ -1,12 +1,16 @@
 # Aegis Grid · Flight manual 0.8.0
 
-Extract the entire ZIP on 64-bit Windows and run 星轨协议.exe. You need a keyboard and a mouse. The game runs locally.
+Use a keyboard and mouse. Extract the whole desktop archive before launching.
+
+- Windows x64 — run Aegis Grid.exe.
+- Linux x86_64 — run ./AegisGrid.x86_64 in the extracted folder. If the executable bit is lost, run chmod +x AegisGrid.x86_64 first.
+- Web — click the game to give it keyboard focus and enable sound. For local play, extract the Web ZIP, start python3 -m http.server 8000 --bind 127.0.0.1 in that folder and open http://127.0.0.1:8000/ in a WebGL 2 browser.
 
 ## First flight
 
-Try **Flight School** to learn the ship. **Maneuvers** covers drift, trail bursts and ramming. Watch the key display during a demonstration. Press **Enter** to skip it or **V** to watch it again during practice.
+**Flight School** covers basic flight, perfect drifts, trail bursts and chain rams. During a demo, click a lesson number or press **1–7** to jump straight to it. Watch the key display during a demonstration. Press **Enter** to skip it or **V** to watch it again during practice.
 
-- Retry with **R** and move between lessons with **Page Up / Page Down**. In Maneuvers, **G** toggles half speed.
+- Retry with **R** and move between lessons with **Page Up / Page Down**. In lessons 4–7, **G** toggles half speed.
 - In lesson four, **T** switches between twin trails and Comet flames. It replays a demonstration or restarts your attempt with the new trail. **R** keeps your selection.
 - In **Practice**, click a faction or press **Space** to change its rank. Move up or down to choose a faction and left or right to adjust its count. Type a stack count from 0 to 999 and press **Enter** to confirm or **Esc** to cancel. The mouse wheel adjusts stacks in tens. Hold **Shift** for single steps. Honor and Solo do not stack. Press **Enter** to fly. Use **T** for the loadout, **C** to clear statistics and **R** to restart.
 - Choose **Start Run** for a 15-wave voyage. Press **U** on the title screen for patch notes and switch versions with the arrow keys.
@@ -15,8 +19,8 @@ Try **Flight School** to learn the ship. **Maneuvers** covers drift, trail burst
 
 Open **Settings** on the title screen or pause menu. On the first launch, Chinese systems use Simplified Chinese. Other systems use English. The first row switches languages. Move with **Tab** or up and down. Adjust with left and right. Press **Enter** to select. Choose **Apply** to save. **Cancel** or **Esc** discards your changes.
 
-- Fullscreen uses your desktop resolution. Windowed mode offers 16:9 sizes that fit your display. Reduced motion disables hit shake and softens speed lines, distortion and hit pauses. Combat still includes fast motion and bright flashes.
-- Drag the Master, Music and Effects sliders to hear the mix. Click the Master or Music label to toggle mute. The default shortcuts are **M** and **B**.
+- Desktop builds offer fullscreen and 16:9 window sizes. The browser fits the game to the page or switches to fullscreen when you apply the setting. Reduced motion disables hit shake and softens speed lines, distortion and hit pauses. Combat still includes fast motion and bright flashes.
+- Drag the Master, Music and Effects sliders to hear the mix. Click Master or press **M** to toggle all audio. Click Music or press **B** to mute just the score and keep sound effects. Both shortcuts can be rebound.
 - Select an action on the right and press a new key. **Esc** stops listening. Thrust, dash, fire and overdrive also accept the left, middle, right and two side mouse buttons. Shop and audio actions use letters. The panel flags reserved or duplicate keys. Aim, pause, menu and lesson commands stay fixed.
 - **Defaults** keeps the language you selected. Use **Apply** to save the reset. This manual uses the default bindings. Follow the in-game prompts after rebinding.
 
@@ -27,9 +31,11 @@ The game saves your pool, dock decisions, launch, results and Ordeals. You can s
 - **Run Log** records the bosses, gear, cargo, stacks, Ordeals and wave scores at your first clear of wave 15 in each run. **Tab** switches to Endless results when available. Use the arrows and Page Up / Page Down to browse.
 - **Modules** lists 121 modules and 18 factions. **Tab** switches lists. Filter by faction and page through results with the wheel or arrows. New Colors shows 13 possible badges before the exclusions for your current run.
 - **Enemies** shows silhouettes until you meet each ship. You do not have to win. Use **1**, **2**, **3** or **Tab** for standard ships, elites and bosses. Use the arrows or wheel to browse and **Space** for boss skills.
-- With no 0.8.0 save, the game checks for 0.7.1 files first, then 0.7.0 if those are absent. It saves new progress separately. To back up, close the game and copy settings.cfg and all files starting with voyage- from this folder.
+- With no 0.8.0 save, the game checks for 0.7.1 files first, then 0.7.0 if those are absent. It saves new progress separately. To back up a desktop save, close the game and copy settings.cfg and the voyage- files from your save directory.
 
-%APPDATA%\Godot\app_userdata\星轨协议 · 试玩版
+- Windows — %APPDATA%\Godot\app_userdata\星轨协议 · 试玩版
+- Linux — ~/.local/share/godot/app_userdata/星轨协议 · 试玩版 by default. A custom XDG_DATA_HOME replaces ~/.local/share.
+- Web — progress stays in this browser and site. Clearing site data, private browsing or blocked storage can prevent recovery. Browser and desktop saves are separate.
 
 ## Flying and fighting
 
@@ -48,7 +54,7 @@ The game saves your pool, dock decisions, launch, results and Ordeals. You can s
 
 **Chronos** earns 3 energy per gun hit outside overdrive. Full energy gives 8 seconds. At the higher rank, start at 25 energy or more for a proportional duration. Press **Space** again to bank the rest. After depletion, spend 10 shield or armor per second for up to 3 more seconds. Shield pays first. You keep at least 1 armor. Each extension pauses shield recovery for 1 second.
 
-**Vanguard** lets you chain rams while shielded. After a rebound, aim, release **Shift** and press it again within 0.6 seconds. The gold arc closes toward your aim. A press during the first 0.13 seconds stores that heading until the kickback ends. Ignition spends fuel, cancels sideways drift and launches at full speed. Hit again to repeat, even against the same target. The chain counts up to five. Holding the first boost will not retrigger it.
+**Vanguard** lets you chain rams while shielded. A dash ram restores **3%** of maximum shields. Land a precision ram within 0.15 seconds of ignition for **5%** instead. Both share a 0.8-second cooldown. After a rebound, aim, release **Shift** and press it again within 0.6 seconds. The gold arc closes toward your aim. A press during the first 0.13 seconds stores that heading until the kickback ends. Ignition spends fuel, cancels sideways drift and launches at full speed. Hit again to repeat, even against the same target. The chain counts up to five. Holding the first boost will not retrigger it.
 
 ## The voyage
 
@@ -75,11 +81,12 @@ Press **Tab** on the opening pool screen to see exclusions and **Enter** to dock
 
 ### Special orders
 
-Instant effects resolve on purchase. Select Berth Mark, Recast, Cradle, Joint Order or Relic Hunt in cargo to pick a target. Leaving the dock clears orders but keeps unspent modules.
+Instant effects resolve on purchase. Cargo modules work straight from the hold. Orders remember their target between docks. Select it again to cancel. Refitting can pause an order until its target is active again.
 
-- **Recast** targets a standard module in a Weapon slot. An elite Recast can target another standard module in any equipped slot. Its tier must not exceed the shop's. The next manual reroll, even a free one, stocks a copy. The order is spent only if the offer appears. You still pay to buy it.
-- **Relic Hunt** targets an active major faction and tries to stock a matching module at the shop's tier on a paid reroll. **Joint Order** adds stacks to the chosen active, stackable minor faction on paid rerolls.
-- **Cradle** lists standard gear with an available replacement. **Second Look** only applies to the first Discovery of this visit and is spent on its first redraw.
+- **Berth Mark** holds individual offers and takes 1 credit off each on your next manual reroll. **Manifest** carries your reservation and its free reroll to the next dock.
+- **Recast** stocks a copy of a standard module in a weapon slot on your next manual reroll. Elite Recast can copy from any fitted slot. Pick a model up to your shop's tier.
+- **Relic Hunt** stocks your chosen major faction at shop tier on a paid reroll. **Joint Order** gives your chosen minor faction stacks on three paid rerolls per dock.
+- **Cradle** trades standard cargo for a module from the same faction. **Second Look** lets you redraw a Discovery of your choice.
 - **New Colors** can appear in a tier 6 shop or as a wave 14 reward. It grants one eligible faction, excluding Solo, Honor, Fortune, Research and Dividend. Pick a fitted module without that badge. Confirm to add it. The badge survives moves and triples but leaves with a sold or replaced module. This item is excluded from Discovery rewards.
 
 ### What to look for in flight

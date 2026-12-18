@@ -34,7 +34,16 @@ func check_result(stage: int) -> void:
 
 func switch_example() -> void:
 	var f := lab.flow
-	f._start(4,true)
+	f.title()
+	click(1)
+	key(KEY_6)
+	check(lab.demo and lab.lesson==6,"number jumps from the single flight school to a later demo")
+	var pick := InputEventMouseButton.new()
+	pick.position = f.LessonPanel.chapter_box(f.size,4).get_center()
+	pick.button_index = MOUSE_BUTTON_LEFT
+	pick.pressed = true
+	lab._input(pick)
+	check(lab.demo and lab.lesson==4,"the lesson strip returns directly to perfect drift")
 	key(KEY_T)
 	for i in 150: f.play_frame()
 	check(lab.demo and f.flame_example and not lab.trail.segments.is_empty() and lab.trail.segments.back().jet,"T plays actual comet example")

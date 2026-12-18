@@ -13,7 +13,7 @@ const DIM := UI.DIM
 const ICE := Color("71e8ff")
 const GOLD := UI.GOLD
 const ORIGIN := Vector2(213,414)
-const LABELS := ["开始航程","飞行教程","训练场","插件图鉴","敌人图鉴","特技教程","更新日志","新航程","通关记录","退出游戏"]
+const LABELS := ["开始航程","飞行教程","训练场","插件图鉴","敌人图鉴","设置","更新日志","新航程","通关记录","退出游戏"]
 
 static func offset(size: Vector2) -> Vector2:
 	return (size-Vector2(1920,1080))*0.5
@@ -24,20 +24,13 @@ static func button(size: Vector2,i: int,row: int,saved: bool) -> Rect2:
 	if i==7: return Rect2(p+Vector2(396,0),Vector2(166,94))
 	return Rect2(p+Vector2((row%2)*292,124+(row/2-1)*83),Vector2(270,70))
 
-static func options(size: Vector2) -> Rect2:
-	return Rect2(offset(size)+Vector2(213,929),Vector2(562,68))
-
 static func icon(c: CanvasItem,p: Vector2,i: int,col: Color) -> void:
 	c.draw_set_transform(p)
 	match i:
 		1:
 			c.draw_polyline(PackedVector2Array([Vector2(-15,10),Vector2(0,-14),Vector2(15,10),Vector2(0,4),Vector2(-15,10)]),col,2.5,true)
 			c.draw_line(D*8,D*15,col,2.5,true)
-		5:
-			for k in 2:
-				var d := D*(k*11-4)
-				c.draw_polyline(PackedVector2Array([d-R*15,d-D*9,d+R*15]),col,2.7,true)
-			c.draw_circle(D*13,2.4,col)
+		5: UI.sliders(c,Vector2.ZERO,col)
 		2:
 			c.draw_arc(Vector2.ZERO,12,0,TAU,36,col,2.2,true)
 			for k in 4:

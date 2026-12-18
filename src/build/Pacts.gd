@@ -178,6 +178,9 @@ func shot(rapid: bool, hot: bool) -> float:
 	if hot and active(HEAT): value += 0.35+2.05*power_curve(HEAT)
 	return base*value
 
+const RAM_REPAIR := 0.03
+const PRECISE_REPAIR := 0.05
+
 func ram_base(value: float) -> float:
 	if not active(RAM) or value<=0: return 0.0
 	return (shield*0.4+value*0.6)*(0.68+2.05*power_curve(RAM))

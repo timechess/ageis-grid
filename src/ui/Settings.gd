@@ -9,7 +9,7 @@ const WHITE := UI.WHITE
 const ICE := Color("72ccfc")
 const PANEL := Color("0b1b2c")
 const ACTIONS := [["推进","Thrust"],["冲刺 / 加力","Dash / Boost"],["主炮","Fire"],["超频","Overdrive"],
-	["刷新商店","Reroll shop"],["冻结货架","Freeze shop"],["静音","Mute all"],["切换音乐","Toggle music"]]
+	["刷新商店","Reroll shop"],["冻结货架","Freeze shop"],["全部静音","Mute all audio"],["仅静音配乐","Mute music only"]]
 const FIELDS := [["语言","Language"],["显示模式","Display mode"],["窗口大小","Window size"],["动效","Motion"],
 	["总音量","Master"],["音乐","Music"],["音效","Effects"]]
 const BIND := 7
@@ -23,6 +23,7 @@ var capture := -1
 var dragging := -1
 var error := ""
 var limit := 2
+var web := OS.has_feature("web")
 var origin: Vector2:
 	get: return (size-Vector2(1920,1080))*0.5
 
@@ -35,8 +36,12 @@ func open() -> void:
 	edit.muted = flow.lab.audio.muted
 	edit.music_off = not flow.lab.audio.music_enabled
 	edit.steady = flow.lab.steady
-	limit = Prefs.max_index(Prefs.usable(get_window()).size)
-	edit.resolution = mini(limit,edit.resolution)
+	if web:
+		# Esc can leave fullscreen without touching the saved preferences.
+		edit.fullscreen = get_window().mode==Window.MODE_FULLSCREEN
+	else:
+		limit = Prefs.max_index(Prefs.usable(get_window()).size)
+		edit.resolution = mini(limit,edit.resolution)
 	focus = 0
 	capture = -1
 	dragging = -1
@@ -54,6 +59,9 @@ func finish(commit: bool) -> void:
 			error = pick("无法保存设置，请检查磁盘权限。","Could not save settings. Check write access.")
 			queue_redraw()
 			return
+		# Only request browser fullscreen during a user gesture, never on load.
+		if web and edit.fullscreen!=(get_window().mode==Window.MODE_FULLSCREEN):
+			get_window().mode = Window.MODE_FULLSCREEN if edit.fullscreen else Window.MODE_WINDOWED
 		flow.lab.apply_preferences(edit)
 	else:
 		flow.lab.preview_mix(flow.lab.preferences)
@@ -70,13 +78,14 @@ func pick(zh: String,en: String) -> String:
 	return en if edit.english else zh
 
 func rect(i: int) -> Rect2:
+	if web and i<4: return Rect2(282,313+88*mini(i,2),622,59)
 	if i<BIND: return Rect2(282,302+66*i+(82 if i>=4 else 0),622,59)
 	if i<RESET: return Rect2(1024,302+66*(i-BIND),612,59)
 	return Rect2([282,1122,1360][i-RESET],882,[235,215,276][i-RESET],66)
 
 func hit(p: Vector2) -> int:
 	for i in APPLY+1:
-		if rect(i).has_point(p) and not (i==2 and edit.fullscreen): return i
+		if rect(i).has_point(p) and not (i==2 and (web or edit.fullscreen)): return i
 	return -1
 
 func knob(i: int) -> Rect2:
@@ -173,13 +182,13 @@ func handle(event: InputEvent) -> void:
 			KEY_TAB,KEY_DOWN,KEY_UP:
 				var step := -1 if key==KEY_UP or (key==KEY_TAB and event.shift_pressed) else 1
 				focus = posmod(focus+step,APPLY+1)
-				if focus==2 and edit.fullscreen: focus += step
+				if focus==2 and (web or edit.fullscreen): focus += step
 			KEY_LEFT,KEY_RIGHT:
 				var step := -1 if key==KEY_LEFT else 1
 				if focus<BIND: adjust(focus,step)
 				elif focus<RESET: focus = mini(focus-BIND,6)
 				else: focus = RESET+posmod(focus-RESET+step,3)
-				if focus==2 and edit.fullscreen: focus = 1
+				if focus==2 and (web or edit.fullscreen): focus = 1
 			KEY_ENTER,KEY_KP_ENTER,KEY_SPACE: choose(focus)
 		queue_redraw()
 		return
@@ -216,12 +225,6 @@ func section(at: Vector2,s: String,end: float,tone: Color) -> void:
 		var p := Vector2(end-j*8,start.y)
 		draw_line(p+Vector2(-3,6),p+Vector2(3,-6),Color(tone,0.7-j*0.17),2,true)
 
-static func sliders(c: CanvasItem,p: Vector2,ink: Color) -> void:
-	for i in 3:
-		var a := p+Vector2(-16,(i-1)*11)
-		c.draw_line(a,a+Vector2(32,0),ink,2.1,true)
-		c.draw_circle(a+Vector2([9,23,14][i],0),4,ink,true,-1,true)
-
 func _draw() -> void:
 	if not edit: return
 	UI.sky(self,size)
@@ -235,7 +238,7 @@ func _draw() -> void:
 	for j in 12:
 		var d := Vector2.from_angle(j*TAU/12)
 		draw_line(emblem+38*d,emblem+(46 if j%3==0 else 42)*d,Color(ICE,0.65),2,true)
-	sliders(self,emblem,MINT)
+	UI.sliders(self,emblem,MINT)
 	label(Vector2(390,191),pick("设置","Settings"),52,WHITE)
 	label(Vector2(1196,183),"A E G I S    /    G R I D",22,DIM,440,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(282,222),Vector2(1638,222),UI.LINE,1.6)
@@ -248,7 +251,9 @@ func _draw() -> void:
 	var res: Vector2i = Prefs.SIZES[edit.resolution]
 	var values := ["English" if edit.english else "简体中文",pick("全屏","Fullscreen") if edit.fullscreen else pick("窗口","Windowed"),
 		pick("桌面分辨率","Native") if edit.fullscreen else "%d × %d"%[res.x,res.y],pick("精简","Reduced") if edit.steady else pick("标准","Full")]
+	if web and not edit.fullscreen: values[1] = pick("网页内","In page")
 	for i in RESET:
+		if web and i==2: continue
 		var b := rect(i)
 		var p := b.position
 		var lit := focus==i
@@ -267,7 +272,7 @@ func _draw() -> void:
 			label(p+Vector2(312,39),values[i],24,Color("607b91") if disabled else (MINT if lit else WHITE),252,HORIZONTAL_ALIGNMENT_CENTER)
 		elif i<BIND:
 			var muted := (i==4 and edit.muted) or (i==5 and edit.music_off)
-			var ink := GOLD if muted else MINT
+			var ink := GOLD if muted else (DIM if edit.muted else MINT)
 			var amount: int = edit.levels[i-4]
 			var track := knob(i)
 			var a := track.position+Vector2(0,30)
@@ -300,6 +305,7 @@ func _draw() -> void:
 	var hint := error
 	if hint=="" and capture>=0:
 		hint = pick("键盘或鼠标按键    ·    Esc 取消","Key or mouse button    ·    Esc cancels") if capture<4 else pick("按下字母键    ·    Esc 取消","Press a letter    ·    Esc cancels")
-	if hint=="" and focus in [4,5]: hint = pick("点击音量名称切换静音","Click the label to toggle mute")
+	if hint=="" and focus==4: hint = pick("点击总音量静音或恢复全部声音","Click Master to mute or restore all audio")
+	if hint=="" and focus==5: hint = pick("点击音乐可单独开关配乐","Click Music to toggle the score only")
 	label(Vector2(549,923),hint,20,GOLD if error!="" else DIM,550,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_set_transform(Vector2.ZERO)

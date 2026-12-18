@@ -259,21 +259,25 @@ func _process(dt: float) -> void:
 func _hero_position() -> Vector2:
 	return Title.offset(size)+Vector2(1350,470+sin(clock*1.1)*8)
 
-const MENU_ORDER := [0,7,1,5,2,8,3,4,6,9]
-const FRESH_ORDER := [0,1,5,2,8,3,4,6,9]
+const SETTINGS := 5
+const MENU_ORDER := [0,7,1,2,3,4,8,6,SETTINGS,9]
+const FRESH_ORDER := [0,1,2,3,4,8,6,SETTINGS,9]
 
 func menu_order() -> Array:
-	return FRESH_ORDER if session.archive.progress.is_empty() else MENU_ORDER
+	var order := FRESH_ORDER if session.archive.progress.is_empty() else MENU_ORDER
+	# The browser owns the tab. Leave the last row to Settings.
+	return order.slice(0,-1) if OS.has_feature("web") else order
 
 var option_focus := -1
 
 func _button_rect(i: int) -> Rect2:
 	if lab.menu:
-		return Title.button(size,i,MENU_ORDER.find(i),session.archive.progress.size()>0)
+		var box := Title.button(size,i,MENU_ORDER.find(i),session.archive.progress.size()>0)
+		if OS.has_feature("web") and i==SETTINGS: box.size.x = 562
+		return box
 	return Rect2(size*0.5+Vector2(-330+342*i,109),Vector2(318,68))
 
 func _option_rect() -> Rect2:
-	if lab.menu: return Title.options(size)
 	return Rect2(size/2+Vector2(-330,1),Vector2(660,60))
 
 func _draw_options() -> void:
@@ -282,8 +286,8 @@ func _draw_options() -> void:
 	var ink := GREEN if lit else MUTED
 	Chart.plate(self,b,Color("143549") if lit else Color("0c1b2c"),ink if lit else Chart.LINE,11)
 	var p := b.position+Vector2(0,b.size.y*0.5)
-	settings.sliders(self,p+R*34,ink)
-	_label(p+Vector2(74,9),"Settings" if L.english else "设置",26,ink)
+	Chart.sliders(self,p+R*34,ink)
+	_label(p+Vector2(74,9),"设置",26,ink)
 	_label(p+Vector2(0,7),"English  /  简体中文" if L.english else "简体中文  /  English",20,ink,b.size.x-59,HORIZONTAL_ALIGNMENT_RIGHT)
 	Chart.chevron(self,b.end-Vector2(28,b.size.y/2),8,ink,2.5)
 
@@ -322,8 +326,8 @@ func _choose(i: int) -> void:
 			notes_page = 0
 			hero.hide()
 			queue_redraw()
-		elif i==5: _start(4,true)
-		else: _start(1,true)
+		elif i==SETTINGS: settings.open()
+		elif i==1: _start(1,true)
 		if to_menu: lab.audio.notify("ui_page")
 	elif voyage_complete():
 		if i==0: post_battle()
@@ -355,8 +359,9 @@ static func menu_step(current: int,key: Key,saved: bool) -> int:
 		row = posmod(row+(-1 if key==KEY_UP else 1),5)
 		if row==0 and not saved: side = 0
 	elif row==0 and not saved:
-		return 5 if key==KEY_RIGHT else 1
+		return MENU_ORDER[3 if key==KEY_RIGHT else 2]
 	else: side = 1-side
+	if row==4 and OS.has_feature("web"): return SETTINGS
 	return MENU_ORDER[2*row+side]
 
 func handle(event: InputEvent) -> bool:
@@ -408,7 +413,12 @@ func handle(event: InputEvent) -> bool:
 	if lab.menu and key==KEY_U:
 		_choose(6)
 		return true
-	if (lab.menu) or (lab.halted and not lab.duel.finished and not complete):
+	if lab.menu and key==KEY_TAB:
+		selected = 0 if selected==SETTINGS else SETTINGS
+		lab.audio.notify("ui_detent")
+		queue_redraw()
+		return true
+	if lab.halted and not lab.duel.finished and not complete:
 		if _options_input(event,key): return true
 	if lab.lesson==4 and not lab.halted and key==KEY_T:
 		_start(4,lab.demo,DriftDemo.WINGS if flame_example else DriftDemo.COMET)
@@ -458,7 +468,13 @@ func handle(event: InputEvent) -> bool:
 		_start(lab.lesson,true,drift_demo)
 		return true
 	if lab.demo:
-		if key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]: _start(lab.lesson,false,drift_demo)
+		var chapter := key-KEY_0 if key>=KEY_1 and key<=KEY_7 else 0
+		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+			chapter = LessonPanel.chapter_at(size,event.position)
+		if chapter:
+			_start(chapter,true,drift_demo if chapter==lab.lesson else DriftDemo.BOTH)
+			lab.audio.notify("ui_page")
+		elif key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]: _start(lab.lesson,false,drift_demo)
 		return true
 	if key==KEY_R:
 		retry()
@@ -590,11 +606,9 @@ func _button(i: int, text: String) -> void:
 	var lit := i==selected and option_focus<0
 	Chart.control(self,box,Color("8edcda"),lit,false)
 	var ink := Color("b5f3f0") if lit else WHITE
-	if box.size.x<250:
-		_label(box.position+Vector2(19,box.size.y/2+9),text,26,ink)
-	else:
-		var pt := 26 if complete and i==0 else 30
-		_label(box.position+Vector2(32,box.size.y/2+pt/3.0),text,pt,ink,box.size.x-110)
+	var width := box.size.x-104
+	var pt := L.fitted(font,L.t(text),width,26 if complete and i==0 else 30)
+	_label(box.position+Vector2(24,box.size.y/2+pt/3.0),text,pt,ink,width)
 	var end := box.end-Vector2(36,box.size.y*0.5)
 	draw_line(end-R*28,end,ink,2,true)
 	draw_polyline(PackedVector2Array([end-Vector2(11,10),end,end-Vector2(11,-10)]),ink,2,true)
@@ -618,10 +632,9 @@ func _title() -> void:
 		if saved.stop=="overtime": progress += L.t(" · 选择苦难")
 		progress += L.t("   /   %d 分")%saved.ledger.score
 	for i: int in menu_order():
-		Title.navigation(self,_button_rect(i),i,i==selected and option_focus<0,clock,progress)
+		Title.navigation(self,_button_rect(i),i,i==selected,clock,progress)
 	if session.archive.warning!="":
 		_label(Title.offset(size)+Vector2(214,1042),session.archive.warning,22,GOLD)
-	_draw_options()
 
 func _caption() -> String:
 	match lab.lesson:
@@ -715,7 +728,7 @@ func _training() -> void:
 			for j in 3:
 				var a := pos-R*(j*16)
 				draw_polyline(PackedVector2Array([a-Vector2(11,15),a,a-Vector2(11,-15)]),GREEN,3,true)
-	LessonPanel.header(self,TITLES[stage],stage,lab.demo)
+	LessonPanel.header(self,TITLES,stage,lab.demo)
 	if stage>=4: _coach()
 	if lab.demo:
 		if stage in [3,4]:
