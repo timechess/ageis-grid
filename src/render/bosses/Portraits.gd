@@ -1,0 +1,522 @@
+extends "SecondFleet.gd"
+
+const Kite := preload("res://src/enemies/bosses/SunKite.gd")
+const Jelly := preload("res://src/enemies/bosses/Lantern.gd")
+const Wyrm := preload("res://src/enemies/bosses/SkyWyrm.gd")
+const Clock := preload("res://src/enemies/bosses/LastHour.gd")
+const NAVY := Color("142a51")
+const CYAN := Color("29d4ee")
+const AZURE := Color("237bbd")
+const PEARL := Color("dfebe2")
+const SHALE := Color("304365")
+const JADE := Color("61ffba")
+const HOT := Color("ff6241")
+const MAUVE := Color("763897")
+const EMBER := Color("b93635")
+const BRONZE := Color("9b522f")
+
+func portrait(canvas: Node2D, id: String, clock: float) -> void:
+	c = canvas
+	t = clock
+	match id:
+		"K": manta(0.16,0.0,0.0,false)
+		"J": medusa(0.45,0.0,0.0,false)
+		"D": dragon_head(0.25,0.0,0.0)
+		"O": orrery(0.45,0.0,0.0,t*0.06)
+		"A": crab(0.26,0.4,0.0,true)
+		"R": lyre(0.34,0.72,0.0)
+		"Y": moth(0.10,0.55,0.0,false)
+
+func draw(canvas: Node2D, d: Variant, weight := 1.0) -> void:
+	c = canvas
+	t = (d.time-1.0+weight)/60.0
+	var brain: Flight = d.boss
+	var core := brain.core
+	if core.hp<=0: return
+	var enter := maxf(0.004,smoothstep(0,0.81,1-d.intro/72.0))
+	var a := core.flash/6.0
+	var lightness := brain.open
+	var size := enter*(1-0.048*a*a)
+	var p := core.at(weight)
+	halo(p,core.radius*3.6,Color(brain.color,0.28*enter))
+	if d.intro>0:
+		sigil(p,core.radius*(3.8-2.1*enter),Color(brain.color,0.65),t)
+		halo(p,95,Color(brain.color,1.0-enter*0.82),7)
+	if brain is Kite:
+		var k := brain as Kite
+		if k.trail.size()>2 and k.transition==0:
+			wake(k.trail,p,48+61*k.wing,SEA,ICE,0.57+0.43*k.wing)
+			if k.wing>0.25:
+				var last := p
+				for i in range(3,k.trail.size(),5):
+					var q := k.trail[i]
+					if q.distance_squared_to(last)<145*145: continue
+					var v := q.direction_to(last)
+					var f := (1.0-i/32.0)*k.wing
+					for side: int in [-1,1]:
+						var tip := q+v*37+v.orthogonal()*side*28
+						var fin := q-v*56+v.orthogonal()*side*78
+						tri(tip,fin,fin+v*34,Color(ICE,0.34*f),Color(SEA,0.0),Color(BLUE,0.04*f))
+					last = q
+		stamp(p,k.orientation,size)
+		manta(lightness,k.wing,a,k.phase==2)
+	elif brain is Jelly:
+		var j := brain as Jelly
+		if j.deep:
+			for point in j.schools:
+				sigil(point,132-j.skill_tick*2.5,IRIS,-t)
+				halo(point,109,Color(ROSE,0.50))
+		for u: Unit in d.units:
+			if u.k=="shade":
+				stamp(u.at(weight),sin(t*1.87)*0.14,0.72*smoothstep(-1,20,u.age))
+				medusa(sin(t*3.4),u.face.angle(),u.flash/6.0,true)
+				stamp()
+			elif u.k=="pearl" and u.hp>0: pearl(u,weight)
+		stamp(p,sin(t*1.87)*0.14,size)
+		medusa(j.breath,j.pupil,a,false)
+	elif brain is Wyrm:
+		var w := brain as Wyrm
+		for i in range(w.joints.size()-1,-1,-1):
+			var link := w.joints[i]
+			if link.hp<=0: continue
+			var here := link.at(weight)
+			if not i or w.joints[i-1].hp>0:
+				var root := p if i==0 else w.joints[i-1].at(weight)
+				edge(here,root,BLACK,57)
+				edge(here,root,Color("77504a"),42)
+				edge(here,root,Color("662938"),21)
+				edge(here,root,Color("e98155"),4)
+				for h in 4:
+					var q := here.lerp(root,0.33+0.11*h)
+					var axis := link.face.orthogonal()*(23+4*sin(h*0.9))
+					edge(q-axis,q+axis,BLACK,4)
+			stamp(here,link.face.angle(),enter*link.radius/60)
+			dragon_link(link,w.phase)
+			stamp()
+		stamp(p,w.orientation,size)
+		dragon_head(w.jaws,a,w.surge)
+	elif brain is Clock:
+		var o := brain as Clock
+		for u: Unit in d.units:
+			if u.k not in ["bell","pendulum"]: continue
+			if u.k=="bell" and o.sealed:
+				var pole := u.at(weight)
+				var axis := p.direction_to(pole)
+				var start := p+axis*core.radius
+				var end := pole-axis*60
+				var strength := minf(1.0,o.pending/float(maxi(1,core.hp)))
+				edge(start,end,Color(IRIS,0.16),9)
+				dash(start,end,Color(IRIS,0.58),2,10)
+				for i in 4:
+					var bead := start.lerp(end,fposmod(t*0.69+i*0.25,1.0))
+					jewel(bead,axis.angle(),8+4*strength,4,IRIS,IVORY)
+			stamp(u.at(weight),sin(t*2.1+u.flank)*0.17,1.0)
+			if u.k=="bell": bell(u)
+			else: pendulum(u)
+			stamp()
+		stamp(p,0,size)
+		# Deferred damage is still held by the towers. Only paid health
+		# loss can open the seams in the dial.
+		var breach := 1.0-smoothstep(0,0.10,core.hp/float(core.cap))
+		orrery(o.open+o.shutters*0.68,a,o.eclipse,o.hand_time,breach)
+		if o.sealed:
+			for i in range(o.toll,12):
+				var ang := -PI/2+TAU*i/12
+				arc(Z,core.radius+41,Color(IRIS,0.85),3.4,ang+0.04,ang+0.49)
+				star(dir(ang)*(core.radius+41),8+o.chime*0.55,IVORY,ang)
+	else:
+		newcomers(d,brain,weight,p,size,a)
+	stamp()
+	if brain.regalia.enabled:
+		var lit := brain.regalia.left>0
+		var radius := (core.radius+48)*enter
+		for j in 3:
+			var angle := t*0.46+j*TAU/3
+			var tint := GOLD if lit else Color(GOLD,0.64)
+			arc(p,radius,tint,2.2,angle,angle+0.52)
+			jewel(p+dir(angle)*radius,angle,18 if lit else 12,7,BRASS,tint)
+	if core.guard>0:
+		sigil(p,core.radius+28,ICE,t*2)
+		arc(p,core.radius+32,Color(ICE,0.24),9)
+	elif core.exposed>0:
+		var exposed := core.radius+23
+		sigil(p,exposed,GOLD,-t*1.7)
+		star(p+Y*(core.radius+19),15,GOLD)
+		if brain.stun>0:
+			for i in 4:
+				var v := dir(PI*0.25+i*PI*0.5)
+				var q := p+v*(exposed+6+11*cos(t*6))
+				var base := q+v*28
+				var wing := v.orthogonal()*13
+				tri(q,base-wing,base+wing,IVORY,GOLD,BRASS)
+				edge(base-wing,q,WHITE,2.8)
+	elif brain.deflect>0:
+		var center := brain.deflect_at.angle()
+		var r := core.radius+17
+		var alpha := smoothstep(0,28,brain.deflect)
+		for i in 7:
+			var angle := center-1.31+i*0.374
+			arc(p,r,Color(BLUE,alpha*0.58),12,angle,angle+0.34)
+			arc(p,r+6,Color(ICE,alpha),3.2,angle,angle+0.34)
+	if brain.sequence==1 and brain.skill_tick<brain.windup and not brain.transition and not brain.stun and not core.guard:
+		# Six closing vanes show the brief opening armor in each phase.
+		var f := 1-brain.skill_tick/float(brain.windup)
+		for i in 6:
+			var angle := t+i*TAU/6
+			arc(p,core.radius+35,Color(ICE,0.38+0.28*f),3+3*f,angle,angle+0.93*f)
+	if brain.transition:
+		var f := 1-brain.transition/68.0
+		for i in 8:
+			var ang := f+i*TAU/8
+			arc(p,core.radius+f*520,Color(brain.color,1-f),6-4*f,ang,ang+0.56)
+			star(p+dir(ang)*(core.radius+f*520),14*(1-f),brain.color,ang)
+		halo(p,160*(1-f)+35,Color(IVORY,0.64*(1-f)),6)
+
+# The leading edge is rigid. Glass vanes fold into the slipstream independently.
+func manta(load: float, wing: float, flash: float, twin: bool) -> void:
+	var tint := SEA if not twin else GOLD
+	var accent := CYAN if not twin else Color("ff9866")
+	var rib := NAVY if not twin else Color("582763")
+	var glow := PEARL.lerp(WHITE,flash)
+	var beat := sin(t*4.7)*13*(1-wing)
+	var tail := 324+wing*100
+	var end := Vector2(-tail,31*sin(t*4.0))
+	var whip := curve(-X*65,Vector2(-162,48*cos(t*3.5)),Vector2(-215,-45*sin(t*4.0)),end,22)
+	ribbon(whip,18,accent,Color(IRIS,0),ICE)
+	jewel(whip[18],(whip[17]-whip[19]).angle(),19,7,AZURE,tint)
+	for side: int in [-1,1]:
+		var n := Y*side
+		var tip := n*(247+beat+load*18-118*wing)-X*(47+wing*137)
+		var hinge := n*61-X*8
+		var aft := -X*(104+wing*53)+n*78
+		var film := curve(X*82,X*24+n*100,tip+X*48-n*45,tip)
+		ribbon(film,23,Color(glow,0.93),Color(tint,0.5),WHITE)
+		plate(tip,hinge+X*41,aft,hinge-X*69,rib,accent,2.8)
+		for i in range(5,-1,-1):
+			var f := i/5.0
+			var root := hinge.lerp(tip,0.74*f)+X*(11-17*f)
+			var span := 153-51*f+wing*45+load*16
+			var feather := root-X*span+n*(22+69*f+beat*0.38-41*wing)
+			var inner := root-X*26-n*(14+i*1.6)
+			var outer := root-X*40+n*7
+			plate(feather,outer,root,inner,AZURE.lerp(rib,f),tint,1.6)
+			edge(root-X*31,feather.lerp(root,0.33),Color(ICE,0.38),1.4)
+			if i%2==0: lamp(root-X*26,3.4,accent)
+		plate(tip,X*30+n*112,X*73,hinge-X*7,glow,IVORY,2.5)
+		plate(tip,hinge+X*18+n*23,hinge-X*36,hinge-X*61+n*30,AZURE,tint)
+		edge(tip.lerp(hinge,0.25),hinge+n*22,rib,4)
+		jewel(n*82-X*16,0,49,16,rib,accent)
+		halo(n*74-X*56,27,accent,2.5)
+		var stream := curve(n*82-X*53,n*81-X*150,n*(141+beat)-X*223,n*(75+beat)-X*(286+wing*130),15)
+		ribbon(stream,10,Color(ICE,0.95),Color(BLUE,0.0),Color(tint,0.63))
+		plate(X*117+n*16,X*56+n*30,X*18+n*13,X*46+n*10,glow,IVORY)
+		lamp(tip,4.0+load*2,tint)
+		if twin:
+			var hook := curve(tip,tip-X*95+n*25,tip-X*119-n*77,tip-X*74-n*97)
+			ribbon(hook,14,GOLD,Color(ROSE,0.25),IVORY)
+	jewel(-X*7,0,107,50,rib,ICE)
+	jewel(X*11,0,80,34,glow,WHITE)
+	jewel(X*4,0,59,23,AZURE,tint)
+	jewel(-X*33,0,64,13,rib,IVORY)
+	lamp(X*20,11+load*4,tint)
+	star(X*20,14+load*6,ICE)
+	for s: int in [-1,1]: edge(X*77+Y*s*8,X*46+Y*s*13,BLACK,4.4)
+
+# Translucent comb jelly. Long fibres lag the bell's contracting cap.
+func medusa(breath: float, gaze: float, flash: float, shade: bool) -> void:
+	var rim := Color("9cace6") if shade else Color("ee9fc5")
+	var body := Color("27294e") if shade else Color("48294d")
+	var silver := Color("93aec8") if shade else Color("e7d6db")
+	var amp := 1.0+breath*0.061
+	var w := 134.0*amp
+	var h := 119.0/amp
+	halo(Z,230,Color(MAUVE,0.22 if shade else 0.39))
+	for i in (7 if shade else 11):
+		var f := i/float(6 if shade else 10)*2-1
+		var q := t*3+i*0.8
+		var root := Vector2(f*w*0.8,33)
+		var dest := Vector2(f*(163+28*cos(t*4))+32*sin(q),249+77*cos(i*2.5)+38*breath)
+		var tentacle := curve(root,Vector2(f*112+48*sin(q+1.4),100),dest*0.76-Vector2(53*sin(q),28),dest,19)
+		ribbon(tentacle,7+6*absf(f),Color(rim,0.88),Color(BLUE,0.06),Color(ICE,0.65))
+		for j: int in [6,11,16]:
+			var pos: Vector2 = tentacle[j]
+			disc(pos,1.7+1.3*cos(q+j),rim)
+		if i%2==0: lamp(dest,3.8,rim)
+	for s: int in [-1,1]:
+		var v := X*s
+		var tendril := curve(v*w*0.74+Y*19,v*247+Y*104,v*131+Y*234,v*96+Y*(146+23*breath))
+		ribbon(tendril,16,rim,Color(MAUVE,0.16),PEARL)
+		jewel(v*152+Y*(61+breath*6),PI/2-s*0.48,23,11,MAUVE,ICE)
+		lamp(v*180+Y*96,5.9,rim)
+	for i in 40:
+		var a := PI+PI*i/40.0
+		var b := PI+PI*(i+1)/40.0
+		var p := Vector2(w*cos(a),h*sin(a)+35)
+		var q := Vector2(w*cos(b),h*sin(b)+35)
+		# One glass facet per rib. Keep the reflection continuous across each panel.
+		var a0 := rim.lerp(body,0.87-0.48*(i%5)*0.25)
+		var a1 := rim.lerp(body,0.87-0.48*(i%5+1)*0.25)
+		tri(Y*46,p,q,Color(body,0.82),Color(a0,0.92),Color(a1,0.92))
+		edge(p,q,rim.lerp(silver,0.52+0.39*cos(t*3+i*0.38)),3.7)
+	for j in range(-4,5):
+		var x := j/4.0
+		var root := Vector2(x*w,34)
+		var arch := curve(root,Vector2(x*w*0.90,-40),Vector2(x*73,-h+29),-Y*(h-37))
+		ribbon(arch,15-absf(x)*5,Color(SHALE,0.92),Color(rim,0.44),Color(silver,0.93))
+		if j!=0 and j%2==0:
+			for k in range(2,10,2):
+				edge(arch[k],arch[k+1],Color(silver,0.87),2.6)
+		var end := Vector2(x*w,35)
+		var next := Vector2((j+1)*0.25*w,35)
+		if j<4:
+			stroke(curve(end,end+Y*33,next+Y*33,next,10),silver,3.4)
+			jewel(end,PI/2,10,5,SHALE,silver)
+	var pivot := -Y*(h-34)
+	for i in range(-2,3):
+		var n := dir(-PI/2+i*0.53)
+		jewel(pivot+n*26,n.angle(),29 if i==0 else 22,8,SHALE if shade else body,silver if shade or i%2 else GOLD)
+	star(pivot-X*23,10,silver)
+	disc(Z,55,BLACK)
+	arc(Z,54,silver,3)
+	for i in 8:
+		var a := i*TAU/8+t*0.42
+		arc(Z,48,Color(silver if shade else GOLD,0.80),2.6,a,a+0.47)
+	var eye := dir(gaze)*8
+	if shade:
+		jewel(eye,PI/2,31,17,SHALE,ICE)
+		lamp(eye,8.0+flash*4,ICE)
+	else:
+		for s: int in [-1,1]:
+			var pupil := eye+X*s*19
+			jewel(pupil,PI/2,30,12,Color("bd632e"),GOLD)
+			halo(pupil,33,Color(AMBER,0.84))
+			edge(pupil-Y*14,pupil+Y*14,GOLD,12+flash*3)
+			edge(pupil-Y*11,pupil+Y*11,IVORY,4)
+	halo(-Y*19,41,Color(WHITE,0.08+0.5*flash),2.2)
+
+# Face the two brass prongs across the thread. Even when the rail is
+# hot, its full contact strip fits between the exposed tips.
+func pearl(u: Unit,weight: float) -> void:
+	stamp(u.at(weight),u.face.angle(),u.radius/39.0)
+	disc(Z,39,BLACK)
+	disc(Z,32,MAUVE.darkened(0.36))
+	for s: int in [-1,1]:
+		var v := Y*s
+		plate(v*52,v*27-X*17,v*19,v*27+X*17,BRONZE,GOLD)
+		jewel(v*32,v.angle(),13,6,GOLD,IVORY)
+	arc(Z,29,Color(ROSE,0.81),2.8)
+	jewel(Z,PI/2,21,15,AMBER,IVORY)
+	lamp(Z,11.0+minf(3.0,u.flash*0.5),GOLD)
+	if u.hp<u.cap:
+		arc(Z,39,BLACK,8,-PI/2,-PI/2+TAU*u.hp/u.cap)
+		arc(Z,39,GOLD,4,-PI/2,-PI/2+TAU*u.hp/u.cap)
+	stamp()
+
+func orb(u: Unit, tint: Color, size: float, weight := 1.0) -> void:
+	stamp(u.at(weight),t,size)
+	disc(Z,45,Color(BLACK,0.9))
+	for i in 5:
+		var n := dir(i*TAU/5)
+		jewel(n*38,n.angle()+1.32,21,8,MAUVE,tint)
+	arc(Z,32,IVORY,2)
+	arc(Z,54,GOLD,4,-PI/2,-PI/2+TAU*u.hp/u.cap)
+	lamp(Z,15,tint)
+	stamp()
+
+# Hinged brass scutes carry the crest of the previous vertebra.
+func dragon_link(u: Unit, phase: int) -> void:
+	var tip := u.joint==9
+	var tint := GOLD if u.weak else HOT
+	# Both halves can take damage. Reserve brass blades and a white gem for
+	# the high-damage joint, keeping a recessed, lit vent on its steel mate.
+	var base := Color("843538") if u.weak else Color("303650")
+	var trim := GOLD if u.weak else Color("98a5ba")
+	var edge_light := AMBER if u.weak else Color("8293b3")
+	var patina := BRONZE if u.weak else Color("47516a")
+	var pulse := maxf(u.flash/6.0,1.0-u.alarm/63.0 if u.alarm else 0.0)
+	if tip:
+		for j in range(-2,3):
+			var n := dir(PI+j*0.34)
+			plate(n*(148-abs(j)*18),n*66+n.orthogonal()*17,n*27,n*54-n.orthogonal()*19,EMBER,tint)
+	for side: int in [-1,1]:
+		var y := Y*side
+		var horn := y*(86+phase*5+8*sin(t*3.6+u.joint))-X*60
+		plate(horn,y*47+X*32,y*29-X*20,y*55-X*42,base,trim)
+		if u.weak:
+			var flame := curve(horn,horn-X*46,horn-X*77+y*24,horn-X*(109+13*sin(t*8+side))+y*6)
+			ribbon(flame,13,Color(FLARE,0.85),Color(CHERRY,0),Color(GOLD,0.67))
+		for i in 3:
+			var v := X*(40-i*30)+y*40
+			plate(v-X*53+y*12,v-X*6+y*21,v+X*17-y*9,v-X*28-y*16,base.lerp(patina,0.36*i),edge_light)
+	jewel(Z,PI,68,47,base,edge_light)
+	jewel(X*9,PI,58,31,BLACK,tint if u.weak else SHALE)
+	if u.weak:
+		disc(Z,35,BLACK)
+		arc(Z,32,GOLD,3)
+		jewel(Z,0,29,19,AMBER,IVORY)
+		lamp(Z,11+pulse*5,tint)
+		sigil(Z,67,Color(tint,0.68),t*1.75+u.joint)
+	else:
+		for i in range(-1,2):
+			var v := X*(i*12)
+			edge(v+Y*11-X*5,v-Y*11+X*5,EMBER.lerp(HOT,0.30+0.70*pulse),4)
+		if pulse>0: halo(Z,35,Color(HOT,pulse*0.86))
+	if u.hp<u.cap and u.hp>0:
+		arc(Z,58,BLACK,7,-1.24,1.24)
+		arc(Z,58,tint,4,-1.24,-1.24+2.48*u.hp/u.cap)
+
+func dragon_head(open: float, flash: float, rush: float) -> void:
+	var heat := FLARE.lerp(IVORY,flash)
+	halo(-X*26,195,Color(HOT,0.35))
+	for s: int in [-1,1]:
+		var n := Y*s
+		# Long whiskers and branching antlers point away from the maw.
+		for i in 5:
+			var root := X*(39-25*i)+n*(58-i*3)
+			var end := root-X*(135+52*rush+i*12)+n*(55+29*sin(i*1.6+t*4))
+			var fire := curve(root,root+n*83-X*82,end-n*42+X*51,end)
+			ribbon(fire,25-i*2,Color(heat,0.89),Color(EMBER,0),GOLD)
+		var horn := -X*148+n*152
+		plate(horn,-X*85+n*93,n*34+X*12,-X*35+n*93,BRONZE,IVORY,3.2)
+		plate(n*174-X*70,n*104-X*70,n*80-X*53,n*103-X*43,BRONZE,IVORY)
+		plate(n*113-X*164,n*117-X*107,n*100-X*87,n*87-X*102,BRONZE,GOLD)
+		for i in 3:
+			var x := 8-i*34
+			plate(X*(x-75)+n*(98-i*8),X*x+n*86,X*(x+24)+n*24,X*(x-30)+n*30,EMBER,heat)
+		var jaw := n*(20+open*28)
+		plate(X*117+jaw,X*64+n*61,-X*52+n*38,X*62+jaw*0.46,SHALE.lerp(EMBER,0.6),GOLD,3.2)
+		plate(X*88+n*48,X*26+n*59,-X*43+n*28,X*24+n*21,EMBER,IVORY)
+		for i in 3:
+			var gum := X*(66+19*i)+jaw
+			tri(gum,gum+X*12,gum+X*4-n*(11+i*3),GOLD,IVORY,WHITE)
+		var eye := X*32+n*42
+		jewel(eye,s*0.44,32,11,BLACK,IVORY)
+		lamp(eye,7+4*open,JADE)
+		var whisker := curve(X*99+jaw,X*202+n*(140+28*open),-X*46+n*191,-X*160+n*(173+21*cos(t*4)))
+		ribbon(whisker,5.6,GOLD,Color(HOT,0.36),IVORY)
+		star(whisker[2],5+open*4,IVORY)
+	jewel(-X*38,0,108,40,BRONZE,IVORY)
+	jewel(-X*10,0,78,27,EMBER,HOT)
+	jewel(X*5,0,55,14,BRONZE,GOLD)
+	arc(-X*48,30,HOT,3)
+	lamp(-X*48,14,GOLD)
+	halo(X*117,45+42*open,Color(HOT,0.55+0.40*open))
+	star(X*104,12+open*24,GOLD)
+
+# Independent orbit, escapement and meridian. The outer wings open at midnight.
+func orrery(open: float, flash: float, night: float, timepiece: float, breach:=0.0) -> void:
+	var ivory := IVORY.lerp(WHITE,flash)
+	var metal := Color("bc7942").lerp(Color("93628f"),night)
+	var shade := Color("33293b").lerp(Color("2d1749"),night)
+	var light_ink := GOLD.lerp(Color("ff7e54"),night)
+	var width := 184+open*24
+	halo(Z,388,Color(light_ink,0.31))
+	for side: int in [-1,1]:
+		var wing := X*side
+		for i in range(5,-1,-1):
+			var v := wing.rotated(side*(0.27-i*0.205-open*0.12))
+			var root := v*(133+i*6)
+			var tip := v*(317-i*11+open*(42+5*i))+Y*(47-i*6)
+			var channel := v.orthogonal()*(side*(18+i*0.7))
+			plate(tip,root-channel,root-v*38,root+channel,metal,ivory,2.5)
+			var slit := tip.lerp(root,0.14)
+			plate(slit,root+v*8-channel*0.63,root,root+v*8+channel*0.52,shade,light_ink,1.3)
+			for j in 3:
+				var along := root.lerp(tip,0.30+0.12*j)
+				edge(along-channel*0.36,along+channel*0.42,Color(ivory,0.65),1.1)
+			lamp(tip.lerp(root,0.18),2.9,light_ink)
+		var p := wing*213+Y*44
+		for j in range(5):
+			var q := p+X*(j*3*side)+Y*(j*21)
+			edge(q,q+Y*18,Color(GOLD,0.81),1.5)
+			disc(q,3.4,metal)
+		jewel(p+Y*118,PI/2,32,10,metal,ivory)
+		var end := -Y*236+wing*33
+		plate(end,wing*73-Y*131,-Y*76,wing*7-Y*141,metal,ivory)
+	for j in 3:
+		var w := width+35+j*13
+		for i in 6:
+			var a := i*TAU/6+timepiece*(1+j*0.72)
+			arc(Z,w,Color(AMBER,0.32+0.08*j),1.6,a,a+0.74)
+			if j==1: jewel(dir(a)*w,a+PI/2,16,5,shade,GOLD)
+	disc(Z,165,BLACK)
+	arc(Z,167,metal,8)
+	arc(Z,171,ivory,2)
+	for i in 12:
+		var a := i*PI/6-PI/2
+		var n := dir(a)
+		var adj := n.orthogonal()
+		var r := 177+open*17+night*11
+		var main := i%3==0
+		var tip := n*(r+(44 if main else 17))
+		plate(tip,n*(r-15)+adj*17,n*138,n*(r-16)-adj*17,metal,ivory)
+		arc(Z,r-5,Color(AMBER,0.76),2,a+0.13,a+0.40)
+		if main: star(tip,12+open*4,light_ink,a)
+		jewel(n*139,a,21,6.2,light_ink,ivory)
+		for j in range(1,5):
+			var v := dir(a+j*PI/30)
+			edge(v*144,v*153,Color(GOLD,0.67),2.1)
+		disc(n*116,4.1,light_ink)
+	arc(Z,113,metal,3)
+	arc(Z,108,Color(ivory,0.55),1)
+	for i in 16:
+		var a := i*TAU/16+timepiece*1.7
+		var v := dir(a)
+		var n := v.orthogonal()
+		plate(v*101+n*14,v*69+n*21,v*55,v*79-n*10,shade,metal,1.7)
+	var hole := 47+night*16+8*open
+	disc(Z,hole,BLACK)
+	arc(Z,hole,light_ink,4)
+	arc(Z,hole-7,Color(ivory,0.74),1.8)
+	for i in 6:
+		var a := i*TAU/6-timepiece*5
+		arc(Z,hole+5,Color(FLARE,0.79),2.6,a,a+0.63)
+	for i in 2:
+		var v := dir(timepiece*(2 if i else 0.5)+i*1.8-1.2)
+		var n := v.orthogonal()
+		plate(v*(121 if i else 96),n*(6+3*i),-v*21,-n*(6+3*i),metal,ivory)
+	lamp(Z,12+flash*4,light_ink)
+	if night>0.02:
+		halo(Z,48,Color(IRIS,night*0.44),5.4)
+		star(Z,17*night,ivory)
+	if breach>0:
+		# Let the same twelve sectors that fly apart in Finale.eclipse
+		# separate at their joints, from the escapement out to the rim.
+		var light := Color(IVORY,breach)
+		for i in 12:
+			var angle := (i+0.5)*PI/6
+			var v := dir(angle)
+			var root := v*(hole+4)
+			var seam := v.orthogonal()*(2+2*breach)
+			var tip := v*lerpf(hole+23,162,breach)
+			tri(root-seam,root+seam,tip,light,Color(GOLD,breach),Color(FLARE,0.16*breach))
+			edge(v*135,v*164,light,2.6*breach)
+		halo(Z,157,Color(AMBER,breach*0.63))
+		star(Z,(32+15*flash)*breach,IVORY,0)
+
+func bell(u: Unit) -> void:
+	halo(Z,105,Color(GOLD,0.54))
+	for side: int in [-1,1]:
+		var n := X*side
+		plate(-Y*92,n*35-Y*18,n*26+Y*29,n*4+Y*17,BRONZE,GOLD)
+		jewel(n*35,PI/2,55,10,SHALE,IVORY)
+	jewel(Z,PI/2,49,25,BLACK,AMBER)
+	lamp(Z,14,GOLD)
+	edge(-X*41+Y*31,X*41+Y*31,IVORY,5)
+	arc(Z,64,GOLD,3,-PI/2,-PI/2+TAU*u.hp/u.cap)
+
+func pendulum(u: Unit) -> void:
+	# A suspended lozenge remains distinct among round clock projectiles.
+	plate(-Y*73,X*52,Y*70,-X*52,BLACK,AMBER)
+	plate(-Y*58,X*39,Y*58,-X*39,BRONZE,IVORY)
+	tri(-Y*57,Z,-X*38,GOLD,IVORY,AMBER)
+	tri(X*38,Z,Y*57,BRONZE,GOLD,AMBER)
+	for s: int in [-1,1]:
+		var v := X*s
+		edge(v*49,v*64,IVORY,3)
+		jewel(v*64,v.angle(),7,5,BRONZE,GOLD)
+	jewel(Z,PI/2,42,22,BLACK,GOLD)
+	lamp(Z,14,GOLD)
+	if u.hp<u.cap:
+		arc(Z,57,BLACK,8,-PI/2,-PI/2+TAU*u.hp/u.cap)
+		arc(Z,57,GOLD,4,-PI/2,-PI/2+TAU*u.hp/u.cap)

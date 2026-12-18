@@ -1,0 +1,316 @@
+extends Node
+const Trail := preload("res://src/render/TrailView.gd")
+const Title := preload("res://src/ui/TitleArt.gd")
+const Flow := preload("res://src/app/PilotFlow.gd")
+var passed := 0
+var failed := 0
+
+func check(ok: bool,label: String) -> void:
+	passed += 1
+	if ok: return
+	failed += 1
+	if failed<10: push_error(label)
+
+func menu() -> void:
+	for size: Vector2 in [Vector2(1920,1080),Vector2(2560,1080),Vector2(1920,1440)]:
+		for saved: bool in [true,false]:
+			var boxes: Array[Rect2] = []
+			for i: int in (Flow.MENU_ORDER if saved else Flow.FRESH_ORDER):
+				boxes.append(Title.button(size,i,Flow.MENU_ORDER.find(i),saved))
+			for i in 3: boxes.append(Title.options(size,i))
+			for i in boxes.size():
+				check(Rect2(Vector2.ZERO,size).encloses(boxes[i]),"menu inside viewport")
+				for j in i: check(not boxes[j].intersects(boxes[i]),"menu hit targets overlap")
+
+func keyboard() -> void:
+	for saved: bool in [false,true]:
+		var order: Array = Flow.MENU_ORDER if saved else Flow.FRESH_ORDER
+		for current: int in order:
+			for key: Key in [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
+				var next := Flow.menu_step(current,key,saved)
+				check(next in order and current!=next,"focus remains on a visible entry")
+	check(Flow.menu_step(0,KEY_LEFT,false)==1 and Flow.menu_step(0,KEY_RIGHT,false)==5,"horizontal movement chooses a visible tutorial column")
+	check(Flow.menu_step(0,KEY_DOWN,true)==1,"below continue")
+	check(Flow.menu_step(7,KEY_DOWN,true)==5,"below new voyage")
+	check(Flow.menu_step(5,KEY_UP,false)==0,"fresh primary spans both columns")
+	check(Flow.menu_step(2,KEY_RIGHT,true)==8,"training to records")
+
+# Shared vertices used to be checked once per adjacent triangle. Inspect each
+# vertex once, and only format diagnostics when a winding actually fails.
+func mesh_issue(view: Trail) -> String:
+	for v: Vector2 in view.vertices:
+		if not v.is_finite(): return "nonfinite ribbon vertex "+str(v)
+	for i in range(0,view.indices.size(),3):
+		var a := view.vertices[view.indices[i]]
+		var b := view.vertices[view.indices[i+1]]
+		var c := view.vertices[view.indices[i+2]]
+		if not (b-a).cross(c-a)>=-0.001: return "inverted ribbon triangle at %s, %s, %s"%[a,b,c]
+	return ""
+
+func ribbon(path: PackedVector2Array,radius:=90.0,rounded:=false) -> void:
+	var view := Trail.new()
+	var segment := Trail.Segment.new()
+	segment.jet = true
+	segment.perfect = true
+	for p in path:
+		var c := Trail.Cloud.new()
+		c.segment = segment
+		c.center = p
+		c.radius = radius
+		view.clouds.append(c)
+	view._trail(0,path.size()-1)
+	if rounded: check(view.vertices.size()>view.centers.size()*3,"reversal has a round join")
+	check(not view.indices.is_empty() and view.indices.size()%3==0,"spine emitted")
+	check(view.vertices.size()==view.colors.size() and view.uv.size()==view.vertices.size(),"vertex attributes")
+	for i in path.size():
+		check(view.clouds[i].center==path[i] and view.clouds[i].radius==radius,"renderer did not change a cloud")
+	for i in view.spans.size():
+		var rail: Vector2 = view.spans[i]
+		check(rail.is_finite() and rail.x>=0 and rail.y>=0 and maxf(rail.x,rail.y)<=76,"bounded half width")
+		if i:
+			var run: float = view.centers[i-1].distance_to(view.centers[i])
+			var delta: Vector2 = (rail-view.spans[i-1]).abs()
+			check(maxf(delta.x,delta.y)<=run+0.001,"pinch stays local and gradual")
+	var issue := mesh_issue(view)
+	check(issue.is_empty(),issue)
+	view.free()
+
+func end_trail() -> void:
+	var view := Trail.new()
+	var wake := preload("res://src/render/Wake.gd").new()
+	var seg := Trail.Segment.new()
+	seg.id = 3
+	seg.durability = 6
+	view.last_drift = seg.id
+	view.segments.append(seg)
+	view.exhausted.connect(wake.quench)
+	wake.samples = 40
+	wake.heat.fill(1.0)
+	wake.vent_left = 20
+	for i in 24:
+		var c := Trail.Cloud.new()
+		c.segment = seg
+		c.center = Vector2(i*17,0)
+		view.clouds.append(c)
+	view.contact_segment = seg
+	view.on_block(Vector2.ZERO,2)
+	check(view.fragments.is_empty() and wake.vent_left==20 and seg.durability==4,"live trail still visible")
+	view.contact_segment = seg
+	view.on_block(Vector2.ZERO,4)
+	check(view.clouds.is_empty() and view.segments.is_empty() and seg.durability==0,"spent trail never blocks")
+	check(view.blocks==2 and view.flashes.size()==2 and view.fragments.size()>1,"visual fragments never count as blocks")
+	check(wake.heat[0]==1 and wake.heat[-25]==0 and wake.vent_left==0,"cut old thermal traces, keep active nozzle")
+	var old := view.fragments[0]
+	view.rebase(Vector2(10,13))
+	check(view.fragments[0]==old-Vector2(10,13),"fracture follows the world")
+	view.clear()
+	check(view.fragments.is_empty(),"restart clears spent traces")
+	wake.free()
+	view.free()
+
+func part_feedback() -> void:
+	const FX := preload("res://src/render/CombatFeedback.gd")
+	var fx := FX.new()
+	var tuning := {"kick":true,"hitstop":false}
+	var boss := {"core":{"k":"R","p":Vector2(420,-71),"radius":114.0},"orientation":0.34}
+	fx.receive("sever",Vector2(173,70),Vector2.UP,50,tuning,false)
+	fx.last_pose(boss,false)
+	var peg: FX.Flash = fx.events.back()
+	check(peg.kind=="sever" and peg.encounter=="R" and peg.axis==Vector2.UP,"peg fragments follow the broken string")
+	boss.core.k = "Y"
+	fx.receive("sever",Vector2(10,-100),Vector2.RIGHT,51,tuning,false)
+	fx.last_pose(boss,true)
+	var twin: FX.Flash = fx.events.back()
+	check(twin.encounter=="Y" and twin.reduced and twin.life<peg.life,"brief mirror break in reduced mode")
+	fx.receive("stagger",Vector2.ZERO,Vector2.LEFT,51,tuning,false)
+	fx.last_pose(boss,true)
+	check(fx.events.back().origin==boss.core.p and twin.origin==Vector2(10,-100),"opening marks the core while glass breaks at the twin")
+	check(fx.events.size()==3 and fx.events.back().kind=="stagger" and peg.encounter=="R","stagger and part effects remain distinct")
+	fx.clear()
+	fx.receive("shield",Vector2.ZERO,Vector2.RIGHT,80,tuning,false)
+	var light := fx.advance_fx(1.0/60,Vector2.ZERO).length()
+	for j in 23: fx.advance_fx(1.0/60,Vector2.ZERO)
+	fx.receive("break",Vector2.ZERO,Vector2.UP,104,tuning,false,true)
+	check(fx.advance_fx(1.0/60,Vector2.ZERO).is_zero_approx() and fx.events.back().tint==FX.ROSE,"repeat damage retains the armor colour without a second kick")
+	fx.receive("armor",Vector2.ZERO,Vector2.RIGHT,80+FX.HURT_INTERVAL,tuning,false)
+	var heavy := fx.advance_fx(1.0/60,Vector2.ZERO).length()
+	check(light>0 and heavy>light*2 and heavy<=5,"separate bounded shield and armor shakes")
+	fx.reset_motion()
+	tuning.kick = false
+	fx.receive("armor",Vector2.ZERO,Vector2.RIGHT,180,tuning,false)
+	check(fx.advance_fx(1.0/60,Vector2.ZERO).is_zero_approx(),"reduced motion never displaces the view")
+	fx.free()
+
+func hud_clearance() -> void:
+	var view := preload("res://src/ui/Instruments.gd")
+	var band := Rect2(804,926,312,64)
+	var last := 0.0
+	for i in 165:
+		var alpha := view.clearance(Vector2(960,926-i),40,band)
+		check(alpha>=last and alpha>=0.20 and alpha<=1.0,"continuous localized HUD opacity")
+		if i<41: check(alpha<0.25,"ship takes priority at power meter")
+		if i>=112: check(alpha==1.0,"undisturbed HUD outside flight path")
+		last = alpha
+	check(view.clearance(Vector2(151,965),40,band)==1.0,"left controls do not fade the centre")
+
+func gauges() -> void:
+	var hud := preload("res://src/render/DiegeticHUD.gd").new()
+	var mirror := preload("res://src/render/DiegeticHUD.gd").new()
+	var ship := hud.Model.new()
+	ship.boost_cd = 5
+	hud.read_ship(ship,ship.pacts.shield,50,false)
+	check(not hud.can_dash and not hud.fuel_low and hud.alert==0,"cooldown is not a fuel warning")
+	ship.boost_cd = 0
+	ship.fuel = hud.Model.IGNITION*ship.pacts.cost-hud.Model.RESERVE
+	hud.read_ship(ship,0,51,false)
+	check(hud.can_dash and not hud.fuel_low,"inclusive ignition reserve")
+	ship.fuel -= 0.1
+	hud.read_ship(ship,0,52,false)
+	check(hud.fuel_low and hud.alert>0,"warn on fuel exhaustion")
+	mirror.mirror(hud)
+	check(mirror.fuel_low and mirror.alert==hud.alert and mirror.shield_ratio==0,"same gauges across a seam")
+	hud.read_ship(ship,0,53,true)
+	check(hud.alert==0 and hud.fuel_low,"steady mode keeps the indicator without flashing")
+	hud.read_ship(ship,0,90,false)
+	check(hud.alert==0 and hud.fuel_low,"warning is a short pulse")
+	check(hud.R_SHIELD==Flow.Duel.HIT_RADIUS,"shield still marks the hit boundary")
+	ship.pacts.pieces[ship.Pacts.HEAT] = 6
+	ship.energy = 0
+	hud.read_ship(ship,0,96,false)
+	mirror.mirror(hud)
+	check(hud.armor_drain>0 and mirror.armor_drain==hud.armor_drain,"heat costs armor even across a seam")
+	hud.read_ship(ship,0,97,true)
+	check(hud.armor_drain==1.0,"steady heat warning stays solid")
+	hud.read_ship(ship,0.01,98,false)
+	check(hud.armor_drain==0.0 and hud.shield_ratio>0,"remaining shield takes the next heat cost first")
+	ship.locked = true
+	hud.read_ship(ship,0,99,false)
+	check(hud.locked and hud.armor_drain==0.0,"cooling lock never claims ongoing armor loss")
+	var hull := preload("res://src/render/FlightHull.gd").new()
+	hull.integrity(0,0.24,true,70,false)
+	check(hull.bare and hull.jammed and hull.vents>=0.75,"heat lock remains visible during cooling on exposed hull")
+	hull.integrity(0.5,0.77,false,71,true)
+	check(not hull.bare and not hull.jammed and hull.vents>0 and hull.vents<1,"shield recovery while approaching overheat")
+	hull.integrity(0,1,false,72,true)
+	check(hull.bare and not hull.jammed and hull.vents==1,"steady full heat differs from a locked gun")
+	hull.clear_flash()
+	check(not hull.bare and hull.vents==0 and not hull.jammed,"clear lamps on restart")
+	hull.free()
+	var charge := Flow.Duel.HeatLoad.new()
+	charge.feed(7)
+	charge.feed(97)
+	check(Flow.DuelEffects.active_marks(charge,103)==2,"last inclusive heat window")
+	check(Flow.DuelEffects.active_marks(charge,104)==1 and charge.times.size()==2,"display does not expire hits")
+	hud.free()
+	mirror.free()
+
+func inlays() -> void:
+	var art := preload("res://src/ui/ModuleArt.gd").new()
+	art.tone = Color.WHITE
+	art.light = Color.WHITE
+	art.steel = Color.WHITE
+	var seen := {}
+	for n in range(1,art.DATA.size()):
+		# Compare the central silhouette alone, independent of faction or part.
+		art.inlay(n)
+		var signature := hash(art.verts)
+		check(not art.idx.is_empty() and not seen.has(signature),"missing or reused module inlay %d"%n)
+		seen[signature] = n
+		check(art.verts.size()==art.coords.size() and art.verts.size()==art.colors.size(),"inlay vertex attributes")
+		var within := true
+		for v in art.verts:
+			if not v.is_finite() or maxf(absf(v.x),absf(v.y))>50:
+				within = false
+				break
+		check(within,"bounded module inlay %d"%n)
+		art.verts.clear()
+		art.coords.clear()
+		art.colors.clear()
+		art.idx.clear()
+
+func rail_forecast() -> void:
+	const Signals := preload("res://src/render/bosses/Signals.gd")
+	const Zone := preload("res://src/combat/ThreatZone.gd")
+	for axis: Vector2 in [Vector2.RIGHT,Vector2.DOWN,Vector2(3,4).normalized()]:
+		var z := Zone.new("crown",null,Zone.Shape.RAIL,axis*-3200,axis*3200,28,105,13)
+		z.visible_from = 39
+		for tick: int in [39,62,88,103,105,118]:
+			z.age = tick
+			var pen := Signals.new()
+			pen.rail(z,z.active(),Color("ff4666"),z.ramp())
+			check(z.a==axis*-3200 and z.b==axis*3200 and z.width==28 and z.age==tick,"forecast never changes contact")
+			var marks := 0
+			var finite := true
+			for v in pen.verts:
+				var side := absf(axis.cross(v))
+				if not v.is_finite(): finite = false
+				if absf(axis.dot(v))<500 and side<21: marks += 1
+			check(finite,"rail mesh stays finite")
+			if tick<105: check(marks>0,"centre of long rail shows countdown")
+			if tick==118: check(pen.verts.size()==4,"no warning after damage window")
+		z.age = 107
+		z.spent = true
+		var quiet := Signals.new()
+		quiet.rail(z,true,Color("df4861"),1.0)
+		check(quiet.verts.size()==4 and quiet.colors[0].a<=0.21,"spent beam only leaves a fading trace")
+
+func part_advice() -> void:
+	var jelly := preload("res://src/enemies/bosses/Lantern.gd").new()
+	jelly.action = "thread"
+	jelly.advice = "initial"
+	check(jelly.hint()==jelly.advice,"initial thread counter")
+	jelly.counter = 1
+	check("再击碎一颗灯珠" in jelly.hint(),"a severed thread updates the instruction")
+	jelly.stun = 62
+	check("失衡" in jelly.hint(),"interrupt wins over the count")
+	jelly.stun = 0
+	jelly.action = "veil"
+	check(jelly.hint()==jelly.advice,"decoys are distinct from pearls")
+	var crab := preload("res://src/enemies/bosses/ForgeCrab.gd").new()
+	crab.action = "clamp"
+	check(crab.hint()==crab.advice,"a retracting arm has not been destroyed")
+	crab.fractured = 1
+	check("已断一钳" in crab.hint(),"second pincer is still a target")
+	var lyre := preload("res://src/enemies/bosses/StarLyre.gd").new()
+	lyre.action = "line"
+	check(lyre.hint()==lyre.advice,"a quiet string has not been destroyed")
+	lyre.broken = 1
+	check("已断一弦" in lyre.hint(),"one more peg for an interrupt")
+	lyre.stun = 103
+	check("失衡" in lyre.hint(),"opening takes priority after a break")
+
+func _ready() -> void:
+	part_advice()
+	rail_forecast()
+	menu()
+	keyboard()
+	inlays()
+	gauges()
+	hud_clearance()
+	part_feedback()
+	end_trail()
+	ribbon(PackedVector2Array([Vector2.ZERO]))
+	ribbon(PackedVector2Array([Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]))
+	ribbon(PackedVector2Array([Vector2.ZERO,Vector2(36,0),Vector2(40,0),Vector2(2,0)]))
+	# A guided, nearly collinear turn which used to fold the inner rail.
+	ribbon(PackedVector2Array([
+		Vector2(-633.612609863,118.375572205),Vector2(-611.566040039,213.863510132),
+		Vector2(-609.991271973,220.684082031),Vector2(-609.991271973,220.684082031),
+		Vector2(-612.384033203,210.329574585),Vector2(-630.524475098,131.828308105)
+	]),99.480041504,true)
+	for k in 12:
+		var path := PackedVector2Array()
+		for i in 25:
+			var angle := i*0.14
+			path.append(Vector2(sin(angle)*145,cos(angle)*(3+k*9)))
+		ribbon(path)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 121706
+	for k in 18:
+		var path := PackedVector2Array([Vector2.ZERO])
+		for i in 16:
+			var step := Vector2.from_angle(rng.randf_range(-PI,PI))*rng.randf_range(0.0,149.0)
+			path.append(path[-1]+step)
+		ribbon(path)
+	print("Visual checks: ",passed," failures: ",failed)
+	get_tree().quit(int(failed>0))

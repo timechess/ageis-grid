@@ -1,0 +1,45 @@
+shader_type canvas_item;
+render_mode unshaded;
+
+// Cross-section is signed. The second coordinate travels with the exhaust,
+// so reflections and the fine filament continue through curved spans.
+void fragment() {
+	float x = UV.x/max(4.,96.*COLOR.a);
+	float t = UV.y;
+	float strength = COLOR.r;
+	// A whole segment has the same flame/perfect bits. The blue channel
+	// softens the fine accents as a bend squeezes the rails together.
+	float flags = round(3.*COLOR.g);
+	float hot = mod(flags,2.);
+	float perfect = step(2.,flags);
+	float grain = .57*sin(t*3.7+x*5.4) + .43*sin(t*6.1-x*8.1);
+	// Keep the hot filament on the spine when a guided turn doubles back.
+	// Turbulence changes its width, never which side of the bend it is on.
+	float d = abs(x);
+	float w = min(.15,max(.004,fwidth(x)*.53));
+	float rail = mix(.53+.067*sin(t*2.4+sign(x)*.84)+.024*grain,.47+.025*sin(t*1.5),perfect);
+	float band = abs(d-rail);
+	float wing = 1.-smoothstep(.01+.019*perfect,.028+.028*perfect+w,band);
+	float open = (mix(.051,.055,hot)+perfect*.014)*(1.+.09*grain);
+	float core = 1.-smoothstep(open*.35,open+w,d);
+	float inner = 1.-smoothstep(.03,.28+hot*.04+grain*.038,d);
+	float veil = (1.-smoothstep(.14,.95,d))*.49;
+	float etch = (1.-smoothstep(.015,.08+w,abs(d-.78)))*(.5+.5*sin(t*2.1));
+	float sweep = .5+.5*sin(3.*t+2.*x);
+	float edge = (wing*(.28+.5*perfect)*(.26+.74*sweep)+etch*.23*perfect)*COLOR.b;
+	vec3 deep = mix(vec3(.018,.21,.53),vec3(.32,.16,.087),hot);
+	vec3 tint = mix(vec3(.095,.80,1.),vec3(.85,.604,.30),hot);
+	vec3 white = mix(vec3(.85,1.,1.),vec3(1.,.976,.899),hot);
+	vec3 rgb = mix(deep,tint,clamp(1.3*inner+edge+.28*veil,0.,1.));
+	rgb = mix(rgb,white,clamp(core+.25*perfect*edge,0.,1.));
+	float a = clamp((.67-.12*hot)*inner+core+edge+veil*(.58+.20*perfect+.19*grain-.14*hot),0.,1.);
+	// Two continuous gilt rails are unique to perfect turns. Maintain the
+	// original white/ice or white/amber spine and the collision silhouette.
+	if (perfect>0.) {
+		float twin = min(1.,wing+etch*.54)*COLOR.b;
+		vec3 gilt = mix(vec3(.98,.67,.32),vec3(1.,.98,.84),.53+.27*sweep+.20*hot);
+		rgb = mix(rgb,gilt,twin);
+		a = max(a,twin*.93);
+	}
+	COLOR = vec4(rgb,a*strength*(1.-.13*hot));
+}

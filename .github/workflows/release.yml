@@ -1,0 +1,120 @@
+name: Windows Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "可留空，自动读取工程版本。重新打包可用 v0.7.1+1 格式"
+        type: string
+        required: false
+      publish:
+        description: "发布到 GitHub Releases（取消勾选则只保存构建产物）"
+        type: boolean
+        default: true
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || !github.event.deleted
+    runs-on: windows-2025
+    timeout-minutes: 35
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check release version
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+        run: |
+          $line = Select-String -LiteralPath project.godot -Pattern '^config/version="([0-9]+\.[0-9]+\.[0-9]+)"$'
+          if (!$line) { throw 'Expected a numeric project version (X.Y.Z).' }
+          $base = 'v' + $line.Matches[0].Groups[1].Value
+          $tag = $env:RELEASE_TAG
+          if (!$tag) { $tag = $base }
+          if ($tag -cnotmatch ('^' + [regex]::Escape($base) + '(\+[1-9][0-9]*)?\z')) {
+            throw "Use $base or append a build number such as $base+1."
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Install verified Godot editor and Windows template
+        run: |
+          $engine = ./.github/scripts/Install-Godot.ps1 -Directory $env:RUNNER_TEMP
+          (Split-Path -Parent $engine) >> $env:GITHUB_PATH
+
+      - name: Run headless tests
+        run: ./tools/Test-FlightLab.ps1
+
+      - name: Export, launch and package the game
+        run: |
+          $source = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip"
+          ./tools/Export-FlightLab.ps1 -SourceUrl $source
+          $dir = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/package"
+          $name = 'Aegis-Grid-Windows-x86_64.zip'
+          Copy-Item -LiteralPath 'build/星轨协议-试玩版-Windows.zip' -Destination "$dir/$name"
+          $hash = (Get-FileHash -LiteralPath "$dir/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          # The release job verifies this file on Linux. Use LF, without a BOM.
+          "$hash  $name`n" | Set-Content -LiteralPath "$dir/SHA256SUMS.txt" -Encoding ascii -NoNewline
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x86_64
+          path: ${{ runner.temp }}/package/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    needs: build
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-${{ needs.build.outputs.tag }}
+      cancel-in-progress: false
+    steps:
+      # No checkout or execution of game code in the job with release permissions.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x86_64
+          path: package
+
+      - name: Verify and publish
+        working-directory: package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          sha256sum --check --strict SHA256SUMS.txt
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$TAG" <<< "$refs"; then
+            sha=$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq '.sha')
+            if [[ "$sha" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag $TAG points to another commit. Choose a new build number."
+              exit 1
+            fi
+          fi
+          repo="$GITHUB_SERVER_URL/$GH_REPO"
+          gh release create "$TAG" Aegis-Grid-Windows-x86_64.zip SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "星轨协议 · $TAG" \
+            --notes "Windows x86_64 · 解压 Aegis-Grid-Windows-x86_64.zip，运行 星轨协议.exe。试玩说明随包附带。
+
+          Extract the ZIP and run 星轨协议.exe. The game is in Simplified Chinese.
+
+          [对应源码 / Corresponding source]($repo/archive/$GITHUB_SHA.zip) · GPL-3.0-only"
+          {
+            echo "### [星轨协议 · $TAG]($repo/releases/tag/$TAG)"
+            echo "[下载 Windows 试玩包]($repo/releases/download/$TAG/Aegis-Grid-Windows-x86_64.zip) · [SHA-256]($repo/releases/download/$TAG/SHA256SUMS.txt)"
+          } >> "$GITHUB_STEP_SUMMARY"

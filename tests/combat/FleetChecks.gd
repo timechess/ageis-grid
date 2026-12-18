@@ -1,0 +1,301 @@
+extends Node
+
+const Sector := preload("res://src/combat/Sector.gd")
+const Unit := Sector.Unit
+const R := Vector2.RIGHT
+const Z := Vector2.ZERO
+const UP := Vector2.UP
+var d: Sector
+var s: Sector.Model
+var tick := 0
+var failures := 0
+var count := 0
+
+func check(ok: bool, label: String) -> void:
+	count += 1
+	if ok: return
+	push_error(label)
+	failures += 1
+
+func setup(key: String, delay: int) -> Unit:
+	d = Sector.new()
+	s = Sector.Model.new()
+	d.arena_size = Vector2(2240,1260)
+	d.setup(preload("res://tests/fixtures/BuildFixture.gd").plan(12))
+	d.units.clear()
+	d.intro = 0
+	d.left = 0
+	d.health = 1000
+	tick = 0
+	s.pos = -R*330
+	var unit := d.make(key,R*420,1000)
+	unit.cd = delay
+	return unit
+
+func run(n: int) -> void:
+	for i in n:
+		tick += 1
+		d.protected_ticks = 48
+		d.begin(s,tick,false)
+		d.resolve(s,s.pos)
+
+func fleet() -> void:
+	var u := setup("S",96)
+	u.seq = 2
+	s.vel = UP*585
+	var origin_s := u.p
+	run(48)
+	var forecast := s.pos+s.vel*0.16
+	check(u.p.distance_to(origin_s)>100 and u.face.dot(u.prev.direction_to(forecast))>0.999,"S flank and bounded lead")
+	run(48)
+	check(d.active.size()>=4 and d.active[0].pattern==d.Path.WEAVE,"S weave")
+	u.cd = 1
+	d.active.clear()
+	run(1)
+	check(d.active.size()>6,"S row alternates")
+	u = setup("B",184)
+	u.face = -R
+	for i in 5: d.hit_unit(u,u.p-R,R,false)
+	var hp := u.hp
+	run(1)
+	check(u.cd==54 and u.load==5 and hp>=994,"B frontal hits force retaliation")
+	run(54)
+	check(u.exposed>110 and not u.load and d.active.size()==11,"B overload salvo")
+	d.hit_unit(u,u.p-R,R,false)
+	check(hp-u.hp==14,"B shield open after counter")
+	var healer := setup("H",70)
+	var heavy := d.make("B",R*210,500)
+	heavy.cd = 120
+	var escort := d.make("S",UP*380,500)
+	escort.cd = 144
+	run(1)
+	check(healer.link==heavy,"H protects shield")
+	escort.hp = 80
+	run(1)
+	check(healer.link==escort,"H favours critical ally")
+	d.kill(escort)
+	run(2)
+	for i in 3: d.hit_unit(healer,healer.p-R,R,false)
+	run(1)
+	check(healer.disruption>0 and not healer.link and heavy.exposed>0,"H three hits sever")
+	healer.disruption = 0
+	s.pos = heavy.p.lerp(healer.p,0.5)
+	s.vel = R*400
+	run(1)
+	check(healer.disruption>0 and not healer.link,"H high-speed cut")
+	u = setup("C",1)
+	var other := d.make("C",u.p+UP*265,150)
+	var far := d.make("C",-R*460,150)
+	other.cd = 210
+	far.cd = 210
+	run(1)
+	check(u.ray==49 and d.active.size()==2,"C commits to a rush")
+	d.kill(u)
+	check(other.dead and not far.dead,"C chained fracture stays local")
+	u = setup("T",161)
+	run(1)
+	check(u.jump>0,"T signal")
+	s.pos = u.exit_point
+	var origin := u.p
+	run(u.jump)
+	check(u.p==origin and u.exposed>0,"T interdiction")
+	u = setup("L",111)
+	run(1)
+	check(u.link and u.link.k=="orb","L orb")
+	d.kill(u.link)
+	run(100)
+	check(not u.link and u.disruption>0 and d.active.is_empty(),"L interrupt cancels beam")
+	u = setup("V",49)
+	run(1)
+	var v := u.face
+	s.pos = UP*450
+	run(48)
+	check(u.lock==v and u.ray==34 and d.active.size()==2,"V cannot change lane after lock")
+	run(16)
+	check(u.alarm>0,"V gate")
+	s.pos = u.exit_point
+	s.vel = R*500
+	s.fuel = 30
+	run(1)
+	check(u.disruption>0 and not u.ray and s.fuel==47,"V high-speed counter")
+
+func elite() -> void:
+	var u := setup("E",105)
+	s.vel = UP*370
+	run(1)
+	var posts := d.live("knot")
+	check(posts.size()==2 and d.zones.size()==4,"E two nodes and triangle")
+	check(d.health==1000 and not posts[0].solid,"E no extra hull")
+	d.kill(posts[0])
+	run(1)
+	check(d.zones.size()==2 and not u.disruption,"E one plane removed")
+	d.kill(posts[1])
+	run(1)
+	check(u.disruption>0 and d.zones.is_empty(),"E two nodes stop cast")
+	run(135)
+	check(d.active.is_empty(),"E no free bullets after interrupt")
+	u.disruption = 0
+	u.cd = 105
+	u.load = 1
+	run(1)
+	d.kill(d.live("knot")[0])
+	check(not u.disruption and u.load==1,"E counter resets each weave")
+	u = setup("g",1)
+	var pod := d.make("pod",u.p+UP*75,140,u,UP*75)
+	run(1)
+	check(d.live("well").size()==1 and d.zones.size()==1 and d.zones[0].inward,"g mine and gravity ring")
+	d.kill(pod)
+	run(1)
+	check(u.exposed>0 and u.cd==222,"g exposed after pod loss")
+	for moving: bool in [false,true]:
+		u = setup("N",250)
+		s.vel = UP*485 if moving else Z
+		var heavy := d.spawn(d.Kind.DIRECT,u.p,Z,35,16,330,true)
+		var shots: Array[Sector.Threat] = []
+		for j in 7: shots.append(d.spawn(d.Kind.ROW,u.p+UP*(38*j),Z,9,8,350))
+		run(70)
+		check(heavy.remaining>0 and u.load==5 and d.live("mote").size()==5,"N cap excludes special rounds")
+		check(d.active.size()==3 and d.health==1000,"N consumes exactly five and no extra HP")
+		run(126)
+		var chambers := d.live("mote")
+		check(u.cd==54 and bool(u.alarm)==moving and chambers[0].lock.is_normalized(),"N varies aim by motion")
+		var at := chambers[0].p
+		var ray := chambers[0].lock
+		s.pos = UP*330
+		run(20)
+		check(chambers[0].p==at and chambers[0].lock==ray,"N commits after warning")
+		d.kill(chambers[0])
+		run(34)
+		check(d.live("mote").is_empty() and u.exposed>0 and d.active.size()==15,"N lost chamber reduces attack")
+		check(d.active.back().pattern==(d.Path.IGNITE if moving else d.Path.ARC),"N volley type")
+	u = setup("N",118)
+	run(1)
+	check(d.live("mote").size()==3,"N fallback chambers")
+	for part in d.live("mote"): d.kill(part)
+	run(75)
+	check(u.disruption>0 and d.active.is_empty(),"N cut the entire magazine")
+	u = setup("N",147)
+	for i in 3: d.Shell.chamber(d,u,u.p+R*140)
+	for part in d.live("mote"): d.kill(part)
+	check(u.disruption>0 and u.load==0 and u.cd==276,"early magazine break earns the same opening")
+
+func crossings() -> void:
+	var u := setup("C",30)
+	# A quick crossing where neither endpoint overlaps the shield.
+	u.prev = Vector2(22,0)
+	u.p = Vector2(-22,0)
+	s.pos = Vector2(14,u.radius+d.HIT_RADIUS-2)
+	var entry := Vector2(-14,s.pos.y)
+	check(s.pos.distance_to(u.p)>u.radius+d.HIT_RADIUS and entry.distance_to(u.prev)>u.radius+d.HIT_RADIUS,"disjoint frame endpoints")
+	check(u.at(0.5)==Z and u.at(0.0)==u.prev and u.at(1.0)==u.p,"display interpolation does not write to physics")
+	d.resolve(s,entry)
+	check(d.taken==1,"swept glancing contact")
+	u = setup("S",50)
+	var z := d.zone("test",u,d.Zone.Shape.DISK,s.pos,Z,24,2,1)
+	d.begin(s,1,false)
+	d.resolve(s,s.pos)
+	check(z.age==1 and not z.active() and not z.spent and d.taken==0,"last warning frame is safe")
+	d.begin(s,2,false)
+	d.resolve(s,s.pos)
+	check(z.age==2 and z.active() and z.spent and d.taken==1,"visible live frame deals damage")
+	d.begin(s,3,false)
+	d.resolve(s,s.pos)
+	check(not z.active() and z.age==3,"fade frame is safe")
+
+func formations() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3200
+	var ok := true
+	var seen := {}
+	var early := 0
+	var late := 0
+	var patterns := {}
+	for repeat in 120:
+		var order := Sector.Voyage.draw_bosses(rng)
+		patterns["".join(order)] = 1
+		for level in range(1,16):
+			var plan := Sector.Voyage.new(level,rng)
+			var total := 0
+			for group in plan.groups:
+				total += plan.strength(group)
+				var elites := 0
+				for k in group:
+					seen[k] = true
+					if k in plan.Stats.ELITE: elites += 1
+					ok = ok and group.count(k)==1 and (k!="H" or group.length()>1)
+				if level<=4: early += elites
+				if level>=12: late += elites
+				ok = ok and elites<=(1 if level<8 else 2)
+			ok = ok and total==plan.total
+	check(ok and patterns.size()>80,"1800 waves with distinct random roles, variable boss schedule and stable budgets")
+	check(late>early*4 and early>0,"elite presence grows")
+	for k: String in Sector.Stats.ROWS: check(seen.has(k),"campaign includes "+k)
+
+func ambushes() -> void:
+	for seq in 2:
+		var miner := setup("M",500)
+		d.level = 5
+		d.voyage = Sector.Voyage.new(5,RandomNumberGenerator.new())
+		d.half_size = d.arena_size/2
+		miner.seq = seq*2
+		for i: int in [-1,1]: d.make("pod",miner.p+UP*i*95,100,miner,UP*i*95)
+		s.vel = R*420
+		d.fire(miner,s)
+		check(d.zones.size()==1 and d.live("mine").size()==2,"M paired deployment")
+		var z := d.zones[0]
+		var a: Unit = z.owner
+		var b: Unit = z.anchor
+		check(not a.solid and not b.solid and a.vulnerable and b.vulnerable,"wire endpoints interceptible and harmless")
+		check(absf(z.a.direction_to(z.b).dot(R))==float(seq),"wire alternates orientation")
+		var mark := z.a.lerp(z.b,0.5)
+		s.vel = Z
+		run(54)
+		check(a.p==z.a and b.p==z.b and not z.overlaps(mark,12),"endpoints arrive before arming")
+		check("雷索" in d.hint(),"visible wire counterplay")
+		if seq:
+			d.kill(b)
+			check(z.expired() and miner.disruption==72,"cutting far side disrupts caster")
+		else:
+			z.age = z.windup
+			s.pos = mark
+			d.protected_ticks = 0
+			check(z.overlaps(mark,12),"only the lit line damages")
+			d.resolve_zones(s)
+			check(z.spent and not z.overlaps(mark,12),"wire single hit")
+			d.kill(miner)
+			check(z.expired() and not a.hp and not b.hp,"retreat removes both anchors")
+	for intercepted: bool in [true,false]:
+		var jumper := setup("T",84)
+		d.level = 6
+		d.voyage = Sector.Voyage.new(6,RandomNumberGenerator.new())
+		var point := jumper.p
+		jumper.exit_point = s.pos if intercepted else UP*360
+		jumper.jump = 1
+		run(1)
+		if intercepted:
+			check(jumper.disruption>0 and jumper.p==point and d.zones.is_empty(),"block landing prevents seam")
+		else:
+			check(d.zones.size()==1 and "裂隙" in d.hint(),"long warp leaves warning")
+			var beam := d.zones[0]
+			check(beam.a==point and beam.b==jumper.p and jumper.prev==jumper.p and not beam.active(),"no teleport contact through the beam")
+			d.kill(jumper)
+			check(beam.expired(),"kill caster cancels seam")
+	var guard := setup("B",1)
+	d.level = 7
+	d.voyage = Sector.Voyage.new(7,RandomNumberGenerator.new())
+	guard.load = 5
+	run(1)
+	check(d.zones.size()==1 and "缺口" in d.hint() and guard.exposed>0,"punish wall spam with a readable gap")
+	var ring := d.zones[0]
+	ring.age = ring.windup+21
+	var edge := guard.face*ring.radius()
+	check(ring.overlaps(ring.a+edge,20) and not ring.overlaps(ring.a-edge,20),"rear gap matches the guard")
+
+func _ready() -> void:
+	fleet()
+	ambushes()
+	elite()
+	crossings()
+	formations()
+	print("Fleet checks: ",count," failures: ",failures)
+	get_tree().quit(failures)

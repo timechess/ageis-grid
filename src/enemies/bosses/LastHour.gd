@@ -1,0 +1,290 @@
+extends "BossFlight.gd"
+
+# The orrery never moves the player. Its clock records a sparse flight path
+# and replays it backwards, splitting each jump across the world seam.
+var recording: Array[Vector2] = []
+var echo: Array[Vector2] = []
+var ghost := Z
+var ghost_dir := X
+var ghost_active := false
+var ghost_spent := false
+var hands: Array[Zone] = []
+var theta := 0.0
+var sweep := 0.0
+var sweep_dir := 1
+var second_hand: Zone
+var heart: Zone
+var hand_origin := 0.0
+var hand_sign := 1
+const CATCH_ARC := 1.82
+const CATCH_START := 48
+const CATCH_SPAN := 46
+var shutters := 0.0
+var chime := 0
+var toll := 0
+var mirror_in := 0
+var eclipse := 0.0
+var rim := Z
+var destination := Z
+var hand_time := 0.0
+var pending := 0
+var sealed := false
+var reversed := false
+var rewind_left := 0
+var rewind_path: Array[Vector2] = []
+
+func configure(_d: Variant) -> void:
+	thresholds = [0.68,0.34]
+	titles = ["初刻","逆行","永夜十二响"]
+	color = Color("ffcf74")
+	core.p = Vector2(0,-arena.y*0.27)
+	core.prev = core.p
+	destination = core.p
+
+func observe(d: Variant, ship: Model) -> void:
+	if time%3==1:
+		recording.push_front(ship.pos)
+		if recording.size()>65: recording.pop_back()
+	hand_time += (-0.006 if phase==2 else 0.004)*(1.8 if phase==3 else 1.0)
+	shutters = lerpf(shutters,1.0 if transition>0 or stun>0 else 0.0,0.075)
+	eclipse = lerpf(eclipse,1.0 if phase==3 else 0.0,0.025)
+	if mirror_in>0:
+		mirror_in -= 1
+		if mirror_in==0:
+			d.mirror = true
+			signal_fx(d,"clock",core.p,X)
+	chime = maxi(0,chime-1)
+	rewind_left = maxi(0,rewind_left-1)
+
+func cleanup(d: Variant) -> void:
+	settle(d,1)
+	sealed = false
+	super.cleanup(d)
+	echo.clear()
+	hands.clear()
+	reversed = false
+	rewind_left = 0
+	rewind_path.clear()
+	second_hand = null
+	heart = null
+	ghost_active = false
+	mirror_in = 0
+	d.mirror = false
+	toll = 0
+	chime = 0
+
+func phase_attack(d: Variant, pilot: Vector2) -> void:
+	# Snap to the next hour, then hold the exact same safe sector until impact.
+	var hour := TAU/12.0
+	var index := roundi(pilot.angle()/hour)
+	var step := 1 if phase==2 else -2
+	var direction := Vector2.from_angle((index+step)*hour)
+	forecast(d,"整点封锁","进入青色扇区，避开钟心",Zone.Shape.SHUTTER,Z,direction,arena.length()+180,48,2.0)
+	phase_field.breach = 0.31 if phase==2 else 0.26
+
+func next_skill(d: Variant) -> void:
+	cleanup(d)
+	var scores := {"hands":2.7 if still>16 else 0.9,"return":2.3 if range_to_ship<625 else 0.7}
+	if recording.size()>=46: scores["echo"] = 3.4 if drift.length()>320 else 1.0
+	if phase==3: scores["midnight"] = 2.6
+	var key := choose(scores)
+	if sequence==0: key = ["","return","echo","midnight"][phase]
+	focus_point = predict(0.42)
+	rim = axis(core.p,focus_point)
+	theta = rim.angle()
+	destination = inside(-core.p*0.68+rim.orthogonal()*turn*280,285)
+	match key:
+		"return":
+			cast(key,"折返星历","星弹停住后折返，冲刺触碰青环可逆拨一轮",69,249)
+		"hands":
+			cast(key,"裁时双针","冲进内圈，或顺着刻度绕行",80,231)
+			sweep_dir = -orbit_sign() if orbit_sign()!=0 else turn
+			sweep = PI*(1.08 if phase==3 else 0.88)
+			theta -= sweep_dir*0.77
+			for i in 2:
+				var v := Vector2.from_angle(theta+i*PI)
+				var z: Zone = d.zone("dial",core,Zone.Shape.RAIL,core.p+v*388,core.p+v*2950,16,windup,121)
+				hands.append(z)
+			if phase>1: mirror_in = 74
+		"echo":
+			cast(key,"昨日航线","避开虚线与红影，击碎金色菱形摆锤",84,242)
+			echo = recording.duplicate()
+			if echo.is_empty(): echo.append(focus)
+			ghost_active = false
+			ghost_spent = false
+			ghost = echo.front()
+			var point: Vector2 = echo[echo.size()>>1]
+			if point.distance_to(core.p)<295:
+				point = inside(core.p+axis(core.p,point)*360,106)
+			summon(d,"pendulum",inside(point,89))
+			if phase>1: mirror_in = 83
+		"midnight":
+			cast(key,"永夜十二响","紫色伤害逐响结算，击碎双塔立刻结清",94,325)
+			sealed = true
+			for side: int in [-1,1]:
+				var u := summon(d,"bell",Vector2(arena.x*side*0.58,-arena.y*0.10))
+				u.flank = side
+				u.spin = theta
+			for i in 12:
+				var v := rim.rotated(turn*TAU*i/12)
+				var z: Zone = d.zone("chime",core,Zone.Shape.RAIL,core.p+v*160,core.p+v*2900,22,windup+15*i,22)
+				z.anchor = d.live("bell")[i%2]
+				z.visible_from = maxi(0,z.windup-79)
+				z.hurt_scale = 0.92
+			mirror_in = 90
+
+# A fixed forecast appears only if the pilot circles consistently or camps.
+# Its sweep fits exactly between the first volley stopping and reversing.
+func catch_turn(d: Variant, t: int) -> void:
+	if skill_tick==40 and range_to_ship<388:
+		# A pilot staying on the hub draws one short, stationary pulse. The
+		# safe lane still fits the entire ship inside the sweeping second hand.
+		heart = d.zone("heartbeat",core,Zone.Shape.DISK,core.p,Z,203,windup+CATCH_START-skill_tick+1,14)
+		heart.hurt_scale = 1.08
+		d.cue_at("pin",core.p)
+	if skill_tick==40 and (orbit_sign()!=0 or still>=28):
+		hand_sign = -orbit_sign() if orbit_sign()!=0 else turn
+		hand_origin = axis(core.p,predict(0.4)).angle()-hand_sign*CATCH_ARC*0.5
+		var v := Vector2.from_angle(hand_origin)
+		second_hand = d.zone("second",core,Zone.Shape.RAIL,core.p+v*388,core.p+v*2950,13,windup+CATCH_START-skill_tick+1,CATCH_SPAN)
+		second_hand.hurt_scale = 0.73
+		d.cue_at("pin",core.p)
+	if not second_hand or t<CATCH_START: return
+	if t==CATCH_START: d.cue_at("tick",core.p)
+	var q := clampf((t-CATCH_START)/float(CATCH_SPAN-1),0,1)
+	var dir := Vector2.from_angle(hand_origin+hand_sign*CATCH_ARC*q)
+	second_hand.a = core.p+dir*388
+	second_hand.b = core.p+dir*2950
+
+func execute(d: Variant, _ship: Model) -> void:
+	var t := skill_tick-windup
+	turn_to(rim,0.045)
+	match action:
+		"return":
+			catch_turn(d,t)
+			if t in [0,34,68]:
+				var count := 16 if phase==1 else 20
+				for i in count:
+					# Two absent spokes form a rotating lane.
+					if i in [0,1]: continue
+					var dir := rim.rotated(TAU*i/count+t*turn*0.014)
+					d.round_at(core.p+dir*138,dir,625+phase*33,d.Path.HOUR)
+				chime = 13
+				d.cue_at("tick",core.p)
+			if t>100: slide(destination,292)
+		"hands":
+			var q := clampf(t/121.0,0,1)
+			for i in hands.size():
+				var v := Vector2.from_angle(theta+sweep_dir*sweep*q+i*PI)
+				hands[i].a = core.p+v*388
+				hands[i].b = core.p+v*2950
+			if t in [28,87] and phase>1:
+				for i in 8:
+					var v := Vector2.from_angle(i*TAU/8+time*0.008)
+					d.round_at(core.p+v*122,v,386,d.Path.ARC,0.009*turn)
+		"echo":
+			slide(destination,275,630)
+			if t>=0 and t<130 and not echo.is_empty():
+				ghost_active = true
+				var p := (echo.size()-1)*t/130.0
+				var idx := floori(p)
+				var a := echo[idx]
+				var b := echo[mini(idx+1,echo.size()-1)]
+				ghost = a if b.distance_to(a)>320 else a.lerp(b,p-idx)
+				if a!=b and b.distance_to(a)<320: ghost_dir = axis(a,b)
+				if t%22==0:
+					d.zone("echo",core,Zone.Shape.DISK,ghost,Z,111,49,21)
+			else: ghost_active = false
+			if t in [21,86]:
+				for j: int in [-1,1]: fan(d,core.p,rim.rotated(j*0.65),4,0.20,482,-j*0.015)
+		"midnight":
+			if t>=0 and t%15==0 and t<180:
+				toll = 1+floori(t/15.0)
+				chime = 11
+				d.cue_at("toll_%d"%toll,core.p+rim.rotated(turn*TAU*(toll-1)/12)*336)
+				settle(d,13-toll)
+				if toll==12: sealed = false
+				if core.hp<=0: return
+			if t==124:
+				ripple(d,core.p,rim.rotated(turn*0.65),62,80,0.97,1740)
+			if t>209: core.exposed = 70
+
+# A dash across the halted stars turns back one volley. Match their
+# launch group by age so the two other volleys keep their own clocks.
+func can_reverse() -> bool:
+	return action=="return" and not reversed and not transition and not stun and core.hp>0
+
+func reverse_stars(d: Variant, ship: Model) -> void:
+	if not can_reverse(): return
+	if not ship.sustaining and not ship.boosted and d.style.now-d.style.ignition>=9: return
+	var best := 82.0*82
+	var caught: Duel.Threat
+	for star: Duel.Threat in d.active:
+		if star.remaining<=0 or star.pattern!=d.Path.HOUR or star.age<48 or star.age>=94: continue
+		var distance := ship.pos.distance_squared_to(star.pos)
+		if distance<=best:
+			best = distance
+			caught = star
+	if not caught: return
+	reversed = true
+	rewind_left = 26
+	rewind_path.clear()
+	for star: Duel.Threat in d.active:
+		if star.remaining>0 and star.pattern==d.Path.HOUR and star.age==caught.age:
+			rewind_path.append(star.pos)
+			star.remaining = 0
+	core.exposed = maxi(core.exposed,78)
+	d.shield = minf(d.pacts.shield,d.shield+18)
+	d.power(24)
+	ship.refuel(12)
+	d.style.add("逆拨星历",220)
+	signal_fx(d,"clock",caught.pos,axis(caught.pos,core.p))
+	d.cue_at("toll_12",caught.pos)
+
+func collide(d: Variant, ship: Model) -> void:
+	if action=="return": reverse_stars(d,ship)
+	if ghost_active and not ghost_spent and ghost.distance_to(ship.pos)<Duel.HIT_RADIUS+39:
+		ghost_spent = true
+		d.hurt(d.attack(core),Duel.Kind.FIELD,ghost-ship.pos)
+
+func part(_d: Variant, u: Unit, _ship: Model) -> void:
+	u.spin += 0.022
+	if u.k=="bell": u.p = u.home+Vector2(0,128*sin(time*0.023+u.flank*1.6))
+
+# Credit all damage immediately. The twelve chimes release equal shares of
+# outstanding damage. Disarming the two towers collapses the delay early.
+func receive(d: Variant, u: Unit, amount: int) -> void:
+	if u==core and sealed and core.hp>0:
+		pending = clampi(pending+amount,0,core.hp)
+	else: super.receive(d,u,amount)
+
+func settle(d: Variant, shares: int) -> void:
+	if pending<=0: return
+	var n := ceili(pending/float(shares))
+	pending -= n
+	super.receive(d,core,n)
+	pending = mini(pending,maxi(0,core.hp))
+
+func destroyed(d: Variant, u: Unit) -> void:
+	if u.k not in ["bell","pendulum"]: return
+	if u.k=="bell" and sealed: settle(d,1 if d.live("bell").is_empty() else 2)
+	# Turning the clock against itself gives a route through the sealed
+	# phase even to a close-range ship. The reward requires a part kill.
+	if d.voyage and d.armor>0: d.shield = minf(d.pacts.shield,d.shield+d.pacts.shield*0.22)
+	super.receive(d,core,d.adjusted(core,ceili(core.cap*(0.025 if u.k=="bell" else 0.032))))
+	pending = clampi(pending,0,maxi(0,core.hp))
+	signal_fx(d,"sever",u.p,axis(u.p,core.p))
+	if u.k=="pendulum" or d.live("bell").is_empty(): interrupt(d,109,u.p)
+
+func hint() -> String:
+	if stun or transition: return super.hint()
+	if rewind_left: return "逆拨成功    ·    钟芯暴露"
+	if heart and heart.age<heart.windup+heart.duration:
+		return "钟芯脉冲    ·    青色环带避开钟芯和秒针"
+	if second_hand and second_hand.age<second_hand.windup+second_hand.duration:
+		return "星弹停住时秒针会反扫，切进青色内圈"
+	if mirror_in>0: return "边界即将反弹    ·    "+advice
+	if sealed and pending>=core.hp: return "破塔结清伤害，或撑到最后一响"
+	if action=="midnight" and not sealed: return "钟芯暴露，留意最后一道回波"
+	if chime>0 and toll>0: return "第 %02d 响    ·    "%toll+advice
+	return super.hint()

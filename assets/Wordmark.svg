@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1776" height="440" viewBox="0 0 444 110">
+  <!-- Four bespoke glyphs on a 100-unit grid. The last dot is the navigation star. -->
+  <defs>
+    <linearGradient id="metal" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".54" stop-color="#f1fcff"/>
+      <stop offset="1" stop-color="#abdef1"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(17 4) skewX(-8)" fill="url(#metal)">
+    <g>
+      <path fill-rule="evenodd" d="M13 2H91V33L83 41H9V6ZM22 11V32H77V11Z"/>
+      <path d="M27 18H78V25H23Z"/>
+      <path d="M14 45H28L25 51H91L86 61H19L14 67H0ZM12 69H86L81 78H7ZM43 44H57V92H43ZM4 86H98L91 97H0Z"/>
+    </g>
+    <g transform="translate(106)">
+      <path d="M4 12H46L41 23H1ZM19 0H33L13 42H43V53H0V44ZM23 31H36V98H23ZM0 66L44 60V71L0 78Z"/>
+      <path d="M47 20H88V84H99L96 96H81L75 90V32H44ZM58 0H71V36L67 60L60 79L49 98H34L48 75L55 55L58 34Z"/>
+    </g>
+    <g transform="translate(213)">
+      <path d="M12 0H25V98H12ZM0 28H37L32 40H0Z"/>
+      <path d="M38 19H83L79 82L68 97H50L54 85H65L70 31H35ZM50 0H63L61 40L56 67L46 87L38 98H25L36 80L45 60L49 38Z"/>
+      <path d="M34 42H44L37 69H26ZM86 40H95L102 69H90Z"/>
+    </g>
+    <g transform="translate(322)">
+      <path d="M3 1H18L31 21H16ZM0 31H25V74L39 64V78L17 96H12V43H0Z"/>
+      <path d="M35 10H48L55 36L68 58L83 73L101 84V99L76 85L59 70L44 45ZM83 4H97L88 36L74 61L57 81L32 99V84L47 73L63 54L76 31Z"/>
+      <path fill="#65f5db" d="M64 0L68 12L80 16L68 20L64 33L60 20L48 16L60 12Z"/>
+    </g>
+  </g>
+</svg>

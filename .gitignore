@@ -1,0 +1,37 @@
+# Local editor data and exports
+/.godot/
+/build/
+/dist/
+/export_credentials.cfg
+*.tmp
+*.translation
+*.pck
+*.exe
+*.log
+*.jsonl
+*.dat
+*.zip
+
+# Keep local capture sessions and publication files outside the source tree.
+/AI-tools/
+/release/
+/recordings/
+/*.avi
+/*.mov
+/*.mp4
+/*.mkv
+/*.webm
+
+# Machine-local files
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+.vscode/
+.idea/
+__pycache__/
+*.py[cod]
+Thumbs.db
+.DS_Store

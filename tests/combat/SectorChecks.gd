@@ -1,0 +1,211 @@
+extends Node
+const R := Vector2.RIGHT
+const Z := Vector2.ZERO
+var lab := preload("res://src/app/Game.gd").new()
+var failures := 0
+var count := 0
+
+func check(ok: bool, label: String) -> void:
+	count += 1
+	if ok: return
+	push_error(label)
+	failures += 1
+
+func snap(id: String) -> void:
+	if DisplayServer.get_name()=="headless" or not OS.has_environment("AGEIS_TEST_CAPTURE"): return
+	lab._display(1.0)
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(OS.get_environment("TEMP").path_join("Sector-"+id+".png"))
+
+
+const Sector := preload("res://src/combat/Sector.gd")
+func fly(n: int, shoot:=false) -> void:
+	for i in n:
+		var d := lab.sector
+		d.armor = 100
+		d.shield = 50
+		lab.advance(Z,lab.ship.pos.direction_to(d.units[0].p),shoot,Z)
+
+const P := preload("res://src/build/Pacts.gd")
+
+# Direct durability checks avoid random rolls and long bot fights.
+func survival_checks() -> void:
+	var baseline := P.new()
+	baseline.compile_stats()
+	for faction: int in [P.REPAIR,P.WAVE,P.FOLD]:
+		var build := P.new()
+		build.pieces[faction] = P.SECOND[faction]
+		build.layers[faction] = 40 if faction!=P.FOLD else 200
+		build.compile_stats()
+		check(build.shield+build.armor>baseline.shield+baseline.armor,"survival investment "+P.NAMES[faction])
+		if faction==P.REPAIR: check(build.armor_regen>0,"armor regeneration")
+		if faction==P.WAVE: check(build.immune>0 and build.immune<1 and build.shield_regen>10,"partial evasion")
+		if faction==P.FOLD: check(build.immune==0 and build.armor_regen==0,"offensive shields do not repair")
+	var d := Sector.new()
+	d.equip(baseline)
+	d.hurt(70,d.Kind.FIELD,R)
+	check(d.armor==90 and d.shield==0,"shield break halves spill")
+	d.protected_ticks = 0
+	d.hurt(70,d.Kind.FIELD,R)
+	check(d.armor==20,"unshielded contact pays full amount")
+
+func test_pack(id: int, group: String) -> Sector:
+	lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(id))
+	var d := lab.sector
+	var plan := Sector.Voyage.new(id,d.fleet_rng)
+	plan.groups = PackedStringArray([group,"S"])
+	plan.total = plan.strength(group)+plan.hp("S")
+	d.setup(plan)
+	return d
+
+func _ready() -> void:
+	survival_checks()
+	add_child(lab)
+	lab.set_physics_process(false)
+	lab.audio.muted = true
+	for id in range(1,16):
+		lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(id))
+		var d := lab.sector
+		check(d.health==d.voyage.total,"budget")
+		check(is_equal_approx(d.arena_size.y,1260.0*float(Sector.ZOOM.get(id,1.0))),"camera")
+		for w in d.waves.size():
+			check(d.wave==w and d.intro==72,"warp")
+			fly(72)
+			var budget := d.left
+			for u in d.units:
+				if not u.owner: budget += u.hp
+			check(budget==d.health,"sum of hulls")
+			# Check raw damage on an unguarded target in every wave.
+			var probe := Sector.Unit.new()
+			probe.hp = 100
+			probe.k = "S"
+			d.hit_unit(probe,Z,R,true)
+			d.hit_unit(probe,Z,R,true,10,Sector.Source.TRAIL)
+			check(probe.hp==80,"fixed main and trail damage R%d"%id)
+			fly(40)
+			if w==0: await snap(str(id)+"a")
+			fly(260 if d.boss else 72,true)
+			if w==0: await snap(str(id)+"b")
+			if id==1: check(d.health<d.voyage.total and d.charge>0,"live fire")
+
+			if id==4:
+				check(d.boss.stats.has("dive") and d.boss.sequence>=2,"kite leads with a dive then adapts")
+			if id==7:
+				var group := d.live("C")
+				for u in group: u.p = Z
+				if group.size()>0: d.kill(group[0])
+				check(d.live("C").is_empty(),"cascade")
+			if id==8:
+				check(d.boss.stats.has("veil") and d.boss.sequence>=2,"jellyfish leaves its school")
+			if id==14:
+				check(d.boss.stats.has("hunt") and d.live("scale").size()>=6,"articulated flight")
+				d.boss.core.hp = floori(d.boss.core.cap*0.5)
+				fly(76)
+				check(d.phase==2 and d.boss.action=="coil","coil phase")
+			if id==15:
+				check(d.boss.stats.has("return"),"time reversal")
+				d.boss.core.hp = floori(d.boss.core.cap*0.59)
+				fly(157)
+				lab.ship.pos.x = d.half_size.x+2
+				lab.ship.vel = R*100
+				lab._wrap_player(true)
+				check(d.mirror and lab.ship.vel.x<0 and lab.ship.pos.x>0,"reflection")
+			for u in d.units:
+				if u.hp>0: d.kill(u)
+			fly(1)
+		check(d.finished and d.health==0 and d.armor>0,"clear "+str(id))
+		lab.flow.title()
+		check(lab.menu,"isolated sector returns to title")
+	var test := test_pack(5,"MS")
+	fly(72+132)
+	await snap("pods")
+	var m := test.live("M")[0]
+	check(test.live("mine").size()>0,"armed mines")
+	for u in test.live("pod"): test.kill(u)
+	var n := test.units.size()
+	test.fire(m,lab.ship)
+	check(n==test.units.size(),"disarm")
+	fly(1)
+	check(test.wave==0 and m.hp>0,"destroying pods alone no longer wins the wave")
+	test = test_pack(10,"SB")
+	fly(72)
+	test.battle = 72000
+	fly(1)
+	check(test.wave==0,"no timeout victory")
+	for u: Sector.Unit in test.units.duplicate(): test.kill(u)
+	fly(1)
+	check(test.wave==1 and test.intro==72,"the last hull triggers the next batch")
+	test = test_pack(6,"TS")
+	fly(72)
+	lab.ship.energy = 23
+	test.protected_ticks = 0
+	test.spawn(0,lab.ship.pos,Z,35,3,30,true)
+	fly(1)
+	check(lab.ship.locked,"heat pulse")
+	fly(229)
+	await snap("jump")
+	var jammer := lab.sector.live("T")[0]
+	check(jammer.jump>0,"jump tell")
+	var goal := jammer.exit_point
+	lab.ship.pos = -goal
+	fly(jammer.jump)
+	check(jammer.p==goal and jammer.prev==goal,"no jump sweep")
+	lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(15))
+	fly(72+137)
+	await snap("clock")
+	check(lab.sector.active.size()>18,"stopped and outgoing clock rounds")
+	for path in range(1,6):
+		test = lab.sector
+		test.active.clear()
+		test.round_at(Z,R,205,path,0.04)
+		var b := test.active[0]
+		var v := b.velocity
+		for i in 51: test.steer_rounds()
+		check(b.velocity!=v and b.trail_blockable,"steering and interception")
+		check(b.trail_cost==[10,10,8,15,8,6][path],"pattern cost")
+	test = test_pack(2,"SS")
+	test.intro = 0
+	var trail := lab.trail
+	lab.ship.drift_ready = true
+	lab.ship.drift_count = 1
+	for i in 3: trail.advance(lab.ship,test,i)
+	var segment := trail.segments[0]
+	for c in trail.clouds: c.center = R*200
+	var first := test.units[0]
+	var second := test.units[1]
+	first.p = R*200
+	second.p = first.p
+	second.guard = 30
+	test.burn(trail)
+	check(segment.durability==54 and trail.hits==1,"one charge per damaged target, no cost on immunity")
+	test.burn(trail)
+	check(segment.durability==54,"cooldown costs nothing")
+	test.spawn(Sector.Kind.ROW,first.p,Z,8,5,20,false,50)
+	test.resolve(lab.ship,lab.ship.pos,trail.first_contact)
+	check(trail.blocks==1 and segment.durability==4,"custom round shares durability with damage")
+	first.trail_cd = 0
+	second.guard = 0
+	second.trail_cd = 0
+	test.burn(trail)
+	check(second.hp==second.cap and trail.hits==2 and trail.clouds.is_empty(),"damage exhaustion stops subsequent targets")
+	var pooled := test.spawn(Sector.Kind.ROW,first.p,Z,8,5,20)
+	test.resolve(lab.ship,lab.ship.pos,trail.first_contact)
+	check(pooled.trail_cost==10 and test.active.has(pooled),"pooled cost reset and no same-step ghost block")
+	# Isolated first target versus a whole voyage including escorts.
+	for mode in 2:
+		for id in range(1,16):
+			lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(id,mode==0))
+			var d := lab.sector
+			check(d.health==d.voyage.total,"fixed hull budget")
+			check(is_equal_approx(d.shot,d.voyage.damage(d.units[0].k)),"fixed enemy hit")
+			var target := d.units[0]
+			var hp := target.hp
+			d.intro = 0
+			if d.boss: d.boss.time = 1
+			check(d.hit_unit(target,target.p-R*target.radius,-R,false,100) and target.hp<hp,"first primary reaches the hull")
+	lab.queue_free()
+	for i in 4: await get_tree().process_frame
+	print("Sector checks: ",count," failures: ",failures)
+	get_tree().quit(failures)

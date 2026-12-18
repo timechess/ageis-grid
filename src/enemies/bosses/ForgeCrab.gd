@@ -1,0 +1,143 @@
+extends "BossFlight.gd"
+
+# Slow armoured foundry. It deploys real breakable pincers before closing
+# a gate, and samples the player's preferred orbit to lead the next shove.
+var grip := 0.0
+var exhaust := 0.0
+var jaws: Array[Unit] = []
+var origin := Vector2.ZERO
+var aim := Vector2.LEFT
+var claw_end: Array[Vector2] = []
+var retreat := Vector2.ZERO
+var fractured := 0
+var heart := Vector2.ZERO
+
+func configure(_d: Variant) -> void:
+	thresholds = [0.66,0.31]
+	titles = ["铸港","沸铁","开炉"]
+	color = Color("ff8849")
+	core.p = Vector2(arena.x*0.44,0)
+	core.prev = core.p
+
+func cleanup(d: Variant) -> void:
+	super.cleanup(d)
+	jaws.clear()
+	claw_end.clear()
+	grip = 0
+
+func hint() -> String:
+	if action=="clamp" and fractured==1 and stun<=0 and transition<=0:
+		return "已断一钳    ·    击断另一侧可使巨螯失衡"
+	return super.hint()
+
+func phase_attack(d: Variant, pilot: Vector2) -> void:
+	var offset := 245 if pilot.y>=0 else -245
+	forecast(d,"炉渣漫溢","沿青色铸道避开炉渣",Zone.Shape.LANE,Vector2(0,offset),Vector2.DOWN,180,57,1.35)
+
+func next_skill(d: Variant) -> void:
+	cleanup(d)
+	fractured = 0
+	origin = core.p
+	var selected := choose({
+		"clamp":4.0+int(range_to_ship<640)*4+int(orbit_sign()!=0)*3,
+		"tamp":3.0+int(still>45)*7+int(wrap_memory>0)*3,
+		"boil":3.3+int(range_to_ship>730)*5,
+		"charge":2.6+phase*0.85+int(absf(orbit_bias)>0.65)*3})
+	if sequence==0: selected = ["clamp","charge","boil"][phase-1]
+	aim = axis(core.p,predict(0.52))
+	retreat = inside(origin-aim*140+aim.orthogonal()*turn*365,radius+26)
+	match selected:
+		"clamp":
+			cast("clamp","熔铸钳门","击断一侧钳臂可撤去对应封锁",88,199)
+			var center := inside(predict(0.65),288)
+			for side: int in [-1,1]:
+				var p := inside(center+aim.orthogonal()*side*263,92)
+				var arm := summon(d,"vise",core.p+aim.orthogonal()*side*105,Stats.PART_SHARE.vise)
+				arm.home = arm.p
+				arm.flank = side
+				arm.face = aim
+				claw_end.append(p)
+				jaws.append(arm)
+				var cross := aim.rotated(-side*0.24)
+				var z: Zone = d.zone("forge",arm,Zone.Shape.RAIL,p-cross*1500,p+cross*1500,38,windup+side*9,42)
+				z.visible_from = 33
+				z.hurt_scale = 1.31
+		"tamp":
+			cast("tamp","连环锻击","在落锤前变向，避开上一道熔坑",64,219)
+		"boil":
+			cast("boil","沸铁轮舞","迎向缺口，贴近排气口反击",61,255)
+			var z := ripple(d,core.p,aim.rotated(turn*0.47),61,89,0.81,1720)
+			z.hurt_scale = 1.32
+		"charge":
+			cast("charge","破堤冲压","避开冲压线，追击裸露的炉心",77,203)
+			heart = inside(origin+aim*minf(1490,range_to_ship+490),radius+19)
+			var z: Zone = d.zone("ram_rail",core,Zone.Shape.RAIL,origin,heart,91,77,32)
+			z.hurt_scale = 1.42
+
+func observe(_d: Variant, _ship: Model) -> void:
+	exhaust = move_toward(exhaust,0.0,0.018)
+	grip = move_toward(grip,0.0,0.033)
+
+func execute(d: Variant, _ship: Model) -> void:
+	var f := skill_tick
+	turn_to(aim if f<=windup else axis(core.p,focus),0.049)
+	match action:
+		"clamp":
+			if f==windup:
+				grip = 1.0
+				for arm in jaws:
+					if arm.hp>0: fan(d,arm.p,aim,4+phase,0.23,385,arm.flank*0.005)
+			if f==windup+47:
+				for arm in jaws:
+					if arm.hp>0: fan(d,arm.p,axis(arm.p,focus),3,0.26,510)
+		"tamp":
+			if f<136 and (f-1)%42==0:
+				var hit := predict(0.36+0.05*phase)
+				var z: Zone = d.zone("slag",core,Zone.Shape.DISK,hit,Z,132+phase*19,63,27)
+				z.hurt_scale = 1.24
+				d.cue_at("pin",hit)
+			if f>=64 and (f-64)%42==0:
+				grip = 1
+				d.cue_at("cast",core.p)
+				fan(d,core.p,axis(core.p,focus),phase+2,0.31,421,0.004*turn)
+			slide(retreat,213)
+		"boil":
+			if f>windup and f<206 and (f-windup)%13==0:
+				exhaust = 1.0
+				for j in (3+phase):
+					var a := aim.rotated(j*TAU/(3+phase)+turn*f*0.012)
+					d.round_at(core.p+a*75,a,296+phase*28,d.Path.ARC,turn*0.006)
+			if f==128: core.exposed = 92
+		"charge":
+			if f>=windup and f<=windup+32:
+				grip = 1
+				exhaust = 1
+				core.p = origin.lerp(heart,smoothstep(0,32,f-windup))
+				if f%7==0:
+					for side: int in [-1,1]:
+						d.round_at(core.p,aim.orthogonal()*side,307,d.Path.BLOOM,0.41*side)
+			elif f==windup+33:
+				core.exposed = 73
+				signal_fx(d,"crack",heart,-aim)
+	# Contact with a weak point or vent never disables aim for the next cast.
+	if f>=length-40: slide(retreat,225)
+
+func part(_d: Variant, u: Unit, _ship: Model) -> void:
+	if u.k!="vise" or claw_end.size()!=2: return
+	var pos := claw_end[int(u.flank>0)]
+	var span := smoothstep(0,39,skill_tick)
+	if action=="clamp": span *= 1.0-smoothstep(158,198,skill_tick)
+	u.p = u.home.lerp(pos,span)
+
+func destroyed(d: Variant, u: Unit) -> void:
+	if u.k!="vise": return
+	fractured += 1
+	signal_fx(d,"sever",u.p,u.face)
+	core.exposed = maxi(core.exposed,68)
+	if fractured>=2: interrupt(d,102,u.p)
+
+func resistance(u: Unit, kind: int, side: Vector2, derived: bool) -> float:
+	var factor := super.resistance(u,kind,side,derived)
+	if u==core and core.exposed==0 and action=="clamp" and not fractured and skill_tick<windup:
+		factor *= 0.76 if side.dot(core.face)>0 else 1.20
+	return factor

@@ -1,0 +1,249 @@
+extends Node
+
+# Drive actual input handlers and fixed-step dispatch. Deliberately separate
+# from the ballistic fixtures which send a fully resolved aim to advance().
+const Lab := preload("res://src/app/Game.gd")
+const Z := Vector2.ZERO
+var lab := Lab.new()
+var failures := 0
+var count := 0
+
+func check(ok: bool, label: String) -> void:
+	count += 1
+	if ok: return
+	failures += 1
+	push_error(label)
+
+func key(code: Key, repeat := false) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.pressed = true
+	e.echo = repeat
+	lab._input(e)
+
+func press(held: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = held
+	e.position = Vector2(500,210)
+	lab._input(e)
+
+func step(n := 1) -> void:
+	for i in n: lab._physics_process(1.0/60)
+
+func enter() -> void:
+	check(lab.menu and lab.flow.hero.visible,"title")
+	key(KEY_M)
+	check(lab.audio.muted,"mute")
+	key(KEY_M,true)
+	check(lab.audio.muted,"ignore repeat")
+	var music := lab.audio.music_enabled
+	key(KEY_B)
+	check(lab.audio.music_enabled!=music and lab.audio.muted,"music toggle independent of mute")
+	key(KEY_B)
+	key(KEY_F8)
+	key(KEY_F)
+	key(KEY_H)
+	check(lab.menu and not lab.flow.enemies.visible and not lab.steady,"no development shortcuts on title")
+	key(KEY_TAB)
+	key(KEY_LEFT)
+	key(KEY_ENTER)
+	key(KEY_ESCAPE)
+	var angle := lab.flow.clock
+	lab.flow._process(0.2)
+	check(lab.steady and not lab.flow.hero.is_processing() and angle==lab.flow.clock,"reduced motion title")
+	key(KEY_UP)
+	check(lab.flow.selected==6,"up wraps from title to lower left")
+	key(KEY_UP)
+	check(lab.flow.selected==3,"up keeps plugin archive column")
+	key(KEY_RIGHT)
+	check(lab.flow.selected==4,"right switches to enemy archive")
+	key(KEY_ENTER)
+	key(KEY_3)
+	check(lab.flow.enemies.visible and lab.flow.enemies.chapter==2,"enemy list keyboard navigation")
+	var before := lab.flow.enemies.clock
+	lab.flow.enemies._process(0.2)
+	check(lab.flow.enemies.clock==before,"reduced motion in the archive")
+	key(KEY_ENTER)
+	check(lab.menu and lab.flow.enemies.visible and lab.flow.enemies.page==0,"silhouettes stay locked")
+	key(KEY_ESCAPE)
+	lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(4))
+	lab.waiting = false
+	check(lab.sector and lab.stage_id==4,"flight controls")
+	check(not lab.ship.tune.hitstop and not lab.ship.tune.kick,"reduced motion persists on launch")
+
+func timing() -> void:
+	lab.ship.fire_cd = 5
+	press(true)
+	press(false)
+	step(4)
+	check(not lab.ship.shot and lab.fire_buffer==1,"short tap retained")
+	step()
+	check(lab.ship.shot and lab.bullets.size()==1 and lab.fire_buffer==0,"shot on first legal tick")
+	step(12)
+	check(lab.bullets.size()==1,"one tap, one shot")
+	lab.ship.fire_cd = 6
+	press(true)
+	press(false)
+	step(6)
+	check(not lab.ship.shot and lab.bullets.size()==1,"early tap expires")
+	lab.ship.locked = true
+	lab.ship.fire_cd = 2
+	press(true)
+	press(false)
+	step()
+	check(not lab.ship.shot and not lab.fire_buffer,"no hidden shot across lock")
+	lab.ship.locked = false
+	lab.duel.charge = 94
+	key(KEY_SPACE)
+	step()
+	check(not lab.duel.pulse and not lab.pulse_buffer,"no false near-ready")
+	lab.duel.charge = 96
+	key(KEY_SPACE)
+	step(6)
+	check(lab.pulse_buffer==6 and not lab.duel.pulse,"stores near-ready input")
+	lab.duel.power(4)
+	step()
+	check(lab.duel.pulse>0 and not lab.pulse_buffer,"automatic trigger at full charge")
+	check(not lab.slow_frames and not lab.feedback.stopped(),"no slow motion or impact stop")
+	key(KEY_R)
+	check(lab.tick==0 and not lab.duel.pulse and lab.stage_id==4,"fresh test sector")
+	lab.duel.charge = 98
+	key(KEY_SPACE)
+	step(12)
+	lab.duel.power(2)
+	step()
+	check(not lab.duel.pulse and not lab.pulse_buffer,"expired input stays expired")
+
+func cancel() -> void:
+	lab.ship.fire_cd = 4
+	lab.duel.charge = 97
+	key(KEY_SHIFT)
+	key(KEY_SPACE)
+	press(true)
+	check(lab.pending!=Z and lab.tap and lab.fire_buffer and lab.pulse_buffer,"pending actions")
+	key(KEY_ESCAPE)
+	var t := lab.tick
+	step(4)
+	check(lab.halted and t==lab.tick and not lab.tap and not lab.activate,"pause freezes input")
+	check(lab.pending==Z and not lab.fire_buffer and not lab.pulse_buffer,"pause clears buffers")
+	Input.action_press("fire")
+	key(KEY_ESCAPE)
+	step(5)
+	check(not lab.halted and not lab.ship.shot and lab.block_click,"no click-through on resume")
+	Input.action_release("fire")
+	press(false)
+	check(not lab.block_click,"button rearmed after release")
+	key(KEY_R)
+	key(KEY_SHIFT)
+	step()
+	check(lab.ship.boosted and lab.ship.vel.length()>0,"boost reaches model immediately")
+	step()
+	check(not lab.ship.boosted and lab.pending==Z,"no repeat ignition")
+	lab._display(0.5)
+	var v := lab.previous_pos.lerp(lab.ship.pos,0.5)
+	check(lab.hull.position.is_equal_approx(v) and lab.rings.position.is_equal_approx(v),"gauge and hull interpolate together")
+	key(KEY_F8)
+	check(lab.steady,"motion cannot change from a stray function key")
+	key(KEY_ESCAPE)
+	key(KEY_TAB)
+	key(KEY_LEFT)
+	key(KEY_ENTER)
+	key(KEY_ESCAPE)
+	key(KEY_ESCAPE)
+	check(not lab.halted,"pause controls return to combat")
+	check(not lab.steady and lab.ship.tune.hitstop and lab.ship.tune.kick,"restore full motion")
+	lab._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(lab.halted,"loss of application focus pauses combat")
+	key(KEY_ESCAPE)
+	key(KEY_SHIFT)
+	lab._notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	check(lab.halted and lab.pending==Z and lab.flow.selected==0,"window focus also clears queued ignition")
+	lab.flow.selected = 1
+	lab._lost_focus()
+	check(lab.flow.selected==1,"repeat blur event does not change menu choice")
+	lab.flow._choose(1)
+	check(lab.menu and lab.flow.hero.visible,"return home")
+
+func hangar() -> void:
+	lab.flow.rest(true)
+	lab.flow.dock.arrival.finish()
+	var run := lab.campaign
+	var plan := run.voyage
+	var goods := run.offers.duplicate()
+	run.slots[0] = run.card(103)
+	run.slots[1] = run.card(119)
+	run.slots[2] = run.card(26)
+	run.slots[6] = run.card(3)
+	run.slots[7] = run.card(27)
+	run.slots[8] = run.card(13)
+	run.slots[9] = run.card(85,false,2)
+	run.rebuild()
+	run.sell(9)
+	run.frozen = true
+	run.p.free = 2
+	run.p.pay_this_wave = 10
+	run.progress["check"] = 0.5
+	var money := run.p.funds
+	var stock := run.pool.duplicate()
+	var stack := run.p.layers.duplicate()
+	var uses := run.uses.duplicate()
+	var session: PackedInt32Array
+	for i in run.RESCUES:
+		lab.flow.dock.execute("launch")
+		check(not lab.flow.can_refit(),"no mid-combat rollback")
+		if i==0: session = run.p.layers.duplicate()
+		check(session==run.p.layers and session!=stack,"one departure settlement")
+		run.award(3)
+		lab.duel.armor = 0
+		lab.duel.finished = true
+		lab.feedback.finish_delay = 0
+		check(lab.flow.can_refit(),"destroyed ship may refit")
+		if i%2: key(KEY_ESCAPE)
+		else: lab.flow._choose(1)
+		check(lab.flow.dock.visible and not lab.flow.dock.arrival.visible,"no second payday")
+		check(lab.campaign==run and run.wave==1 and run.voyage==plan,"no new formation")
+		check(run.p.layers==stack and run.uses==uses and run.progress.check==0.5,"revert triggers and layers")
+		check(run.p.funds==money and run.p.free==2 and run.saved==0 and run.p.pay_this_wave==10,"restore unspent resources")
+		check(run.pool==stock and run.frozen and run.offers==goods and run.uses.has(26),"sale receipt and shelves stay intact")
+		check(not run.refit() and run.rescues==run.RESCUES-1-i,"no second rollback in port")
+	run.exchange(8,0)
+	lab.flow.dock.execute("launch")
+	check(run.at(0)==13 and run.at(8)==103 and lab.stage_id==1,"changed equipment in same wave")
+	lab.duel.finished = true
+	check(not lab.flow.can_refit(),"win is final")
+	key(KEY_ESCAPE)
+	check(lab.flow.dock.visible and lab.campaign.wave==2 and not run.refit(),"advance and retire the old snapshot")
+	lab.flow.dock.execute("launch")
+	lab.duel.finished = true
+	lab.duel.armor = 0
+	lab.feedback.finish_delay = 0
+	key(KEY_R)
+	check(lab.duel.finished and not lab.flow.can_refit() and lab.flow.exhausted(),"no retry after two refits")
+	lab.flow._choose(0)
+	check(lab.menu and not lab.campaign,"retire exhausted run")
+	lab.flow.rest(true)
+	run = lab.campaign
+	lab.flow.dock.execute("launch")
+	key(KEY_R)
+	check(run.rescues==run.RESCUES,"no accidental loss during flight")
+	for i in run.RESCUES:
+		lab.duel.finished = true
+		lab.duel.armor = 0
+		lab.feedback.finish_delay = 0
+		if i==0: key(KEY_R)
+		else: lab.flow._choose(0)
+		check(run.rescues==run.RESCUES-1-i and not lab.duel.finished,"same pool for R and button")
+	lab.flow.title()
+
+func _ready() -> void:
+	add_child(lab)
+	lab.set_physics_process(false)
+	enter()
+	timing()
+	cancel()
+	hangar()
+	lab.queue_free()
+	await get_tree().process_frame
+	print("Control checks: ",count," failures: ",failures)
+	get_tree().quit(failures)

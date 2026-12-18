@@ -1,0 +1,102 @@
+# Windows / Godot 4.7.1. Tests use disposable saves and no private tools.
+[CmdletBinding()]
+param(
+    [string]$Godot = 'Godot_v4.7.1-stable_win64_console.exe',
+    [switch]$Graphics,
+    [switch]$SkipImport,
+    [string]$DamageLog,
+    [string[]]$Suite
+)
+$ErrorActionPreference = 'Stop'
+$base = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$engine = (Get-Command $Godot -CommandType Application -TotalCount 1).Source
+$gpuOnly = 'Render','Interface','Shutdown'
+$scenes = @(Get-ChildItem -LiteralPath "$base/tests" -Recurse -Filter '*Checks.tscn' -File |
+    Where-Object { $Graphics -or ($_.BaseName -replace 'Checks$','') -notin $gpuOnly } |
+    Sort-Object FullName)
+$available = @($scenes.BaseName -replace 'Checks$','') + 'BossTrace'
+$selected = $available
+if ($PSBoundParameters.ContainsKey('Suite')) {
+    $selected = @(($Suite -split ',').Trim() | Sort-Object -Unique)
+    $unknown = @($selected | Where-Object { $_ -notin $available })
+    if (-not $selected.Count -or $unknown.Count) {
+        throw "Invalid suite '$($unknown -join ', ')'. Choose from $($available -join ', '). Use -Graphics for $($gpuOnly -join ', ')."
+    }
+    if ($DamageLog -and 'Output' -notin $selected) { throw '-DamageLog requires the Output suite.' }
+}
+$tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path
+$tempPath = Join-Path $tempRoot ("Ageis-Check-" + [guid]::NewGuid().ToString('N'))
+$null = [IO.Directory]::CreateDirectory($tempPath)
+$video = @('--audio-driver','Dummy','--rendering-method','gl_compatibility','--resolution','1920x1080','--position','-3200,-1800','--disable-vsync')
+
+function Invoke-FlightCheck {
+    param([string]$Label, [string[]]$Flags, [string]$Finish)
+    $log = Join-Path $tempPath "$Label.log"
+    $stdout = Join-Path $tempPath "$Label.stdout"
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    & $engine --path $base --log-file $log @Flags *> $stdout
+    $code = $LASTEXITCODE
+    Write-Verbose ("{0} {1:F2}s" -f $Label, $watch.Elapsed.TotalSeconds)
+    $lines = @(Get-Content -LiteralPath $log -Encoding UTF8)
+    $problems = @($lines + (Get-Content -LiteralPath $stdout) | Where-Object { $_ -match 'ERROR:|WARNING:|SCRIPT ERROR|^Fail:' })
+    if ($code -ne 0 -or $problems.Count -or ($Finish -and -not ($lines -match $Finish))) {
+        $problems | Select-Object -First 8 | Write-Host
+        $lines | Select-Object -Last 8 | Write-Host
+        throw "$Label did not finish cleanly (exit $code)"
+    }
+    $lines | Where-Object { $_ -match ' checks:? |^Frame |^Mixer' } | Write-Host
+    return $log
+}
+
+try {
+    if (-not $SkipImport) {
+        $null = Invoke-FlightCheck -Label 'Import' -Flags @('--headless','--import')
+    }
+    $total = 0
+    if (-not $scenes.Count) { throw 'No test scenes found.' }
+    foreach ($scene in $scenes) {
+        $case = $scene.BaseName -replace 'Checks$',''
+        if ($case -notin $selected -or $case -eq 'Session') { continue }
+        $path = [IO.Path]::GetRelativePath($base, $scene.FullName).Replace('\','/')
+        $flags = if ($Graphics -and $case -in 'Render','Signal','Interface','Shutdown') { $video } else { @('--headless') }
+        # The mixer captures six seconds of wall time. An empty viewport
+        # runs much faster than the gameplay renderer without a cap.
+        if ($case -eq 'Signal' -and $Graphics) { $flags += @('--max-fps','120') }
+        $flags = @($flags) + @('--quit-after','3000',"res://$path")
+        $pattern = "^$case checks:? ([1-9][0-9]*) failures:? 0$"
+        $log = Invoke-FlightCheck -Label $case -Flags $flags -Finish $pattern
+        $summary = Select-String -LiteralPath $log -Pattern $pattern | Select-Object -Last 1
+        $total += [int]$summary.Matches[0].Groups[1].Value
+    }
+    if ('Session' -in $selected) {
+        # These two processes share only a version-scoped disposable save.
+        $checkpoint = Join-Path $tempPath 'session'
+        $null = [IO.Directory]::CreateDirectory($checkpoint)
+        foreach ($part in 'save','load') {
+            $flags = @('--headless','--quit-after','500','res://tests/campaign/SessionChecks.tscn','--',"part=$part","folder=$checkpoint")
+            $pattern = '^Session checks: ([1-9][0-9]*) failures: 0$'
+            $log = Invoke-FlightCheck -Label "Session-$part" -Flags $flags -Finish $pattern
+            $summary = Select-String -LiteralPath $log -Pattern $pattern | Select-Object -Last 1
+            $total += [int]$summary.Matches[0].Groups[1].Value
+        }
+    }
+    if ('BossTrace' -in $selected) {
+        $trace = Invoke-FlightCheck -Label 'BossTrace' -Flags @('--headless','--quit-after','60','res://tests/combat/BossTrace.tscn','--','feedback') -Finish '^Boss trace failures: 0$'
+        $windows = @(Select-String -LiteralPath $trace -Pattern '^CLOCK,').Count
+        if ($windows -ne 21) { throw "Expected 21 combat windows, got $windows." }
+        Write-Host "$windows short boss combat traces verified."
+    }
+    if ($DamageLog) {
+        Copy-Item -LiteralPath "$tempPath/Output.log" -Destination $DamageLog -Force
+    }
+    $count = @($selected | Where-Object { $_ -ne 'BossTrace' }).Count
+    if ($count) { Write-Host "$total checks passed in $count suites." }
+} finally {
+    if (Test-Path -LiteralPath $tempPath) {
+        $resolved = (Resolve-Path -LiteralPath $tempPath).Path
+        if ($resolved -eq $tempPath -and (Split-Path $resolved -Parent) -eq $tempRoot.TrimEnd('\','/') -and
+            (Split-Path $resolved -Leaf) -match '^Ageis-Check-[a-f0-9]{32}$') {
+            Remove-Item -LiteralPath $resolved -Recurse -Force
+        }
+    }
+}

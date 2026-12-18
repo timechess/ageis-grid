@@ -1,0 +1,322 @@
+extends RefCounted
+
+# Shared combat clock. Subclasses own navigation, casts, counterplay and parts.
+# No reference back to the sector is retained on a boss, unit or warning.
+const Unit := preload("res://src/enemies/FleetUnit.gd")
+const Duel := preload("res://src/combat/Duel.gd")
+const Model := Duel.Model
+const Zone := preload("res://src/combat/ThreatZone.gd")
+const X := Vector2.RIGHT
+const Z := Vector2.ZERO
+var regalia := preload("Crown.gd").new()
+var core: Unit
+var phase := 1
+var deflect := 0
+var deflect_at := X
+var issued := 0
+var thresholds: Array[float] = []
+var titles: Array[String] = []
+var color := Color.WHITE
+var call := ""
+var advice := ""
+var action := ""
+var skill_tick := 0
+var windup := 0
+var length := 0
+var sequence := 0
+var transition := 0
+var phase_field: Zone
+var phase_call := ""
+var phase_hint := ""
+var stun := 0
+var turn := 1
+var last := {}
+var stats := {}
+var focus := Vector2.ZERO
+var drift := Vector2.ZERO
+var facing := X
+var range_to_ship := 0.0
+var still := 0
+var orbit_bias := 0.0
+var wrap_memory := 0
+var travel := Vector2.ZERO
+var arena: Vector2
+var radius := 0.0
+var time := 0
+var trail: Array[Vector2] = []
+var breaks := 0
+var release := 0
+var open := 0.0
+var opening_speed := 0.13
+var orientation := 0.0
+var focus_point := Vector2.ZERO
+
+func start(d: Variant, body: Unit) -> void:
+	core = body
+	regalia.enabled = d.voyage!=null and d.voyage.enhanced
+	core.cd = 999
+	radius = body.radius
+	arena = d.half_size
+	configure(d)
+	core.seen_hp = core.cap
+	core.face = Vector2.LEFT
+	orientation = PI
+
+func configure(_d: Variant) -> void:
+	pass
+
+func next_skill(_d: Variant) -> void:
+	pass
+
+func execute(_d: Variant, _ship: Model) -> void:
+	pass
+
+func observe(_d: Variant, _ship: Model) -> void:
+	pass
+
+func collide(_d: Variant, _ship: Model) -> void:
+	pass
+
+func part(_d: Variant, _u: Unit, _ship: Model) -> void:
+	pass
+
+func destroyed(_d: Variant, _u: Unit) -> void:
+	pass
+
+func cleanup(d: Variant) -> void:
+	for u: Unit in d.units:
+		if u.owner==core: u.hp = 0
+
+func title() -> String:
+	return titles[phase-1]
+
+func hint() -> String:
+	if transition>0: return phase_hint if field_live() else title()
+	if stun>0: return "失衡   ·   全力进攻  %.1f s"%(stun/60.0)
+	return advice
+
+func inside(p: Vector2, inset := 140.0) -> Vector2:
+	var edge := (arena-Vector2.ONE*inset).max(Vector2.ONE*10)
+	return p.clamp(-edge,edge)
+
+func predict(seconds: float) -> Vector2:
+	return inside(focus+drift.limit_length(880)*seconds,85)
+
+# Positive angles turn clockwise in screen coordinates. A little under a
+# second of consistent lateral flight is persuasive, a single flick isn't.
+func orbit_sign() -> int:
+	return int(signf(orbit_bias)) if absf(orbit_bias)>=0.46 else 0
+
+func axis(a: Vector2,b: Vector2) -> Vector2:
+	return a.direction_to(b) if a.distance_squared_to(b)>0.01 else X
+
+func turn_to(direction: Vector2, speed := 0.085) -> void:
+	orientation = rotate_toward(orientation,direction.angle(),speed)
+	core.face = Vector2.from_angle(orientation)
+
+func slide(goal: Vector2, speed: float, acceleration := 1300.0) -> void:
+	var delta := goal-core.p
+	var wish := delta.limit_length(speed/4)*4.0
+	travel = travel.move_toward(wish,acceleration/60.0)
+	core.p = inside(core.p+travel/60.0,radius+15)
+
+func choose(scores: Dictionary) -> String:
+	# Prefer a counter to the pilot's last manoeuvre, but age out repeats.
+	# Decisions are deterministic with the same inputs and formation.
+	var best := -INF
+	var selected := ""
+	for move: String in scores:
+		var ago := sequence-int(last.get(move,-1))
+		var weight := float(scores[move])+minf(5,ago)*0.6
+		if ago<=1 and last.has(move): weight -= 15
+		if ago>=4: weight += 6
+		if weight>best:
+			best = weight
+			selected = move
+	return selected
+
+func cast(key: String, name_: String, counter: String, warning: int, total: int) -> void:
+	call = name_
+	advice = counter
+	action = key
+	length = total
+	windup = warning
+	skill_tick = 0
+	last[key] = sequence
+	sequence += 1
+	stats[key] = int(stats.get(key,0))+1
+	turn = -turn
+
+func signal_fx(d: Variant, key: String, p: Vector2, dir := X) -> void:
+	d.style.effect.emit(key,p,dir)
+
+const Stats := preload("res://src/enemies/EnemyStats.gd")
+func summon(d: Variant, key: String, p: Vector2, portion := 0.0) -> Unit:
+	if portion==0.0: portion = Stats.PART_SHARE[key]
+	var u: Unit = d.make(key,p,maxi(12,roundi(core.cap*portion)))
+	u.owner = core
+	u.attack = d.attack(core)
+	u.solid = false
+	return u
+
+func fan(d: Variant, p: Vector2, dir: Vector2, n: int, spacing: float, speed: float, curve := 0.0) -> void:
+	for i in n:
+		var angle := (i-(n-1)*0.5)*spacing
+		var v := dir.rotated(angle)
+		d.round_at(p,v,speed,d.Path.ARC if curve!=0 else d.Path.STRAIGHT,curve)
+
+func ripple(d: Variant, anchor: Vector2, gap: Vector2, delay: int, live: int, angle: float, size: float) -> Zone:
+	var z: Zone = d.zone(action,core,Zone.Shape.RIPPLE,anchor,gap,12,delay,live)
+	z.breach = angle
+	z.reach = size
+	return z
+
+func interrupt(d: Variant, duration: int, at: Vector2) -> void:
+	if stun>0 or transition>0 or core.hp<=0: return
+	if d.mods:
+		d.mods.growth.decode(core)
+		if not d.secondary_break: d.mods.flight.break_skill()
+	regalia.cancel()
+	stun = duration
+	deflect = 0
+	# Successful interventions buy room for riskier glass-cannon loadouts.
+	d.shield = minf(d.pacts.shield,d.shield+0.22*d.pacts.shield)
+	if d.voyage and d.armor>0:
+		d.armor = minf(d.pacts.armor,d.armor+minf(18,(d.pacts.armor-d.armor)*0.14))
+	d.protected_ticks = maxi(18,d.protected_ticks)
+	breaks += 1
+	skill_tick = length
+	travel = Z
+	core.exposed = maxi(core.exposed,duration)
+	# A stagger cancels this boss's attack, not the independently
+	# telegraphed hazards of escorts that are still fighting.
+	for i in range(d.zones.size()-1,-1,-1):
+		var owner := d.zones[i].owner as Unit
+		if not owner or owner==core or owner.owner==core: d.zones.remove_at(i)
+	d.style.add("击破架势",160)
+	d.power(8)
+	signal_fx(d,"stagger",at,core.face)
+	cleanup(d)
+
+func field_live() -> bool:
+	return transition>0 and phase_field!=null and not phase_field.expired() and phase_field.age<phase_field.windup+phase_field.duration
+
+func phase_attack(_d: Variant, _pilot: Vector2) -> void:
+	pass
+
+func forecast(d: Variant, label: String, message: String, shape: int, a: Vector2, b: Vector2, reach: float, delay: int, power: float) -> void:
+	phase_call = label
+	phase_hint = message
+	phase_field = d.zone("phase_"+core.k,core,shape,a,b,0.0,delay,7)
+	phase_field.reach = reach
+	phase_field.hurt_scale = power
+	d.cue_at("invoke",core.p)
+
+func change_phase(d: Variant) -> void:
+	regalia.cancel()
+	phase += 1
+	last.clear()
+	stun = 0
+	deflect = 0
+	transition = 68
+	action = ""
+	call = title()
+	sequence = 0
+	skill_tick = 0
+	length = 0
+	travel = Z
+	core.exposed = 0
+	core.guard = transition
+	# Marks on the old shell do not ride the invulnerable transition.
+	# Earned faction layers, ammunition and ship-side charges are untouched.
+	core.etch = Unit.Pacts.Etching.new()
+	core.scorch = Unit.HeatLoad.new()
+	if d.mods: d.mods.shed_marks(core)
+	d.zones.clear()
+	d.active.clear()
+	cleanup(d)
+	phase_field = null
+	# Lock once, after the outgoing skill and its projectiles are gone.
+	if d.voyage: phase_attack(d,d.craft.pos if d.craft else focus)
+	signal_fx(d,"phase",core.p,core.face)
+
+func observe_ship(ship: Model) -> void:
+	# An eight-frame sensor cadence, bounded lead and inertial filtering.
+	# Explicitly discard pre-wrap velocity samples when the ship changes sides.
+	wrap_memory = maxi(0,wrap_memory-1)
+	if time==1 or time%8==0:
+		var reset := time==1 or focus.distance_to(ship.pos)>620
+		if reset:
+			if time>1: wrap_memory = 246
+			orbit_bias = 0
+		focus = ship.pos
+		drift = ship.vel if reset else drift.lerp(ship.vel,0.56)
+		facing = ship.heading
+		var lateral := core.p.direction_to(focus).cross(drift)
+		orbit_bias = lerpf(orbit_bias,clampf(lateral/465.0,-1,1),0.17)
+	still = mini(300,still+1) if drift.length()<225 else maxi(0,still-3)
+	range_to_ship = focus.distance_to(core.p)
+
+func step(d: Variant, ship: Model) -> void:
+	arena = d.half_size
+	time += 1
+	deflect = maxi(0,deflect-1)
+	if core.flash<3: core.seen_hp = maxi(core.hp,core.seen_hp-ceili(core.cap*0.003))
+	observe_ship(ship)
+	if time%2==0:
+		trail.push_front(core.p)
+		if trail.size()>32: trail.pop_back()
+	release = maxi(0,release-1)
+	observe(d,ship)
+	if phase<=thresholds.size() and core.hp<=core.cap*thresholds[phase-1]:
+		change_phase(d)
+	if transition>0:
+		if field_live() and phase_field.age+1==phase_field.windup: d.cue_at("cast",core.p)
+		transition -= 1
+		if transition==0 and phase_field:
+			d.zones.erase(phase_field)
+			phase_field = null
+		open = lerpf(open,1.0,0.10)
+		return
+	if stun>0:
+		stun -= 1
+		open = lerpf(open,1.0,0.18)
+		return
+	if skill_tick>=length:
+		next_skill(d)
+		d.cue_at("invoke",core.p)
+	skill_tick += 1
+	open = lerpf(open,1.0 if skill_tick<=windup else 0.0,opening_speed)
+	if skill_tick==windup:
+		issued += 1
+		release = 14
+		d.cue_at("cast",core.p)
+	execute(d,ship)
+	regalia.step(d,self,ship)
+
+func resistance(u: Unit, kind: int, side: Vector2, derived: bool) -> float:
+	if transition>0 or time==0: return 0
+	if u!=core or core.exposed>0 or stun: return 1.0
+	# Repeated slams from one side meet the same reinforced plate. A second
+	# approach from behind, or a successful interruption, bypasses it.
+	var factor := 0.48 if sequence==1 and skill_tick<windup else 1.0
+	if kind==Duel.Source.IMPACT and not derived:
+		if deflect>0 and side.dot(deflect_at)>0.24: factor *= 0.75
+		deflect_at = side
+		deflect = 40
+	return factor
+
+func receive(d: Variant, u: Unit, amount: int) -> void:
+	if u.hp<=0 or amount<=0 or transition>0: return
+	# Phase bars are separate shells. A ram, stacked burn or a single high
+	# damage volley may crack one shell, but cannot erase the next pattern.
+	if u==core and phase<=thresholds.size():
+		var floor_hp := floori(core.cap*thresholds[phase-1])
+		if u.hp-amount<=floor_hp:
+			d.ledger.damage(u.hp-floor_hp,d.voyage!=null and d.voyage.endless>0)
+			u.hp = floor_hp
+			change_phase(d)
+			return
+	d.ledger.damage(mini(u.hp,amount),d.voyage!=null and d.voyage.endless>0)
+	u.hp -= amount
+	if u.hp<=0: d.kill(u)
