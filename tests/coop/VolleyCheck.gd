@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/coop/LocalPeers.gd"
 
 # Check what actually crosses the reliable channel. The guest only sees
 # confirmed HP, even when both pilots fire around a heartbeat boundary.
@@ -19,6 +19,8 @@ var local_changes := 0
 
 func _initialize() -> void:
 	Engine.max_fps = 120
+	local_peer(host.radio)
+	local_peer(guest.radio)
 	start = Time.get_ticks_msec()
 	host.open("Wind")
 	host.radio.invite = "127.0.0.1:%d"%host.radio.port

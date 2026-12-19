@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/coop/LocalPeers.gd"
 
 # Private short-code rendezvous over a real WebSocket + twelve directed
 # WebRTC paths. Drive only the clients' normal Party API, except when
@@ -30,6 +30,7 @@ func _initialize() -> void:
 	if bad.problem!="invalid": finish("address validation")
 	bad.close()
 	var captain := Party.new()
+	local_peer(captain.radio)
 	captain.open("A","",true)
 	fleet.append(captain)
 	ticket = captain.radio.invite
@@ -51,6 +52,7 @@ func finish(why := "") -> void:
 
 func onboard() -> void:
 	var pilot := Party.new()
+	local_peer(pilot.radio)
 	pilot.open("ABCD"[fleet.size()],ticket)
 	fleet.append(pilot)
 

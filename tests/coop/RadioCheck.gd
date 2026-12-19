@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/coop/LocalPeers.gd"
 
 const Radio := preload("res://src/coop/Radio.gd")
 var host := Radio.new()
@@ -8,6 +8,8 @@ var started := 0
 var ok := false
 
 func _initialize() -> void:
+	local_peer(host)
+	local_peer(peer)
 	started = Time.get_ticks_msec()
 	host.open("A","",false,started,27864)
 	if host.port!=27864 or host.invite.get_slice(":",1)!="27864" or host.invite.begins_with("AG9"):

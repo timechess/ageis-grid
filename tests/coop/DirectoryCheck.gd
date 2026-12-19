@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/coop/LocalPeers.gd"
 
 # The real lobby UI, UDP announcements and peer connections share a machine.
 # Scope discovery to loopback so tests never publish games to nearby players.
@@ -81,6 +81,7 @@ func _process(_dt: float) -> bool:
 	var now := Time.get_ticks_msec()
 	observer.poll(now)
 	for ui: Session in [a,b]:
+		if ui.party and ui.party.radio.ice.is_empty(): local_peer(ui.party.radio)
 		if ui.party and ui.party.problem!="":
 			finish(ui.party.problem)
 			return false

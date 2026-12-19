@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/coop/LocalPeers.gd"
 
 # A LAN invite embeds the listener's address. When the captain leaves in
 # the lobby, the next captain must be able to admit a replacement pilot.
@@ -12,6 +12,7 @@ var start := 0
 var code := ""
 
 func _initialize() -> void:
+	for member: Party in [a,b,c,replacement]: local_peer(member.radio)
 	start = Time.get_ticks_msec()
 	a.open("A")
 	a.radio.invite = "127.0.0.1:%d"%a.radio.port

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/coop/LocalPeers.gd"
 
 const Party := preload("res://src/coop/Party.gd")
 var a := Party.new()
@@ -7,6 +7,8 @@ var step := 0
 var start := 0
 
 func _initialize() -> void:
+	local_peer(a.radio)
+	local_peer(b.radio)
 	start = Time.get_ticks_msec()
 	a.open("North")
 	a.radio.invite = "127.0.0.1:%d"%a.radio.port
