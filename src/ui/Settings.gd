@@ -6,8 +6,7 @@ const MINT := UI.MINT
 const GOLD := UI.GOLD
 const DIM := UI.DIM
 const WHITE := UI.WHITE
-const ICE := Color("72ccfc")
-const PANEL := Color("0b1b2c")
+const ICE := Color("8bcfe5")
 const ACTIONS := [["推进","Thrust"],["冲刺 / 加力","Dash / Boost"],["主炮","Fire"],["超频","Overdrive"],
 	["刷新商店","Reroll shop"],["冻结货架","Freeze shop"],["全部静音","Mute all audio"],["仅静音配乐","Mute music only"]]
 const FIELDS := [["语言","Language"],["显示模式","Display mode"],["窗口大小","Window size"],["动效","Motion"],
@@ -230,9 +229,7 @@ func _draw() -> void:
 	UI.sky(self,size)
 	draw_set_transform(origin)
 	var panel := Rect2(210,96,1500,900)
-	UI.glow(self,panel.get_center(),Vector2(1050,720),Color("17406077"))
-	UI.plate(self,panel,Color("091829f7"),Color("46728e"),32,2)
-	UI.frame(self,panel.grow(-9),Color("1b354c"),27)
+	UI.console(self,panel,126,GOLD)
 	var emblem := Vector2(317,173)
 	draw_arc(emblem,36,0.42,TAU-0.42,48,ICE,1.6,true)
 	for j in 12:
@@ -241,7 +238,6 @@ func _draw() -> void:
 	UI.sliders(self,emblem,MINT)
 	label(Vector2(390,191),pick("设置","Settings"),52,WHITE)
 	label(Vector2(1196,183),"A E G I S    /    G R I D",22,DIM,440,HORIZONTAL_ALIGNMENT_RIGHT)
-	draw_line(Vector2(282,222),Vector2(1638,222),UI.LINE,1.6)
 	draw_line(Vector2(960,262),Vector2(960,821),UI.LINE,1.6)
 	UI.flare(self,Vector2(960,540),9,ICE)
 	section(Vector2(295,277),pick("显示","Display"),900,ICE)
@@ -259,8 +255,7 @@ func _draw() -> void:
 		var lit := focus==i
 		var active := i>=BIND and capture==i-BIND
 		var tone := GOLD if active else MINT
-		if lit: UI.plate(self,b,Color("163247"),Color(tone,0.68),10)
-		else: draw_line(p+Vector2(0,59),b.end,Color(UI.LINE,0.5),1)
+		UI.row(self,b,tone,active,lit)
 		var disabled := i==2 and edit.fullscreen
 		var name: String = FIELDS[i][lang] if i<BIND else ACTIONS[i-BIND][lang]
 		label(p+Vector2(18,39),name,24,Color("607b91") if disabled else (WHITE if lit else DIM))
@@ -287,7 +282,7 @@ func _draw() -> void:
 			label(p+Vector2(522,38),pick("静音","Off") if muted else "%d%%"%amount,22,ink,84,HORIZONTAL_ALIGNMENT_RIGHT)
 		else:
 			var cap := Rect2(p+Vector2(374,8),Vector2(222,43))
-			UI.plate(self,cap,Color("173346") if lit else Color("10253a"),tone if lit else UI.LINE,8)
+			UI.control(self,cap,tone,active,lit)
 			var caption := pick("等待输入…","Press a key…") if active else Prefs.caption(edit.keys[i-BIND],edit.english)
 			label(cap.position+Vector2(0,29),caption,22,tone if lit else WHITE,222,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_line(Vector2(282,852),Vector2(1636,852),UI.LINE,1.5)
@@ -295,13 +290,10 @@ func _draw() -> void:
 		var b := rect(i)
 		var accent := MINT if i==APPLY or focus==i else DIM
 		if i==APPLY:
-			UI.launch(self,b,0,false)
-			if focus==i:
-				UI.frame(self,b.grow(5),MINT,13,2.1)
-				UI.flare(self,Vector2(b.position.x+23,b.get_center().y),9,UI.INK)
+			UI.launch(self,b,0,false,focus==i)
 		else: UI.control(self,b,accent,focus==i,false)
 		var name: String = [pick("恢复默认","Defaults"),pick("取消","Cancel"),pick("应用","Apply")][i-RESET]
-		label(b.position+Vector2(0,42),name,26,UI.INK if i==APPLY else accent,b.size.x,HORIZONTAL_ALIGNMENT_CENTER)
+		label(b.position+Vector2(0,42),name,26,UI.INK if i==APPLY else accent,b.size.x-52 if i==APPLY else b.size.x,HORIZONTAL_ALIGNMENT_CENTER)
 	var hint := error
 	if hint=="" and capture>=0:
 		hint = pick("键盘或鼠标按键    ·    Esc 取消","Key or mouse button    ·    Esc cancels") if capture<4 else pick("按下字母键    ·    Esc 取消","Press a letter    ·    Esc cancels")

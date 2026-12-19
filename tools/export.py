@@ -12,6 +12,11 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
+RTC = ROOT / "addons/webrtc_native"
+ROOM_LIBRARY = {
+    "windows": "libwebrtc_native.windows.template_release.x86_64.dll",
+    "linux": "libwebrtc_native.linux.template_release.x86_64.so",
+}
 # Preset name, executable (or web entry point), archive suffix.
 TARGETS = {
     "windows": ("Windows Desktop", "Aegis Grid.exe", "Windows-x86_64"),
@@ -74,6 +79,11 @@ def add_documents(folder, version, args):
         guide = re.sub(r"^#+ ", "", guide, flags=re.M).replace("**", "").replace("`", "")
         (folder / name).write_text(guide, encoding="utf-8-sig")
     shutil.copyfile(ROOT / "LICENSE", folder / "LICENSE.txt")
+    if folder.name in ROOM_LIBRARY:
+        shutil.copyfile(ROOT / "tools/squad.cfg.example", folder / "squad.cfg.example")
+        for license_file in RTC.glob("LICENSE.*"):
+            shutil.copyfile(license_file, folder / (license_file.name + ".txt"))
+        shutil.copyfile(RTC / "NOTICE.md", folder / "WebRTC.txt")
     for name in ("GODOT_LICENSE.txt", "GODOT_COPYRIGHT.txt"):
         shutil.copyfile(ROOT / "docs/licenses" / name, folder / name)
     ofl = (ROOT / "assets/fonts/OFL.txt").read_text("utf-8-sig")
@@ -106,10 +116,16 @@ def package(folder, path, binary):
 
 def check_export(target, entry, work):
     if target == "web":
+        if list(entry.parent.glob("libwebrtc_native*")):
+            raise SystemExit("Unexpected desktop library in Web package")
         for ext in (".html", ".js", ".wasm", ".pck", ".audio.worklet.js"):
             if not entry.with_suffix(ext).stat().st_size:
                 raise SystemExit(f"Missing Web runtime file {ext}")
         return
+    library = ROOM_LIBRARY[target]
+    companion = entry.parent / library
+    if not companion.is_file() or (RTC / "lib" / library).read_bytes() != companion.read_bytes():
+        raise SystemExit(f"Missing or changed WebRTC runtime for {target}")
     with entry.open("rb") as stream:
         expected = b"MZ" if target == "windows" else b"\x7fELF\x02"
         if stream.read(len(expected)) != expected:
@@ -127,8 +143,7 @@ def check_export(target, entry, work):
         raise SystemExit(output)
 
 
-def build(args, work):
-    stage = work / "game"
+def stage_game(args, stage, desktop):
     stage.mkdir()
     for name in ("src", "assets"):
         shutil.copytree(ROOT / name, stage / name)
@@ -136,13 +151,28 @@ def build(args, work):
         shutil.copyfile(ROOT / name, stage / name)
     version = re.search(r'^config/version="(\d+\.\d+\.\d+)"$',
                         (stage / "project.godot").read_text("utf-8"), re.M)[1]
-    targets = list(dict.fromkeys(args.platforms))
-    check_presets(stage, targets, version)
+    if desktop:
+        shutil.copytree(RTC, stage / "addons/webrtc_native")
+        (stage / ".godot").mkdir()
+        (stage / ".godot/extension_list.cfg").write_text(
+            "res://addons/webrtc_native/webrtc_native.gdextension\n", encoding="utf-8")
+    check_presets(stage, args.platforms, version)
     engine = [args.godot, "--headless", "--path", str(stage)]
     run("Godot import", *engine, "--import")
-    prefix = f"Aegis-Grid-{version}" if args.itch else "Aegis-Grid"
+    return engine, version
+
+
+def build(args, work):
+    targets = list(dict.fromkeys(args.platforms))
+    # Web never scans or embeds a desktop GDExtension descriptor.
+    stages = {}
     sums = []
     for target in targets:
+        desktop = target in ROOM_LIBRARY
+        if desktop not in stages:
+            stages[desktop] = stage_game(args, work / ("desktop_src" if desktop else "web_src"), desktop)
+        engine, version = stages[desktop]
+        prefix = f"Aegis-Grid-{version}" if args.itch else "Aegis-Grid"
         preset, filename, suffix = TARGETS[target]
         folder = work / target
         folder.mkdir()

@@ -217,15 +217,26 @@ func _ready() -> void:
 		lab.sector.protected_ticks = 100
 		lab.advance(Z,Vector2.from_angle(i*0.081),false,Vector2.from_angle(i*0.072) if i%23==0 else Z)
 	await measure("flame",true)
-	# Render both low-shield aids, including their interpolation on moving hulls.
+	# Trigger both shield effects through the live hit path. No synthetic
+	# projectile or status state is needed to draw the repair and the pulse.
+	var support := Fixture.loadout(3,Lab.Pacts.FLAME)
+	for i in 4: support.slots[i] = support.card([81,115,127,126][i])
+	support.rebuild()
+	lab.campaign = support
+	lab.flow.launch(support.voyage)
+	lab.waiting = false
+	lab.sector.intro = 0
+	var core := lab.sector.boss.core
+	lab.ship.pos = core.p+Vector2.DOWN*(core.radius+110)
 	lab.sector.shield = 0
-	lab.fx.flight.resonant = lab.sector.boss.core
-	lab.fx.flight.chord_end = lab.tick+240
-	lab.fx.flight.sand = 9
-	lab.fx.flight.sand_end = lab.tick+210
+	lab.fx.flight.broken()
+	lab.fx.flight.flip()
+	lab.fx.flight.chord_hit(core)
+	lab.fx.flight.count_hit(1,{})
 	lab.ordnance.queue_redraw()
 	await RenderingServer.frame_post_draw
-	check(lab.fx.flight.resonant.hp>0,"81 and 115 have a live render target")
+	check(lab.sector.shield==29 and lab.fx.flight.sand==5,"81 contact and 115 grain both restore shields")
+	check(core.stunned_until>lab.tick,"127 pulse has a live target on screen")
 	await check_shard_angles()
 	for i in Fixture.KEYS.size():
 		Fixture.launch(lab,i,0)
@@ -300,7 +311,7 @@ func _ready() -> void:
 	back.position = panel.offset+panel.TOGGLE.get_center()
 	panel.handle(back)
 	check(not panel.details and panel.visible,"pointer restores summary without closing")
-	check(custom.excluded[1].size()==12 and custom.excluded[10].size()==11,"dense list and remaining supply")
+	check(custom.excluded[1].size()==12 and custom.excluded[10].size()==12 and 101 in custom.excluded[10],"dense list includes the single Coolant model")
 	lab.queue_free()
 	await get_tree().process_frame
 	print("Render checks: ",count," failures: ",failures)

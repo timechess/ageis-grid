@@ -65,7 +65,6 @@ func jump(n: int) -> void:
 
 func hit(u: Sector.Unit, start := Z) -> void:
 	var info := {"main":p.base,"start":start,"dir":R,"shield":true}
-	flight.fire(info)
 	fx.hit(u,u.etch.stacks,u.p,info)
 
 func thermal() -> void:
@@ -103,20 +102,18 @@ func thermal() -> void:
 	s.locked = false
 	s.energy = p.heat
 	fx.recovery()
-	fx.fire(Z,R,false,true,false,10)
-	hit(a)
-	check(not p.layers[P.ETCH] and a.hp<hp,"107 after lock")
-	s.spent = P.HEAT_DRAIN/60.0
-	hp = a.hp
-	hit(a)
-	check(a.hp==hp,"107 no extra paid-shot trigger")
-	s.locked = true
-	for i in 60: jump(1)
-	check(fx.heat.hammer_left==210,"107 freezes during lock")
-	s.locked = false
-	for i in 210: jump(1)
-	hit(a)
-	check(a.hp==hp and not p.layers[P.ETCH],"107 ends after actual usable time")
+	for i in 12: hit(a)
+	check(a.hp==hp and not run.progress.has("107:"),"107 inert without Redline")
+	for elite: bool in [false,true]:
+		equip([107,1,19],elite)
+		var info := {"main":20.0,"start":Z,"dir":R,"shield":true,"hot":true}
+		b.p = a.p+R*91
+		for i in 9: fx.hit(a,0,a.p,info)
+		hit(a)
+		check(a.hp==3000 and b.hp==3000,"107 waits for ten hot shots")
+		fx.part_hit(a,0,a.p,info)
+		check(a.hp==(2865 if elite else 2910) and b.hp==a.hp,"107 counts a direct part hit and blasts both hulls")
+		check(run.progress["107:"]<0.01 and run.uses[1]==1,"107 blast cannot proc itself or count as a gun hit")
 	for elite: bool in [false,true]:
 		equip([1,0,113,0,0,0,92],elite)
 		fx.ignite()
@@ -169,11 +166,11 @@ func thermal() -> void:
 		d.charge = 100
 		d._timers(s,true)
 		fx.pulse(true)
-		check(d.pulse==p.duration-120 and d.bridge_ticks==p.extension_ticks-120,"88 takes tail from bridge before base time")
-		var pressure: Dictionary = fx.fire(Z,R,true,true,false,100)
-		check(is_equal_approx(pressure.pressure,110 if elite else 80) and not pressure.has("dial"),"88 pressure adds direct raw damage only")
+		check(d.pulse==p.duration and d.bridge_ticks==0,"88 preserves the whole Overdrive")
+		var marked: Dictionary = fx.fire(Z,R,true,true,false,100)
+		check(marked.has("dial") and not marked.has("pressure"),"88 same exposure in a weapon slot")
 		fx.pulse_age = 241
-		check(not fx.fire(Z,R,true,true,false,100).has("pressure"),"88 pressure limited to four seconds")
+		check(not fx.fire(Z,R,true,true,false,100).has("dial"),"88 mark limited to four seconds")
 		var expected := (d.pulse-1)*100.0/p.duration
 		d._timers(s,true)
 		fx.pulse(false)
@@ -181,26 +178,28 @@ func thermal() -> void:
 		d.charge = 50.0
 		d._timers(s,true)
 		fx.pulse(false)
-		check(d.bridge_ticks==p.extension_ticks>>1 and not s.bridge_discount,"56 half starts with full-priced base time")
-		d.pulse = d.bridge_ticks+1
-		d._timers(s,false)
+		check(d.bridge_ticks==0 and not s.bridge_active,"56 never extends a pulse")
+		equip([56,23],elite)
+		var base_shot := p.shot(true,false)
+		var base_rate := p.fire_rate(true,false)
+		p.layers[P.COOL] = 8
+		p.layers[P.FUEL] = 12
+		p.compile_stats()
+		d.pulse = 120
 		fx.pulse(false)
-		check(s.bridge_discount and is_equal_approx(s.fuel_cost(),maxf(0.55,0.7*p.cost)),"56 enables real bridge consumption")
-		d.pulse = 1
-		d._timers(s,false)
+		check(s.bridge_active and is_equal_approx(p.fire_rate(true,false)-base_rate,20*(0.008 if elite else 0.005)),"56 active Coolant and Longburn increase fire rate")
+		check(is_equal_approx(p.shot(true,false)-base_shot,p.base*20*(0.012 if elite else 0.008)),"56 gun damage grows only while pulsing")
+		d.pulse = 0
 		fx.pulse(false)
-		check(d.sustaining_time and not s.bridge_discount,"56 no discount for shield buyback")
+		check(not s.bridge_active and is_equal_approx(p.shot(false,false),p.base*(1+p.bonus)),"56 stops with overdrive")
 	equip([107,1,19,46,68,72])
 	s.energy = 0
 	fx.recovery()
-	check(p.advanced(P.HEAT) and not s.locked and fx.heat.primed,"107 primes at full heat without lock")
+	check(p.advanced(P.HEAT) and not s.locked,"full heat is payable with advanced Redline")
+	check(run.uses[19]==1,"19 full heat is counted before venting")
 	jump(60)
-	fx.fire(Z,R,false,true,true,10)
-	hit(a)
-	check(a.hp<3000 and not fx.heat.primed,"107 fires on the next paid shot")
-	s.energy = 0
 	fx.recovery()
-	check(not fx.heat.primed,"107 cannot loop at full heat")
+	check(run.uses[19]==1,"19 no second award for staying at max heat")
 	s.energy = p.heat*0.49
 	fx.recovery()
 	check(not run.gains.has(68),"68 requires a full cooling stroke")
@@ -208,13 +207,9 @@ func thermal() -> void:
 	fx.recovery()
 	fx.recovery()
 	check(run.gains.get(68,0)==8,"68 pays once exactly at half heat")
-	check(not fx.heat.hammer_armed,"107 no second window in reserve")
-	for i in 210: jump(1)
-	s.energy = p.heat*0.3
-	fx.recovery()
 	s.energy = 0
 	fx.recovery()
-	check(fx.heat.primed,"107 cool down, then prime again")
+	check(run.gains[19]==6,"19 another crossing grants three more Redline stacks")
 
 func graze() -> void:
 	equip([0,0,117,20,102,112])
@@ -255,10 +250,8 @@ func graze() -> void:
 	s.vel = R*510
 	s.pos = R*(d.half_size.x+3)
 	lab._wrap_player(true)
-	check(flight.bubbles.size()==1 and s.pos.distance_to(flight.bubbles[0].pos)>300,"105 on actual wrap")
-	s.pos = flight.bubbles[0].pos
-	fx.step()
-	check(s.fuel==45 and p.layers[P.FLAME]==4 and p.layers[P.FUEL]==4 and p.layers[P.ASH]==4,"105 pickup, 117 on wrap")
+	check(flight.bubbles.is_empty() and s.fuel==39,"105 actual wrap refunds immediately")
+	check(p.layers[P.FLAME]==4 and p.layers[P.FUEL]==4 and p.layers[P.ASH]==4,"117 on wrap")
 	flight.log_action("wrap")
 	for name_: String in ["graze","drift","ram","block"]: flight.log_action(name_)
 	check(run.uses[117]==4 and p.layers[P.FLAME]==16 and p.layers[P.ASH]==16 and p.layers[P.FUEL]==16 and not p.layers[P.RAM],"117 five distinct actions capped at four, partner is 105")
@@ -274,33 +267,19 @@ func aim_and_etch() -> void:
 	hit(a)
 	check(d.shield==12 and b.hp==3000,"104 and 106 require genuine conditions")
 	hit(b)
-	check(not p.layers[P.AIM] and not p.layers[P.ETCH] and d.shield==20,"long shot and switch no stack riders")
+	check(not p.layers[P.AIM] and not p.layers[P.ETCH] and d.shield==12,"long shot and switch no stack riders")
 	check(not b.etch.stacks and a.hp<3000 and b.hp<3000,"104 hits both ships")
 	for i in 10: b.etch.apply()
 	var hp := b.hp
 	hit(b)
-	check(b.hp==hp and b.etch.stacks==10 and fx.etch.subject==b,"116 preserves ten marks while firing")
-	s.gun = R
-	fx.etch.trigger(true,true)
-	for i in 17: fx.etch.trigger(false,false)
-	check(b.etch.stacks==10,"116 keeps marks on a short release")
-	fx.etch.trigger(true,true)
-	s.gun = U
-	for i in 18: fx.etch.trigger(false,false)
-	check(b.etch.stacks==10,"116 requires live aim")
-	s.gun = R
-	fx.etch.trigger(true,true)
-	lab.set_halt(true)
-	lab.set_halt(false)
-	for i in 18: fx.etch.trigger(false,false)
-	check(b.etch.stacks==10 and fx.etch.beats==0,"116 pause cannot act as release")
-	fx.etch.trigger(true,true)
-	for i in 18:
-		jump(1)
-		fx.etch.trigger(false,false)
-	check(b.hp<hp and b.etch.stacks==4 and a.etch.stacks==2 and not flight.eligible(116),"116 converts six, spreads two")
-	for i in 3: jump(30)
-	check(b.hp==hp-4*roundi(p.tick_damage()*12) and not fx.etch.beats and b.etch.stacks==4,"116 four strikes from six spent marks only")
+	check(b.hp==hp-roundi(p.tick_damage()*40) and b.etch.stacks==10,"116 pays four ticks without spending marks")
+	check(not flight.eligible(116) and not a.etch.stacks,"116 no spread to a second target")
+	hp = b.hp
+	hit(b)
+	check(b.hp==hp,"116 cooldown")
+	jump(300)
+	hit(b)
+	check(b.hp==hp-roundi(p.tick_damage()*40),"116 recovers and uses the current mark count")
 	check(flight.eligible(110),"derived splash does not proc break")
 	d.armor -= 28
 	var prior := d.armor
@@ -381,7 +360,7 @@ func hull_modules() -> void:
 	d.resolve(s,Z)
 	check(d.style.guards==1 and d.taken==1 and not d.ram_ok,"20 single guard without ram immunity")
 	fx.ignite()
-	check(s.fuel==28 and not fx.ready(63),"63 initial guard only refunds next ignition")
+	check(s.fuel==20,"63 has no ignition refund")
 	equip([20,63,91])
 	p.layers[P.RAM] = 0
 	s.fuel = 10
@@ -389,32 +368,34 @@ func hull_modules() -> void:
 	fx.hurt(30,30,a,true,R)
 	fx.hurt(30,30,b,true,R)
 	fx.hurt(30,30,a,true,R)
-	check(s.fuel==14 and not fx.ready(91),"63 once per different hull and 91 spends one cooldown")
+	check(s.fuel==10 and not fx.ready(91),"91 spends one cooldown, 63 no longer modifies fuel")
 	check(is_equal_approx(p.ram(40,2)-2*p.ram_base(40),0.25*p.shield),"63 low-stack floor ignores impact multipliers")
-	for gap: float in [-1,30,61]:
-		equip([91])
-		fx.ignite()
-		var origin := a.p+U*(a.radius+58+gap)
-		s.pos = origin+R*15
-		fx.hull.tangent(origin-R*14)
-		check(fx.ready(91)==(gap!=30),"91 checks actual closest tangent, rejecting contact and distant travel")
+	equip([91])
+	fx.ignite()
+	check(fx.ready(91),"91 does not trigger on a near miss")
+	fx.hurt(30,25,a,true,R)
+	check(not fx.ready(91) and is_equal_approx(fx.rays.back().damage,39.0),"91 uses shield before impact")
 	equip([108])
 	b.p += U*540
+	fx.ignite(Z)
+	s.pos = a.p-R*(a.radius+d.RAM_RADIUS)
 	fx.hurt(20,18,a,true,R)
 	s.pos = U*320
 	fx.step()
 	s.pos = U*71
 	fx.step()
-	check(a.hp==2945 and fx.hull.anchor_until<0,"108 solitary return closes one tether")
+	check(a.hp<3000 and b.hp==3000 and fx.hull.anchor_until>0,"108 cuts the contacted hull but ignores targets clear of the cable")
 	equip([110])
 	var pod := d.make("pod",U*300,10,a)
 	d.kill(pod,true)
-	check(not fx.hull.patch and flight.eligible(110),"110 secondary destroys no patch")
+	check(flight.eligible(110),"110 no repair for a secondary kill")
 	var piece := d.make("pod",U*330,10,b)
 	d.kill(piece)
 	d.shield = 0
 	d.hurt(12,d.Kind.ROW,R)
-	check(not fx.hull.patch and d.armor==p.armor-5,"110 stored repair consumed after a surviving wound")
+	check(flight.eligible(110) and d.armor==p.armor-12,"110 no charge stored on a full hull")
+	flight.break_skill()
+	check(not flight.eligible(110) and d.armor==p.armor-5,"110 repairs an actual wound")
 	equip([112])
 	flight.broken()
 	for drop: Dictionary in flight.bubbles: drop.pos = Z
@@ -425,17 +406,16 @@ func hull_modules() -> void:
 	d.shield -= 5
 	fx.step()
 	check(flight.bubbles.size()==2 and d.shield==p.shield-5,"112 a single usable buoy per step")
-	equip([114,20,63])
-	d.style.perfect = true
-	d.ram_ok = true
-	for step: int in [36,37]:
-		d.charge = 0
+	for elite: bool in [false,true]:
+		equip([114,20,63],elite)
+		s.fuel = 10
+		d.ram_ok = true
+		d.style.perfect = false
 		flight.impact(b,25)
-		d.style.redirect_press = lab.tick+step
-		jump(step)
-		flight.redirect()
-		check(d.charge==(6 if step>36 else 0),"114 late bonus compares the press to the unextended window")
-		jump(90)
+		check(s.fuel==10 and flight.eligible(114),"114 ordinary rams give no fuel")
+		d.style.perfect = true
+		flight.impact(b,25)
+		check(s.fuel==(26 if elite else 20) and not flight.eligible(114),"114 immediate fuel on a precision ram")
 
 func comet_lock() -> void:
 	equip([111])
@@ -460,7 +440,7 @@ func comet_lock() -> void:
 	fx.miss()
 	s.pos = Z
 	fx.step()
-	check(b.hp==second-60 and a.hp==first,"87 a later direct target survives a miss")
+	check(a.hp==first-60 and b.hp==second,"87 targets the nearest hull after a miss")
 	equip([1,0,87,104])
 	s.pos = a.p
 	fx.drift(false)
@@ -468,43 +448,42 @@ func comet_lock() -> void:
 	fx.step()
 	s.pos = a.p
 	fx.step()
-	check(a.hp==2970,"87 locked mode fallback detonates at origin for half")
+	check(a.hp==2940,"87 full damage at the ring center")
 	equip([105])
 	s.fuel = p.fuel
-	flight.pickup(Z,R,0,105,240)
-	fx.step()
-	check(flight.bubbles.size()==1,"105 leaves a full tank alone")
+	flight.wrap(Z)
+	check(s.fuel==p.fuel and flight.bubbles.is_empty(),"105 clamps fuel to full")
 	s.fuel = 0
 	s.fuel_debt = 4
-	fx.step()
-	check(flight.bubbles.is_empty() and s.fuel==20 and not s.fuel_debt,"105 pays debt before filling")
+	flight.wrap(Z)
+	check(s.fuel==0 and s.fuel_debt==4,"105 cooldown")
+	jump(240)
+	flight.wrap(Z)
+	check(s.fuel==14 and not s.fuel_debt,"105 pays debt before filling")
 
 func motion() -> void:
 	equip([0,0,108,114])
-	s.pos = R*700
+	fx.ignite(Z)
+	s.pos = b.p-R*(b.radius+d.RAM_RADIUS)
 	d.ram_ok = true
 	d.style.perfect = true
+	s.fuel = 40
 	fx.hurt(30,30,b,true,R)
-	check(d.style.redirect==46 and fx.hull.anchor_until==91,"108/114 impact")
-	s.pos = Z
+	check(s.fuel==50 and fx.hull.anchor_until==lab.tick+120 and fx.hull.tether==Z,"108 links the dash origin to the ram for 2s")
+	check(a.hp<3000 and b.hp<3000 and not p.layers[P.FLAME],"108 cuts all touching hulls including the rammed ship")
+	var extra := d.make("S",Vector2(0,220),500)
+	s.pos = Vector2(0,440)
 	fx.step()
-	check(a.hp<3000 and b.hp==3000 and not p.layers[P.FLAME],"108 tether cuts new target")
+	check(extra.hp<500,"108 sweeps new targets as the endpoint follows the ship")
 	var hp := a.hp
 	fx.step()
 	check(a.hp==hp,"108 single cut")
 	fx.wrap(Z)
 	check(fx.hull.anchor_until<0,"108 no across-screen cut")
-	s.fuel = 40
-	flight.redirect()
-	flight.redirect()
-	check(s.fuel==50 and flight.rebound_until==-1 and not p.layers[P.TIME],"114 one refund")
 	flight.impact(b,30)
-	check(d.style.redirect==lab.tick+45,"114 window stays open during refund cooldown")
-	flight.redirect()
 	check(s.fuel==50,"114 cannot refund each impact")
 	jump(90)
 	flight.impact(b,30)
-	flight.redirect()
 	check(s.fuel==60,"114 refund recovers")
 	equip([120,0,111,5])
 	s.vel = R*490
@@ -598,7 +577,7 @@ func port() -> void:
 	r.slots[1] = r.card(103,true)
 	r.slots[8] = r.card(118,true)
 	r.rebuild()
-	check(r.p.armor==100 and r.owners[103]==1 and r.p.pieces[P.TIME]==1 and not r.has(118),"one elite effect per model, no cargo")
+	check(r.p.armor==100 and r.owners[103]==1 and r.p.pieces[P.TIME]==1 and r.has(118),"one elite effect per model, cargo shipyard")
 	r.set_bans([0,1,5,8,11,12,13])
 	r.rebuild()
 	r.award(103,100)
@@ -630,66 +609,49 @@ func top_tier() -> void:
 		b.cd = 600
 		for i in 32: lab.advance(Z,R,false,Z)
 		check(d.charge==0 and lab.hits==0 and not guns.stars,"74 no recursion or meter")
-		equip([75],elite)
-		fx.hurt(50,45,a,true,R)
-		check(flight.ring_until<0,"75 shield loss prevents ring")
-		fx.hurt(50,50,a,true,R)
-		var cold := d.spawn(d.Kind.ROW,R*108,Z,8,10,80)
-		var heavy := d.spawn(d.Kind.DIRECT,R*94,-R*600,32,10,80,true)
-		var near := d.spawn(d.Kind.ROW,R*132,-R*510,9,10,80)
-		var next := d.spawn(d.Kind.ROW,R*148,-R*410,9,10,80)
-		fx.step()
-		check(cold.remaining and heavy.remaining and not near.remaining and next.remaining,"75 reflects only the first moving ordinary round")
-		check(b.hp==3000 and a.hp==3000-roundi(p.base*3*(1.45 if elite else 1.0)),"75 first target and damage floor")
-		fx.step()
-		check(next.remaining and flight.petals==3,"75 same tick can reflect only one")
-		fx.hurt(50,50,a,true,R)
-		jump(26)
-		fx.step()
-		check(next.remaining and flight.petals==3,"75 ring cannot refresh before cooldown")
+		equip([75,2,114],elite)
+		a.p = R*80
+		b.p = U*390
+		var heavy := d.spawn(d.Kind.DIRECT,U*90,-R*600,32,10,80,true)
+		var near := d.spawn(d.Kind.ROW,R*300,-R*510,9,10,80)
+		var edge := d.spawn(d.Kind.ROW,R*422,-R*410,9,10,80)
+		var far := d.spawn(d.Kind.ROW,R*455,-R*410,9,10,80)
+		d.ram_unit = a
+		d.ramming = true
+		d.style.ignition = d.style.now
+		d.style.speed = 0
+		var ram := p.ram(d.shield,1.2)
+		check(d.style.impact(d,s,a.get_instance_id(),R),"75 precise impact lands")
+		var bonus := roundi(ram*(0.75 if elite else 0.5))
+		check(a.hp==3000-roundi(ram)-bonus,"75 shockwave deals secondary damage to the original hull")
+		check(b.hp==3000-(bonus if elite else 0),"75 shockwave reaches the proper radius")
+		check(heavy.remaining and not near.remaining and (edge.remaining==0)==elite and far.remaining,"75 clears normal rounds inside the wave")
+		jump(299)
+		check(not flight.eligible(75),"75 cooldown persists")
 		jump(1)
-		fx.step()
-		for i in 3:
-			jump(27)
-			var late := d.spawn(d.Kind.ROW,R*141,-R*410,9,10,80)
-			fx.step()
-			check((late.remaining==0)==(i<2),"75 up to four reversals")
-		equip([76],elite)
-		d.shield = 36
-		s.fuel = 54
+		check(flight.eligible(75),"75 cooldown ends after five seconds")
+		equip([76,23],elite)
 		d.pulse = 180
 		fx.pulse(false)
-		d.shield = 20
-		s.fuel = 13
-		d.armor = 1
-		for i in 26: hit(a)
-		check(not flight.reserve,"76 ignores ordinary rounds already in flight")
-		var launched: Dictionary = fx.fire(Z,R,true,true,false,10)
-		for i in 32: fx.count_hit(launched)
-		check(not flight.reserve and flight.pressure_end==lab.tick+60,"76 simultaneous shots start only one clock")
+		p.layers[P.COOL] = 4
+		p.compile_stats()
+		d.shield = 36
+		p.immune = 0
 		for i in 2:
-			jump(90)
-			fx.count_hit(launched)
-		jump(60)
-		check(flight.reserve==180,"76 three separate hits earn exactly three seconds")
+			d.protected_ticks = 0
+			d.hurt(12,d.Kind.DIRECT,R)
+		check(is_equal_approx(flight.deferred,18.0 if elite else 12.0) and d.shield==(30 if elite else 24),"76 splits each incoming hit")
 		d.pulse = 0
 		fx.pulse(false)
-		check(d.shield==(41 if elite else 35) and s.fuel==(34 if elite else 28) and d.armor==1,"76 proportional payout without healing armor")
-		d.shield = 5
+		check(is_equal_approx(d.shield,15 if elite else 14) and not flight.deferred,"76 combines two debts and deducts coolant once")
 		flight.unspool()
-		check(d.shield==5 and not flight.reserve,"76 no duplicate settlement")
-		d.pulse = 480
-		fx.pulse(true)
-		fx.count_hit(launched)
-		jump(60)
-		check(not flight.reserve,"76 rejects late arrivals from an earlier pulse")
-		fx.count_hit(fx.fire(Z,R,true,true,false,10))
-		jump(60)
-		d.shield = 18
-		s.fuel = 50
+		check(d.shield==(15 if elite else 14),"76 no duplicate settlement")
+		d.pulse = 60
+		fx.pulse(false)
+		flight.defer_damage(2)
 		d.pulse = 0
 		fx.pulse(false)
-		check(d.shield==18 and s.fuel==50 and not run.uses.has(76),"76 cooldown prevents repeated refunds")
+		check(d.shield==(15 if elite else 14) and not flight.deferred,"76 small debts vanish without granting shields")
 
 func specialist() -> void:
 	for elite: bool in [false,true]:
@@ -697,10 +659,13 @@ func specialist() -> void:
 		for i in 5: d.spawn(d.Kind.DIRECT,R*81,U*50,5,10,90)
 		var protected_round := d.spawn(d.Kind.DIRECT,U*37,R,5,10,90,true)
 		var distant := d.spawn(d.Kind.DIRECT,U*490,R,5,10,90)
+		var field := d.spawn(d.Kind.FIELD,U*400,Z,8,10,70,true)
 		d.pulse = 240
 		fx.pulse(true)
 		check(not fx.outer and not fx.ready(95),"95 clears without hidden shield")
-		check(d.active[0].remaining==0 and protected_round.remaining and distant.remaining,"95 respects range and piercing")
+		check(not d.active[0].remaining and not protected_round.remaining and not distant.remaining,"95 full field including piercing bullets")
+		check(field.remaining==70,"95 leaves persistent beam hazards intact")
+		check(fx.cooldown[95]-lab.tick==(600 if elite else 900),"95 cooldown depends on quality")
 		fx.outer = 0
 		fx.pulse_age = 0
 		fx.pulse(true)
@@ -710,6 +675,9 @@ func specialist() -> void:
 			d.pulse = 240
 			fx.pulse(true)
 			check(fx.ready(95),"95 no cooldown with an empty field")
+			d.spawn(d.Kind.FIELD,U*400,Z,8,10,70,true)
+			fx.pulse(true)
+			check(fx.ready(95),"95 field alone does not spend the pulse")
 			fx.pulse_age = age
 			var incoming := d.spawn(d.Kind.ROW,R*300,U,8,10,90)
 			fx.pulse(true)
@@ -743,7 +711,7 @@ func specialist() -> void:
 		s.pos = R*155+U*72
 		jump(1)
 		fx.step()
-		check(d.shield==(28 if elite else 22) and a.hp==2910,"100 reverse head hits the outer rim once and catches at 72")
+		check(d.shield==10 and a.hp==(2640 if elite else 2775),"100 sweeps the outer rim once with no shield refund")
 		jump(48)
 		var launch: Dictionary = fx.fire(Z,R,false,true,false,45)
 		d.shield = 0
@@ -751,60 +719,26 @@ func specialist() -> void:
 		s.pos = R*180+U*73
 		jump(24)
 		fx.step()
-		check(d.shield==0 and a.hp==2820,"100 survives shield loss in flight but fails to catch at 73")
+		check(d.shield==0 and a.hp==(2280 if elite else 2550),"100 shielded shot survives loss in flight")
 
 func low_shield() -> void:
 	for elite: bool in [false,true]:
 		equip([81,115],elite)
 		p.shield = 200
 		d.shield = 0
+		s.pos = a.p-R*(a.radius+221)
 		hit(a)
-		fx.miss()
-		hit(b)
-		check(not flight.resonant,"81 two hits on different ships do not mark")
+		check(not d.shield and flight.eligible(81),"81 out of range")
+		s.pos = a.p-R*(a.radius+220)
 		hit(a)
-		for i in 3: hit(b)
-		check(flight.resonant==a and flight.chord_end==301,"81 preserve an existing lock")
-		s.vel = R*300
-		flight.step()
-		check(not d.shield,"81 too far away")
-		s.pos = R*(400-220-a.radius)
-		s.vel = R*299
-		flight.step()
-		check(not d.shield,"81 requires speed")
-		s.vel = R*300
-		d.shield = 200
-		flight.step()
-		check(d.shield==200 and flight.resonant==a,"81 no consumption at full shield")
+		check(d.shield==(36 if elite else 24) and not flight.eligible(81),"81 exact boundary from hull edge")
 		d.shield = 0
-		flight.step()
-		flight.step()
-		check(not flight.resonant and d.shield==(36 if elite else 24),"81 boundary from hull and single recovery")
-		jump(269)
-		for i in 3: hit(a)
-		check(not flight.resonant,"81 cooldown")
-		jump(1)
-		for i in 3: hit(a)
-		d.shield = 191
-		flight.step()
-		check(d.shield==200 and not flight.resonant,"81 no overheal")
-		d.shield = 0
-		jump(360)
-		for i in 3: hit(a)
-		jump(300)
-		flight.step()
-		check(not d.shield and not flight.resonant,"81 five second expiry")
-		for i in 3: hit(a)
-		a.hp = 0
-		flight.step()
-		check(not d.shield and not flight.resonant and not flight.echo_position.is_finite(),"81 withdrawal leaves no bell")
-		for i in 2: hit(b)
-		d.kill(b)
-		flight.step()
-		check(flight.echo_position.is_finite(),"81 real kill leaves a small bell")
-		s.pos = b.p-R*120
-		flight.step()
-		check(d.shield>0 and not flight.echo_position.is_finite(),"81 collects the remnant once at range")
+		hit(a)
+		check(not d.shield,"81 cooldown")
+		jump(270)
+		d.shield = 199
+		hit(a)
+		check(d.shield==200,"81 capped at full")
 		equip([81,115],elite)
 		p.shield = 200
 		d.intro = 1
@@ -821,11 +755,11 @@ func low_shield() -> void:
 		var plain: Dictionary = fx.fire(Z,R,false,true,false,45)
 		d.pulse = 2
 		fx.hit(b,0,b.p,plain)
-		check(d.shield==96 and not d.charge and flight.sand==stock,"115 mode change in flight")
+		check(d.shield==101 and not d.charge and flight.sand==stock-1,"115 same heal across a mode change")
 		var rapid: Dictionary = fx.fire(Z,R,true,true,false,45)
 		fx.count_hit(rapid,true)
 		fx.hit(b,0,b.p,rapid)
-		check(d.shield==100 and flight.sand==stock-1,"115 parts count, no wastage at cap")
+		check(d.shield==101 and flight.sand==stock-1,"115 all main impacts share a 0.4s gate")
 		d.pulse = 0
 		fx.hit(b,0,b.p,rapid)
 		fx.hit(b,0,b.p,plain)
@@ -833,7 +767,7 @@ func low_shield() -> void:
 		for i in stock-1:
 			jump(24)
 			fx.hit(b,0,b.p,plain)
-		check(not flight.sand and d.charge==4*(stock-1),"115 both modes share one counter")
+		check(not flight.sand and not d.charge and d.shield==96+5*stock,"115 heals only, no charge")
 		d.shield = 0
 		jump(359-24*(stock-1))
 		fx.ignite()
@@ -849,10 +783,10 @@ func low_shield() -> void:
 		for i in 3:
 			hit(b)
 			jump(24)
-		check(flight.resonant==b and flight.sand==stock-3,"81 and 115 coexist")
+		check(flight.sand==stock-3,"115 sustained fire spends one charge per interval")
 		d.batch_id += 1
 		flight.begin()
-		check(not flight.resonant and not flight.sand and not flight.eligible(115),"81 and 115 clear on batch change, cooldown preserved")
+		check(not flight.sand and not flight.eligible(115),"115 effect clears on batch change, cooldown preserved")
 		d.batch_id -= 1
 
 func limited_ash() -> void:
@@ -886,40 +820,40 @@ func slot_effects() -> void:
 	check(pod.hp==2000 and a.hp==3000-roundi(0.75*p.trail),"35 splash resolves attached hitboxes on the hull once")
 	for i in 11:
 		fx.part_hit(pod,0,pod.p,fx.fire(Z,R,true,true,false,p.base))
-	check(p.layers[P.HEAT]==2 and p.layers[P.FOLD]==6 and not p.layers[P.TIME],"parts count primary hits, not separate ships")
+	check(p.layers[P.HEAT]==2 and p.layers[P.FOLD]==8 and not p.layers[P.TIME],"parts count primary hits, not separate ships")
 	for elite: bool in [false,true]:
 		var q := 2 if elite else 1
 		equip([1,85,23,5,2,0,56,103],elite)
 		check(not p.layers[P.RAM] and not p.layers[P.HEAT],"2 requires real ignition")
 		d.shield = 0
 		d.charge = 0
+		s.fuel = 15
+		s.energy = 10
 		fx.ignite()
-		check(not p.layers[P.RAM] and d.charge==4*q+4,"23 charges at full engine, 2 needs shield")
+		check(not p.layers[P.RAM] and d.charge==0 and s.fuel==15+q*10 and s.energy==10+q*10,"23 gives fuel and cooling instead of charge")
 		d.shield = 5
 		fx.ignite()
 		fx.ignite()
-		check(p.layers[P.RAM]==(5 if elite else 3) and d.charge==4*q+4,"2 first dash and 23 cooldown")
-		check(p.duration==p.BASE_PULSE+(240 if elite else 180),"56 counts the core partner's two minor tags")
-		equip([2,85,23,0,56,103],elite)
-		d.charge = 0
-		fx.ignite()
-		check(not p.layers[P.RAM] and d.charge==(6 if elite else 4) and p.duration==p.BASE_PULSE,"23 single engine, 2 and 56 location gates")
-		jump(90)
+		check(p.layers[P.RAM]==(5 if elite else 3) and s.fuel==15+q*10,"2 first dash and 23 cooldown")
+		check(p.duration==p.BASE_PULSE,"56 leaves duration alone")
+		jump(299)
 		d.pulse = 30
 		fx.ignite()
-		check(fx.ready(23),"23 an ignition in the last half second spends no cooldown")
-		d.pulse = 0
+		check(not fx.ready(23) and s.fuel==15+q*10,"23 no early refund")
+		jump(1)
 		fx.ignite()
-		check(d.charge==(12 if elite else 8) and not fx.ready(23),"23 pays after closing")
+		check(s.fuel==15+20*q and not fx.ready(23),"23 works in overdrive after five seconds")
 		equip([1,85,41],elite)
 		check(fx.drift_rounds()==0,"41 no free projectiles")
 		fx.drift(false)
 		check(fx.drift_rounds()==q+1,"41 drift projectiles")
-		jump(120)
-		check(not fx.drift_rounds(),"41 closes after two seconds")
+		jump(179)
+		check(fx.drift_rounds()==q+1,"41 third second")
+		jump(1)
+		check(not fx.drift_rounds(),"41 closes after three seconds")
 		equip([1,85,41,105],elite)
 		fx.drift(false)
-		check(not fx.drift_rounds(),"41 solo engine")
+		check(fx.drift_rounds()==q+1 and P.VOLLEY in run.tags(2),"41 works alongside a partner and carries Volley")
 
 func finishers() -> void:
 	for elite: bool in [false,true]:
@@ -969,19 +903,19 @@ func finishers() -> void:
 		p.layers[P.HEAT] = 200
 		p.layers[P.COOL] = 40
 		p.compile_stats()
-		check(is_equal_approx(p.sparks(true)*p.spark_ratio(),1.40 if elite else 1.12),"72 at 200 and 40")
+		check(is_equal_approx(p.sparks(true)*p.spark_ratio(),1.10 if elite else 0.88),"72 at 200 and 40")
 		p.layers[P.HEAT] = 999
 		p.layers[P.COOL] = 999
 		p.compile_stats()
-		check(p.sparks(true)==6 and is_equal_approx(p.spark_ratio(),0.36),"72 count and coefficient caps")
+		check(p.sparks(true)==6 and is_equal_approx(p.spark_ratio(),2.6175),"72 physical limit and linear coefficient")
 		equip([0,0,63,20,2],elite)
 		p.layers[P.RAM] = 90
 		p.compile_stats()
 		var impulse := p.ram(p.shield)
-		check(is_equal_approx(p.ram(p.shield,3.6)-p.ram_base(p.shield)*3.6,126 if elite else 90) and p.ram(0,3.6)==0,"63 single flat addition after scaling")
+		check(is_equal_approx(p.ram(p.shield,3.6)-p.ram_base(p.shield)*3.6,126+p.shield*0.35 if elite else 90+p.shield*0.25) and p.ram(0,3.6)==0,"63 single flat addition after scaling")
 		p.shard_rank = 0
-		check(is_equal_approx(impulse-p.ram(p.shield),126 if elite else 90),"63 adds only the stored ram damage")
-		check(is_equal_approx(p.rush_mult,1.18 if elite else 1.12),"20 rush only")
+		check(is_equal_approx(impulse-p.ram(p.shield),126+p.shield*0.35 if elite else 90+p.shield*0.25),"63 adds only the stored ram damage")
+		check(is_equal_approx(p.ram(p.shield,2.0),p.ram_base(p.shield)*2.0),"20 does not change damage")
 		equip([38,64,48,27,0,0,33,52],elite)
 		d.pulse = 480
 		s.fuel = 0
@@ -997,9 +931,9 @@ func finishers() -> void:
 		p.compile_stats()
 		d.pulse = 0
 		fx.pulse(false)
-		check(fx.lances==(6 if elite else 4),"52 beam count depends on layers")
+		check(fx.lances==4 and is_equal_approx(fx.lance_damage,p.base*(7.5 if elite else 5.0)),"52 shots follow time and damage follows stacks")
 		fx.step()
-		check(a.hp<3000 and b.hp==3000 and not d.charge,"52 targets nearest enemy without charge")
+		check((a.hp<3000 or b.hp<3000) and not d.charge,"52 auto-aim without gaining charge")
 		a.hp = 0
 		jump(4)
 		fx.step()
@@ -1017,7 +951,7 @@ func finishers() -> void:
 		fx.ignite()
 		d.pulse = 0
 		fx.pulse(false)
-		check(fx.lances==(6 if elite else 4) and s.fuel==12,"27 and 52 timers recover independently")
+		check(fx.lances==3 and s.fuel==12,"27 and 52 timers recover independently")
 		equip([52],elite)
 		d.pulse = 240
 		for i in 180: fx.pulse(true)
@@ -1028,43 +962,42 @@ func finishers() -> void:
 		for i in 35:
 			fx.step()
 			jump(1)
-		check(fx.lances==(3 if elite else 2) and fx.ready(52),"52 minimum reserve and first real launch cooldown")
+		check(fx.lances==3 and fx.ready(52),"52 three seconds stored and first real launch cooldown")
 		fx.step()
 		check(not fx.lances and fx.ready(52),"52 shared wait runs out at 0.6 s")
+		equip([52],elite)
+		s.gun = R
+		# Their centres are 94 px apart. Both hulls fit inside the same beam,
+		# but aiming directly at either centre catches only that ship.
+		a.p = Vector2(500,-38)
+		b.p = Vector2(500,-132)
+		fx.lances = 1
+		fx.lance_damage = 10
+		fx.fire_lance()
+		check(a.hp==2990 and b.hp==2990 and not fx.lances,"52 finds a penetrating angle between staggered hulls")
+		jump(4)
+		var fresh := d.make("S",Vector2(-310,320),500)
+		fx.lances = 1
+		fx.fire_lance()
+		check(fresh.hp==490,"52 covers an untouched ship on the next discharge")
 		equip([55,43,71],elite)
 		p.layers[P.ETCH] = 80
 		p.compile_stats()
+		var cap := 16 if elite else 14
+		check(p.etch_limit()==cap,"55 raises the local cap once")
+		for i in 20: a.etch.apply(R,p.etch_limit())
+		check(a.etch.stacks==cap,"55 no spill above the new cap")
+		var mark_scale := 1.0+(0.02 if elite else 0.015)*cap
+		var expected := roundi(p.tick_damage()*cap*mark_scale)
+		for step in 600:
+			var tick := a.etch.advance(p)
+			check(roundi(tick)==(expected if (step+1)%30==0 else 0),"55 stable tick cadence and amplification")
+		check(a.etch.stacks==0,"55 final tick lands before expiry")
 		a.etch.apply()
-		for shield: float in [p.shield,p.shield/2,p.shield,p.shield-0.05,0.0]:
-			var events := 0
-			for step in 60:
-				if a.etch.advance(p,shield)>0: events += 1
-			var cadence := (4 if elite else 3) if shield>=p.shield else 2
-			check(events==cadence,"55 tracks current shield each step")
 		fx.wake_hit(a,1)
-		check(a.hp==3000-roundi(p.tick_damage()*(4 if elite else 2)) and a.etch.stacks==1,"71 settles only real stacks")
-		d.observe_lens(p.shield)
-		d.observe_lens(p.shield*0.95)
-		check(d.afterglow==30,"55 grace starts at full")
-		d.afterglow = 8
-		d.observe_lens(p.shield*0.92)
-		check(d.afterglow==8,"55 no refresh on shallow hits")
-		d.observe_lens(p.shield*0.89)
-		d.observe_lens(p.shield*0.95)
-		check(d.afterglow==0,"55 no relight below full")
-		p.pieces[P.AIM] = 2
-		p.layers[P.AIM] = 60 if elite else 0
-		p.compile_stats()
-		for full: bool in [false,true]:
-			var trial := P.Etching.new()
-			for i in 10: trial.apply()
-			var count := 0
-			var last := 0
-			for t in 600:
-				if trial.advance(p,p.shield if full else 0)>0:
-					count += 1
-					last = t+1
-			check(last==600 and trial.stacks==0 and count==((60 if elite else 30) if full else 20),"55 final tick lands before expiry")
+		check(a.hp==3000-roundi(p.tick_damage()*(4 if elite else 2)*p.mark_multiplier(1)) and a.etch.stacks==1,"71 settles only real stacks")
+		fx.wake_hit(a,1)
+		check(a.hp==3000-2*roundi(p.tick_damage()*(4 if elite else 2)*p.mark_multiplier(1)),"71 repeats without cooldown")
 		equip([90],elite)
 		b.p = R*805
 		hit(a)
@@ -1082,7 +1015,7 @@ func finishers() -> void:
 		b.p = a.p+R*125
 		jump(36)
 		fx.step()
-		check(a.hp==b.hp and a.hp==3000-roundi(p.trail*(6 if elite else 4)*1.25),"97 doubles only the hull count, not the bonus")
+		check(a.hp==b.hp and a.hp==3000-roundi(p.trail*(6 if elite else 4)),"97 pays the same amount per target")
 		equip([93,44,97,35],elite)
 		p.layers[P.FLAME] = 60
 		p.compile_stats()
@@ -1093,7 +1026,7 @@ func finishers() -> void:
 		check(a.hp==3000 and fx.exhaust.charges[0].pos==a.p,"97 follows a moving target")
 		jump(1)
 		fx.step()
-		check(a.hp==3000-roundi(maxf(p.trail*(6 if elite else 4),(1.3 if elite else 0.8)*60)),"97 full value compares current pact and trail damage")
+		check(a.hp==3000-roundi(p.trail*(6 if elite else 4)+((1.3 if elite else 0.8)*60)),"97 full value adds current pact and trail damage")
 		var before := a.hp
 		for i in 3: fx.block(Z,i,R,true)
 		check(a.hp<before and b.hp==3000,"93 counts all segments and tracks the closest ship")
@@ -1104,8 +1037,8 @@ func finishers() -> void:
 		fx.drift(false)
 		jump(60)
 		check(fx.fire(Z,R,false,false,false,10.0).has("ember"),"35 no charges lost to misses")
-		jump(180 if elite else 120)
-		check(not fx.fire(Z,R,false,false,false,10.0).has("ember"),"35 expires after three or four seconds")
+		jump(180)
+		check(not fx.fire(Z,R,false,false,false,10.0).has("ember"),"35 expires after four seconds")
 		fx.drift(false)
 		a.p = Z
 		b.p = R*250
@@ -1118,24 +1051,20 @@ func finishers() -> void:
 		equip([12,51,89,6],elite)
 		p.layers[P.FOLD] = 100
 		p.compile_stats()
-		check(is_equal_approx(p.prism,2.2 if elite else 1.85),"12 requires both weapon slots")
+		check(is_equal_approx(p.attached,p.shield*0.1+30.0),"12 no passive Fold multiplier")
 		d.shield = 0
-		s.shot = true
-		fx.guns.clock(true,true)
-		check(not fx.guns.moon,"51 cannot charge when the last shield is spent")
+		check(fx.fire(Z,R,false,false,false,10).has("moon"),"51 preserves the bonus at zero shield")
 		d.shield = 20
-		for i in 60:
-			fx.guns.clock(true,true)
-			jump(1)
 		var info: Dictionary = fx.fire(Z,R,false,true,false,10.0)
-		check(is_equal_approx(info.moon,p.attached*(0.85 if elite else 0.55)),"51 multiplies the attachment only")
+		check(is_equal_approx(info.moon,p.attached*(0.70 if elite else 0.45)),"51 multiplies the attachment only")
 		hit(a)
 		check(b.hp==3000-roundi((p.base+p.attached)*(2.2 if elite else 1.4)),"89 reflects shield damage")
-		run.exchange(1,4)
-		check(p.prism==1.0,"12 loses effect in wrong part")
+		var before_move := p.attached
+		run.exchange(0,4)
+		check(p.attached==before_move and not run.where(12,0),"12 does not modify Fold outside weapon slots")
 
 func growth_windows() -> void:
-	equip([49,1,32,45,30,6])
+	equip([49,1,32,45,30,6,84])
 	fx.ignite()
 	flight.dodge(false)
 	flight.dodge(true)
@@ -1144,35 +1073,32 @@ func growth_windows() -> void:
 	fx.hurt(40,35,null,false,R)
 	jump(6)
 	fx.growth.step()
-	check(run.uses[45]==1,"45 damage supersedes pending graze and starts shared cooldown")
+	check(not run.uses.has(45),"45 damage cancels the pending safe graze")
 	jump(174)
 	flight.dodge(false)
 	jump(60)
 	fx.growth.step()
-	check(run.uses[45]==2,"45 a safe second counts without losing shield")
+	check(run.uses[45]==1,"45 a safe second counts without losing shield")
 	hit(a)
-	jump(66)
+	hit(b)
 	fx.miss()
 	hit(a)
-	jump(54)
-	fx.growth.step()
-	check(run.uses[49]==1,"49 miss retains two seconds of real tracking")
+	check(not run.uses.has(49),"49 a miss resets progress")
 	hit(b)
-	jump(91)
-	hit(b)
-	jump(38)
-	fx.growth.step()
-	check(run.uses[49]==1,"49 expired tracking cannot resume from ninety ticks")
+	hit(a)
+	check(run.uses[49]==1,"49 hits may alternate between targets")
+	jump(180)
+	check(run.uses[49]==1,"49 time alone never counts")
 	equip([46,1,19,15])
 	for i in 120: fx.growth.fire_clock(true,true)
 	var shot: Dictionary = fx.fire(Z,R,false,false,true,10)
-	check(not run.uses.has(46),"46 cannot pay for firing into space")
+	check(run.uses.get(46)==1,"46 exact two-second fire window")
 	fx.hit(a,0,a.p,shot)
-	check(run.uses[46]==1,"46 late hit redeems this overdrive only")
+	check(run.uses[46]==1,"46 hits alone never duplicate an award")
+	for i in 119: fx.growth.fire_clock(true,true)
 	fx.growth.fire_clock(false,false)
-	for i in 120: fx.growth.fire_clock(true,true)
-	fx.hit(a,0,a.p,shot)
-	check(run.uses[46]==1,"46 previous overdrive shot does not prepay the next")
+	fx.growth.fire_clock(true,true)
+	check(run.uses[46]==1,"46 separate overloads have separate clocks")
 	equip([43,65,34])
 	for i in 12: d.hit_unit(a,a.p,R,false,1,P.Source.MAIN)
 	a.etch.stacks = 5

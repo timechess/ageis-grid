@@ -21,10 +21,10 @@ const BUFFER := 6
 const COOLDOWN := 8
 const Pacts := preload("res://src/build/Pacts.gd")
 var pacts := Pacts.new()
-var bridge_discount := false
+var bridge_active := false
 
 func fuel_cost() -> float:
-	return maxf(0.55,pacts.cost*0.7) if bridge_discount else pacts.cost
+	return pacts.cost
 var budget := 0.0
 var spent := 0.0
 var heat_elapsed := 0
@@ -36,7 +36,7 @@ var hot_start := -1
 func equip(build: Pacts) -> void:
 	if pacts.heat_resized.is_connected(_rescale_heat): pacts.heat_resized.disconnect(_rescale_heat)
 	pacts = build
-	bridge_discount = false
+	bridge_active = false
 	pacts.heat_resized.connect(_rescale_heat)
 	energy = build.heat
 	heat_elapsed = 0
@@ -243,6 +243,9 @@ func _drift(before: Vector2, turn: float) -> void:
 
 # energy measures unused heat capacity. A full reactor is payable even
 # between shots, while the trigger is up, and during an overclock.
+func overloaded() -> bool:
+	return pacts.active(Pacts.HEAT) and energy<=pacts.overload_energy()+0.00001
+
 func full_heat() -> bool:
 	return energy<=0 and not locked and pacts.active(Pacts.HEAT)
 
@@ -265,6 +268,14 @@ func _meter_heat(trigger: bool) -> void:
 	spent = charge
 	heat_elapsed += 1
 	heat_idle = 0 if trigger else heat_idle+1
+
+func vent(amount: float) -> void:
+	energy = minf(pacts.heat,energy+amount)
+	# Locked cooling is a timeline. Advance it too so the next step cannot
+	# overwrite the vent or push the reactor back into a hotter state.
+	if locked:
+		quiet = maxi(quiet,COOL_WAIT+ceili(energy/pacts.heat*(LOCK_STEPS-COOL_WAIT)))
+		if energy>=pacts.heat: locked = false
 
 func _cool(trigger: bool, rapid: bool) -> void:
 	quiet = 0 if shot else quiet+1
@@ -333,16 +344,17 @@ func step(drive: Vector2, look: Vector2, trigger: bool, impulse: Vector2, held :
 		shot_velocity = gun*(MUZZLE_SPEED+INHERIT*maxf(0.0,vel.dot(gun)))
 		# Keep fractional intervals, including multiple shots per tick at high stacks.
 		while interval_error<1.0 and not locked:
-			var hot := energy<=pacts.heat*0.25
+			var hot := overloaded()
 			shot = true
 			if hot and hot_start<0: hot_start = salvo.size()
 			salvo.append(pacts.shot(rapid,hot))
 			if not rapid and not pacts.roll(pacts.no_heat):
-				# Fifteen heat-producing rounds to enter overdrive. The last
-				# quarter uses absolute units, so coolant extends the window.
+				# Heat-producing rounds add 5% until Overload. The remaining
+				# capacity then uses absolute units so coolant keeps its value.
 				if not hot and pacts.active(Pacts.HEAT):
-					energy = maxf(pacts.heat*0.25,energy-pacts.heat*0.05)
-					if energy-pacts.heat*0.25<0.00001: energy = pacts.heat*0.25
+					var gate := pacts.overload_energy()
+					energy -= pacts.heat*0.05
+					if energy-gate<0.00001: energy = gate
 				else: energy = maxf(0,energy-4)
 				if not pacts.active(Pacts.HEAT) and energy<4.0:
 					locked = true

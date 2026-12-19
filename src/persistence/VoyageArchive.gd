@@ -22,7 +22,7 @@ func open(directory := "user://") -> void:
 	# These builds share the checkpoint schema and every card ID. Even a
 	# broken generation must not resurrect a run from an older version.
 	var source := version
-	var compatible := ["0.8.0","0.7.1","0.7.0"]
+	var compatible := ["0.9.0","0.8.0","0.7.1","0.7.0"]
 	if version in compatible:
 		for candidate: String in compatible.slice(compatible.find(version)):
 			var base := directory.path_join("voyage-"+candidate)
@@ -124,7 +124,7 @@ func record_clear(run: Run) -> void:
 		if record.run_id==run.run_id: return
 	# Freeze this exact victory build. Refit and overtime update a distinct view.
 	records.push_front({"run_id":run.run_id,"date":Time.get_datetime_string_from_system(false,true),
-		"version":version,"bans":run.bans.duplicate(),"bosses":run.schedule.duplicate(),
+		"version":version,"difficulty":run.difficulty,"bans":run.bans.duplicate(),"bosses":run.schedule.duplicate(),
 		"build":build_of(run),"history":run.burden.history.duplicate(true),
 		"awards":run.ledger.awards.duplicate(true),"score":run.ledger.campaign_score,
 		"dealt":run.ledger.dealt,"taken":run.ledger.taken,"rescues":run.rescues,"endless":{}})
@@ -132,7 +132,7 @@ func record_clear(run: Run) -> void:
 
 static func build_of(run: Run) -> Dictionary:
 	return {"slots":run.slots.slice(0,8,1,true),"layers":run.p.layers.duplicate(),
-		"pieces":run.p.pieces.duplicate(),"cargo":run.slots.slice(8,18,1,true)}
+		"pieces":run.p.pieces.duplicate(),"honor_mask":run.p.honor_mask,"cargo":run.slots.slice(8,18,1,true)}
 
 func update_endless(run: Run, ended: bool) -> void:
 	for record in records:

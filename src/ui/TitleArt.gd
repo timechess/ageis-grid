@@ -12,21 +12,32 @@ const MINT := UI.MINT
 const DIM := UI.DIM
 const ICE := Color("71e8ff")
 const GOLD := UI.GOLD
-const ORIGIN := Vector2(213,414)
-const LABELS := ["开始航程","飞行教程","训练场","插件图鉴","敌人图鉴","设置","更新日志","新航程","通关记录","退出游戏"]
+const ORIGIN := Vector2(137,372)
+const FULL := 610
+const SIGNAL := Color("ffb552")
+const STEEL := Color("aac1c9")
+const ONYX := Color("0d171e")
+static var yard := preload("OrbitalYard.gd").new()
+const LABELS := ["开始航程","飞行教程","训练场","插件图鉴","敌人图鉴","设置","更新日志","新航程","通关记录","退出游戏","联机航程"]
 
 static func offset(size: Vector2) -> Vector2:
 	return (size-Vector2(1920,1080))*0.5
 
 static func button(size: Vector2,i: int,row: int,saved: bool) -> Rect2:
 	var p := offset(size)+ORIGIN
-	if i==0: return Rect2(p,Vector2(378 if saved else 562,94))
-	if i==7: return Rect2(p+Vector2(396,0),Vector2(166,94))
-	return Rect2(p+Vector2((row%2)*292,124+(row/2-1)*83),Vector2(270,70))
+	if i==0: return Rect2(p,Vector2(410 if saved else FULL,94))
+	if i==7: return Rect2(p+Vector2(424,0),Vector2(186,94))
+	if i==10: return Rect2(p+Vector2(0,108),Vector2(FULL,82))
+	var top := 128 if OS.has_feature("web") else 234
+	return Rect2(p+Vector2((row%2)*320,top+(row/2-1)*85),Vector2(290,72))
 
 static func icon(c: CanvasItem,p: Vector2,i: int,col: Color) -> void:
 	c.draw_set_transform(p)
 	match i:
+		10:
+			for side: int in [-1,1]:
+				var v := Vector2(9*side,5*side)
+				c.draw_polyline(PackedVector2Array([v+Vector2(-9,9),v-D*12,v+Vector2(9,9),v+D*5,v+Vector2(-9,9)]),col,2.1,true)
 		1:
 			c.draw_polyline(PackedVector2Array([Vector2(-15,10),Vector2(0,-14),Vector2(15,10),Vector2(0,4),Vector2(-15,10)]),col,2.5,true)
 			c.draw_line(D*8,D*15,col,2.5,true)
@@ -66,75 +77,80 @@ static func icon(c: CanvasItem,p: Vector2,i: int,col: Color) -> void:
 			c.draw_line(-D*16,Vector2.ZERO,col,2.6,true)
 	c.draw_set_transform(Vector2.ZERO)
 
+static func signal_bar(c: Control,b: Rect2,t: float,large: bool) -> void:
+	var p := b.position
+	var q := b.end-R*14
+	var cut := Vector2(b.size.y*0.38,0)
+	var end := Vector2(q.x,p.y)
+	var base := Vector2(p.x,q.y)
+	# The selector is a single sliding vane with a machined leading edge.
+	var top := Color("ffd287")
+	var bottom := Color("eea03f")
+	c.draw_polygon(PackedVector2Array([p,end, q-cut,base]),PackedColorArray([top,SIGNAL,bottom,SIGNAL]))
+	c.draw_line(p,end,Color("ffe5b7"),2.3,true)
+	c.draw_line(base,q-cut,Color("c37b27"),2.5,true)
+	c.draw_polygon(PackedVector2Array([end+R*5,end+R*14,q-cut+R*14,q-cut+R*5]),PackedColorArray([top,top,bottom,bottom]))
+	if large:
+		for j in 4:
+			var k := end-R*(18+j*12)
+			c.draw_line(k+D*3,k-cut+D*(b.size.y-2),Color(ONYX,0.09+j*0.015),4.0,true)
+		var tip := b.end-Vector2(108-3*sin(t*4.2),b.size.y/2)
+		UI.chevron(c,tip,13,ONYX,4.2)
+		UI.chevron(c,tip-R*17,13,Color(ONYX,0.65),4.2)
+
 static func navigation(c: Control,b: Rect2,i: int,active: bool,clock: float,progress: String) -> void:
 	var p := b.position
 	var y := b.size.y*0.5
+	var line := p+D*b.size.y
+	var main := i in [0,10]
+	var saved := not progress.is_empty()
+	var ink := ONYX if active else (STEEL if i==9 else TEXT)
+	if active:
+		signal_bar(c,b,clock,i==0 and not saved)
+	elif main or i==7:
+		c.draw_polygon(PackedVector2Array([p,p+R*b.size.x,b.end-R*32,line]),PackedColorArray([Color("1d303aeb"),Color("12242dcd"),Color("111b2184"),Color("192831ce")]))
+		c.draw_line(p,p+R*b.size.x,Color("526773"),1.7,true)
+		c.draw_line(p,line,SIGNAL if i==0 else Color("87adb9"),4.8,true)
 	if i==0:
-		var saved := not progress.is_empty()
-		if active:
-			UI.launch(c,b,clock,saved)
-		else:
-			UI.plate(c,b,Color("102237"),Color("48677f"),17)
-			for k in 3: UI.chevron(c,b.end-Vector2(33+k*15,y),12,Color(DIM,0.81-k*0.23),3.4)
-		var ink := UI.INK if active else Color("b2c7d8")
-		UI.label(c,p+Vector2(30,44 if saved else 60),"继续航程" if saved else LABELS[0],34,ink)
+		UI.label(c,p+Vector2(34,43 if saved else 61),"继续航程" if saved else LABELS[0],36,ink)
 		if saved:
-			var sz := 19
-			while sz>16 and UI.FONT.get_string_size(progress,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x>b.size.x-85: sz -= 1
-			UI.label(c,p+Vector2(30,75),progress,sz,ink,b.size.x-56)
+			const V := preload("res://src/campaign/Voyage.gd")
+			var level: int = c.session.archive.progress.get("difficulty",V.HARD)
+			UI.label(c,p+Vector2(238,42),V.LEVELS[level],22,ink if active else STEEL,b.size.x-293,HORIZONTAL_ALIGNMENT_RIGHT)
+			UI.label(c,p+Vector2(35,75),progress,20,ink if active else STEEL,b.size.x-78)
+		elif not active:
+			UI.chevron(c,b.end-Vector2(68,y),13,SIGNAL,3.8)
+		return
+	if i==10:
+		icon(c,p+Vector2(48,y),10,ONYX if active else ICE)
+		UI.label(c,p+Vector2(93,y+12),LABELS[i],30,ink,260)
+		UI.label(c,p+Vector2(355,y+9),"好友组队    2 – 4 人",21,ink if active else STEEL,199,HORIZONTAL_ALIGNMENT_RIGHT)
 		return
 	var special := i==7
-	var ink := MINT if active else (DIM if i==9 else TEXT)
-	if active or special:
-		UI.plate(c,b,Color("154352") if active else Color("0f2036"),MINT if active else UI.LINE,12,1.8)
-		if active:
-			c.draw_line(p+D*14,p+D*(b.size.y-1),MINT,4,true)
-			if not special: UI.chevron(c,b.end-Vector2(25-sin(clock*5)*2,y),8,MINT,2.7)
-	else:
-		c.draw_line(p+D*b.size.y,b.end,Color("30495f"),1.3,true)
-	icon(c,p+Vector2(30 if special else 34,y),i,ink if active else Color("84b7ce"))
-	UI.label(c,p+Vector2(57 if special else 74,y+9),LABELS[i],25 if special else 27,ink,b.size.x-(69 if special else 108))
+	icon(c,p+Vector2(29 if special else 46,y),i,ink if active else Color("84acba"))
+	var left := 57 if special else 87
+	UI.label(c,p+Vector2(left,y+10),LABELS[i],25 if special else 28,ink,b.size.x-left-32)
 
 static func brand(c: Control) -> void:
-	var p := offset(c.size)+Vector2(209,217)
-	UI.glow(c,p+Vector2(280,79),Vector2(486,174),Color("388dd02d"))
+	var p := offset(c.size)+Vector2(125,143)
 	var mark := MARK_EN if L.english else MARK
-	var bounds := Rect2(p+Vector2(-3,23),Vector2(592,94)) if L.english else Rect2(p,Vector2(584,145))
-	c.draw_texture_rect(mark,Rect2(bounds.position+D*6,bounds.size),false,Color("17537894"))
+	var bounds := Rect2(p+Vector2(1,18),Vector2(686,109)) if L.english else Rect2(p,Vector2(686,170))
+	c.draw_texture_rect(mark,Rect2(bounds.position+D*6,bounds.size),false,Color("284b5bb0"))
 	c.draw_texture_rect(mark,bounds,false)
-	var y := p.y-39
-	var at := Vector2(p.x+24,y-9)
+	var y := p.y-30
+	var at := Vector2(p.x+29,y-9)
 	c.draw_arc(at,15,-1.06,4.10,36,ICE,1.8,true)
 	c.draw_line(at+Vector2(-22,11),at+Vector2(21,-11),ICE,1.7,true)
-	UI.flare(c,at,10,MINT)
-	UI.label(c,Vector2(p.x+60,y),"星   轨   协   议" if L.english else "A E G I S    /    G R I D",23,ICE)
-	c.draw_line(Vector2(p.x+(246 if L.english else 306),y-8),Vector2(p.x+402,y-8),Color("41768b"),1.5,true)
-	UI.label(c,Vector2(p.x+420,y),L.t("试玩版   ")+str(ProjectSettings.get_setting("application/config/version")),21,DIM,144,HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.flare(c,at,10,ICE)
+	UI.label(c,Vector2(p.x+70,y),"星  轨  协  议" if L.english else "A E G I S     /     G R I D",22,STEEL)
+	c.draw_line(Vector2(p.x+(236 if L.english else 318),y-8),Vector2(p.x+463,y-8),Color("48626e"),1.6,true)
+	UI.label(c,Vector2(p.x+480,y),L.t("试玩版   ")+str(ProjectSettings.get_setting("application/config/version")),21,STEEL,145,HORIZONTAL_ALIGNMENT_RIGHT)
+	var a := offset(c.size)+ORIGIN+Vector2(0,213 if not OS.has_feature("web") else 106)
+	c.draw_line(a,a+R*FULL,Color("49616c"),1.6,true)
+	c.draw_line(a,a+R*92,STEEL,2.8,true)
 
-static func astrolabe(c: Control,center: Vector2,t: float) -> void:
-	UI.glow(c,center,Vector2(442,419),Color("02101fdf"))
-	for i in 3:
-		var r := 322.0+i*44
-		var tone := GOLD if i==2 else ICE
-		var a := (1 if i!=1 else -1)*0.051*t+i*2.44-1.73
-		var start := a-0.55
-		c.draw_arc(center,r,0,TAU,224,Color(tone,0.26),1.5,true)
-		c.draw_arc(center,r,start,a,44,Color(tone,0.82),2.6,true)
-		var node := center+Vector2.from_angle(a)*r
-		UI.glow(c,node,Vector2(30,30),Color(tone,0.73))
-		UI.flare(c,node,9.0 if i==2 else 6.0,TEXT)
-	for i in 120:
-		var v := Vector2.from_angle(i*TAU/120)
-		var major := i%10==0
-		c.draw_line(center+v*366,center+v*(381 if major else 372),Color(ICE,0.77 if major else 0.41),2 if major else 1.5,true)
-		if major:
-			var a := i*TAU/120
-			c.draw_arc(center,352,a-0.053,a+0.053,10,Color(ICE,0.55),2,true)
-	for i in 4:
-		var d := Vector2.from_angle(i*PI/2)
-		var p := center+d*410
-		var n := d.orthogonal()*6
-		c.draw_colored_polygon(PackedVector2Array([p-n,p+n,p-d*12]),GOLD)
+static func shipyard(c: Control,t: float) -> void:
+	yard.draw(c,offset(c.size),t)
 
 static func jets(c: Control,p: Vector2,axis: Vector2,scale: float,t: float) -> void:
 	var side := axis.orthogonal()

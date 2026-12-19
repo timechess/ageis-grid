@@ -84,7 +84,7 @@ func crossing() -> void:
 	var drift := first+time
 	var side := bearing.orthogonal()
 	var p := vessel.position
-	Title.astrolabe(self,start,drift+push*2.6)
+	Title.shipyard(self,drift+push*2.6)
 	Title.brand(self)
 	Title.jets(self,p,bearing,vessel.scale.x,drift+push*0.82)
 	for i in 47:

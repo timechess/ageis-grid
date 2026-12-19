@@ -35,7 +35,7 @@ func neutral_hull() -> void:
 		a.cd = 800
 		b.cd = 800
 		for frame in 60: lab.advance(Z,R,false,Z)
-		var total := 1624 if elite else 1218
+		var total := 2*roundi(10.0*(0.07+0.005*350)*1.30*10*(1.20 if elite else 1.15))
 		check(a.hp==3000-total and d.dealt[P.Source.DOT]==total,"350 etch, full shield, no extra transcription while idle")
 
 func lines() -> void:
@@ -57,20 +57,20 @@ func lines() -> void:
 			var base := a.hp
 			var other := b.hp
 			fx.hit(a,0,a.p-R*44,info)
-			var raw := (105.0+2.0*mini(stacks,60)) if elite else (70.0+1.5*mini(stacks,60))
-			check(base-a.hp==(45 if elite else 30) and other-b.hp==roundi(raw),"85 separate direct and rear values at "+str(stacks))
+			var raw := (150.0+2.0*stacks) if elite else (100.0+1.5*stacks)
+			check(base==a.hp and other-b.hp==roundi(raw),"85 linear piercing damage only on a second hull at "+str(stacks))
 			check(child.hp==5000 and far.hp==5000 and behind.hp==5000 and d.charge==0,"85 one distinct rear hull, no recursion")
 		jump(210)
-		var before := a.hp
+		var before := b.hp
 		hit(a)
 		jump(150)
 		hit(a)
-		check(a.hp==before,"85 no precharge during cooldown")
+		check(b.hp==before,"85 no precharge during cooldown")
 	equip([85])
 	b.p = Vector2(630,45)
 	var leading := d.make("N",R*660,3000)
 	for i in 2: hit(a)
-	check(leading.hp==2993 and b.hp==3000,"85 uses the first hull surface")
+	check(leading.hp==2990 and b.hp==3000,"85 uses the first hull surface")
 	check(is_equal_approx(fx.rays.back().b.x,leading.p.x-leading.radius-3),"beam stops where the hull begins")
 	equip([85])
 	a.cd = 800
@@ -79,7 +79,7 @@ func lines() -> void:
 		if lab.hits==5: break
 		lab.advance(Z,R,true,Z)
 	check(lab.hits==5 and d.charge==5,"five real impacts, no charge from the beam")
-	check(a.hp==2938 and b.hp==2972 and d.dealt[P.Source.MAIN]==50 and d.dealt[P.Source.SIDE]==40,"85 four active shots after one primer")
+	check(a.hp==2950 and b.hp==2960 and d.dealt[P.Source.MAIN]==50 and d.dealt[P.Source.SIDE]==40,"85 four active shots after one primer")
 
 func fire_windows() -> void:
 	equip([12])
@@ -103,34 +103,35 @@ func fire_windows() -> void:
 	fx.wrap(s.pos)
 	fx.guns.clock(true,true)
 	check(fx.guns.mirror_end<0,"12 teleporting over a seam is not a flank")
-	equip([102])
-	flight.dodge(true)
-	check(not fx.outer and fx.guns.glass_end<0,"102 offensive glass rejects parries")
-	flight.dodge(false)
-	for i in 5: fx.miss()
-	var info: Dictionary = fx.fire(Z,R,false,true,false,10)
-	fx.hit(a,0,a.p,info)
-	check(info.get("glass")==6.0 and b.hp==2994,"102 five misses do not consume piercing")
-	var round_ := d.spawn(d.Kind.DIRECT,U*50,R*100,8,12,60)
-	d.protected_ticks = 0
-	d.shield = 40
-	d._apply_contact(12,d.Kind.DIRECT,R,round_)
-	check(d.shield==25 and d.armor==100,"102 premium only on the actual loss from an ordinary round")
-	d.shield = 13
-	d.protected_ticks = 0
-	d._apply_contact(12,d.Kind.DIRECT,R,round_)
-	check(d.shield==0 and d.armor==100,"102 extra loss cannot spill to armor")
+	for elite: bool in [false,true]:
+		equip([102],elite)
+		var outer := 8 if elite else 5
+		flight.dodge(true)
+		check(fx.outer==outer and not flight.eligible(102),"102 parry receives outer shield")
+		flight.dodge(false)
+		hit(a)
+		check(fx.outer==outer and b.hp==3000,"102 graze shares cooldown and cannot pierce")
+		var round_ := d.spawn(d.Kind.DIRECT,U*50,R*100,8,12,60)
+		d.protected_ticks = 0
+		d.shield = 40
+		d._apply_contact(12,d.Kind.DIRECT,R,round_)
+		check(d.shield==28+outer and not fx.outer and d.armor==100,"102 outer shield absorbs before base shield")
+		equip([102],elite)
+		flight.dodge(false)
+		check(fx.outer==outer,"102 active on graze")
+		jump(180)
+		check(fx.absorb(10)==10 and not fx.outer,"102 effect expires at 3s")
 	equip([104,106,103])
 	d.shield = p.shield
 	d.pulse = 10
 	hit(b)
 	hit(a)
-	check(flight.eligible(106) and d.charge==0 and flight.unsettled==14,"106 full shield keeps cooldown ready, 103 stores credit")
+	check(d.charge==0 and flight.unsettled==14,"103 stores credit")
 	d.pulse = 0
 	jump(12)
 	d.shield -= 10
 	hit(b)
-	check(d.shield==p.shield-2 and d.charge==21 and not flight.unsettled,"106 can pay immediately, 103 settles once")
+	check(d.shield==p.shield-10 and d.charge==21 and not flight.unsettled,"103 settles once and 106 grants no shield")
 	for j in 3:
 		jump(45)
 		flight.imprint()
@@ -152,7 +153,7 @@ func heat_step(fire: bool, rapid := false) -> void:
 func full_heat_combo() -> void:
 	# Use live heat, real payments and recovery, including the frames between
 	# the two triggers. No hand-edited energy, lock flag or quiet time.
-	equip([1,19,68,101,46,80])
+	equip([1,19,68,101,46,80,85])
 	for i in 600:
 		heat_step(true)
 		fx.recovery()
@@ -248,16 +249,16 @@ func costs() -> void:
 	p.no_heat = 1.0
 	s.step(Z,R,true,Z)
 	fx.check_peak()
-	check(s.energy==4 and fx.ready(92) and not fx.heat.primed,"a heat-free round cannot cause a vent")
+	check(s.energy==4 and fx.ready(92) and not run.gains.has(19),"a heat-free round cannot cause a vent")
 	p.no_heat = 0.0
 	s.fire_cd = 0
 	s.step(Z,R,true,Z)
 	var packet: Dictionary = fx.fire(Z,R,false,true,true,p.shot(false,true))
 	fx.check_peak()
-	check(not packet.has("hammer") and not s.locked and fx.heat.primed and p.layers[P.HEAT]==2,"92 does not swallow or retroactively trigger 19/107")
-	check(s.full_heat() and d.shield==28,"92 sustains the full reactor without venting")
+	check(packet.hot and not run.progress.has("107:") and p.layers[P.HEAT]==3,"19 resolves before vent, 107 requires a hit")
+	check(not s.full_heat() and not s.locked and is_equal_approx(s.energy,p.heat*0.2) and not fx.ready(92),"92 releases a full reactor")
 	fx.check_peak()
-	check(d.shield==28,"92 does not repeat within the same peak")
+	check(d.shield==18 and p.layers[P.HEAT]==3,"92 does not change shield or duplicate peak grants")
 	equip([3,33,52,88,99,64])
 	d.charge = 24
 	d._timers(s,true)
@@ -266,8 +267,8 @@ func costs() -> void:
 	d._timers(s,true)
 	check(d.pulse==120 and d.charge==0,"quarter starts a two second pulse")
 	p.layers[P.TIME] = 200
-	check(Values.discharge_count(run,29)==0 and Values.discharge_count(run,30)==1,"52 cannot farm an exit without time")
-	check(Values.discharge_count(run,480)==10,"52 has an absolute cap")
+	check(Values.discharge_count(run,59)==0 and Values.discharge_count(run,60)==1,"52 one beam per full second")
+	check(Values.discharge_count(run,720)==10 and Values.discharge_damage(run)==120,"52 capped storage, linear power")
 	d.pulse = 1
 	d.borrowed_ticks = P.TIME_LIMIT-1
 	d.shield = 20
@@ -297,26 +298,21 @@ func ribbons() -> void:
 		fx.firing_clock(true,true)
 		if s.shot:
 			var packet: Dictionary = fx.fire(Z,R,false,true,true,100)
-			if not i: check(is_equal_approx(packet.track,480),"96 marks the first real hot path at active precision")
+			if not i: check(is_equal_approx(packet.track,280),"96 marks the first real hot path at active precision")
 			fx.heat.trace(packet,a.p)
 		fx.step()
 		for f: Dictionary in fx.rays:
 			if f.kind==96 and f.end==lab.tick+60: tracks += 1
 		jump(1)
-	check(tracks==4 and a.hp==3000-4*480 and b.hp==3000,"96 elapsed hot fire marks one real path every 39 ticks")
+	check(tracks==4 and a.hp==3000-4*280 and b.hp==3000,"96 elapsed hot fire marks one real path every 39 ticks")
 	check(not fx.marked and d.charge==0,"heat rails do not maintain a streak or feed a pulse")
 	equip([96])
 	s.energy = p.heat*0.24
 	fx.recovery()
 	var plain: Dictionary = fx.fire(Z,R,false,true,false,40)
-	check(plain.track==40 and fx.heat.rail_left==180,"96 non-Red ignition, no Aim scaling")
-	s.locked = true
-	for i in 30: jump(1)
-	check(fx.heat.rail_left==180,"96 lock suspends the fallback window")
-	s.locked = false
-	for i in 180: jump(1)
-	fx.recovery()
-	check(not fx.heat.rail_left and not fx.heat.rail_armed,"96 no restart in the same hot band")
+	check(not plain.has("path") and not fx.heat.rail_wait,"96 requires Redline overload")
+	plain = fx.fire(Z,R,false,true,true,40)
+	check(not plain.has("path"),"96 requires Redline even when heat runs high")
 	for elite: bool in [false,true]:
 		equip([98,86],elite)
 		fx.paid(10,false)
@@ -330,16 +326,13 @@ func ribbons() -> void:
 		s.vel = R*450
 		s.heading = U
 		fx.step()
-		check(not front.remaining and side.remaining and pierce.remaining,"86 protects the nose, not the velocity")
-		for i in 18:
-			jump(1)
-			fx.firing_clock(false,false)
-		check(fx.heat.charged,"98 deliberate release charges the remaining window")
-		for i in 6:
+		check(front.remaining and side.remaining and pierce.remaining and d.protected_ticks==(120 if elite else 72),"86 protects the whole ship without removing bullets")
+		var amount := roundi(p.shield*(0.70 if elite else 0.45))
+		for i in 8:
 			hit(a)
 			hit(a)
 			jump(24)
-		check(a.hp==3000-(275 if elite else 175) and not fx.ready(98),"98 literal shield budget and one payout per interval")
+		check(a.hp==3000-8*amount and not fx.ready(98),"98 one payout per interval for three seconds")
 		equip([101],elite)
 		fx.heat.anneal()
 		s.gun = U
@@ -358,9 +351,9 @@ func jobs() -> void:
 	fx.wrap(Z)
 	check(p.layers[P.FUEL]==1,"11 wrap while burning fuel")
 	for i in 3: hit(a)
-	check(not p.layers[P.AIM],"24 short range")
+	check(p.layers[P.AIM]==1,"24 counts short-range hits too")
 	for i in 3: hit(b)
-	check(p.layers[P.AIM]==1,"24 long range")
+	check(p.layers[P.AIM]==2,"24 counts each sequence of three")
 	d.shield = 0
 	fx.drift(false)
 	check(p.layers[P.FUEL]==5 and not p.layers[P.REPAIR],"57 drift awards only active minor of partner")
@@ -370,7 +363,7 @@ func jobs() -> void:
 	d.pay(1)
 	check(d.shield==0 and flight.eligible(25),"25 never procs on costs")
 	d.hurt(5,d.Kind.DIRECT,R)
-	check(d.shield==6 and not near.remaining and far.remaining and heavy.remaining,"25 shields and clears nearby ordinary rounds only")
+	check(d.shield==0 and not near.remaining and far.remaining and heavy.remaining,"25 clears nearby ordinary rounds only")
 	equip([90,116,43,65])
 	p.layers[P.ETCH] = 100
 	p.compile_stats()
@@ -380,13 +373,14 @@ func jobs() -> void:
 	for frame in 22:
 		if lab.hits: break
 		lab.advance(Z,R,true,Z)
-	check(a.etch.stacks==10 and not fx.ready(90) and fx.etch.subject==a,"90 and 116 both see the tenth mark")
-	for frame in 18: lab.advance(Z,R,false,Z)
-	check(fx.etch.beats==3 and a.etch.stacks>=4 and a.etch.stacks<10 and not flight.eligible(116),"116 release under live aim commits the first strike")
+	# The primary hit itself moves the ship from nine to ten marks.
+	check(a.etch.stacks==10 and not fx.ready(90) and fx.etch.hub==a,"90 tracks the hit target")
+	var extra := roundi(4.0*10*p.tick_damage())
+	check(not flight.eligible(116) and a.hp==3000-roundi(p.base)-extra,"116 immediately pays four ticks without consuming marks")
 	var before := p.layers[P.ETCH]
 	fx.damage(a,5000,Z)
 	fx.damage(a,5000,Z)
-	check(p.layers[P.ETCH]==before+5 and run.gains[65]==5 and run.uses[65]==1,"65 only pays once for a plugin kill")
+	check(p.layers[P.ETCH]==before+5 and run.gains[65]==10 and p.layers[P.AIM]>=5 and run.uses[65]==1,"65 only pays once for a plugin kill")
 
 func _ready() -> void:
 	add_child(lab)

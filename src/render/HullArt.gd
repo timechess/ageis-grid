@@ -20,53 +20,27 @@ static func draw(c: Node2D,h: Hull) -> void:
 	var p := s.pos
 	var now := h.now
 	var n := s.heading
-	if now<h.wedge_end or now<h.tangent_end:
-		var wedge := now<h.wedge_end
-		var v := h.wedge_dir if wedge else s.vel.normalized()
-		for side: int in [-1,1]:
-			var root := p+v*41+v.orthogonal()*side*59
-			var tip := p+v*(86 if wedge else 81)+v.orthogonal()*side*(3 if wedge else 34)
-			Face.plate(c,root,tip,8 if wedge else 4,PALE,wedge)
-	if now<h.escape or now<h.token or now<h.gear_end:
-		var count := 1 if now>=h.gear_end else 3
-		var hue := MINT if now<h.escape else GOLD
-		for i in count:
-			var v := -n.rotated((i-(count-1)*0.5)*0.21)
-			Face.plate(c,p+v*65,p+v*92,7,hue)
-	if h.patch: marker(c,p-n*61,n,MINT)
+	if now<h.wedge_end and h.blocks>0:
+		for i in 4:
+			var angle := s.heading.angle()+i*PI*0.5
+			c.draw_arc(p,62.0,angle-0.62,angle+0.62,13,PALE,2.5+h.blocks,true)
 	if now<h.plate_at+17:
 		var f := (now-h.plate_at)/17.0
 		for i in 3:
 			var v := h.plate_dir.rotated(0.42*(i-1))
 			Face.plate(c,p+v*52,p+v*(56+57*f),11,Color(MINT,1-f))
-	if now<=h.fx.flight.rebound_until and h.fx.flight.rebound_until>h.extra_from:
-		var style: Variant = h.lab.duel.style
-		var mid: float = style.normal.angle()+PI
-		for side: int in [-1,1]:
-			for i in 5:
-				var v := Vector2.from_angle(mid+side*(0.47+0.094*i))
-				var ink := GOLD if now>h.extra_from else STEEL
-				Mark.cut(c,p+v*85,p+v*(97 if i%2==0 else 93),ink,3.1)
 	if now<h.anchor_until:
 		var v := h.tether.direction_to(p)
 		if v.is_zero_approx(): v = n
-		c.draw_line(h.tether,p,Color(DARK,0.84),7.4,true)
-		c.draw_line(h.tether,p,GOLD,2.6,true)
+		var alpha := smoothstep(0,15,h.anchor_until-now)
+		c.draw_line(h.tether,p,Color(DARK,0.84*alpha),10,true)
+		c.draw_line(h.tether,p,Color(GOLD,0.34*alpha),7.6,true)
+		c.draw_line(h.tether,p,Color(PALE,alpha),2.4,true)
+		for i in 3:
+			var at := h.tether.lerp(p,fposmod(now/49.0+i/3.0,1.0))
+			Mark.gem(c,at,v,Color(GOLD,alpha),6)
 		c.draw_arc(h.tether,18,v.angle(),v.angle()+TAU,6,PALE,3.6,true)
 		Mark.gem(c,h.tether,v,GOLD,14)
-		if h.armed:
-			for side: int in [-1,1]:
-				var root := h.tether+v.orthogonal()*side*26
-				Face.plate(c,root-v*19,root+v*20,6,GOLD)
-				c.draw_line(root+v*19,root+v*9-v.orthogonal()*side*10,PALE,3,true)
-	var ratio: float = h.lab.duel.shield/h.p.shield
-	if h.fx.below_half and h.fx.ready(94):
-		var t := clampf((ratio-0.50)/0.30,0,1)
-		for side: int in [-1,1]:
-			var root := p+Vector2.DOWN.rotated(side*0.33)*77
-			var to := p+Vector2.DOWN.rotated(side*0.33*(1-t))*77
-			Mark.cut(c,root,to,ICE,4.5)
-		c.draw_arc(p+Vector2.DOWN*78,7,0,TAU,4,ICE,2.6,true)
 	if h.fx.outer>0:
 		var fill := clampf(h.fx.outer/maxf(1,h.scales_max),0,1)
 		var life := clampf((h.fx.until-now)/float(maxi(1,h.scales_life)),0,1)
@@ -83,24 +57,19 @@ static func draw(c: Node2D,h: Hull) -> void:
 			if life*6>i: Mark.gem(c,tip,b,PALE,5.4)
 	for drop: Dictionary in h.fx.flight.bubbles:
 		var at: Vector2 = drop.pos
-		var fuel: bool = drop.id==105
-		var usable: bool = (s.fuel<h.p.fuel or s.fuel_debt>0) if fuel else h.lab.duel.shield<h.p.shield
-		var life := clampf((drop.expires-now)/(240.0 if fuel else 300.0),0.0,1.0)
-		var ink := (MINT if fuel else ICE) if usable else STEEL
+		var usable: bool = h.lab.duel.shield<h.p.shield
+		var life := clampf((drop.expires-now)/300.0,0.0,1.0)
+		var ink := ICE if usable else STEEL
 		var v := at.direction_to(p)
 		if v.is_zero_approx(): v = Vector2.UP
-		var sides := 4 if fuel else 6
-		var angle := v.angle()+PI/sides
-		var gap := TAU/sides if usable else 0.0
+		const SIDES := 6
+		var angle := v.angle()+PI/SIDES
+		var gap := TAU/SIDES if usable else 0.0
 		c.draw_circle(at,32,Color(DARK,0.9))
-		c.draw_arc(at,32,angle,angle+TAU-gap,sides-int(usable),ink,4.2,true)
+		c.draw_arc(at,32,angle,angle+TAU-gap,SIDES-int(usable),ink,4.2,true)
 		c.draw_arc(at,41,-PI/2,-PI/2+TAU*maxf(0.001,life),40,Color(ink,0.8),2.8,true)
 		if usable: marker(c,at+v*30,v,ink)
-		if fuel:
-			Face.plate(c,at-Vector2.DOWN*15,at+Vector2.DOWN*19,9,ink)
-			c.draw_line(at+Vector2(-7,-12),at+Vector2(7,-12),PALE,3,true)
-		else:
-			for axis: Vector2 in [Vector2.RIGHT,Vector2.UP]: Mark.cut(c,at-axis*12,at+axis*12,PALE,4.8)
+		for axis: Vector2 in [Vector2.RIGHT,Vector2.UP]: Mark.cut(c,at-axis*12,at+axis*12,PALE,4.8)
 
 static func ray(c: Node2D,h: Hull,f: Dictionary,alpha: float) -> void:
 	var a: Vector2 = f.a
@@ -115,7 +84,7 @@ static func ray(c: Node2D,h: Hull,f: Dictionary,alpha: float) -> void:
 			for side: int in [-1,1]:
 				var root := front+w*side*23
 				Face.plate(c,root,front+v*41,5,ink)
-				if f.kind==114 and f.damage>0:
+				if f.kind==114 and f.radius>0:
 					Mark.cut(c,root-v*23,root,Color(ICE,alpha),3.4)
 		25:
 			if a==b:
@@ -191,9 +160,6 @@ static func reflection(c: Node2D,h: Hull,f: Dictionary,v: Vector2,alpha: float) 
 		v = -v
 		w = -w
 	if f.damage>0:
-		var foot := Geometry2D.get_closest_point_to_segment(h.ship.pos,a,b)
-		var close := foot.distance_squared_to(h.ship.pos)<=Hull.CATCH_RADIUS*Hull.CATCH_RADIUS
-		var guide := Color(MINT if close else STEEL,0.93)
 		Mark.cut(c,a,b,Color(GOLD,0.50+t*0.25),2.6)
 		# The mirror closes toward the muzzle. The sparse silver barbs
 		# always point back, even when the ship has flown through a seam.
@@ -205,9 +171,6 @@ static func reflection(c: Node2D,h: Hull,f: Dictionary,v: Vector2,alpha: float) 
 		for side: int in [-1,1]:
 			var lip := a-v*(7+28*t)+w*side*(40-15*t)
 			Face.plate(c,lip,a+v*(18+11*t),9,sun,true)
-			var edge := foot+w*side*Hull.CATCH_RADIUS
-			Mark.cut(c,edge-v*12,edge+v*12,guide,3.1)
-			Mark.cut(c,edge,edge-w*side*8,guide,3.1)
 		for i in 4:
 			var axis := v.rotated(PI*0.5*i)
 			var tip := b+axis*(27-15*t)

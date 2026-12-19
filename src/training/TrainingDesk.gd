@@ -20,7 +20,7 @@ const TIPS := [
 	"主炮命中积累 3 点能量，充满后可超频 8 秒。进阶后 25 点即可启动。能量耗尽后每秒花费 10 点护盾续时，最多 3 秒。",
 	"主炮命中施加刻痕，每 0.5 秒造成一次持续伤害，持续 10 秒，最多叠加 10 层。进阶后尾迹命中也能施加刻痕，且每层伤害提高 30%。",
 	"激活彗尾航社后，漂移释放焰流。1.6 秒内对同一敌舰造成 4 次焰流伤害可触发尾迹聚爆。进阶后点火即可喷焰。",
-	"主炮每发消耗 1 点护盾，按护盾上限附加伤害。进阶后，护盾低于 50% 时免除消耗。",
+	"主炮每发消耗 1 点护盾，附伤为护盾上限的 10%，每层再加 0.3 点。进阶后半盾以下免消耗。",
 	"提高主炮伤害。进阶后主炮有概率暴击，造成双倍伤害。",
 	"提高射速。进阶后每 30 层多 1 枚副弹，最多 4 枚，每枚造成 40% 基础主炮伤害。",
 	"提高护甲上限，进阶后持续修复护甲。","提高尾迹伤害和耐久，进阶延长尾迹持续时间。",
@@ -28,7 +28,7 @@ const TIPS := [
 	"刷新商店后有概率获得一次免费刷新，最高 65%。",
 	"每获得 10 层追加 2 点资金，每波最多积累 40 层。",
 	"提升护盾上限和恢复速度，进阶后受击时有盾则可能免伤。",
-	"各大阵营改为 2 件激活、5 件进阶。",
+	"装配后，所有大阵营的组件数各加 1。全舰最多计 1 件。",
 	"每波各阵营第一次获得层数时额外加层。每 10 层共研加 1 层，最高额外加 4 层。",
 	"装配一种独行插件，主炮和尾迹的基础伤害提高 25%。"
 ]
@@ -68,18 +68,18 @@ func action(i: int) -> Rect2:
 	return Rect2(Vector2([0,220,1328][i],919),Vector2([200,200,400][i],64))
 
 func tier(i: int) -> String:
-	if not build.active(i): return "未装配" if build.pieces[i]==0 else "未激活"
+	if not build.active(i): return "未装配" if build.count_for(i)==0 else "未激活"
 	if build.advanced(i): return "进阶"
 	return "激活"
 
 func change(i: int, step: int) -> void:
 	var count := build.pieces[i]
-	build.pieces[i] = clampi(count+step,0,8)
+	build.pieces[i] = clampi(count+step,0,1 if i==P.SEAT else 8-int(build.honors(i)))
 	if flow and count!=build.pieces[i]: flow.lab.audio.notify("ui_detent",1.0+0.033*build.pieces[i])
 
 func cycle(i: int) -> void:
-	if build.pieces[i]<build.required(i): build.pieces[i] = build.required(i)
-	elif build.active(i) and P.SECOND[i]>0 and not build.advanced(i): build.pieces[i] = build.required(i,true)
+	if build.count_for(i)<build.required(i): build.pieces[i] = build.required(i)-int(build.honors(i))
+	elif build.active(i) and P.SECOND[i]>0 and not build.advanced(i): build.pieces[i] = build.required(i,true)-int(build.honors(i))
 	else: build.pieces[i] = 0
 	if flow: flow.lab.audio.notify("ui_clasp",1.09 if build.pieces[i] else 0.80)
 
@@ -170,10 +170,10 @@ func readout() -> String:
 static func summary_for(p: P, focus: int) -> String:
 	if not p.active(focus):
 		if focus==P.SOLO: return "仅 1 件时生效"
-		return L.t("还需 %d 件激活")%(p.required(focus)-p.pieces[focus])
+		return L.t("还需 %d 件激活")%(p.required(focus)-p.count_for(focus))
 	match focus:
 		P.HEAT: return L.t("过载时每发 %.2f    每秒 %.2f 发")%[p.shot(false,true),6*p.fire_rate(false,true)]
-		P.RAM: return L.t("满盾撞击 %.2f    撞击减伤 %.1f%%")%[p.ram(p.shield),30+45*p.q(focus)]
+		P.RAM: return L.t("满盾撞击 %.2f    撞击减伤 %.1f%%")%[p.ram(p.shield),100*p.ram_resistance()]
 		P.TIME: return L.t("满能量 %.1f 秒    每发 %.2f    每秒 %.2f 发")%[p.duration/60.0,p.shot(true,false),P.BASE_HZ*p.fire_rate(true,false)]
 		P.ETCH: return L.t("每层每次 %.2f    叠满每秒 %.2f")%[p.tick_damage(),p.tick_damage()*20]
 		P.FLAME,P.ASH: return L.t("单次伤害 %.2f    每段耐久 %d    ")%[p.trail,p.durability]+(L.t("持续至出界或耗尽") if p.active(P.FLAME) else L.t("持续 %.2f 秒")%(p.life/60.0))
@@ -188,7 +188,7 @@ static func summary_for(p: P, focus: int) -> String:
 		P.WAVE: return L.t("每秒回盾 %.2f    ")%p.shield_regen+(L.t("免伤概率 %.1f%%")%(p.immune*100) if p.advanced(focus) else L.t("进阶解锁免伤"))
 		P.SHARE: return L.t("各阵营首次涨层时额外 +%d 层")%p.gift_layers()
 		P.SOLO: return "基础伤害 × 1.25"
-	return "大阵营激活与进阶各少需 1 件"
+	return "所有大阵营各计 1 件，重复无效"
 
 func adjust(box: Rect2,plus: bool,enabled: bool,tone: Color) -> void:
 	var at := box.get_center()
@@ -217,14 +217,14 @@ func row(i: int) -> void:
 	draw_texture_rect(BADGES[i],Rect2(x+16,y-35,52,52),false,accent if on or lit else accent.lerp(DIM,0.55))
 	L.draw(self,font,Vector2(x+81,y),P.NAMES[i],HORIZONTAL_ALIGNMENT_LEFT,120,24,ICE if on or lit else DIM)
 	var phase := GOLD if build.advanced(i) else (accent if on else DIM)
-	var count := build.pieces[i]
+	var count := build.count_for(i)
 	if count or lit: L.draw(self,font,Vector2(x+209,y),tier(i),HORIZONTAL_ALIGNMENT_CENTER,79,20,phase)
 	marks.level(Vector2(x+86,y+18),accent,count,build.required(i),build.required(i,true) if P.SECOND[i] else 0)
 	var layers := build.layers[i]
 	for divider: int in [292,390]:
 		draw_line(Vector2(x+divider,top+16),Vector2(x+divider,top+68),Chart.LINE,1.3)
-	adjust(Rect2(x+300,top,34,84),false,count>0,accent)
-	adjust(Rect2(x+356,top,34,84),true,count<8,accent)
+	adjust(Rect2(x+300,top,34,84),false,build.pieces[i]>0,accent)
+	adjust(Rect2(x+356,top,34,84),true,count<(1 if i==P.SEAT else 8),accent)
 	L.draw(self,font,Vector2(x+326,y),str(count),HORIZONTAL_ALIGNMENT_CENTER,38,24,ICE if count else DIM)
 	if i in [P.SEAT,P.SOLO]:
 		L.draw(self,font,Vector2(x+430,y),"不叠层",HORIZONTAL_ALIGNMENT_CENTER,90,20,DIM)

@@ -3,12 +3,12 @@ extends RefCounted
 const L := preload("res://src/ui/FlightText.gd")
 # Shared instrument surfaces. All points are in the caller's local coordinates.
 const FONT := preload("res://assets/fonts/Dock.otf")
-const WHITE := Color("edf9ff")
-const MINT := Color("64f4d2")
-const INK := Color("061726")
-const DIM := Color("acc5d9")
-const LINE := Color("314c64")
-const GOLD := Color("ffcf84")
+const WHITE := Color("edf5f6")
+const MINT := Color("82e2e2")
+const INK := Color("0e171e")
+const DIM := Color("aec1ca")
+const LINE := Color("3d505a")
+const GOLD := Color("ffc16b")
 static var bloom: GradientTexture2D
 
 static func glow(c: CanvasItem,p: Vector2,r: Vector2,color: Color) -> void:
@@ -29,6 +29,48 @@ static var sphere := preload("StarMap.gd").new()
 
 static func sky(c: CanvasItem,size: Vector2,clear_top := 0.0) -> void:
 	sphere.draw_chart(c,size,clear_top)
+
+static var trim := preload("DeckArt.gd").new()
+
+# Inset panel with one lit catch, used for modal screens in port and in flight.
+static func console(c: CanvasItem,b: Rect2,head := 0.0,ink := MINT) -> void:
+	trim.c = c
+	trim.film(b.grow(9),Color("05090ca1"),Color("020508c8"))
+	trim.film(b,Color("18232b"),Color("0b1217"))
+	if head>0:
+		trim.film(Rect2(b.position,Vector2(b.size.x,head)),Color("29353d"),Color("151f25"))
+		trim.edge(b.position+Vector2(0,head),Vector2(b.end.x,b.position.y+head),LINE,1.8)
+	trim.spine(b.position.x,b.position.y,b.end.y,1)
+	trim.spine(b.end.x,b.position.y,b.end.y,-1)
+	trim.rib(b.position,Vector2(b.end.x,b.position.y),6,trim.RIM,trim.STEEL)
+	trim.rib(Vector2(b.position.x,b.end.y),b.end,7,trim.STEEL,trim.BED)
+	var start := b.position+Vector2(29,0)
+	trim.lamp(start,start+Vector2(106,0),ink,3.6)
+	trim.slashes(b.end-Vector2(91,12),5,trim.RIM,11,10)
+	trim.flush()
+
+# Position and contrast remain visible even when accent colors are identical.
+static func row(c: CanvasItem,b: Rect2,ink: Color,marked: bool,over: bool) -> void:
+	var bottom := Vector2(b.position.x,b.end.y)
+	if marked or over:
+		trim.c = c
+		trim.film(b,Color(ink,0.18 if over else 0.12),Color(ink,0.023),true)
+		trim.edge(b.position,bottom,ink,4.3)
+		trim.flush()
+	c.draw_line(bottom,b.end,ink if over else LINE,1.8 if over else 1.1,true)
+
+static func header(c: CanvasItem,view: Rect2,origin: Vector2,height: float) -> void:
+	var p := Vector2(view.position.x,0)
+	var q := Vector2(view.end.x,0)
+	var down := Vector2(0,height)
+	var a := Color("28343d")
+	var d := Color("111a21")
+	c.draw_polygon(PackedVector2Array([p,q,q+down,p+down]),PackedColorArray([a,a,d,d]))
+	c.draw_line(p+down,q+down,LINE,3)
+	c.draw_line(p+down+Vector2(0,4),q+down+Vector2(0,4),Color("080e13"),4)
+	for j in 3:
+		var mark := origin+Vector2(j*10,0)
+		c.draw_line(mark,mark+Vector2(21,-39),GOLD,5.0,true)
 
 static func outline(b: Rect2,cut: float) -> PackedVector2Array:
 	var p := b.position
@@ -67,70 +109,59 @@ static func flare(c: CanvasItem,p: Vector2,r: float,ink: Color) -> void:
 static func chevron(c: CanvasItem,p: Vector2,h: float,color: Color,w := 2.5) -> void:
 	c.draw_polyline(PackedVector2Array([p-Vector2(h,h),p,p-Vector2(h,-h)]),color,w,true)
 
-# A blued steel surface with a lit bevel. Keep large panels and focused
-# actions dark enough to preserve the eye's adaptation on return to flight.
+# A switch has one illuminated contact when latched. Hover brings up a
+# separate short underline, preserving both states without relying on hue.
 static func control(c: CanvasItem,b: Rect2,ink: Color,on: bool,over: bool) -> void:
 	var p := b.position
 	var q := b.end
-	var lit := on or over
-	var accent := ink if lit else LINE.lerp(ink,0.23)
-	var a := Color("132539").lerp(ink,0.18 if on else (0.11 if over else 0.014))
-	var d := Color("071422").lerp(ink,0.083 if on else (0.051 if over else 0.0))
-	var corners := outline(b,11)
-	c.draw_polygon(corners,PackedColorArray([a,a,d,d,d,a]))
-	var bevel := Color(accent,1.0 if lit else 0.69)
-	c.draw_polyline(PackedVector2Array([corners[5],corners[0],corners[1]]),bevel,1.8 if lit else 1.35,true)
-	c.draw_polyline(PackedVector2Array([corners[2],corners[3],corners[4]]),Color(accent,0.9 if lit else 0.39),1.7,true)
-	var inset := minf(b.size.y*0.28,16.0)
-	c.draw_line(corners[5],corners[5]+Vector2(0,inset),bevel,2.0,true)
-	c.draw_line(corners[2],corners[2]-Vector2(0,inset),bevel,2.0,true)
-	if lit:
-		var t := Vector2(b.get_center().x,q.y)
-		var u := Vector2(minf(51,b.size.x*0.28),0)
-		glow(c,t,Vector2(u.x*1.54,16),Color(ink,0.37))
-		c.draw_line(t-u,t+u,ink,2.2,true)
-		flare(c,t,4.2,WHITE)
-		if on:
-			c.draw_line(p+Vector2(4,14),Vector2(p.x+4,q.y-4),ink,3.0,true)
+	var top := Vector2(q.x,p.y)
+	var base := Vector2(p.x,q.y)
+	var cut := Vector2(minf(13,b.size.y*0.22),0)
+	var tone := ink if on or over else Color("768b96")
+	var a := Color("26343d").lerp(ink,0.18 if on else (0.13 if over else 0.0))
+	var d := Color("141f26").lerp(ink,0.11 if on else (0.05 if over else 0.0))
+	c.draw_polygon(PackedVector2Array([p,top, q-cut,base]),PackedColorArray([a,a,d,d]))
+	c.draw_line(p,top,Color(tone,0.96 if on or over else 0.57),2.0 if on else 1.5,true)
+	c.draw_line(base,q-cut,Color("070c10"),3.1,true)
+	if on:
+		c.draw_line(p,base-Vector2(0,3),ink,5.5,true)
+		c.draw_line(top-Vector2(6,0),q-cut-Vector2(6,3),Color(ink,0.6),2.7,true)
+	if over:
+		c.draw_line(base-Vector2(0,2),q-cut-Vector2(0,2),ink,3.0,true)
+		c.draw_line(top,q-cut,ink,2.0,true)
 
-# Navigation switches hang off one rail rather than looking like another
-# list of actions. The marker stays on the current page during hover.
 static func tab(c: CanvasItem,b: Rect2,ink: Color,on: bool,over: bool) -> void:
 	var p := Vector2(b.position.x,b.end.y)
 	var q := b.end
-	var v := b.get_center()
-	var accent := ink if on or over else LINE
 	if over or on:
-		glow(c,v,Vector2(b.size.x*0.76,b.size.y),Color(ink,0.16 if on else 0.084))
-		c.draw_polygon(PackedVector2Array([b.position,Vector2(q.x,b.position.y),q,p]),PackedColorArray([Color(ink,0),Color(ink,0),Color(ink,0.12),Color(ink,0.12)]))
-	c.draw_line(p,q,accent,2.8 if on else 1.6,true)
-	for pt: Vector2 in [p,q]:
-		c.draw_line(pt,pt-Vector2(0,8 if on else 4),accent,2.2,true)
-	if on: flare(c,Vector2(v.x,q.y),6.2,GOLD)
+		c.draw_polygon(PackedVector2Array([b.position,Vector2(q.x,b.position.y),q,p]),PackedColorArray([Color(ink,0),Color(ink,0),Color(ink,0.15),Color(ink,0.15)]))
+	c.draw_line(p,q,ink if on or over else LINE,3.4 if on else 1.6,true)
+	if on:
+		var point := Vector2(b.get_center().x,q.y)
+		c.draw_colored_polygon(PackedVector2Array([point-Vector2(7,0),point+Vector2(7,0),point+Vector2(0,7)]),ink)
 
 static func label(c: CanvasItem,p: Vector2,body: String,sz: int,color: Color,w := -1.0,align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
 	L.draw(c,FONT,p,body,align,w,sz,color)
 
-# A cool silver face for the one focused primary action. Motion belongs
-# to the bevel, leaving both the label and a long saved score unobstructed.
-static func launch(c: CanvasItem,b: Rect2,time: float,saved: bool) -> void:
+# The same amber release lever used on the title and in port.
+static func launch(c: CanvasItem,b: Rect2,time: float,saved: bool,focused := false) -> void:
 	var p := b.position
-	var end := b.end
-	var face := Color("adcbd9")
-	var tail := Color("639db5")
-	glow(c,b.get_center(),Vector2(b.size.x*0.75,b.size.y*1.46),Color("a1e5fa21"))
-	c.draw_polygon(outline(b,17),PackedColorArray([Color("d5eaf3"),Color("89c8d8"),tail,tail,face,Color("d0e4ef")]))
-	frame(c,b,Color("d6f5ff"),17,1.8)
-	c.draw_line(p+Vector2(18,3),Vector2(end.x-3,p.y+3),Color(WHITE,0.59),2,true)
-	c.draw_line(Vector2(p.x+2,end.y-3),end-Vector2(18,3),Color(INK,0.31),2,true)
-	var y := b.get_center().y
-	if not saved:
-		for i in 4:
-			var a := Vector2(end.x-112-i*15,p.y+4)
-			var d := Vector2(-47,b.size.y-8)
-			c.draw_colored_polygon(PackedVector2Array([a,a+Vector2(7,0),a+d+Vector2(7,0),a+d]),Color(INK,0.055+0.021*i))
-	var t := fposmod(time*0.29,1.0)
-	var edge := Vector2(lerpf(p.x+62,end.x-46,t),p.y+2)
-	c.draw_line(edge-Vector2(39,0),edge+Vector2(39,0),Color(WHITE,sin(PI*t)*0.75),2.6,true)
-	for i in 3:
-		chevron(c,Vector2(end.x-33-i*15,y),12,Color(INK,1.0-i*0.25),4.0)
+	var e := b.end
+	var q := Vector2(e.x,p.y)
+	var base := Vector2(p.x,e.y)
+	var width := minf(b.size.x*0.14,b.size.y*0.36)
+	var end := Vector2(width,0)
+	var gap := Vector2(12,0)
+	var edge := Color("ffcf82")
+	var metal := Color("ee993b")
+	c.draw_polygon(PackedVector2Array([p,q-gap,e-end-gap,base]),PackedColorArray([edge,GOLD,metal,Color("ffb54b")]))
+	c.draw_polygon(PackedVector2Array([q-gap*0.55,q,e-end,e-end-gap*0.55]),PackedColorArray([edge,GOLD,metal,GOLD]))
+	c.draw_line(p,q-gap,Color("ffe5b5"),2.0,true)
+	c.draw_line(base,e-end-gap,Color("b7772d"),2.3,true)
+	if focused:
+		c.draw_line(p,base,WHITE,5.0,true)
+		c.draw_line(p,q-gap,WHITE,3.3,true)
+		c.draw_line(base,e-end-gap,WHITE,2.7,true)
+	var tip := Vector2(e.x-(43 if focused else 49)+2.0*sin(time*4.0),b.get_center().y)
+	chevron(c,tip,10,INK,3.7)
+	if not saved: chevron(c,tip-Vector2(14,0),10,Color(INK,0.72),3.7)

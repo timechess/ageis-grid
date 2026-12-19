@@ -5,18 +5,28 @@ const L := preload("res://src/ui/FlightText.gd")
 const P := preload("res://src/build/Pacts.gd")
 const DATA := preload("res://src/build/Modules.gd").DATA
 const PART := ["武器","引擎","护盾","核心","货舱"]
+# Only these effects need a specific pair. All fitted modules can occupy any slot.
+const EFFECT_SLOT := {2:2,12:0,41:1}
 const Stock := preload("ShopStock.gd")
 const TRANSFER := Stock.TRANSFER
 const OWN_ACTIVE := -4
 const PARTNER_ACTIVE := -5
 const OWN_MINOR := -6
 const PARTNER_MINOR := -7
+const SHIELD_ACTIVE := -8
+const PAIR_ACTIVE := -9
 const COST := [0,4,7,9,11,13,0]
 const CARGO_PACTS := [P.LUCK,P.PAY,P.SHARE]
 const DIRECTED := [21,28,59,73,82]
 var p := P.new()
 var wave := 0
 var run_id := ""
+var cooperative := false
+var difficulty := Voyage.HARD
+var lane := {}
+var bounty := 0
+var waiting: Array[Dictionary] = []
+var unpacking := false
 var schedule := []
 var burden := preload("Ordeals.gd").new()
 var fitting := false
@@ -76,9 +86,6 @@ var opening := PackedInt32Array()
 var changes := []
 var before := {}
 var berth := {}
-var rerolls := 0
-var pin := -1
-var discovery_rank := 0
 
 func _init() -> void:
 	for i in 18: slots.append({})
@@ -165,6 +172,10 @@ func tags(i: int) -> Array:
 		if t not in all and not excluded_major(t): all.append(t)
 	return all
 
+# Honor changes faction totals only. A partner must carry the actual badge.
+func belongs(i: int,t: int) -> bool:
+	return t in tags(i)
+
 func partner(n: int) -> int:
 	if not has(n) or owners[n]>=8: return -1
 	var other: int = owners[n]^1
@@ -198,21 +209,35 @@ func stack_targets(n: int) -> Array:
 		var also: int = DATA[n].get("also",-1)
 		if also>=0 and also!=single and not excluded_major(also): return [single,also]
 		return [single]
-	var slot: int = partner(n) if rule in [PARTNER_ACTIVE,PARTNER_MINOR] else owners[n]
+	var candidates: Array
+	if rule==SHIELD_ACTIVE:
+		candidates = group(2,true)+group(2,false)
+	elif rule==PAIR_ACTIVE:
+		candidates = tags(owners[n])+tags(partner(n))
+	else:
+		candidates = tags(partner(n) if rule in [PARTNER_ACTIVE,PARTNER_MINOR] else owners[n])
 	var result := []
-	for t: int in tags(slot):
+	for t: int in candidates:
+		if t in result: continue
 		if t in [P.SEAT,P.SOLO] or not p.active(t) or excluded_major(t): continue
 		if rule in [OWN_MINOR,PARTNER_MINOR] and t<6: continue
 		result.append(t)
+	# A transfer can join Focus and Volley on Chronos. Never feed all three
+	# multiplicative damage sources from the same event.
+	if P.AIM in result and P.VOLLEY in result: result.erase(P.TIME)
 	return result
 
 func stack_target(n: int) -> int:
 	var targets := stack_targets(n)
 	return targets[0] if targets.size() else -1
 
-func stack_value(n: int) -> int:
+func stack_value(n: int,t := -1) -> int:
 	var card_data: Dictionary = DATA[n]
-	return int(card_data.get("elite_amount",card_data.amount+1)) if quality(n)==2 else int(card_data.amount)
+	var elite := quality(n)==2
+	if n==61 and t>=6: return 7 if elite else 4
+	var value := int(card_data.get("elite_amount",card_data.amount+1)) if elite else int(card_data.amount)
+	if n==3 and belongs(partner(n),P.TIME): value += 1
+	return value
 
 func subset(a: Array, big: bool) -> Array:
 	return a.filter(func(t: int) -> bool: return (t<6)==big)
@@ -234,51 +259,85 @@ func active_minor(a: Array) -> Array:
 func rebuild() -> void:
 	owners.clear()
 	p.pieces.fill(0)
-	p.extension_ticks = 0
+	p.honor_mask = 0x3f
 	p.promoted = -1
 	var counted := {}
 	for i in 18:
 		var n := at(i)
 		if not n or n in blocked: continue
-		if i<8 or DATA[n].cargo:
+		# An order saved before Recast became an instant purchase is still redeemable.
+		if i<8 or DATA[n].cargo or n==28:
 			if not has(n) or (slots[i].elite and not slots[owners[n]].elite and (i<8 or owners[n]>=8)):
 				owners[n] = i
 	for i in 18:
 		var n := at(i)
 		if not n or n in blocked or (i<8 and owners.get(n,-1)!=i): continue
-		for t: int in tags(i):
+		var actual := tags(i)
+		for t: int in actual:
 			if i>=8 and t not in CARGO_PACTS: continue
 			var key := 20*n+t
 			if counted.has(key): continue
 			counted[key] = true
 			p.pieces[t] += 1
-	if where(56,3) and partner(56)>=0:
-		p.extension_ticks = (120 if quality(56)==2 else 90)*mini(3,subset(tags(partner(56)),false).size())
-	p.cone_rank = quality(20) if has(20) else 0
+	p.bridge_rank = quality(56) if has(56) else 0
 	p.shard_rank = quality(63) if has(63) else 0
-	p.prism = (2.2 if quality(12)==2 else 1.85) if where(12,0) and p.active(P.FOLD) and P.FOLD in tags(partner(12)) else 1.0
 	p.lens_rank = quality(55) if has(55) else 0
+	p.fuse_rank = quality(128) if has(128) else 0
+	p.ember_rank = quality(129) if has(129) else 0
 	p.spark_cost = (45 if quality(72)==2 else 60) if has(72) else 0
 	p.compile_stats()
 
-# Printed single-faction awards can bank layers. Multi-faction awards
-# snapshot the currently active recipients, including permanent transfers.
-func award(n: int, times := 1) -> void:
-	if endless or fitting or not has(n) or times<=0 or not DATA[n].has("target"): return
-	var count := mini(times,DATA[n].cap-int(uses.get(n,0)))
-	if count<=0: return
-	var targets := stack_targets(n)
-	if targets.is_empty(): return
+# Passives read only the equipped partner. Repeats reuse a successful event,
+# never dispatch a second launch or simulate a purchase.
+func bonus_triggers(n: int) -> int:
+	if not has(n): return 0
+	var other := at(partner(n))
+	if DATA[n].get("when","")=="launch": return quality(124) if other==124 else 0
+	if other==125 and DATA[n].has("target") and not DATA[n].has("when"):
+		return mini(quality(125),1) if n==117 else quality(125)
+	return 0
+
+func trigger_limit(n: int) -> int:
+	if DATA[n].has("elite_cap") and quality(n)==2: return DATA[n].elite_cap
+	return DATA[n].cap+bonus_triggers(n)
+
+func _grant(n: int, targets: Array, value: int) -> void:
 	var gift := p.gift_layers() if p.active(P.SHARE) else 0
-	uses[n] = int(uses.get(n,0))+count
 	for t: int in targets:
 		var prior := p.layers[t]
 		var extra := gift if not shared.has(t) else 0
-		p.grant(t,stack_value(n)*count+extra,true)
+		p.grant(t,value+extra,true)
 		if p.layers[t]>prior:
 			shared[t] = true
 			gains[n] = int(gains.get(n,0))+p.layers[t]-prior
 	p.compile_stats()
+
+func award(n: int, times := 1) -> void:
+	if endless or fitting or not has(n) or times<=0 or not DATA[n].has("target"): return
+	var count := mini(times,trigger_limit(n)-int(uses.get(n,0)))
+	if count<=0: return
+	var targets := stack_targets(n)
+	if targets.is_empty(): return
+	uses[n] = int(uses.get(n,0))+count
+	if n==61:
+		for t: int in targets: _grant(n,[t],stack_value(n,t)*count)
+	else: _grant(n,targets,stack_value(n)*count)
+
+func _obtain(n: int, elite: bool, times := 1) -> void:
+	if endless or fitting or not n or n in blocked or DATA[n].get("when","")!="obtain": return
+	var t: int = DATA[n].target
+	if excluded_major(t): return
+	var value: int = DATA[n].elite_amount if elite else DATA[n].amount
+	uses[n] = int(uses.get(n,0))+times
+	_grant(n,[t],value*times)
+
+func _arrive() -> void:
+	award(61)
+	var slot := partner(123)
+	if slot>=0: _obtain(at(slot),slots[slot].elite,quality(123))
+
+func _launch(n: int, count := 1) -> void:
+	if count>0 and has(n): award(n,count+bonus_triggers(n))
 
 func tick(n: int, interval: float, amount := 1.0, key := "") -> bool:
 	# Combat counters (e.g. interception volleys) still run. Do not allocate
@@ -291,40 +350,38 @@ func tick(n: int, interval: float, amount := 1.0, key := "") -> bool:
 
 # Purchases spend the one-port allowance first.
 func temporary_balance() -> int:
-	return maxi(0,int(income.get("苦难奖励",0))-spent)
+	return maxi(0,int(income.get("编队赏金" if cooperative else "苦难奖励",0))-spent)
 
 func deposit_balance() -> int:
 	return p.funds-temporary_balance()
 
-func can_deposit() -> bool:
-	return wave<15 and has(13) and deposit_balance()>=2
+func deposits() -> int:
+	return mini(deposit_balance()>>1,trigger_limit(13)) if wave<15 and has(13) else 0
 
-static func shipyard_count(leftover: int) -> int:
-	return mini(DATA[118].cap,leftover>>1)
+func shipyard_count(leftover: int) -> int:
+	return mini(trigger_limit(118),leftover>>1)
 
 func settle() -> void:
 	var start_layers := p.layers.duplicate()
 	var balance := p.funds
-	var deposit := can_deposit()
+	var deposit := deposits()
 	var minors := 0
 	for t in range(6,18):
 		if p.active(t): minors += 1
-	award(83,minors>>1)
-	if has(3) and P.TIME in tags(partner(3)): award(3)
-	if where(16,0) and P.AIM in tags(partner(16)): award(16)
+	_launch(83,minors>>1)
+	_launch(3)
 	var cargo := {}
 	for i in range(8,18):
 		if at(i): cargo[at(i)] = true
-	if cargo.size()>=2: award(22)
-	award(61,active_minor(group(0)).size())
+	if cargo.size()>=2: _launch(22)
+	_launch(37)
+	var elite_parts := 0
 	for part in 4:
-		var majors := group(part,true)
-		if majors.size()>=2: award(37)
-		if slots[part*2].get("elite",false) or slots[part*2+1].get("elite",false): award(62)
-	if deposit:
-		saved = 2
-		saved_bonus = quality(13)
-	# Snapshot the recipient after the other launch awards. Both payments
+		if slots[part*2].get("elite",false) or slots[part*2+1].get("elite",false): elite_parts += 1
+	_launch(62,elite_parts)
+	saved = 2*deposit
+	saved_bonus = quality(13)*deposit
+	# Snapshot the recipient after the other launch awards. All payments
 	# must go to this one pact even if the first changes which one is lowest.
 	yard_target = stack_target(118)
 	var previous := int(gains.get(118,0))
@@ -342,6 +399,8 @@ func reset_battle() -> void:
 	uses = before.uses.duplicate()
 	gains = before.gains.duplicate()
 	progress.clear()
+	# A checkpoint can predate a change to printed badges or passives.
+	rebuild()
 
 # Include future ranks, and cards already on the shelf which a reroll can
 # return. A minor ban never removes a badge from a surviving chassis.
@@ -353,18 +412,21 @@ func faction_stock(t: int) -> Array:
 			by_tier[DATA[n].tier-1].append(n)
 	return by_tier
 
-func sample_cards(count: int, rank := 0, part := -1, include: Array = [], exclude: Array = [], shelf := false) -> Array:
-	return Stock.draw(eligible_cards(rank,part,include,exclude,shelf),pool,stock_rng,count)
+func sample_cards(count: int, rank := 0, include: Array = [], exclude: Array = []) -> Array:
+	return Stock.draw(eligible_cards(rank,include,exclude),pool,stock_rng,count)
+
+# The Star Chart offers stock for sale, including instant modules.
+func shop_draw(count: int) -> Array:
+	return Stock.draw(eligible_cards(0,[],[],true),pool,stock_rng,count)
 
 # Inspections may enumerate stock, but never advance the shop's random stream.
-func eligible_cards(rank := 0, part := -1, include: Array = [], exclude: Array = [], shelf := false) -> Array:
+func eligible_cards(rank := 0, include: Array = [], exclude: Array = [], shelf := false) -> Array:
 	var candidates := []
 	for n in range(1,DATA.size()):
 		var d: Dictionary = DATA[n]
 		if n in blocked or pool[n]<=0 or n in exclude: continue
 		if d.get("instant",false) and not shelf: continue
 		if (rank and d.tier!=rank) or (not rank and d.tier>tier): continue
-		if part>=0 and d.part!=part: continue
 		if include.size() and common(available_tags(n),include).is_empty(): continue
 		candidates.append(n)
 	return candidates
@@ -375,8 +437,7 @@ func refill(manual: bool, paid := false) -> void:
 	echoes.clear()
 	frequency.clear()
 	_return_stock(manual)
-	var copy_order := recast_stock() if manual else 0
-	var queue := stock_queue(copy_order) if manual else []
+	var queue := stock_queue() if manual else []
 	var priority := _reserve_priority(paid,queue)
 	var fresh := []
 	for j in offers.size():
@@ -385,15 +446,10 @@ func refill(manual: bool, paid := false) -> void:
 		if chosen: receipts[j] = 82
 		if not chosen and queue.size():
 			chosen = queue.pop_front()
-			if chosen==copy_order:
-				receipts[j] = 28
-				consume(28)
-				copy_order = 0
-			else:
-				receipts[j] = 9
-				orders.erase(chosen)
+			receipts[j] = 9
+			orders.erase(chosen)
 		if not chosen:
-			var options := sample_cards(1,0,-1,[],[],true)
+			var options := shop_draw(1)
 			if options.is_empty(): continue
 			chosen = options[0]
 		pool[chosen] -= 1
@@ -401,9 +457,8 @@ func refill(manual: bool, paid := false) -> void:
 		label_offer(j)
 		fresh.append(chosen)
 	frozen = false
-	if manual:
-		rolls += 1
-		_reward_refresh(fresh)
+	if manual: rolls += 1
+	if fresh.size(): _reward_refresh(fresh,manual)
 
 func _return_stock(manual: bool) -> void:
 	# A berth mark pins the offer itself, including its badge and discount.
@@ -431,8 +486,7 @@ func toggle_mark(j: int) -> void:
 		keep.append(j)
 	note = ""
 
-# Dispatch is a port action. The weapon-slot restriction belongs to the
-# item being copied, never to the order itself. All choices are opt-in.
+# Legacy Recast orders and active dispatch items share the same port menu.
 func can_assign(n: int) -> bool:
 	# Joint Order can be redirected for the next visit even after its last use.
 	return not locked_port() and (has(n) if n==73 and wave<15 else eligible_economy(n))
@@ -444,11 +498,7 @@ func dispatch_targets(n: int) -> Array:
 		21:
 			for j in offers.size():
 				if offers[j]: result.append(j)
-		28:
-			for i in (8 if quality(28)==2 else 2):
-				var id := at(i)
-				if id and id!=28 and id not in blocked and not slots[i].elite and DATA[id].tier<=tier:
-					result.append(i)
+		28: return recast_targets()
 		59:
 			for i in range(8,18):
 				if not trade_candidates(i).is_empty(): result.append(i)
@@ -459,23 +509,48 @@ func dispatch_targets(n: int) -> Array:
 	return result
 
 func dispatch(n: int, target: int) -> void:
-	if n not in [28,73,82] or not can_assign(n): return
+	if n not in [73,82] or not can_assign(n): return
 	if config.get(n)==target: config.erase(n)
 	elif target in dispatch_targets(n): config[n] = target
 	else: return
 	note = ""
 
-func recast_stock() -> int:
-	var src: int = config.get(28,-1)
-	if src<0 or src not in dispatch_targets(28): return 0
-	var id := at(src)
-	return id if pool[id]>0 else 0
+# Recast is bought only after selecting an original. Older voyages may
+# still have a physical order in the hold. Redeem it without a second fee.
+func recast_targets() -> Array:
+	var result := []
+	if locked_port() or not pending.is_empty(): return result
+	for i in slots.size():
+		var n := at(i)
+		if n and not slots[i].elite and n not in blocked and not DATA[n].get("instant",false):
+			result.append(i)
+	return result
+
+func recast(j: int,i: int) -> bool:
+	if i not in recast_targets(): return false
+	var n := at(i)
+	if j>=0:
+		if j>=offers.size() or offers[j]!=28: return false
+		if space()<8 and normals(n).size()<2:
+			note = "货舱已满。装配或出售插件后可继续购买。"
+			return false
+		var paid := price(j)
+		if not pay(paid): return false
+		take_offer(j,paid)
+	else:
+		if not has(28): return false
+		consume(28)
+	# A copy does not require a matching module in the stockpile.
+	var from_stock: bool = pool[n]>0
+	if from_stock: pool[n] -= 1
+	acquire(n,0,-1,from_stock)
+	return true
 
 # Work out the exact reservations that fit before rolling for Relic Hunt.
 # Missing stock or an overfull shelf delays a Manifest instead of erasing it.
-func stock_queue(copy_order: int) -> Array:
+func stock_queue() -> Array:
 	var room := offers.count(0)
-	var queue := [copy_order] if copy_order and room else []
+	var queue := []
 	for n: int in orders:
 		if queue.size()>=room: break
 		if n not in blocked and pool.get(n,0)>queue.count(n): queue.append(n)
@@ -489,26 +564,27 @@ func _reserve_priority(paid: bool,queue: Array) -> Array:
 	if paid and eligible_economy(82) and config.has(82):
 		var tag: int = config[82]
 		if tag in dispatch_targets(82):
-			priority = sample_cards(priority_room(queue),tier,-1,[tag],queue)
+			priority = sample_cards(priority_room(queue),tier,[tag],queue)
 			if not priority.is_empty(): consume(82)
 	return priority
 
-func _reward_refresh(fresh: Array) -> void:
+func _reward_refresh(fresh: Array,manual := true) -> void:
 	var held := {}
 	for i in 18:
 		if at(i): held[at(i)] = true
-	var incoming := {}
 	for n: int in fresh:
-		if held.has(n): echoes[n] = true
-		var rank: int = DATA[n].tier
-		incoming[rank] = int(incoming.get(rank,0))+1
-	var total := {}
+		if manual and held.has(n): echoes[n] = true
+	if not echoes.is_empty(): award(36)
+	_check_frequency()
+
+func _check_frequency() -> void:
+	frequency.clear()
+	var seen := {}
 	for n: int in offers:
 		if not n: continue
-		var rank: int = DATA[n].tier
-		total[rank] = int(total.get(rank,0))+1
-		if total[rank]>=3 and incoming.get(rank,0)>=2: frequency[rank] = true
-	if not echoes.is_empty(): award(36)
+		var models: Dictionary = seen.get_or_add(DATA[n].tier,{})
+		models[n] = true
+		if models.size()>=3: frequency[DATA[n].tier] = true
 	if not frequency.is_empty(): award(58)
 
 func credit(reason: String, amount: int) -> void:
@@ -518,14 +594,15 @@ func credit(reason: String, amount: int) -> void:
 
 func earnings() -> int:
 	var total := p.funds+spent
-	for key: String in ["拨款","本金","出售","苦难奖励"]: total -= int(income.get(key,0))
+	for key: String in ["拨款","本金","出售","苦难奖励","编队赏金"]: total -= int(income.get(key,0))
 	return maxi(0,total)
 
 func base_pay() -> int:
+	if cooperative: return preload("res://src/coop/Routes.gd").PAY[wave]
 	return mini(10,3+wave)
 
 func eligible_economy(n: int) -> bool:
-	return has(n) and int(uses.get(n,0))<DATA[n].cap
+	return has(n) and (n in [28,42] or int(uses.get(n,0))<trigger_limit(n))
 
 func cash(n: int, amount: int) -> void:
 	uses[n] = int(uses.get(n,0))+1
@@ -551,7 +628,8 @@ func enter() -> void:
 	wave += 1
 	if schedule.is_empty(): schedule = Voyage.draw_bosses(fleet_rng)
 	var head := str(schedule[Voyage.BOSS.find(wave)]) if wave in Voyage.BOSS else ""
-	voyage = Voyage.new(wave,fleet_rng,head,burden)
+	if cooperative: difficulty = Voyage.HARD
+	voyage = Voyage.new(wave,fleet_rng,head,burden,0,0,lane,difficulty)
 	uses.clear()
 	shared.clear()
 	progress.clear()
@@ -563,7 +641,8 @@ func enter() -> void:
 	p.pay_this_wave = 0
 	if p.funds>0: income["分红"] = p.funds
 	credit("拨款",base_pay())
-	credit("苦难奖励",burden.collect_funds())
+	if cooperative: credit("编队赏金",bounty)
+	else: credit("苦难奖励",burden.collect_funds())
 	credit("本金",saved)
 	credit("利息",saved_bonus)
 	saved = 0
@@ -576,9 +655,44 @@ func enter() -> void:
 	upgraded = false
 	if wave>1: cost = maxi(0,cost-1)
 	rebuild()
+	_arrive()
 	refill(false)
 	if full(2) and has(8): cash(8,quality(8))
 	note = ""
+
+# Keep chosen rewards separate from the hold until they fit. A full hold
+# never replaces equipment or fires a pickup effect for an unclaimed card.
+func can_receive(n: int) -> bool:
+	return space()>=8 or normals(n).size()>=2
+
+func reward(n: int,from_stock := true) -> void:
+	if from_stock: pool[n] -= 1
+	waiting.append({"id":n,"stock":from_stock})
+	unpack()
+
+func unpack() -> void:
+	if unpacking or waiting.is_empty(): return
+	unpacking = true
+	var i := 0
+	while i<waiting.size():
+		var n: int = waiting[i].id
+		if can_receive(n):
+			var item: Dictionary = waiting.pop_at(i)
+			acquire(n,0,space(),item.stock)
+			# A triple can make room for an earlier reward.
+			i = 0
+		else: i += 1
+	unpacking = false
+
+func expire_rewards() -> void:
+	for item in waiting:
+		if item.stock: pool[item.id] += 1
+	waiting.clear()
+
+func finish_orders() -> void:
+	if not cooperative: return
+	while not pending.is_empty():
+		if not back_from_trade(): choose(0)
 
 func pay(price: int) -> bool:
 	if locked_port(): return false
@@ -608,6 +722,7 @@ func refresh() -> void:
 			uses[7] = int(uses.get(7,0))+1
 			p.free += 1
 	refill(true,paid)
+	unpack()
 	# Receipts and order badges are drawn on the actual goods and modules.
 	note = ""
 
@@ -617,12 +732,14 @@ func upgrade() -> void:
 	tier += 1
 	cost = COST[tier]
 	upgraded = true
+	var prior := offers.size()
 	while offers.size()<4+int(tier>=3)+int(tier>=5):
-		var a := sample_cards(1,0,-1,[],[],true)
+		var a := shop_draw(1)
 		if a.is_empty(): break
 		offers.append(a[0])
 		label_offer(offers.size()-1)
 		pool[a[0]] -= 1
+	if offers.size()>prior: _check_frequency()
 	note = ""
 
 func base_price(n: int) -> int:
@@ -640,8 +757,8 @@ func price(j: int) -> int:
 
 func quoted(n: int, discount := 0) -> int:
 	var cost_ := maxi(1,base_price(n)-discount)
-	if DATA[n].part==1 and where(50,1) and eligible_economy(50):
-		cost_ = maxi(1,cost_-1-quality(50))
+	if eligible_economy(50):
+		cost_ = maxi(1,cost_-quality(50))
 	return cost_
 
 func normals(n: int) -> Array:
@@ -659,10 +776,10 @@ func space() -> int:
 # A consumed item releases its stock but is never a sale. In particular
 # it must not pay a resale bonus or trigger any sale-driven layer awards.
 func consume(n: int) -> void:
-	if locked_port(): return
+	if locked_port() and n!=42: return
 	if not has(n) or not DATA[n].get("consume",false): return
 	var i: int = owners[n]
-	pool[n] += 3 if slots[i].elite else 1
+	pool[n] += stock_count(i)
 	unbind(i,false,true)
 	slots[i] = {}
 	uses[n] = int(uses.get(n,0))+1
@@ -671,8 +788,8 @@ func consume(n: int) -> void:
 func take_offer(j: int, paid: int) -> void:
 	var n := offers[j]
 	if paid<shelf_price(j):
-		uses[50] = 1
-		progress["50:saved"] = shelf_price(j)-paid
+		uses[50] = int(uses.get(50,0))+1
+		progress["50:saved"] = int(progress.get("50:saved",0))+shelf_price(j)-paid
 	refunds += base_price(n)-paid
 	discounts.erase(j)
 	receipts.erase(j)
@@ -719,6 +836,9 @@ func buy(j: int) -> void:
 	if j<0 or j>=offers.size(): return
 	var n := offers[j]
 	if not n or n in blocked or pending.size(): return
+	if n==28:
+		note = "请选择要复制的普通插件"
+		return
 	if n==TRANSFER:
 		note = "请先选择转职目标"
 		return
@@ -733,10 +853,7 @@ func buy(j: int) -> void:
 		return
 	var options := []
 	if instant:
-		if n==4:
-			options = sample_cards(2,tier,0)
-			if options.is_empty(): options = sample_cards(2,0,0)
-		else: options = sample_cards(3)
+		options = shop_draw(2) if n==4 else sample_cards(3)
 		if options.is_empty():
 			note = "没有符合条件的候选"
 			return
@@ -747,15 +864,22 @@ func buy(j: int) -> void:
 		pending.append({"type":n,"slot":j,"choices":options,"left":1})
 	else: acquire(n,paid,dest)
 
-func acquire(n: int, paid: int, dest: int, _trigger := false) -> void:
+# Shared gifts and copies made without available stock never replenish a
+# personal shop. Merged elites remember how many originals came from it.
+func stock_count(i: int) -> int:
+	return slots[i].get("stock",3 if slots[i].elite else 1)
+
+func acquire(n: int, paid: int, dest: int, from_stock := true) -> void:
 	if n in blocked or DATA[n].get("instant",false): return
 	var a := normals(n)
 	var merge := a.size()>=2
 	var target := dest if dest>=0 and not at(dest) else space()
 	var added := []
+	var copies := int(from_stock)
 	if merge:
 		target = a[0]
 		for k: int in [a[0],a[1]]:
+			copies += stock_count(k)
 			for t: int in slots[k].get("added",[]):
 				if t not in added: added.append(t)
 		unbind(a[1],true)
@@ -763,34 +887,24 @@ func acquire(n: int, paid: int, dest: int, _trigger := false) -> void:
 	if target<0: return
 	unbind(target,merge)
 	slots[target] = card(n,merge,paid)
+	if copies<(3 if merge else 1): slots[target].stock = copies
 	if added.size(): slots[target].added = added
 	rebuild()
+	_obtain(n,merge)
 	if merge:
 		triples += 1
 		note = ""
-		discovery_rank = quality(42) if eligible_economy(42) else 0
-		rerolls = discovery_rank
-		pin = -1
-		discover()
+		discover(n!=42)
+	unpack()
 
-func discover() -> void:
-	var rank := mini(6,tier+1)
-	var a := [pin] if pin>0 else []
-	a.append_array(sample_cards(3-a.size(),rank,-1,[],a))
-	if a.size(): pending.append({"type":0,"choices":a,"left":1})
-
-func reroll_discovery() -> void:
-	if pending.is_empty() or pending[0].type!=0 or rerolls<=0: return
-	if rerolls==discovery_rank:
-		if not eligible_economy(42): return
+func discover(can_expand := true) -> void:
+	var choices := sample_cards(3,mini(6,tier+1))
+	if choices.is_empty(): return
+	var picks := 1
+	if can_expand and has(42) and choices.size()>1:
+		picks += quality(42)
 		consume(42)
-	var at_index: int = pending[0].choices.find(pin)
-	pending.pop_front()
-	rerolls -= 1
-	discover()
-	if at_index>0 and not pending.is_empty() and pending[0].choices.size()>at_index:
-		pending[0].choices.remove_at(0)
-		pending[0].choices.insert(at_index,pin)
+	pending.append({"type":0,"choices":choices,"left":mini(picks,choices.size())})
 
 # A cradle cannot take an elite or itself. Eligibility and preview use
 # the same unweighted pool, without advancing the shop generator.
@@ -803,7 +917,7 @@ func trade_candidates(i: int) -> Array:
 	if source.is_empty(): return []
 	var tags_needed := [source[0]] if source[0]<6 else source
 	var n := at(i)
-	return eligible_cards(mini(6,DATA[n].tier+1),-1,tags_needed,[n])
+	return eligible_cards(mini(6,DATA[n].tier+1),tags_needed,[n])
 
 func trade(i: int) -> void:
 	if locked_port() or not pending.is_empty() or not eligible_economy(59): return
@@ -815,6 +929,7 @@ func trade(i: int) -> void:
 	sample.state = stock_rng.state
 	var choices := Stock.draw(candidates,pool,sample,quality(59))
 	pending.append({"type":59,"slot":i,"choices":choices,"left":1,"after_trade":sample.state})
+	if quality(59)==1: choose(0)
 
 func back_from_trade() -> bool:
 	if pending.is_empty() or pending.front().type!=59: return false
@@ -822,6 +937,7 @@ func back_from_trade() -> bool:
 	return true
 
 func choose(j: int) -> void:
+	if pending.is_empty() or j<0 or j>=pending[0].choices.size(): return
 	var task: Dictionary = pending.front()
 	var n: int = task.choices[j]
 	task.choices.remove_at(j)
@@ -830,8 +946,7 @@ func choose(j: int) -> void:
 	match int(task.type):
 		0:
 			if pool[n]<=0: return
-			pool[n] -= 1
-			acquire(n,0,-1,false)
+			reward(n)
 		4:
 			var index: int = task.get("slot",-1)
 			if index<0: index = offers.find(0)
@@ -839,6 +954,7 @@ func choose(j: int) -> void:
 				replace_offer(index,n)
 				discounts[index] = 1
 				receipts[index] = 4
+				_check_frequency()
 			else: note = "无可替换商品"
 		9: orders.append(n)
 		59:
@@ -846,10 +962,10 @@ func choose(j: int) -> void:
 			stock_rng.state = task.get("after_trade",stock_rng.state)
 			consume(59)
 			unbind(k)
-			pool[at(k)] += 1
+			pool[at(k)] += stock_count(k)
 			pool[n] -= 1
 			slots[k] = {}
-			acquire(n,0,k,false)
+			acquire(n,0,k)
 
 func replace_offer(j: int, n: int) -> void:
 	if n in blocked or pool[n]<=0: return
@@ -862,9 +978,6 @@ func replace_offer(j: int, n: int) -> void:
 
 # Preserve dispatch orders when unrelated equipment moves.
 func unbind(i: int, merging := false, spent_order := false) -> void:
-	# A promoted order keeps its target. A promoted original is no longer
-	# a standard module and can never be copied by Recast.
-	if i==config.get(28,-1): config.erase(28)
 	var n := at(i)
 	if merging or n not in [21,28,73,82] or owners.get(n,-1)!=i: return
 	if not spent_order:
@@ -878,20 +991,17 @@ func unbind(i: int, merging := false, spent_order := false) -> void:
 func exchange(i: int, j: int) -> void:
 	if endless or not burden.choices.is_empty(): return
 	if i==j: return
-	var copy: int = config.get(28,-1)
 	var temp := slots[i]
 	slots[i] = slots[j]
 	slots[j] = temp
 	rebuild()
+	unpack()
 	note = ""
-	# Follow the actual original through temporary refits, even in cargo.
-	if copy in [i,j]: config[28] = i if copy==j else j
 
 func sale_sources(i: int) -> Dictionary:
 	var items := {}
-	if eligible_economy(14) and where(14,2) and i==(owners[14]^1) and at(i)!=14:
-		items[14] = quality(14)+1
-	if at(i)!=26 and eligible_economy(26): items[26] = quality(26)
+	if at(i)!=14 and eligible_economy(14) and belongs(i,P.RAM): items[14] = 2
+	if at(i)!=26 and eligible_economy(26): items[26] = 1
 	return items
 
 func sale_bonus(i: int) -> int:
@@ -913,13 +1023,15 @@ func sell(i: int) -> void:
 	for item: int in sources: cash(item,sources[item])
 	if n!=70 and DATA[n].tier>=3: award(70)
 	credit("出售",resale(i))
-	pool[n] += 3 if slots[i].elite else 1
+	pool[n] += stock_count(i)
 	unbind(i)
 	slots[i] = {}
 	rebuild()
+	unpack()
 	note = ""
 
 func leave() -> void:
+	expire_rewards()
 	if locked_port(): return
 	# Only these values may be mutated by settlement or combat. Keep the
 	# same stocked goods, bans, upgrade state, pending orders and formation.
@@ -974,10 +1086,10 @@ const STYLE := ["now","points","rank","peak","best","last","recent","counts","no
 	"last_block","last_graze","grazes","last_attack","last_drift","dash_echo","chain","bank","guards"]
 const EFFECTS := ["now","cooldown","pulse_age","pulse_ignitions",
 	"after_impact","outer","until","at_limit",
-	"low","depleted","below_half","was_hot","hot_peak","cooling","last_drift","wrapped",
+	"low","depleted","below_half","hot_peak","cooling","last_drift","wrapped",
 	"first_block","dial_mode","streak","block_dir"]
 const TRIGGERS := ["actions","owed","due","receipts",
-	"cooldown","reserve","pressure_at","pressure_end","pulse_id","rebound_until"]
+	"cooldown","deferred"]
 
 func capture_resources(ship: Variant, duel: Variant) -> void:
 	transition = {"armor":duel.armor,"shield":duel.shield,"fuel":ship.fuel,
@@ -1010,10 +1122,10 @@ func seal() -> bool:
 	progress.clear()
 	gains.clear()
 	uses.clear()
-	voyage = Voyage.new(15,fleet_rng,"",burden,1,0)
+	voyage = Voyage.new(15,fleet_rng,"",burden,1,0,{},difficulty)
 	return true
 
 func next_challenge(index: int) -> bool:
 	if not endless or transition.is_empty() or not burden.accept_endless(self,index): return false
-	voyage = Voyage.new(15,fleet_rng,"",burden,voyage.endless+1,ledger.extra_bosses)
+	voyage = Voyage.new(15,fleet_rng,"",burden,voyage.endless+1,ledger.extra_bosses,{},difficulty)
 	return true

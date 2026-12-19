@@ -22,7 +22,9 @@ func inventory(r: Run) -> bool:
 		if n: used[n] = int(used.get(n,0))+1
 	for i in r.slots.size():
 		var n := r.at(i)
-		if n: used[n] = int(used.get(n,0))+(3 if r.slots[i].elite else 1)
+		if n: used[n] = int(used.get(n,0))+r.stock_count(i)
+	for prize in r.waiting:
+		if prize.stock: used[prize.id] = int(used.get(prize.id,0))+1
 	for n in range(1,r.DATA.size()):
 		var want := 0 if n in r.blocked else Run.Stock.supply(n)
 		if r.pool[n]<0 or want!=r.pool[n]+int(used.get(n,0)): return false
@@ -75,22 +77,23 @@ func market_items(elite: bool) -> void:
 	list_offer(r,1,78)
 	var paid := r.price(1)
 	r.buy(1)
-	check(paid==maxi(1,4-int(elite)-1-q) and r.uses.has(50),"50 is consumed only for an actual cut")
+	check(paid==maxi(1,4-int(elite)-q) and r.uses.has(50),"50 is consumed only for an actual cut")
 	r.refresh()
 	check(r.discounts.is_empty() and inventory(r),"21 no discount after reroll")
 	r = port_with({8:42,9:1,10:1},3,false)
 	list_offer(r,2,1)
 	r.buy(2)
-	check(r.pending[0].type==0 and r.rerolls==1 and inventory(r),"42 operates from cargo")
+	check(r.pending[0].type==0 and r.pending[0].left==2 and not r.has(42) and inventory(r),"42 opens two claims and is consumed")
+	var initial: Array = r.pending[0].choices.duplicate()
 	r.choose(0)
-	check(inventory(r),"a discovery removes only its chosen stock")
+	check(r.pending[0].choices==initial.slice(1) and r.pending[0].left==1 and inventory(r),"a claim removes only its chosen item")
+	r.choose(1)
+	check(not r.pending.size() and r.normals(initial[0]).size()==1 and r.normals(initial[2]).size()==1 and inventory(r),"42 may select any two distinct cards")
 	for i in 3:
 		list_offer(r,0,85)
 		r.buy(0)
-	check(r.triples==2 and r.rerolls==1 and r.has(42),"passing on a redraw keeps it for a later triple")
-	r.reroll_discovery()
+	check(r.triples==2 and r.pending[0].left==1 and r.uses[42]==1,"42 does not repeat on the next discovery")
 	r.choose(0)
-	check(not r.has(42) and r.uses[42]==1 and inventory(r),"spending the redraw consumes it once")
 	r = port_with({8:59,9:1,10:62},5,elite)
 	var desk := lab.flow.dock
 	desk.r = r
@@ -102,14 +105,16 @@ func market_items(elite: bool) -> void:
 		r.rebuild()
 	var prior_rng := r.stock_rng.state
 	desk.execute("trade 9")
-	var ids: Array = r.pending[0].choices
-	desk.execute("reselect")
-	check(r.pending.is_empty() and r.stock_rng.state==prior_rng and r.at(9)==1 and r.has(59),"59 back returns to source without a purchase or new draw")
-	desk.execute("trade 9")
-	check(r.pending[0].choices==ids,"59 repeated previews give the same candidates")
-	check(ids.size()==q,"59 regular or elite choice count")
-	for n: int in ids: check(r.DATA[n].tier==2 and P.HEAT in r.DATA[n].tags,"59 ranks up within the same major")
-	r.choose(0)
+	if elite:
+		var ids: Array = r.pending[0].choices.duplicate()
+		desk.execute("reselect")
+		check(r.pending.is_empty() and r.stock_rng.state==prior_rng and r.at(9)==1 and r.has(59),"59 back returns to source without a purchase or new draw")
+		desk.execute("trade 9")
+		check(r.pending[0].choices==ids and ids.size()==2,"elite 59 previews two stable candidates")
+		for n: int in ids: check(r.DATA[n].tier==2 and P.HEAT in r.DATA[n].tags,"59 ranks up within the same major")
+		r.choose(0)
+	else:
+		check(r.pending.is_empty() and r.DATA[r.at(9)].tier==2 and P.HEAT in r.printed(9),"normal 59 immediately exchanges within its major")
 	check(inventory(r) and not r.has(59) and r.uses.get(59,0)==1 and r.stock_rng.state!=prior_rng,"59 commits the draw and conserves inventory")
 	desk.execute("trade 9")
 	check(not r.pending.size(),"59 cannot trade twice")
@@ -127,8 +132,8 @@ func market_items(elite: bool) -> void:
 	check(desk.options.is_empty() and r.pending.is_empty() and r.has(59) and r.stock_rng.state==before_trade,"59 omits out-of-stock targets without consuming or rolling")
 	r.pool[80] = copies
 	desk.execute("trade 9")
-	check(r.pending[0].choices==[80],"59 sixth tier has only the other major model")
-	r.choose(0)
+	if elite: r.choose(0)
+	check(r.at(9)==80,"59 sixth tier has only the other major model")
 	check(inventory(r),"59 at the cap conserves stock")
 	r = port_with({0:1,1:19,2:92,8:82},6,elite)
 	r.dispatch(82,P.HEAT)
@@ -203,15 +208,17 @@ func triggers(elite: bool) -> void:
 	equip([6,79,94],elite)
 	d.shield = 0
 	fx.recovery()
+	var skin := p.shield*(0.3 if elite else 0.2)
+	check(is_equal_approx(fx.outer,skin),"94 grants a percentage of maximum shield even on a single large hit")
 	d.shield = 0.49*p.shield
 	fx.recovery()
 	check(not run.uses.has(79),"79 below half does not pay")
 	d.shield = 0.50*p.shield
 	fx.recovery()
-	check(run.uses[79]==1 and not fx.outer and not run.uses.has(6),"79 pays at half")
+	check(run.uses[79]==1 and is_equal_approx(fx.outer,skin) and not run.uses.has(6),"79 pays at half")
 	d.shield = 0.80*p.shield
 	fx.recovery()
-	check(fx.outer==(30 if elite else 20) and not run.uses.has(6),"94 triggers before full")
+	check(is_equal_approx(fx.outer,skin) and not run.uses.has(6),"94 cannot stack while regenerating")
 	d.shield = 0.90*p.shield
 	fx.recovery()
 	fx.recovery()
@@ -221,10 +228,10 @@ func triggers(elite: bool) -> void:
 	p.immune = 0.0
 	d.protected_ticks = 0
 	d.hurt(6,d.Kind.FIELD,R)
-	check(d.shield==(10 if elite else 6) and fx.depleted,"25 shield refund preserves the brief break")
+	check(d.shield==0 and fx.depleted,"25 clears bullets without reversing a shield break")
 	d.shield = 0.9*p.shield
 	fx.recovery()
-	check(run.uses.get(79,0)==1 and run.uses.get(6,0)==1 and fx.outer>0,"79, 6 and 94 recover through same-frame refunds")
+	check(run.uses.get(79,0)==1 and run.uses.get(6,0)==1 and fx.outer>0,"79, 6 and 94 recover through regeneration")
 	equip([79],elite)
 	d.shield = 0
 	fx.paid(1,true)
@@ -236,24 +243,17 @@ func triggers(elite: bool) -> void:
 	p.layers[P.FOLD] = 200
 	p.compile_stats()
 	d.shield = p.shield*0.5
-	s.shot = true
-	for i in 59:
-		fx.guns.clock(true,true)
-		jump(1)
+	check(fx.fire(Z,R,false,true,false,10.0).has("moon"),"51 activates immediately with shield")
 	d.shield = 0
-	fx.guns.clock(true,true)
-	check(not fx.fire(Z,R,false,true,false,10.0).has("moon") and fx.guns.moon.size()==59,"51 last shield does not charge")
+	var zero: Dictionary = fx.fire(Z,R,false,false,false,10.0)
 	d.shield = 0.01
-	jump(1)
-	fx.guns.clock(true,true)
 	var charged: Dictionary = fx.fire(Z,R,false,true,false,10.0)
-	check(is_equal_approx(charged.moon,p.attached*(1.45 if elite else 0.85)),"51 counts effective precision thresholds")
+	check(is_equal_approx(charged.moon,p.attached*(1.18 if elite else 0.77)),"51 linearly scales with active precision")
 	d.shield = 0
 	jump(60)
-	check(not fx.fire(Z,R,false,false,false,10.0).has("moon"),"51 unshielded volley loses the bonus without pausing its clock")
-	jump(180)
+	check(is_equal_approx(zero.moon,charged.moon) and is_equal_approx(fx.fire(Z,R,false,false,false,10.0).moon,zero.moon),"51 full bonus at zero shield")
 	d.shield = 5
-	check(not fx.fire(Z,R,false,true,false,10.0).has("moon") and not fx.ready(51),"51 cooldown starts when the window closes")
+	check(fx.fire(Z,R,false,true,false,10.0).has("moon"),"51 remains stable on shield recovery")
 	equip([109],elite)
 	d.pulse = 120
 	fx.pulse(false)
@@ -286,10 +286,12 @@ func triggers(elite: bool) -> void:
 	var ray := roundi(p.shot(false,false)*(1.2 if elite else 0.8))
 	check(a.hp==3000-ray and b.hp==3000-ray,"101 firing releases a single beam through both ships")
 	check(segment.hp==1000 and pod.hp==1000 and bell.hp==1000-ray,"101 no overlapping hull damage, free-standing objects still take damage")
-	fx.heat.primed = true
-	shot = fx.fire(Z,R,false,true,false,10)
+	p.pieces[P.HEAT] = 3
+	p.compile_stats()
+	run.progress["107:"] = 9.0
+	shot = fx.fire(Z,R,false,true,true,10)
 	fx.part_hit(segment,0,point,shot)
-	var burst := roundi(maxf(10.0,p.shot(false,true))*(1.95 if elite else 1.30))
+	var burst := roundi(10*(6.75 if elite else 4.5))
 	check(a.hp==3000-ray-burst and b.hp==3000-ray and segment.hp==1000,"107 part releases one blast, not one per hitbox")
 	a.guard = 1
 	fx.blast(point,115,10,"48f8cd")
@@ -310,14 +312,20 @@ func triggers(elite: bool) -> void:
 func dispatch_checks() -> void:
 	const Forecast := preload("res://src/ui/DockForecast.gd")
 	var r := port_with({0:1,1:19,2:3,3:16,4:6,5:23,6:2,7:5,8:72},6,false)
-	check("差 1 件" in Forecast.spark_preview(r,false) and "过载每炮" in Forecast.refit(r,8,7) and "差 1 件" in Forecast.refit(r,8,0),"72 shows the current gap and accounts for the replaced badge")
-	r = port_with({0:36,1:58,6:21,8:1},3,false)
+	var fitted := Forecast.preview(r)
+	fitted.exchange(8,7)
+	check("差 1 件" in Forecast.spark_preview(r,false) and "过载每炮" in Forecast.mode(fitted,72),"72 gives a detailed forecast in the dossier")
+	check("赤线重工  2 → 3" in Forecast.refit(r,8,7) and "过载每炮" not in Forecast.refit(r,8,7) and "差 1 件" not in Forecast.refit(r,8,0),"refit preview only shows badge changes")
+	r = port_with({0:58,6:21,8:1,9:36},3,false)
 	r.slots[8].elite = true
+	r.uses.clear()
+	r.frequency.clear()
 	r.offers.assign([1,1,1,19])
 	r._reward_refresh([19,1])
-	check(r.uses.get(36)==1 and not r.uses.has(58),"36 matches elite cargo, 58 rejects two retained copies")
-	r._reward_refresh([1,1,19])
-	check(r.uses[36]==2 and r.uses[58]==1,"two new cards plus one retained, once per shelf")
+	check(r.uses.get(36)==1 and not r.uses.has(58),"36 matches elite cargo independently of purchase highlights, 58 rejects duplicates")
+	r.offers.assign([1,2,3,19])
+	r._reward_refresh([1,2])
+	check(r.uses[36]==2 and r.uses.get(58)==1,"three distinct on-tier models including a retained one")
 	r = port_with({0:28,1:85,6:21,7:56},3,false)
 	var seed_before := r.stock_rng.state
 	var offers := r.offers.duplicate()
@@ -342,46 +350,44 @@ func dispatch_checks() -> void:
 	desk.r = r
 	desk.execute("offer 1")
 	desk.execute("offer 1")
-	check(desk.selected==8 and r.has(28),"28 purchased after reroll opens cargo actions")
-	desk.execute("config 28")
-	check(desk.options.size()==1 and desk.options.front()[1]=="set 0","28 offers just eligible weapon slots")
-	desk.execute("set 0")
-	r.exchange(0,1)
-	check(r.config.get(28)==1,"28 follows the source instead of the old slot")
-	r.leave()
-	r.enter()
-	check(r.has(28) and r.config.get(28)==1,"arrival preserves an unfilled order and its original")
-	r.p.free = 1
-	check("复铸" in Forecast.roll_hint(r),"a free reroll can deliver Recast")
-	desk.execute("roll")
-	check(not r.has(28) and r.offers[0]==85 and r.receipts[0]==28 and r.note.is_empty() and inventory(r),"28 filled on a later free roll")
-	desk.execute("offer 0")
-	desk.execute("offer 0")
-	check(r.slots[1].elite and r.pending.front().type==0 and inventory(r),"28 supplies a purchasable third copy")
-	r = port_with({0:85,2:1,8:28},3,false)
-	r.dispatch(28,0)
-	r.exchange(0,2)
-	r.refresh()
-	check(r.has(28) and r.config.get(28)==2 and 28 not in r.receipts.values(),"28 pauses while refitting, without copying the replacement")
-	r.exchange(2,0)
-	check(r.config.get(28)==0 and r.recast_stock()==85,"28 returns with its original")
-	r.dispatch(28,0)
-	check(not r.config.has(28),"28 deselection")
-	r = port_with({0:28,1:85,6:21},3,false)
-	r.refresh()
-	check(r.has(21) and r.has(28) and inventory(r),"unconfigured orders survive unused")
+	check(r.offers[1]==28 and not r.has(28) and desk.options.size()==3,"recast waits for confirmation before charging")
+	check(r.recast_targets()==[0,2,9],"28 lists both fitted and stored normal copies")
+	var fee := r.price(1)
+	var balance := r.p.funds
+	desk.execute("recast 0")
+	check(r.slots[0].elite and r.pending.front().type==0 and inventory(r),"28 copies a fitted model and immediately triggers a triple")
+	check(r.p.funds==balance-fee and not r.offers[1] and not r.has(28),"28 costs exactly the displayed price")
+	r.choose(0)
+	list_offer(r,1,28)
+	check(not r.recast(1,0) and r.offers[1]==28,"elite models cannot be copied")
+	r = port_with({0:85,9:1},4,false)
+	list_offer(r,0,28)
+	check(r.recast(0,9) and r.normals(1).size()==2 and inventory(r),"a stored model can be copied")
+	r = port_with({0:85,2:1,8:28},4,false)
+	balance = r.p.funds
+	check(r.recast(-1,2) and r.normals(1).size()==2 and r.p.funds==balance and not r.has(28) and inventory(r),"a legacy order can be redeemed without a second fee")
+	r = port_with({0:85,9:85},4,false)
+	var remaining: int = r.pool[85]
+	r.reward(85,false)
+	check(r.slots[0].elite and r.stock_count(0)==2 and inventory(r),"a shared prize can complete a mixed-stock triple")
+	r.choose(0)
+	r.sell(0)
+	check(r.pool[85]==remaining+2 and inventory(r),"selling a mixed elite returns only personal originals")
+	r = port_with({8:59},4,false)
+	r.reward(1,false)
+	remaining = r.pool[1]
+	r.trade(9)
+	check(r.pool[1]==remaining and inventory(r),"trading a crew gift cannot add stock")
 	r = port_with({8:42,9:1,10:1},5,false)
 	r.slots[8].elite = true
 	r.pool[42] -= 2
 	list_offer(r,0,1)
 	r.buy(0)
-	check(r.rerolls==2 and r.has(42) and inventory(r),"elite 42 is not consumed for merely seeing a discovery")
-	r.pin = r.pending[0].choices[2]
-	r.reroll_discovery()
-	check(not r.has(42) and r.rerolls==1 and r.pending[0].choices[2]==r.pin and inventory(r),"elite 42 consumes once, retaining its pin and second redraw")
-	r.reroll_discovery()
-	r.choose(0)
-	check(r.rerolls==0 and r.uses[42]==1 and inventory(r),"elite 42 has no duplicate payment")
+	check(r.pending[0].left==3 and not r.has(42) and inventory(r),"elite 42 allows all three cards")
+	var gifts: Array = r.pending[0].choices.duplicate()
+	for j in 3: r.choose(0)
+	check(r.pending.is_empty() and r.uses[42]==1 and inventory(r),"elite 42 consumes exactly one item")
+	for n: int in gifts: check(r.normals(n).size()==1,"elite discovery grants all three different models")
 	r = port_with({8:59,9:1},5,false)
 	r.trade(8)
 	check(r.has(59) and r.pending.is_empty() and inventory(r),"59 survives a refused target")
@@ -393,10 +399,10 @@ func dispatch_checks() -> void:
 	check(not r.uses.has(54),"no eligible partner faction does not spend a trigger")
 	r = port_with({0:46,1:1,2:85,3:7,4:13,5:22},4,false)
 	r.award(46,9)
-	check(r.gains[46]==26 and r.uses[46]==3 and r.p.layers[P.HEAT]==13 and r.p.layers[P.VOLLEY]==13,"one trigger per event, first research bonus per recipient")
+	check(r.gains[46]==20 and r.uses[46]==3 and r.p.layers[P.HEAT]==10 and r.p.layers[P.VOLLEY]==10,"one trigger per event, first research bonus per recipient")
 	r = port_with({0:37,1:85,2:16,3:1,4:83},4,false)
 	r.leave()
-	check(r.p.layers[P.AIM]==4 and not r.p.layers[P.HEAT],"37 only feeds partner minor once per mixed pair")
+	check(r.p.layers[P.AIM]==5 and not r.p.layers[P.HEAT],"37 only feeds partner minor once per mixed pair")
 	r = port_with({0:46,1:85,2:1,3:103},4,false)
 	r.p.layers[P.HEAT] = 998
 	r.p.layers[P.VOLLEY] = 998
@@ -470,7 +476,7 @@ func transfers() -> void:
 	r.p.funds = 4
 	check(r.transfer(0,0) and r.p.active(P.WAVE),"121 recomputes pieces immediately")
 	r.award(46)
-	check(r.p.layers[P.WAVE]==5 and r.p.layers[P.HEAT]==5 and not r.p.layers[P.VOLLEY],"121 added minor participates in multi-target growth")
+	check(r.p.layers[P.WAVE]==4 and r.p.layers[P.HEAT]==4 and not r.p.layers[P.VOLLEY],"121 added minor participates in multi-target growth")
 	r.leave()
 	check(r.refit() and r.p.active(P.WAVE) and not r.offers[0] and inventory(r),"refitting cannot refund a committed transfer")
 
@@ -541,33 +547,30 @@ func audit_samples() -> void:
 func live_guides() -> void:
 	equip([24,106])
 	d.shield = 0
-	check(flight.range_hint(),"range guide equipped")
-	s.pos = R*320
-	hit(b,R*40.01)
-	check(not run.progress.has("24:") and flight.eligible(106) and flight.ranged_until<0,"609.99 never gives a far hit")
-	hit(b,R*40)
-	check(is_equal_approx(run.progress["24:"],1.0) and d.shield==8 and flight.ranged_until>lab.tick,"610 uses actual muzzle, not current ship")
-	hit(b,R*40)
-	hit(b,R*40)
-	check(p.layers[P.AIM]==1 and d.shield==8,"ranged award and recovery cooldown stay independent")
-	var picked := d.picked
-	check(is_equal_approx(lab.sight_distance(Z,R*900),400-a.radius-3) and d.picked==picked,"range guide stops on front hull and leaves targeting untouched")
-	equip([24])
-	run.award(24,4)
-	check(not flight.range_hint(),"no unusable guide after cap")
+	hit(b)
+	hit(b)
+	hit(a)
+	check(not p.layers[P.AIM],"24 switches targets without keeping the previous hits")
+	hit(a)
+	fx.miss()
+	hit(a)
+	hit(a)
+	check(not p.layers[P.AIM],"24 resets on a miss")
+	hit(a)
+	check(p.layers[P.AIM]==1 and d.shield==0,"24 counts three consecutive hits at any range")
 	equip([30,51,12,6,79,24])
 	d.shield = 0
 	for i in 10: hit(a)
 	check(not p.layers[P.FOLD],"zero-shield hits cannot advance 30")
 	d.shield = 0.1
 	for i in 5: hit(a)
-	check(p.layers[P.FOLD]==3 and p.advanced(P.FOLD),"30 advances in the free low-shield band")
+	check(p.layers[P.FOLD]==4 and p.advanced(P.FOLD),"30 advances in the free low-shield band")
 	var prior := d.shield
 	s.salvo.assign([10.0])
 	var cost := d.fire_cost(s)
 	s.shot = true
 	fx.guns.clock(true,true)
-	check(cost==0 and d.shield==prior and fx.guns.moon.size()==1,"51 cycles with free Fold shots below half")
+	check(cost==0 and d.shield==prior and fx.fire(Z,R,false,true,false,10.0).has("moon"),"51 works with free Fold shots below half")
 	equip([46,1,19,15])
 	var dock := lab.flow.dock
 	dock.r = run

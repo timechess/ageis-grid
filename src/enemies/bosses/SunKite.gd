@@ -15,7 +15,7 @@ var apex := Z
 const SPLIT := 81
 
 func configure(d: Variant) -> void:
-	thresholds = [0.54]
+	thresholds.assign(Stats.PHASES[core.k])
 	titles = ["掠日","双重折光"]
 	color = Color("5fe8dc")
 	core.p = arena*Vector2(0.47,-0.32)

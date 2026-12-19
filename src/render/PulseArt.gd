@@ -18,22 +18,20 @@ static func draw(c: Node2D,fx: Variant) -> void:
 	var n := aim.orthogonal()
 	var now: int = fx.now
 	var exhaust: Vector2 = -ship.heading
-	if now<fx.wheel_at+90:
+	if now<fx.wheel_at+28:
 		var progress := clampf((now-fx.wheel_at)/22.0,0,1)
-		for i in (2 if fx.wheel_double else 1):
-			var side := -1 if i else 1
-			var center := pos+exhaust*78+exhaust.orthogonal()*(side*13.0 if fx.wheel_double else 0.0)
-			var ink := PEARL.lerp(Color(STEEL,0.55),progress)
-			c.draw_arc(center,12,0,TAU,16,DEEP,5,true)
-			c.draw_arc(center,12,0,TAU,16,ink,2,true)
-			for j in 6:
-				var v := exhaust.rotated(side*(TAU*progress+j*TAU/6))
-				c.draw_line(center+v*6,center+v*15,ink,2.6,true)
-			if progress<1.0: Mark.gem(c,center.lerp(pos+exhaust*34,progress),exhaust,WHITE,6.2)
+		var center := pos+exhaust*78
+		var ink := PEARL.lerp(Color(STEEL,0.55),progress)
+		c.draw_arc(center,12,0,TAU,16,DEEP,5,true)
+		c.draw_arc(center,12,0,TAU,16,ink,2,true)
+		for j in 6:
+			var v := exhaust.rotated(TAU*progress+j*TAU/6)
+			c.draw_line(center+v*6,center+v*15,ink,2.6,true)
+		if progress<1.0: Mark.gem(c,center.lerp(pos+exhaust*34,progress),exhaust,WHITE,6.2)
 	for i: int in fx.pulse_ignitions:
 		var v := exhaust.rotated((i-(fx.pulse_ignitions-1)*0.5)*0.44)
 		Face.plate(c,pos+v*55,pos+v*86,8,PEARL)
-	if ship.bridge_discount:
+	if ship.bridge_active:
 		var slide := smoothstep(0,12,now-fx.bridge_at)
 		for side: int in [-1,1]:
 			var root := pos+exhaust.orthogonal()*27.0*side
@@ -42,12 +40,7 @@ static func draw(c: Node2D,fx: Variant) -> void:
 				Mark.cut(c,root+exhaust*41,root+exhaust*145,PEARL,3.6)
 	if fx.dial_mode and fx.pulse_age<=240:
 		var t: float = 1.0-fx.pulse_age/240.0
-		if fx.dial_mode==fx.Dial.PRESSURE:
-			for side: int in [-1,1]:
-				var arm := aim.rotated(side*(0.08+0.68*t))
-				Face.plate(c,pos+aim*33+n*side*10,pos+arm*85+n*side*10,6.5,PEARL,true)
-		else:
-			Mark.cut(c,pos+aim*42,pos+aim.rotated(1.1*t-0.55)*75,PEARL)
+		Mark.cut(c,pos+aim*42,pos+aim.rotated(1.1*t-0.55)*75,PEARL)
 	for u: Variant in fx.dials:
 		var left: int = fx.dials[u].end-now
 		if left<=0 or u.hp<=0: continue
@@ -73,15 +66,6 @@ static func draw(c: Node2D,fx: Variant) -> void:
 		for side: int in [-1,1]:
 			var tip := pos+n*side*86
 			c.draw_polyline(PackedVector2Array([tip-aim*11,tip+n*side*7,tip+aim*11]),PEARL,2.8,true)
-	if f.reserve and f.eligible(76):
-		for i in 5:
-			var v := exhaust.rotated((i-2)*0.23)
-			var k := clampf(f.reserve/60.0-i,0,1)
-			var middle := pos+v*(87-10*k)
-			var h := v.orthogonal()*7
-			var bow := PackedVector2Array([pos+v*77-h,middle,pos+v*77+h])
-			c.draw_polyline(bow,Color(STEEL,0.75),2.4,true)
-			if k>0: Mark.cut(c,pos+v*77-h,pos+v*77+h*(2*k-1),WHITE,3.0)
 	if f.sand:
 		var ink := ICE if fx.lab.duel.pulse>0 else PEARL
 		var lifetime: float = (f.sand_end-now)/f.level(115,240,300)
@@ -94,18 +78,6 @@ static func draw(c: Node2D,fx: Variant) -> void:
 		var x := y.orthogonal()
 		c.draw_polyline(PackedVector2Array([sand+y*7+x*6,sand+y*7-x*6,sand-y*7+x*6,sand-y*7-x*6,sand+y*7+x*6]),ink,2.1,true)
 		c.draw_circle(sand+y*(4 if fx.lab.duel.pulse else -4),2.6,WHITE)
-	if now<f.ring_until:
-		var gap := smoothstep(0,16,f.ring_until-now)
-		var ready: bool = now>=f.reflect_at
-		for i: int in f.petals:
-			var a := now*0.012+TAU*i/4
-			var v := Vector2.from_angle(a)
-			var q := pos+v*152
-			c.draw_arc(pos,152,a-0.64,a+0.64,22,Color(GOLD,gap*(0.85 if ready else 0.35)),2.2,true)
-			if ready:
-				for side: int in [-1,1]:
-					Face.plate(c,pos+v.rotated(side*0.39)*152,q+v*6,5.4,Color(GOLD,gap))
-				Mark.gem(c,q,v,WHITE,8.2)
 	if now<f.bubble_until:
 		var fade := smoothstep(0,16,f.bubble_until-now)
 		var radius: float = f.BUBBLE_RADIUS
@@ -164,14 +136,14 @@ static func ray(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 		52:
 			lance(c,a,b,v,ink,alpha,f.radius>0,steady)
 		75:
-			Weapon.beam(c,a,b,ink,alpha,steady)
-			var edge := b-a
-			for side: int in [-1,1]:
-				var h := v.orthogonal()*side
-				var from := a+h*11
-				var to := b-edge*0.13
-				if not steady: c.draw_line(from,to,Color(ink,alpha*0.7),2,true)
-				Face.plate(c,b+h*34-v*24,b-h*5,5,Color(GOLD,alpha))
+			var radius: float = f.radius*(1.0-pow(alpha,3))
+			c.draw_arc(a,radius,0,TAU,88,Color(GOLD,alpha*0.3),15,true)
+			c.draw_arc(a,radius,0,TAU,88,Color(WHITE,alpha),2.8,true)
+			for i in 12:
+				var angle := i*TAU/12
+				c.draw_arc(a,radius*0.88,angle+0.07,angle+0.43,10,ink,4.2,true)
+				var axis := Vector2.from_angle(angle)
+				Mark.cut(c,a+axis*radius*0.78,a+axis*radius,ink,3.7)
 		76:
 			var center := a.lerp(b,1-alpha)
 			c.draw_arc(center,24+f.radius*(1-alpha),v.angle()-0.86,v.angle()+0.86,20,ink,3.4,true)
@@ -188,29 +160,10 @@ static func meter(c: Control,fx: Variant,o: Vector2,alpha: float) -> void:
 	var d: Variant = fx.lab.duel
 	var w := 312.0
 	var now: int = fx.now
-	if now-fx.wheel_at<23 and not d.pulse:
-		var to := o+Vector2(d.charge*w/100,0)
-		var a := clampf(1-(now-fx.wheel_at)/23.0,0,1)
-		c.draw_line(to-Vector2(fx.wheel_gain*w/100,0),to,Color(WHITE,a*alpha),4,true)
-	if d.pulse>0 and not d.sustaining_time:
-		if fx.dial_mode==fx.Dial.PRESSURE and fx.pulse_age<24:
-			var h := clampf(1.0-fx.pulse_age/24.0,0,1)
-			var to := o+Vector2((d.pulse+fx.pulse_age)*w/d.pulse_duration,0)
-			for i in 2:
-				var step := Vector2(w*60/d.pulse_duration,0)
-				var at := to+step*i*h+Vector2(0,11*(1-h))
-				c.draw_line(at,at+step*h*0.91,Color(PEARL,alpha*h),5,true)
-		if d.bridge_ticks<=0: return
-		var count := clampi(roundi(fx.p.extension_ticks/(120.0 if fx.r.quality(56)==2 else 90.0)),1,3)
-		var span: float = w*d.bridge_ticks/d.pulse_duration/count
-		for i in count:
-			var filled := clampf(float(d.pulse)*count/d.bridge_ticks-i,0,1)
-			if filled<=0.0: continue
-			var at := o+Vector2(span*i,8)
-			var end := at+Vector2(span*filled,0)
-			var tone := WHITE if fx.ship.bridge_discount else PEARL
-			c.draw_line(at,end,Color(tone,alpha),2.1,true)
-			c.draw_line(end,end+Vector2(0,-8),Color(WHITE,alpha*0.86),2.2,true)
+	if d.pulse>0 and fx.ship.bridge_active:
+		var edge := o+Vector2(w*minf(1.0,d.pulse/float(d.pulse_duration)),9)
+		c.draw_line(o+Vector2(0,9),edge,Color(ICE,alpha),2.4,true)
+		c.draw_line(edge,edge-Vector2(0,8),Color(WHITE,alpha),2.2,true)
 	elif now-fx.bridge_close<14:
 		var h := smoothstep(0,14,now-fx.bridge_close)
 		c.draw_line(o+Vector2(0,10-6*h),o+Vector2(w*d.charge/100.0,10-6*h),Color(PEARL,(1-h)*alpha),2,true)

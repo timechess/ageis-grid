@@ -12,6 +12,7 @@ const X := Vector2.RIGHT
 const Z := Vector2.ZERO
 var regalia := preload("Crown.gd").new()
 var core: Unit
+var part_basis := 0
 var phase := 1
 var deflect := 0
 var deflect_at := X
@@ -25,6 +26,7 @@ var action := ""
 var skill_tick := 0
 var windup := 0
 var length := 0
+var recovery := 0
 var sequence := 0
 var transition := 0
 var phase_field: Zone
@@ -55,7 +57,9 @@ var focus_point := Vector2.ZERO
 
 func start(d: Variant, body: Unit) -> void:
 	core = body
+	part_basis = d.voyage.part_basis if d.voyage and d.voyage.cooperative else core.cap
 	regalia.enabled = d.voyage!=null and d.voyage.enhanced
+	if regalia.enabled: regalia.next = d.voyage.interval(regalia.next)
 	core.cd = 999
 	radius = body.radius
 	arena = d.half_size
@@ -155,7 +159,7 @@ func signal_fx(d: Variant, key: String, p: Vector2, dir := X) -> void:
 const Stats := preload("res://src/enemies/EnemyStats.gd")
 func summon(d: Variant, key: String, p: Vector2, portion := 0.0) -> Unit:
 	if portion==0.0: portion = Stats.PART_SHARE[key]
-	var u: Unit = d.make(key,p,maxi(12,roundi(core.cap*portion)))
+	var u: Unit = d.make(key,p,maxi(12,roundi(part_basis*portion)))
 	u.owner = core
 	u.attack = d.attack(core)
 	u.solid = false
@@ -188,6 +192,7 @@ func interrupt(d: Variant, duration: int, at: Vector2) -> void:
 	d.protected_ticks = maxi(18,d.protected_ticks)
 	breaks += 1
 	skill_tick = length
+	recovery = 0
 	travel = Z
 	core.exposed = maxi(core.exposed,duration)
 	# A stagger cancels this boss's attack, not the independently
@@ -226,6 +231,7 @@ func change_phase(d: Variant) -> void:
 	sequence = 0
 	skill_tick = 0
 	length = 0
+	recovery = 0
 	travel = Z
 	core.exposed = 0
 	core.guard = transition
@@ -285,7 +291,13 @@ func step(d: Variant, ship: Model) -> void:
 		open = lerpf(open,1.0,0.18)
 		return
 	if skill_tick>=length:
+		if recovery>0:
+			recovery -= 1
+			open = lerpf(open,0.0,opening_speed)
+			regalia.step(d,self,ship)
+			return
 		next_skill(d)
+		recovery = d.voyage.interval(length)-length if d.voyage else 0
 		d.cue_at("invoke",core.p)
 	skill_tick += 1
 	open = lerpf(open,1.0 if skill_tick<=windup else 0.0,opening_speed)
@@ -310,6 +322,11 @@ func resistance(u: Unit, kind: int, side: Vector2, derived: bool) -> float:
 
 func receive(d: Variant, u: Unit, amount: int) -> void:
 	if u.hp<=0 or amount<=0 or transition>0: return
+	if u==core and d.voyage and d.voyage.cooperative:
+		# Includes reflected damage, destruction of parts and deferred clock
+		# damage. Only the room can break a shell or finish this boss.
+		d.shared_damage = mini(u.hp,d.shared_damage+amount)
+		return
 	# Phase bars are separate shells. A ram, stacked burn or a single high
 	# damage volley may crack one shell, but cannot erase the next pattern.
 	if u==core and phase<=thresholds.size():

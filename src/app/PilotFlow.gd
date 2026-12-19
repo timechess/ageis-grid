@@ -43,6 +43,7 @@ var records := preload("res://src/ui/archive/ClearRecords.gd").new()
 var book := preload("res://src/ui/Handbook.gd").new()
 var desk := preload("res://src/training/TrainingDesk.gd").new()
 var dock := preload("res://src/ui/Dock.gd").new()
+var coop := preload("res://src/coop/CoopSession.gd").new()
 var updates := false
 const LogInlay := preload("res://src/ui/ModuleArt.gd")
 var log_art := LogInlay.new()
@@ -69,17 +70,21 @@ func _ready() -> void:
 		view.flow = self
 		add_child(view)
 		view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	coop.flow = self
+	add_child(coop)
+	coop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	settings.flow = self
 	add_child(settings)
 	settings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(gate)
 	gate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hero.scale = Vector2.ONE*6.15
+	hero.scale = Vector2.ONE*7.05
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	hero.rotation = 0.92
+	hero.rotation = 0.97
 
 func begin_voyage() -> void:
 	lab.campaign = preload("res://src/campaign/DockRun.gd").new()
+	lab.campaign.difficulty = lab.preferences.difficulty
 	lab.campaign.roll_bans()
 	session.start(lab.campaign)
 	hero.hide()
@@ -232,7 +237,7 @@ func _swap_hint() -> String:
 	return L.t("T    换双翼尾迹" if flame_example else "T    换彗尾焰流")
 
 func _process(dt: float) -> void:
-	if settings.visible: return
+	if settings.visible or coop.visible: return
 	if not lab.steady: clock += dt
 	if enemies.visible or records.visible or desk.visible or dock.visible or book.visible or bans.visible: return
 	if updates:
@@ -257,23 +262,23 @@ func _process(dt: float) -> void:
 		queue_redraw()
 
 func _hero_position() -> Vector2:
-	return Title.offset(size)+Vector2(1350,470+sin(clock*1.1)*8)
+	return Title.offset(size)+Vector2(1392,451+sin(clock*1.1)*8)
 
 const SETTINGS := 5
-const MENU_ORDER := [0,7,1,2,3,4,8,6,SETTINGS,9]
-const FRESH_ORDER := [0,1,2,3,4,8,6,SETTINGS,9]
+const MENU_ORDER := [0,7,1,2,3,4,8,6,SETTINGS,9,10]
+const FRESH_ORDER := [0,1,2,3,4,8,6,SETTINGS,9,10]
 
 func menu_order() -> Array:
 	var order := FRESH_ORDER if session.archive.progress.is_empty() else MENU_ORDER
 	# The browser owns the tab. Leave the last row to Settings.
-	return order.slice(0,-1) if OS.has_feature("web") else order
+	return order.slice(0,-2) if OS.has_feature("web") else order
 
 var option_focus := -1
 
 func _button_rect(i: int) -> Rect2:
 	if lab.menu:
 		var box := Title.button(size,i,MENU_ORDER.find(i),session.archive.progress.size()>0)
-		if OS.has_feature("web") and i==SETTINGS: box.size.x = 562
+		if OS.has_feature("web") and i==SETTINGS: box.size.x = Title.FULL
 		return box
 	return Rect2(size*0.5+Vector2(-330+342*i,109),Vector2(318,68))
 
@@ -311,15 +316,16 @@ func _options_input(event: InputEvent,key: int) -> bool:
 
 func _choose(i: int) -> void:
 	if lab.menu:
-		var to_menu := i in [2,3,4,6,7,8]
+		var to_menu := i in [2,3,4,6,7,8,10]
 		if i==0:
 			if session.archive.progress.size(): session.resume()
-			else: begin_voyage()
+			else: session.ask_sortie()
 		elif i==3: book.open(false)
 		elif i==4: show_enemies()
 		elif i==7: session.ask_new()
 		elif i==8: show_records()
 		elif i==9: lab._notification(NOTIFICATION_WM_CLOSE_REQUEST)
+		elif i==10: session.ask_sortie(true)
 		elif i==2: desk.open()
 		elif i==6:
 			updates = true
@@ -327,14 +333,16 @@ func _choose(i: int) -> void:
 			hero.hide()
 			queue_redraw()
 		elif i==SETTINGS: settings.open()
-		elif i==1: _start(1,true)
+		elif i==1:
+			session.acknowledge_lesson()
+			_start(1,true)
 		if to_menu: lab.audio.notify("ui_page")
 	elif voyage_complete():
 		if i==0: post_battle()
 		else: title()
 	elif exhausted():
 		title()
-		if i==1: begin_voyage()
+		if i==1: session.ask_sortie()
 	elif i==1:
 		if can_refit(): refit()
 		else: title()
@@ -351,20 +359,28 @@ func _choose(i: int) -> void:
 		if lab.demo: Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 static func menu_step(current: int,key: Key,saved: bool) -> int:
+	# The desktop co-op switch spans both columns directly below solo.
+	var web := OS.has_feature("web")
 	var ix := MENU_ORDER.find(current)
 	if ix<0: return 0
 	var side := ix%2
 	var row := ix>>1
+	if current==10:
+		if key==KEY_UP: return 0
+		return 2 if key==KEY_RIGHT else 1
 	if key in [KEY_UP,KEY_DOWN]:
+		if not web and ((row==0 and key==KEY_DOWN) or (row==1 and key==KEY_UP)): return 10
 		row = posmod(row+(-1 if key==KEY_UP else 1),5)
 		if row==0 and not saved: side = 0
 	elif row==0 and not saved:
-		return MENU_ORDER[3 if key==KEY_RIGHT else 2]
+		return 2 if key==KEY_RIGHT else 1
+	elif web and row==4: return 0
 	else: side = 1-side
-	if row==4 and OS.has_feature("web"): return SETTINGS
+	if row==4 and web: return SETTINGS
 	return MENU_ORDER[2*row+side]
 
 func handle(event: InputEvent) -> bool:
+	if coop.visible: return coop.handle(event)
 	if settings.visible:
 		settings.handle(event)
 		return true
@@ -615,7 +631,7 @@ func _button(i: int, text: String) -> void:
 
 func _title() -> void:
 	var p := _hero_position()
-	Title.astrolabe(self,p,clock)
+	Title.shipyard(self,clock)
 	Title.jets(self,p,Vector2.UP.rotated(hero.rotation),hero.scale.x,clock)
 	Title.brand(self)
 	var saved := session.archive.progress
@@ -634,7 +650,7 @@ func _title() -> void:
 	for i: int in menu_order():
 		Title.navigation(self,_button_rect(i),i,i==selected,clock,progress)
 	if session.archive.warning!="":
-		_label(Title.offset(size)+Vector2(214,1042),session.archive.warning,22,GOLD)
+		_label(Title.offset(size)+Vector2(137,1042),session.archive.warning,22,GOLD)
 
 func _caption() -> String:
 	match lab.lesson:
@@ -935,7 +951,7 @@ func _grade_text(end: Vector2,msg: String,pt: int,ink: Color) -> void:
 	_label(at,msg,pt,ink)
 
 func _draw() -> void:
-	if settings.visible: return
+	if settings.visible or coop.visible: return
 	if enemies.visible or records.visible or desk.visible or dock.visible or book.visible or bans.visible: return
 	if session.prompt!="":
 		session.draw_prompt()
@@ -978,8 +994,7 @@ func _draw() -> void:
 			return
 		var origin := size/2
 		var bounds := Rect2(origin-Vector2(412,207),Vector2(824,480 if lab.campaign else 438))
-		Chart.plate(self,bounds,Color("08192a"),Chart.LINE,22)
-		Chart.frame(self,bounds.grow(-7),Color(Chart.LINE,0.52),18)
+		Chart.console(self,bounds)
 		var accent := Chart.DIM
 		for side: int in [-1,1]:
 			var pt := origin+Vector2(side*180,-87)
@@ -1008,9 +1023,7 @@ func log_switch() -> Rect2:
 func patch_notes() -> void:
 	var origin := size/2-Vector2(754,465)
 	draw_rect(Rect2(Z,size),Color(INK,0.83))
-	Chart.plate(self,Rect2(origin,Vector2(1508,930)),Color("091a2b"),Chart.LINE,21,1.8)
-	Chart.glow(self,origin+Vector2(248,69),Vector2(351,92),Color("368fbe26"))
-	draw_rect(Rect2(origin+Vector2(0,28),Vector2(5,77)),Color("81cbd7"))
+	Chart.console(self,Rect2(origin,Vector2(1508,930)),122,Chart.GOLD)
 	_label(origin+Vector2(55,78),"版本更新日志",42,WHITE)
 	_label(origin+Vector2(364,75),L.fmt("V %s     /     %s",[NOTES[notes_page].version, NOTES[notes_page].title]),27,GREEN)
 	var switcher := log_switch()
@@ -1026,23 +1039,25 @@ func patch_notes() -> void:
 		var mark := origin+Vector2(953-i*31,68)
 		if i==notes_page: Chart.flare(self,mark,10,GOLD)
 		else: draw_circle(mark,4,Chart.LINE,true,-1,true)
-	var axis := origin+Vector2(109,203)
-	draw_line(axis,axis+Vector2(0,157*(sections.size()-1)),Color("54788c"),1.7,true)
+	var axis := origin+Vector2(132,275)
+	const STEP := 168
+	const LEFT := 238
+	const RIGHT := 800
+	coop.Art.compass(self,origin+Vector2(1126,526),clock,notes_page==0)
+	draw_line(axis,axis+Vector2(0,STEP*(sections.size()-1)),Color("54788c"),1.7,true)
 	for i in sections.size():
-		var y := 124+157*i
+		var y := 191+STEP*i
 		var code: int = NOTES[notes_page].icons[i]
 		var tags: Array = LogInlay.DATA[code].tags
-		var ink := LogInlay.primary(code,tags)
-		var p := axis+Vector2(0,157*i)
-		draw_line(origin+Vector2(209,y),origin+Vector2(1452,y),Color("234358"),1.5)
-		draw_line(origin+Vector2(209,y),origin+Vector2(305,y),Color(ink,0.56),2.0)
+		var ink := LogInlay.fleet(tags,LogInlay.NEUTRAL)
+		var p := axis+Vector2(0,STEP*i)
+		draw_line(origin+Vector2(LEFT,y),origin+Vector2(RIGHT,y),Color("234358"),1.5)
+		draw_line(origin+Vector2(LEFT,y),origin+Vector2(LEFT+96,y),Color(ink,0.56),2.0)
 		draw_circle(p,61,Color("061425"),true,-1,true)
 		draw_arc(p,59,0,TAU,64,Color(ink,0.40),1.5,true)
 		for s: int in [-1,1]:
 			draw_arc(p,62,s*PI*0.5-0.37,s*PI*0.5+0.37,16,ink,2.1,true)
 		Chart.glow(self,p,Vector2(111,93),Color(ink,0.19))
 		log_art.paint(self,Z,code,p,96,tags)
-		_label(origin+Vector2(209,y+47),"%02d"%(i+1),21,ink)
-		_label(origin+Vector2(264,y+49),sections[i][0],28,WHITE)
-		for j in 2:
-			_label(origin+Vector2(209,y+90+j*36),sections[i][j+1],22,MUTED,1240)
+		_label(origin+Vector2(LEFT,y+94),"%02d"%(i+1),23,ink)
+		_label(origin+Vector2(LEFT+62,y+96),sections[i],35,WHITE,RIGHT-LEFT-62)

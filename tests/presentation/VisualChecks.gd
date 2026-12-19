@@ -29,9 +29,11 @@ func keyboard() -> void:
 				var next := Flow.menu_step(current,key,saved)
 				check(next in order and current!=next,"focus remains on a visible entry")
 	check(Flow.menu_step(0,KEY_LEFT,false)==1 and Flow.menu_step(0,KEY_RIGHT,false)==2,"horizontal movement selects flight school or practice")
-	check(Flow.menu_step(0,KEY_DOWN,true)==1,"below continue")
-	check(Flow.menu_step(7,KEY_DOWN,true)==2,"below new voyage")
-	check(Flow.menu_step(2,KEY_UP,false)==0,"fresh primary spans both columns")
+	check(Flow.menu_step(0,KEY_DOWN,true)==10,"co-op directly below continue")
+	check(Flow.menu_step(7,KEY_DOWN,true)==10,"co-op directly below new voyage")
+	check(Flow.menu_step(2,KEY_UP,false)==10,"co-op spans both columns")
+	check(Flow.menu_step(10,KEY_UP,false)==0 and Flow.menu_step(10,KEY_DOWN,true)==1,"co-op between solo and flight school")
+	check(Flow.menu_step(10,KEY_RIGHT,true)==2,"co-op opens the practice column to the right")
 	check(Flow.menu_step(9,KEY_LEFT,true)==Flow.SETTINGS and Flow.menu_step(Flow.SETTINGS,KEY_RIGHT,false)==9,"settings immediately left of exit")
 
 # Shared vertices used to be checked once per adjacent triangle. Inspect each
@@ -204,28 +206,45 @@ func gauges() -> void:
 	mirror.free()
 
 func inlays() -> void:
-	var art := preload("res://src/ui/ModuleArt.gd").new()
-	art.tone = Color.WHITE
-	art.light = Color.WHITE
-	art.steel = Color.WHITE
+	const Art := preload("res://src/ui/ModuleArt.gd")
 	var seen := {}
-	for n in range(1,art.DATA.size()):
-		# Compare the central silhouette alone, independent of faction or part.
-		art.inlay(n)
-		var signature := hash(art.verts)
-		check(not art.idx.is_empty() and not seen.has(signature),"missing or reused module inlay %d"%n)
-		seen[signature] = n
-		check(art.verts.size()==art.coords.size() and art.verts.size()==art.colors.size(),"inlay vertex attributes")
-		var within := true
-		for v in art.verts:
-			if not v.is_finite() or maxf(absf(v.x),absf(v.y))>50:
-				within = false
-				break
-		check(within,"bounded module inlay %d"%n)
-		art.verts.clear()
-		art.coords.clear()
-		art.colors.clear()
-		art.idx.clear()
+	var frames := {}
+	var borders := {}
+	check(Art.Marks.Glyphs.FIGURES.size()==Art.DATA.size()-1,"one glyph per model")
+	for tier in range(1,7):
+		var frame := Art.Marks.raster(tier,100,true)
+		borders[tier] = frame
+		check(frame.get_pixel(50,50).a==0.0 and frame.get_used_rect().has_area(),"transparent frame %d"%tier)
+		var key := hash(frame.get_data())
+		check(not frames.has(key),"distinct frame %d"%tier)
+		frames[key] = true
+	for n in range(1,Art.DATA.size()):
+		var d: Dictionary = Art.DATA[n]
+		var major: Array = d.tags.filter(func(t: int) -> bool: return t<6)
+		check(Art.fleet(d.tags)==(Color.TRANSPARENT if major.is_empty() else Color(Art.TONES[major[0]])),"major-only backing %d"%n)
+		if not n in Art.Marks.Glyphs.FIGURES:
+			check(false,"missing glyph %d"%n)
+			continue
+		# Check the live proportions without faction colours or a tier border.
+		var glyph := Art.Marks.raster(n,86)
+		var bounds := glyph.get_used_rect()
+		var frame: Image = borders[d.tier]
+		var mask := PackedByteArray()
+		var separate := true
+		var area := 0
+		for y in 86:
+			for x in 86:
+				var ink := glyph.get_pixel(x,y).a>=0.5
+				mask.append(int(ink))
+				if ink:
+					area += 1
+					if frame.get_pixel(x+7,y+7).a>=0.5: separate = false
+		var key := hash(mask)
+		check(area>900 and area<4000 and Rect2i(1,1,84,84).encloses(bounds),"inset silhouette %d"%n)
+		check(separate,"tier trim leaves room for glyph %d"%n)
+		check(not seen.has(key),"distinct silhouette %d"%n)
+		seen[key] = n
+	check(Art.fleet([6,11,3])==Color(Art.TONES[3]),"transferred major overrides minor backing")
 
 func rail_forecast() -> void:
 	const Signals := preload("res://src/render/bosses/Signals.gd")
@@ -293,13 +312,17 @@ func language() -> void:
 		if format.search_all(original).map(token)!=format.search_all(translated).map(token) or translated.is_empty():
 			errors.append(original)
 	check(errors.is_empty(),"translation parameters: "+", ".join(errors))
+	const Files := preload("res://src/enemies/EnemyFiles.gd")
+	for key: String in Files.SKILLS:
+		var hint := L.t(Files.cue(key))
+		check(not cjk.search(hint) and Text.effect_lines(hint,356,22).size()<=2,"English dock tactic fits "+key)
+		for entry: Array in Files.SKILLS[key]:
+			check(not cjk.search(L.t(entry[0])+L.t(entry[1])),"English enemy details "+key+" "+entry[0])
 	check(L.CARDS.size()==L.DATA.size()-1,"one English entry per design")
-	check(Text.promotion(35)=="3s → 4s" and Text.promotion(6)=="3 → 5 stacks","elite previews keep their units")
-	check("shields" in Text.promotion(25) and "fuel" in Text.promotion(25),"distinguish simultaneous gains")
 	for i in range(1,L.DATA.size()):
 		var d: Dictionary = L.DATA[i]
-		var clean := Text.text_width(Text.promotion(i),21)<=532 and Text.text_width(Text.limits(d),21)<=352
-		for phrase: String in [L.t(d.name),L.brief(d),L.t(d.normal),L.t(d.elite),L.t(d.story),L.t(d.note),Text.promotion(i),Text.limits(d)]:
+		var clean := Text.text_width(Text.limits(d),21)<=352 and "→" not in L.t(d.elite)
+		for phrase: String in [L.t(d.name),L.brief(d),L.t(d.normal),L.t(d.elite),L.t(d.story),L.t(d.note),Text.limits(d)]:
 			if cjk.search(phrase): clean = false
 		var face := Text.face_lines(i,155)
 		for line: String in face.lines:

@@ -54,9 +54,9 @@ func offer(run: Variant) -> bool:
 	var active := []
 	for t: int in run.p.NAMES.size():
 		if run.p.active(t): active.append(t)
-	var candidates: Array = run.sample_cards(3,rank,-1,active) if not active.is_empty() else []
+	var candidates: Array = run.sample_cards(3,rank,active) if not active.is_empty() else []
 	if candidates.size()<3:
-		candidates.append_array(run.sample_cards(3-candidates.size(),rank,-1,[],candidates))
+		candidates.append_array(run.sample_cards(3-candidates.size(),rank,[],candidates))
 	var badge := -1
 	var rng: RandomNumberGenerator = run.stock_rng
 	if rank==6 and run.pool[run.TRANSFER]>0 and rng.randf()<0.32:
@@ -81,8 +81,6 @@ func targets(run: Variant, j: int) -> Array:
 	if j<0 or j>=choices.size(): return []
 	var n: int = choices[j].id
 	if n==run.TRANSFER: return run.badge_targets(choices[j].tag)
-	# At capacity the player may exchange a reserve, never an installed item.
-	if run.space()<8 and run.normals(n).size()<2: return range(8,18)
 	return []
 
 func accept(run: Variant, j: int, target := -1) -> bool:
@@ -94,16 +92,8 @@ func accept(run: Variant, j: int, target := -1) -> bool:
 	if n==run.TRANSFER:
 		if target not in allowed or not run.add_badge(target,choice.tag): return false
 	else:
-		var dest: int = run.space()
-		if not allowed.is_empty():
-			if target not in allowed: return false
-			run.pool[run.at(target)] += 3 if run.slots[target].elite else 1
-			run.unbind(target)
-			run.slots[target] = {}
-			dest = target
-		elif target!=-1: return false
-		run.pool[n] -= 1
-		run.acquire(n,0,dest)
+		if target!=-1: return false
+		run.reward(n)
 	var scale: float = choice.percent/100.0
 	match int(choice.kind):
 		0: hull *= 1+scale

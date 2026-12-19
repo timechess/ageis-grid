@@ -7,18 +7,22 @@
 </h1>
 
 <p align="center">
-  <strong>Windows x64 · Linux x64 · Web</strong> · 单人 · 简体中文 / English · 试玩版 0.8.0
+  <strong>Windows x64 · Linux x64 · Web</strong> · 单人 / 桌面端 2 至 4 人合作 · 简体中文 / English · 试玩版 0.9.0
 </p>
 
 <p align="center">
   <a href="#下载试玩">下载试玩</a> · <a href="docs/试玩说明.md">飞行手册</a> · <a href="#从源码运行">运行源码</a> · <a href="docs/架构.md">代码导览</a>
 </p>
 
-**《星轨协议》** 是一款以惯性飞行为核心的 2D 弹幕射击游戏。 松开推进键，星舰仍会向前滑行。趁这段时间调转舰首，向身后的追兵开火，再用一次漂移把尾迹横在弹幕前。
+**《星轨协议》** 是一款以惯性飞行为核心的 2D 弹幕射击游戏。松开推进键，星舰仍会向前滑行。趁这段时间调转舰首，向身后的追兵开火，再用一次漂移把尾迹横在弹幕前。
 
 ## 下载试玩
 
-打开本仓库的 **Releases**，在版本的 **Assets** 中选择对应的 ZIP。使用键盘和鼠标，桌面版请完整解压。
+[在 itch.io 玩单人版](https://timechess.itch.io/aegis-grid) · [查看已发布版本](https://github.com/timechess/ageis-grid/releases)
+
+本页介绍 **0.9.0 源码**。局域网联机从 0.9.0 开始支持。若 Releases 最新版本仍是 0.8.0，可以先[从源码运行](#从源码运行)。组队时请使用同一版本。
+
+下载时在 **Assets** 中选择对应的 ZIP。使用键盘和鼠标，桌面版请完整解压。
 
 | 平台 | 下载文件 | 启动方式 |
 | --- | --- | --- |
@@ -28,9 +32,40 @@
 
 Linux 解压工具若丢失执行权限，先执行 `chmod +x AegisGrid.x86_64`。本机网页试玩可在 Web 解压目录运行 `python3 -m http.server 8000 --bind 127.0.0.1`，再打开 [本地页面](http://127.0.0.1:8000/)。浏览器需支持 WebGL 2，点击游戏后开始接收输入和播放声音。
 
-标题页的「飞行教程」从驾驶讲到连续冲撞。演示中可点击右上角编号或按 <kbd>1</kbd> 至 <kbd>7</kbd> 直接选课。按 <kbd>U</kbd> 可以查看更新日志。
+[标题页](docs/images/title.jpg)的「飞行教程」从驾驶讲到连续冲撞。演示中可点击右上角编号或按 <kbd>1</kbd> 至 <kbd>7</kbd> 直接选课。按 <kbd>U</kbd> 可以查看更新日志。
 
-## 一次航程
+## 联机航程
+
+Windows 和 Linux 桌面版可在同一局域网内组队。每人独立装配和作战，各防区的残敌会合并进入实时联防。观战画面在本机实时绘制。四场首领战各共享一条血量，战后可查[全队伤害排名](docs/images/coop-ranking.png)。第 15 波决出胜负。单人航程、评分、通关记录与联机分开。
+
+在「联机航程」点「对局域网开放」。端口可留空自动分配，也可自行指定。好友在右侧「局域网房间」点「加入」，找不到房间时可粘贴 `IP:端口` 直连。房间没有密码，请在可信网络中开放。全员准备好后由房主开航，联机固定困难。请保留程序旁的 WebRTC 库。详见[组队与部署](docs/0.9/组队与部署.md)。
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/images/coop-lan.jpg"><img src="docs/images/coop-lan.jpg" alt="通过局域网列表找到房主，也可以输入 IP 和端口" width="100%"></a><br>
+      <strong>局域网组队</strong><br>房主开放端口，好友在列表中加入
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/images/coop-clock.jpg"><img src="docs/images/coop-clock.jpg" alt="四人挑战零时天文钟，左侧显示队员状态，顶部显示共享血条" width="100%"></a><br>
+      <strong>共享首领血条</strong><br>各自躲开炮火，一起击败零时天文钟
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/images/coop-defense.png"><img src="docs/images/coop-defense.png" alt="四人联防中队友接手，场上五艘敌舰，还有两艘后备" width="100%"></a><br>
+      <strong>实时联防</strong><br>观战时能看到自己防区还剩几艘敌舰
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/images/coop-draft.png"><img src="docs/images/coop-draft.png" alt="赏金轮选中的六组敌舰与队友已选的编队" width="100%"></a><br>
+      <strong>赏金轮选</strong><br>挑下一波增援，打掉整组最后一艘的人拿赏金
+    </td>
+  </tr>
+</table>
+
+## 单人航程
+
+单人新航程默认普通，也可选简单或困难。游戏记住上次选择。首次出击会推荐飞行教程。插件图鉴可按 **F** 筛选阵营，按阶位从低到高浏览。货舱满时，奖励暂存并亮起红光，出击前装配或卖出插件即可自动领取。
 
 <table>
   <tr>
@@ -54,15 +89,17 @@ Linux 解压工具若丢失执行权限，先执行 `chmod +x AegisGrid.x86_64`�
       <strong>休整港</strong><br>八个槽位搭配阵营羁绊
     </td>
     <td width="50%" align="center">
-      <a href="docs/images/discovery.jpg"><img src="docs/images/discovery.jpg" alt="三连后展开的三张候选插件卡" width="100%"></a><br>
+      <a href="docs/images/discovery.jpg"><img src="docs/images/discovery.jpg" alt="三连后在回收展台对照三件奖励" width="100%"></a><br>
       <strong>三连发现</strong><br>合成精锐，再选一件奖励
     </td>
   </tr>
 </table>
 
-**用八个槽位改变飞法。** 图鉴收录 18 个阵营、121 款插件，每局开放的货池不同。集齐三个同型号普通件会合成精锐，并触发三选一。想靠漂移输出，可以让彗尾航社的焰流反复扫过敌舰，引发聚爆。想贴身作战，可以用破阵舰团在撞开后重新点火，最多连撞五次。
+**用八个槽位改变飞法。** 图鉴收录 18 个阵营、129 款插件，每局开放的货池不同。集齐三件同型号的普通插件即可合成精锐，再从三件奖励中挑一件。装配位和货舱里的精锐都有金框。想靠漂移输出，可以让彗尾航社的焰流反复扫过敌舰，引发聚爆。想贴身作战，可以用破阵舰团在撞开后重新点火，最多连撞五次。
 
-**通关后可以进入无尽。** 装配会锁定，之后没有休整和救援。最后一次离港前，记得给这套构筑留下足够的续航。
+**离港前查看敌情。** 在休整港右侧悬停查看下一波敌舰。打开[敌人图鉴](docs/images/enemies.jpg)可以看交战示意，按空格对照同类敌舰的属性。首领页会标出换相时的剩余耐久。
+
+**单人通关后可以进入无尽。** 装配会锁定，之后没有休整和救援。最后一次离港前，记得给这套构筑留下足够的续航。
 
 ## 驾驶
 
@@ -74,10 +111,12 @@ Linux 解压工具若丢失执行权限，先执行 `chmod +x AegisGrid.x86_64`�
 | 加力，高速转向时点火漂移 | <kbd>Shift</kbd> |
 | 启动超频 | <kbd>空格</kbd> |
 | 休整港刷新或冻结 | <kbd>R</kbd> 或 <kbd>F</kbd> |
+| 三连发现 | 单击领取，或 <kbd>←</kbd> <kbd>→</kbd> 选择、<kbd>Enter</kbd> 确认 |
+| 敌人图鉴 | 方向键或滚轮浏览，<kbd>空格</kbd> 切换战术或技能页 |
 | 暂停或继续 | <kbd>Esc</kbd> |
 | 全部静音或仅静音配乐 | <kbd>M</kbd> 或 <kbd>B</kbd> |
 
-标题页和暂停菜单都可以打开 **设置**。首次运行按系统语言选择简体中文或英文。可切换全屏、精简动效、分别调整总音量、音乐和音效。桌面版可选择窗口尺寸，网页版适应嵌入区域。右侧可改绑上表中除瞄准和暂停以外的八项操作。选「应用」保存，或按 <kbd>Esc</kbd> 取消。
+标题页和暂停菜单都可以打开 **设置**。首次运行按系统语言选择简体中文或英文。可切换全屏、精简动效、分别调整总音量、音乐和音效。桌面版可选择窗口尺寸，网页版适应嵌入区域。右侧可改绑飞行、货架和静音共八项操作。选「应用」保存，或按 <kbd>Esc</kbd> 取消。
 
 <details>
 <summary>查看设置界面</summary>
@@ -98,7 +137,7 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 
 网页版使用浏览器站点存储，与桌面存档独立。Linux 设置了 XDG_DATA_HOME 时，使用该目录代替 ~/.local/share。
 
-尚无 0.8.0 存档时，按 0.7.1、0.7.0 的顺序尝试读取航程、通关记录和遭遇图鉴。新进度另存，旧版文件保留。
+尚无 0.9.0 存档时，按 0.8.0、0.7.1、0.7.0 的顺序尝试读取航程、通关记录和遭遇图鉴。新进度另存，旧版文件保留。
 
 </details>
 
@@ -118,6 +157,9 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 # 有图形设备时运行完整回归
 ./tools/Test-FlightLab.ps1 -Graphics
 
+# 真实双进程联机，完整跑过 15 波
+python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --players 2
+
 # 导出、启动检查、打包，默认写入 build/
 ./tools/Export-FlightLab.ps1
 
@@ -134,7 +176,7 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 进入 **Actions → Game Release → Run workflow**，选择分支。默认读取工程版本，跑完测试后导出三端，检查 Web 包入口，分别在 Windows 和 Ubuntu 上启动桌面包，再将三个 ZIP 和 `SHA256SUMS.txt` 发布到 Releases。
 
 - 只想试构建时，取消勾选「发布到 GitHub Releases」，在本次运行的 **Artifacts** 下载产物。
-- 新版本可直接推送与工程版本匹配的标签，例如 `v0.8.0`。同一版本需要重新打包时，使用新标签，例如 `v0.8.0+1`。发布不会移动已有标签。
+- 新版本可直接推送与工程版本匹配的标签，例如 `v0.9.0`。同一版本需要重新打包时，使用新标签，例如 `v0.9.0+1`。发布不会移动已有标签。
 
 [工作流配置](.github/workflows/release.yml) · [版本与发包说明](docs/架构.md#发布-windows-试玩包)
 
@@ -148,3 +190,4 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 
 - Flight Lab CN 是思源黑体 CN Medium 2.005 的重命名子集，适用 [SIL 开放字体许可证](assets/fonts/OFL.txt)。
 - Godot 引擎适用 [MIT 许可证](docs/licenses/GODOT_LICENSE.txt)，另附[第三方声明](docs/licenses/GODOT_COPYRIGHT.txt)。
+- 桌面版附带 [Godot WebRTC Native 与所用库的声明](addons/webrtc_native/NOTICE.md)和相应许可证。

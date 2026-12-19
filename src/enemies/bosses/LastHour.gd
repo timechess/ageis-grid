@@ -34,7 +34,7 @@ var rewind_left := 0
 var rewind_path: Array[Vector2] = []
 
 func configure(_d: Variant) -> void:
-	thresholds = [0.68,0.34]
+	thresholds.assign(Stats.PHASES[core.k])
 	titles = ["初刻","逆行","永夜十二响"]
 	color = Color("ffcf74")
 	core.p = Vector2(0,-arena.y*0.27)
@@ -271,7 +271,7 @@ func destroyed(d: Variant, u: Unit) -> void:
 	# Turning the clock against itself gives a route through the sealed
 	# phase even to a close-range ship. The reward requires a part kill.
 	if d.voyage and d.armor>0: d.shield = minf(d.pacts.shield,d.shield+d.pacts.shield*0.22)
-	super.receive(d,core,d.adjusted(core,ceili(core.cap*(0.025 if u.k=="bell" else 0.032))))
+	super.receive(d,core,d.adjusted(core,ceili(part_basis*(0.025 if u.k=="bell" else 0.032))))
 	pending = clampi(pending,0,maxi(0,core.hp))
 	signal_fx(d,"sever",u.p,axis(u.p,core.p))
 	if u.k=="pendulum" or d.live("bell").is_empty(): interrupt(d,109,u.p)

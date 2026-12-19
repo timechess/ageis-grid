@@ -7,8 +7,7 @@ const P := Run.P
 const Unit := preload("res://src/enemies/FleetUnit.gd")
 const Model := preload("res://src/flight/FlightModel.gd")
 const REQUIRED_ANGLE := 35.0*PI/180.0
-const SAVE := ["comet_end","comet_ready","echo_end","echo_power","surcharge_end","moon","moon_end",
-	"moon_valid","pierce_end","voices","rest","glass_end","chip_at","glass_at","glass_point","glass_bearing"]
+const SAVE := ["comet_end","comet_ready","echo_end","echo_power","pierce_end","voices","rest","glass_at","glass_point"]
 var lab: Node2D
 var r: Run
 var p: P
@@ -33,13 +32,7 @@ var comet_end := -1
 var comet_ready := -1
 var echo_end := -1
 var echo_power := 0
-var surcharge_end := -1
-# 051. A rolling list of paid or exempt firing ticks, never projectiles.
-var moon: Array[int] = []
-var moon_end := -1
-var moon_valid := false
 # 074
-var last_hit := -1000
 var star_ticks := 0
 var stars := 0
 var loose := 0
@@ -51,11 +44,8 @@ var first_hits := {}
 var pierce_end := -1
 var voices: Array[Vector2] = []
 var rest := 0
-var glass_end := -1
 var glass_at := -1000
 var glass_point := Vector2.ZERO
-var chip_at := -1000
-var glass_bearing := Vector2.RIGHT
 
 func _init(host: Node2D,run: Run) -> void:
 	lab = host
@@ -64,7 +54,6 @@ func _init(host: Node2D,run: Run) -> void:
 	ship = host.ship
 
 func reset_batch() -> void:
-	last_hit = -1000
 	star_ticks = 0
 	stars = 0
 	loose = 0
@@ -77,30 +66,10 @@ func tier(n: int,normal: float,elite: float) -> float:
 	return elite if r.quality(n)==2 else normal
 
 func drift() -> void:
-	if r.has(35): comet_end = now+int(tier(35,180,240))
+	if r.has(35): comet_end = now+240
 	if not r.where(41,1): return
-	var solo := r.alone(41,1)
-	if not solo and not ship.perfect_turn: return
-	echo_end = now+(120 if solo else 60)
-	echo_power = r.quality(41)+int(solo)+int(solo and ship.perfect_turn)
-	surcharge_end = now+60 if solo and ship.perfect_turn else -1
-
-func surcharge() -> void:
-	if now<surcharge_end and ship.paid_thrust and r.alone(41,1):
-		ship.fuel = maxf(0.0,ship.fuel-12*Model.DT)
-		if ship.fuel<=0: ship.sustaining = false
-
-func strike_glass(point: Vector2) -> void:
-	glass_point = point
-	glass_at = now
-	glass_end = now+180
-	fx.cooldown[102] = now+300
-
-func glass_loss(remaining: float,removed: float,direction: Vector2) -> float:
-	if remaining<=0 or removed<=0 or not r.where(102,0): return 0.0
-	chip_at = now
-	glass_bearing = direction
-	return minf(remaining,removed*0.25)
+	echo_end = now+180
+	echo_power = r.quality(41)+1
 
 func clear_subject(u: Unit) -> void:
 	first_hits.erase(u)
@@ -111,7 +80,7 @@ func wrap(landing: Vector2) -> void:
 	if subject and now<aim_end: previous = subject.p.direction_to(landing)
 
 func _acquire(u: Unit) -> void:
-	if not r.where(12,0) or p.prism>1.0 or not fx.ready(12) or not fx.valid(u): return
+	if not r.where(12,0) or not fx.ready(12) or not fx.valid(u): return
 	if subject and now<aim_end and fx.valid(subject): return
 	subject = u
 	origin = u.p.direction_to(ship.pos)
@@ -163,19 +132,7 @@ func _crossfire(active: bool) -> void:
 
 static func well_bonus(run: Run) -> float:
 	var elite := run.quality(51)==2
-	return (0.85 if elite else 0.55)+0.15*floori(run.p.minor(P.AIM)/(10.0 if elite else 15.0))
-
-func _moon(active: bool) -> void:
-	if not p.active(P.FOLD) or not fx.ready(51): return
-	while moon and moon[0]<=now-180: moon.pop_front()
-	if ship.shot: moon_valid = lab.duel.shield>0
-	if not active or not moon_valid or lab.duel.shield<=0: return
-	moon.append(now)
-	if moon.size()<60: return
-	moon.clear()
-	moon_end = now+240
-	fx.cooldown[51] = moon_end+Run.DATA[51].cd
-	lab.audio.notify("ping",1.27)
+	return (0.70+0.012*run.p.active_layers(P.AIM)) if elite else (0.45+0.008*run.p.active_layers(P.AIM))
 
 func wings() -> int:
 	return maxi(0,ceili((wing_end-now)/60.0))
@@ -183,7 +140,7 @@ func wings() -> int:
 func _wing(trigger: bool,active: bool) -> void:
 	if not r.has(74): return
 	if now>=wing_end:
-		if active and now-last_hit<=90 and stars<3:
+		if active and stars<3:
 			star_ticks += 1
 			if star_ticks>=48:
 				stars += 1
@@ -193,7 +150,7 @@ func _wing(trigger: bool,active: bool) -> void:
 		if loose<12: return
 		wing_start = now
 		wing_end = now+stars*60
-		wing_value = p.shot(lab.duel.pulse>0,ship.heat>=p.heat*0.75)*tier(74,0.35,0.5)
+		wing_value = p.shot(lab.duel.pulse>0,ship.overloaded())*fx.magnitude(r,74)/100.0
 		stars = 0
 		loose = 0
 	if (now-wing_start)%15==0: lab.star_pair(wing_value,wings())
@@ -211,7 +168,7 @@ func _trio(trigger: bool,active: bool) -> void:
 	voices.append(ship.gun)
 	if voices.size()<36: return
 	var a: Vector2 = ship.pos+ship.gun*lab.MUZZLE_OFFSET
-	var value: float = p.shot(true,ship.heat>=p.heat*0.75)*fx.magnitude(r,99)*0.01
+	var value: float = p.shot(true,ship.overloaded())*fx.magnitude(r,99)*0.01
 	for i: int in [11,23,35]:
 		var v: Vector2 = voices[i]
 		fx.beam(a,fx.edge(a,v),value,"c1b0ec",true,null,3.0,99)
@@ -221,17 +178,47 @@ func _trio(trigger: bool,active: bool) -> void:
 func clock(trigger: bool,active: bool) -> void:
 	if lab.sector.intro: return
 	if r.has(12): _crossfire(active)
-	if r.has(51): _moon(active)
 	_wing(trigger,active)
 	_trio(trigger,active)
 
 func stamp(info: Dictionary) -> void:
-	if now<moon_end and lab.duel.shield>0 and p.active(P.FOLD):
+	if r.has(51) and p.active(P.FOLD):
 		info.moon = p.attached*well_bonus(r)
-	if now<glass_end:
-		info.glass = info.main*tier(102,0.60,0.90)
 	if now<comet_end: info.ember = true
 	if now<pierce_end: info.rail = true
+	if r.has(106): _guide(info)
+
+# Pick one hull on launch. Turning spends a finite angular budget even
+# when the target changes course. A miss can never loop back or retarget.
+func _guide(info: Dictionary) -> void:
+	var origin_: Vector2 = info.start
+	var heading: Vector2 = info.dir
+	var limit := deg_to_rad(tier(106,8,12))
+	var best := cos(limit)
+	var nearest := INF
+	for u: Unit in lab.sector.units:
+		if not fx.valid(u) or not lab.sector._main(u): continue
+		var delta := u.p-origin_
+		var alignment := heading.dot(delta.normalized())
+		if alignment<best or (alignment==best and delta.length_squared()>=nearest): continue
+		best = alignment
+		nearest = delta.length_squared()
+		info.guide = u
+		info.budget = limit
+
+func steer(info: Dictionary, pos: Vector2, velocity: Vector2) -> Vector2:
+	var u: Unit = info.guide
+	if not fx.valid(u) or info.budget<=0.0: return velocity
+	var delta := u.p-pos
+	if delta.dot(velocity)<=0.0:
+		info.budget = 0.0
+		return velocity
+	var turn := minf(deg_to_rad(0.9),info.budget)
+	var change := clampf(velocity.angle_to(delta),-turn,turn)
+	info.budget -= absf(change)
+	var next := velocity.rotated(change)
+	info.dir = next.normalized()
+	return next
 
 func _pierce(u: Unit,point: Vector2,info: Dictionary) -> void:
 	if not r.has(85): return
@@ -243,8 +230,7 @@ func _pierce(u: Unit,point: Vector2,info: Dictionary) -> void:
 		elif fx.valid(u): first_hits[u] = now
 	if now>=pierce_end: return
 	var shot := float(info.get("main",p.base))
-	var rear := tier(85,0.70,1.05)+p.minor(P.AIM)*tier(85,0.015,0.02)
-	fx.damage(u,shot*tier(85,0.30,0.45),point)
+	var rear := tier(85,1.0,1.5)+p.active_layers(P.AIM)*tier(85,0.015,0.02)
 	fx.beam(point,fx.edge(point,info.dir),shot*rear,"84daf1",true,u,3.0,85)
 
 func _facet(u: Unit,point: Vector2) -> void:
@@ -255,14 +241,10 @@ func _facet(u: Unit,point: Vector2) -> void:
 	fx.glow(point,next.p,"8acbfa",0,11,89)
 
 func direct(u: Unit,point: Vector2,info: Dictionary,part: bool) -> void:
-	last_hit = now
 	if not part:
 		_acquire(u)
 		_pierce(u,point,info)
 	_facet(fx.hull_of(u),point)
-	if info.has("glass"):
-		var skip: Unit = fx.hull_of(u)
-		fx.beam(point,fx.edge(point,info.dir),info.glass,"d5f6ff",true,skip,3.0,102)
 	if now<comet_end and now>=comet_ready:
 		comet_ready = now+Run.DATA[35].cd
 		var value: float = p.trail*fx.magnitude(r,35)*0.01

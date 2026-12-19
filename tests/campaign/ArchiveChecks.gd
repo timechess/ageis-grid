@@ -50,9 +50,18 @@ func disk_checks() -> void:
 	r.enter()
 	r.frozen = true
 	r.keep.append(0)
-	r.config[28] = 3
+	r.config[82] = 0
+	r.difficulty = V.NORMAL
+	r.voyage.difficulty = r.difficulty
 	r = roundtrip(r,"dock")
-	check(r.frozen and r.keep==[0] and r.config.get(28)==3,"shelf flags and dispatch")
+	check(r.frozen and r.keep==[0] and r.config.get(82)==0,"shelf flags and dispatch")
+	check(r.difficulty==V.NORMAL and r.voyage.difficulty==V.NORMAL,"new voyage difficulty survives load")
+	var legacy := profile.progress.duplicate(true)
+	legacy.erase("difficulty")
+	legacy.erase("waiting")
+	legacy.pending.append({"type":0,"choices":[1,2,3]})
+	var restored := Snapshot.restore(legacy)
+	check(restored.difficulty==V.HARD and restored.voyage.difficulty==V.HARD and restored.pending[0].left==1,"older runs keep hard balance and their outstanding choice")
 	var twin := profile.resume()
 	r.refresh()
 	twin.refresh()
@@ -76,12 +85,14 @@ func disk_checks() -> void:
 	other.open()
 	check(other.progress.is_empty() and other.records.is_empty() and other.seen.is_empty(),"isolate versions")
 	check(other.read_generation(profile.path(profile.revision%2)).is_empty(),"reject renamed foreign version")
-	r.pending.append({"type":0,"choices":[3,4,5]})
-	r.pin = 3
-	r.rerolls = 1
+	r.pending.append({"type":0,"choices":[3,4,5],"left":2})
+	r.waiting.append({"id":1,"stock":true})
+	r.pool[1] -= 1
 	r = roundtrip(r,"dock")
-	check(r.pending[0].choices==[3,4,5] and r.pin==3 and r.rerolls==1,"choice state")
+	check(r.pending[0].choices==[3,4,5] and r.pending[0].left==2 and r.waiting==[{"id":1,"stock":true}],"remaining picks and reserved cargo")
 	r.pending.clear()
+	r.unpack()
+	check(r.waiting.is_empty() and r.at(8)==1,"reserved cargo is claimed only once after load")
 	var cash := r.p.funds
 	r.leave()
 	r = roundtrip(r,"battle")
@@ -94,6 +105,14 @@ func disk_checks() -> void:
 	r.reset_battle()
 	check(r.rescues==1 and r.ledger.score==0,"no free lives on reopening")
 	var invalid := profile.progress.duplicate(true)
+	invalid.difficulty = V.HARD+1
+	check(Snapshot.restore(invalid)==null,"reject invalid difficulty before rendering saved voyages")
+	invalid = profile.progress.duplicate(true)
+	invalid.waiting = [{"id":Run.DATA.size(),"stock":true}]
+	check(Snapshot.restore(invalid)==null,"reject out-of-range reserved rewards")
+	invalid.waiting = [{"id":1}]
+	check(Snapshot.restore(invalid)==null,"require the stock source for reserved rewards")
+	invalid = profile.progress.duplicate(true)
 	invalid.slots.pop_back()
 	check(Snapshot.restore(invalid)==null,"reject incomplete slots")
 
@@ -180,11 +199,11 @@ func allowance_checks() -> void:
 	r.credit("苦难奖励",3)
 	check(r.earnings()==0 and r.temporary_balance()==3,"allowance excluded from economic profit")
 	check(r.pay(1) and r.temporary_balance()==2 and r.deposit_balance()==4,"spend allowance first")
-	check(r.pay(4) and r.can_deposit() and r.temporary_balance()==0,"ordinary funds can be saved")
+	check(r.pay(4) and r.deposits()>0 and r.temporary_balance()==0,"ordinary funds can be saved")
 	r.settle()
 	check(r.saved==2 and r.p.funds==0,"only deposited principal carries forward")
 	for amount in 8:
-		check(Run.shipyard_count(amount)==[0,0,1,1,2,2,2,2][amount],"shipyard preview matches capped pairs")
+		check(r.shipyard_count(amount)==[0,0,1,1,2,2,2,2][amount],"shipyard preview matches capped pairs")
 
 func patch_save() -> void:
 	var dir := ProjectSettings.globalize_path("user://"+stamp)
@@ -200,7 +219,7 @@ func patch_save() -> void:
 	old.remember(run,"dock")
 	var latest := Archive.new()
 	latest.open(dir)
-	check(latest.progress==old.progress,"0.8.0 also finds 0.7.0 when no patch save exists")
+	check(latest.progress==old.progress,"0.9 also finds 0.7.0 when no patch save exists")
 	var current := Archive.new()
 	current.version = "0.7.1"
 	current.open(dir)
@@ -209,11 +228,22 @@ func patch_save() -> void:
 	current.remember(run,"dock")
 	latest = Archive.new()
 	latest.open(dir)
-	check(latest.seen.has("D") and latest.progress==current.progress,"0.8.0 prefers 0.7.1")
+	check(latest.seen.has("D") and latest.progress==current.progress,"0.9 prefers 0.7.1 over 0.7.0")
+	var previous := Archive.new()
+	previous.version = "0.8.0"
+	previous.open(dir)
+	previous.discover("J")
+	previous.remember(run,"dock")
+	latest = Archive.new()
+	latest.open(dir)
+	check(latest.seen.has("J") and latest.resume().pool==run.pool,"0.9 prefers 0.8 and retains inventory")
+	var kept := previous.progress.duplicate(true)
 	latest.retire(run)
 	var again := Archive.new()
 	again.open(dir)
-	check(again.progress.is_empty() and again.seen.has("D"),"0.8.0 retirement survives restart")
+	check(again.progress.is_empty() and again.seen.has("D"),"0.9 retirement survives restart")
+	previous.open(dir)
+	check(previous.progress==kept,"0.8 save survives retirement in 0.9")
 	current.retire(run)
 	var reload := Archive.new()
 	reload.version = current.version
@@ -222,7 +252,54 @@ func patch_save() -> void:
 	for file: String in DirAccess.get_files_at(dir): DirAccess.remove_absolute(dir.path_join(file))
 	DirAccess.remove_absolute(dir)
 
+func old_catalogue(run: Run) -> Dictionary:
+	var data := Snapshot.capture(run,"battle")
+	for pool: Dictionary in [data.pool,data.berth.pool]:
+		for n in range(122,Run.DATA.size()): pool.erase(n)
+	for p: Dictionary in [data.p,data.before.p,data.berth.p]:
+		for key: String in ["honor_mask","fuse_rank","ember_rank"]: p.erase(key)
+	return data
+
+func catalogue_checks() -> void:
+	var r := fresh()
+	r.enter()
+	r.leave()
+	var old := old_catalogue(r)
+	# Ember and Luck are suspended, but these models also used to have
+	# Solo or Focus. A first and a second restore must keep both playable.
+	old.slots[0] = r.card(17,true)
+	old.offers[0] = 36
+	for pool: Dictionary in [old.pool,old.berth.pool]:
+		pool[17] = 0
+		pool[36] = 0
+		pool[101] = 0
+	old.before.p.pieces[P.SOLO] = 1
+	old.before.p.promoted = P.HEAT
+	old.p.layers[P.ASH] = 11
+	old.before.p.layers[P.ASH] = 11
+	var copy := Snapshot.restore(old)
+	check(copy.has(17) and copy.quality(17)==2 and copy.p.layers[P.ASH]==11,"existing elite remains active with current badge")
+	check(copy.offer_tags(0)==[P.LUCK] and 36 not in copy.excluded[P.LUCK],"previously stocked shelf stays valid")
+	check(copy.pool[101]==0 and copy.pool[122]==r.pool[122] and copy.pool[129]==r.pool[129],"new stock respects bans without replenishing exhausted copies")
+	check(copy.stock_rng.state==r.stock_rng.state and copy.gains==r.gains,"resume never replays arrival or a purchase")
+	copy.reset_battle()
+	check(not copy.p.pieces[P.SOLO] and copy.p.pieces[P.ASH]==1 and copy.p.promoted==-1,"retry recompiles the current loadout")
+	copy = Snapshot.restore(Snapshot.capture(copy,"battle"))
+	check(copy.has(17) and copy.offer_tags(0)==[P.LUCK] and copy.pool[101]==0,"continuation survives a second save")
+	check(copy.refit() and copy.has(17) and copy.pool[122]==r.pool[122] and copy.pool[101]==0,"refit restores stock from the same edition")
+	check(17 in fresh().blocked and 36 in fresh().blocked,"unrelated new voyages keep the current bans")
+	var banned := Run.new()
+	banned.set_bans([0,1,2,6,7,8,9])
+	banned.enter()
+	banned.leave()
+	old = old_catalogue(banned)
+	old.pool[101] = 0
+	old.berth.pool[101] = 0
+	copy = Snapshot.restore(old)
+	check(copy.pool[101]==Run.Stock.supply(101) and copy.berth.pool[101]==copy.pool[101],"Anneal joins old stock when only its former major is suspended")
+
 func _ready() -> void:
+	catalogue_checks()
 	patch_save()
 	allowance_checks()
 	disk_checks()

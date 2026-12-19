@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center">
-  <strong>Windows x64 · Linux x64 · Web</strong> · Single player · English / 简体中文 · Demo 0.8.0
+  <strong>Windows x64 · Linux x64 · Web</strong> · Solo / 2–4 player desktop co-op · English / 简体中文 · Demo 0.9.0
 </p>
 
 <p align="center">
@@ -16,9 +16,42 @@
 
 **Aegis Grid (星轨协议)** is a 2D bullet hell shooter built around momentum. Cut thrust and keep sliding. Swing the nose around to fire at a pursuer, then drift across the next volley to catch the bullets in your wake.
 
+## Desktop co-op
+
+In **Co-op voyage**, select **Open to LAN**. Leave the port blank for automatic selection or choose one yourself. Friends can select **Join** in the **LAN games** list or paste `IP:port` into the IP field and select **Join by IP**. Rooms have no password, so use a trusted network. The captain starts once everyone is ready. Co-op always uses Hard. Keep the WebRTC library beside the executable.
+
+Fit your own ship and defend your lane. If a pilot goes down, watch the remaining crew defend in real time. Your device renders the live battle. Each boss has a shared health bar. The [post-battle standings](docs/images/coop-ranking-en.png) show each pilot’s share of the boss’s starting health. Wave 15 decides the run. [The flight manual](docs/Play.md) covers timers, drafts and rescue points. Solo progress stays separate.
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/images/coop-lan-en.jpg"><img src="docs/images/coop-lan-en.jpg" alt="Two LAN games listed beside the IP and port fields" width="100%"></a><br>
+      <strong>LAN games</strong><br>Join a friend from the list or enter their IP and port
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/images/coop-clock-en.jpg"><img src="docs/images/coop-clock-en.jpg" alt="Four pilots facing Midnight Clock with a shared boss health bar" width="100%"></a><br>
+      <strong>Shared boss health</strong><br>Dodge the barrage while the crew takes on Midnight Clock
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/images/coop-defense-en.png"><img src="docs/images/coop-defense-en.png" alt="Five enemy ships in play and two in reserve as a teammate takes over" width="100%"></a><br>
+      <strong>Live joint defense</strong><br>Watch a teammate fight and see how many of your ships remain
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/images/coop-draft-en.png"><img src="docs/images/coop-draft-en.png" alt="Six bounty groups and the pilots who picked them" width="100%"></a><br>
+      <strong>Bounty draft</strong><br>Pick reinforcements for the next wave. The last kill earns the full bounty.
+    </td>
+  </tr>
+</table>
+
 ## Play the demo
 
-Open **Releases** and choose a ZIP under **Assets**. Use a keyboard and mouse. Extract the whole desktop archive before launching.
+[Play solo on itch.io](https://timechess.itch.io/aegis-grid) · [Browse releases](https://github.com/timechess/ageis-grid/releases)
+
+This page covers the **0.9.0 source**. LAN co-op starts with 0.9.0. If the latest download is still 0.8.0, you can [run the game from source](#run-from-source). Everyone in the crew needs the same version.
+
+Choose a ZIP under **Assets**. Use a keyboard and mouse. Extract the whole desktop archive before launching.
 
 | Platform | Archive | Launch |
 | --- | --- | --- |
@@ -28,9 +61,11 @@ Open **Releases** and choose a ZIP under **Assets**. Use a keyboard and mouse. E
 
 If the Linux executable loses its permissions, run `chmod +x AegisGrid.x86_64`. For local Web play, run `python3 -m http.server 8000 --bind 127.0.0.1` inside the extracted Web folder and open [the local page](http://127.0.0.1:8000/) in a WebGL 2 browser. Click inside the game to enable input and audio.
 
-**Flight School** covers basic flight through chain rams. During a demo, click a lesson number or press <kbd>1</kbd> through <kbd>7</kbd> to jump to that lesson. Choose **Start Run** to set out or **Continue** to pick up where you left off. The [flight manual](docs/Play.md) covers controls, builds and boss counters.
+**Flight School** covers basic flight through chain rams. During a demo, click a lesson number or press <kbd>1</kbd> through <kbd>7</kbd> to jump to that lesson. On the [title screen](docs/images/title-en.jpg), choose **Start Run** to set out or **Continue** to pick up where you left off. The [flight manual](docs/Play.md) covers controls, builds and boss counters.
 
 ## A run through the fleet
+
+Solo voyages default to Normal and remember your last difficulty. The first voyage offers a Flight School reminder. Press **F** in the module catalog to filter by faction and browse in tier order. A red cargo warning means you have unclaimed rewards. Free a slot before launch to collect them.
 
 <table>
   <tr>
@@ -54,15 +89,17 @@ If the Linux executable loses its permissions, run `chmod +x AegisGrid.x86_64`. 
       <strong>Dock</strong><br>Build around eight slots
     </td>
     <td width="50%" align="center">
-      <a href="docs/images/discovery-en.jpg"><img src="docs/images/discovery-en.jpg" alt="Three module cards offered after a merge" width="100%"></a><br>
+      <a href="docs/images/discovery-en.jpg"><img src="docs/images/discovery-en.jpg" alt="Three rewards in the recovery bay after a merge" width="100%"></a><br>
       <strong>Discovery</strong><br>Merge three, then pick a reward
     </td>
   </tr>
 </table>
 
-**Build a ship that fits how you fly.** The catalog has 121 modules across 18 factions. The shop pool changes each run. Collect three ordinary copies of a module to merge them into an elite and pick one of three rewards. **Comet** turns your drift trail into waves of fire that detonate on repeated hits. **Vanguard** lets you boost after each rebound to chain up to five rams.
+**Build a ship that fits how you fly.** The catalog has 129 modules across 18 factions. The shop pool changes each run. Collect three ordinary copies of a module to merge them into an elite and pick one of three rewards. A gold outline marks elite modules on your ship and in cargo. **Comet** turns your drift trail into waves of fire that detonate on repeated hits. **Vanguard** lets you boost after each rebound to chain up to five rams.
 
-**Take your last loadout into Endless.** Your build locks when you enter. There are no more dock visits or rescues, so plan for the long haul before you launch.
+**Scout the next wave.** Hover over the ships on the right side of the dock for tactical advice. Open [Enemies](docs/images/enemies-en.jpg) to see a maneuver diagram, then press Space to compare ships of the same class. Boss entries show the health thresholds for phase changes.
+
+**Take your last solo loadout into Endless.** Your build locks when you enter. There are no more dock visits or rescues, so plan for the long haul before you launch.
 
 ## Controls
 
@@ -74,6 +111,8 @@ If the Linux executable loses its permissions, run `chmod +x AegisGrid.x86_64`. 
 | Boost, or ignite during a sharp turn at speed to drift | <kbd>Shift</kbd> |
 | Activate overdrive | <kbd>Space</kbd> |
 | Reroll or freeze the shop | <kbd>R</kbd> or <kbd>F</kbd> |
+| Discovery | Click to take a reward or select with <kbd>←</kbd> <kbd>→</kbd> and confirm with <kbd>Enter</kbd> |
+| Enemies | Arrows or wheel to browse, <kbd>Space</kbd> to switch tactics or boss skills |
 | Pause or resume | <kbd>Esc</kbd> |
 | Mute all audio or just the music | <kbd>M</kbd> or <kbd>B</kbd> |
 
@@ -98,7 +137,7 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 
 Web saves use browser storage and stay separate from desktop saves. On Linux, XDG_DATA_HOME overrides ~/.local/share.
 
-If there is no 0.8.0 save, the game checks 0.7.1 and then 0.7.0 for a run, victories and enemy encounters. It writes future progress to separate files.
+If there is no 0.9.0 save, the game checks 0.8.0, 0.7.1 and then 0.7.0 for a run, victories and enemy encounters. It writes future progress to separate files.
 
 </details>
 
@@ -118,6 +157,9 @@ Run these commands in PowerShell 7 at the repository root. Put the Godot console
 # Full suite on a machine with graphics support
 ./tools/Test-FlightLab.ps1 -Graphics
 
+# Two game processes, one 15-wave voyage over WebRTC
+python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --players 2
+
 # Export, smoke-test and package the game in build/
 ./tools/Export-FlightLab.ps1
 
@@ -134,7 +176,7 @@ Run these commands in PowerShell 7 at the repository root. Put the Godot console
 Choose **Actions → Game Release → Run workflow** and select the branch. By default, the workflow reads the project version, runs the tests, builds all three ZIPs, checks the Web entry point and launches the desktop builds on Windows and Ubuntu. It then publishes all three ZIPs and `SHA256SUMS.txt` to GitHub Releases.
 
 - To test a build, uncheck **发布到 GitHub Releases**. The packages are available under **Artifacts** on the workflow run.
-- Pushing a matching version tag such as `v0.8.0` also publishes a release. Use a new build number such as `v0.8.0+1` to repackage the same version. The workflow leaves existing tags in place.
+- Pushing a matching version tag such as `v0.9.0` also publishes a release. Use a new build number such as `v0.9.0+1` to repackage the same version. The workflow leaves existing tags in place.
 
 [Release workflow](.github/workflows/release.yml) · [Flight manual](docs/Play.md) · [Architecture (Chinese)](docs/架构.md)
 
@@ -148,3 +190,4 @@ Except where third-party notices specify otherwise, this project is licensed und
 
 - Flight Lab CN is a renamed subset of Source Han Sans CN Medium 2.005, distributed under the [SIL Open Font License](assets/fonts/OFL.txt).
 - The Godot engine is distributed under the [MIT License](docs/licenses/GODOT_LICENSE.txt) with [third-party notices](docs/licenses/GODOT_COPYRIGHT.txt).
+- Desktop builds include [Godot WebRTC Native](addons/webrtc_native/NOTICE.md) and the licenses for its dependencies.

@@ -27,7 +27,7 @@ func launch(run: Variant) -> void:
 	row = {"wave":run.wave,"boss":run.voyage.boss_key,"gear":gear,"online":online,
 		"layers":Array(run.p.layers),"rescues":run.rescues,"ticks":0,"boss_ticks":0,
 		"core_damage":0,"core_trail":0,"direct_trail_hits":0,"core_open_ticks":0,
-		"heat_ticks":0,"heat_shield":0.0,"heat_armor":0.0,"heat_breaks":0,
+		"cannon_shield":0.0,"heat_ticks":0,"heat_shield":0.0,"heat_armor":0.0,"heat_breaks":0,
 		"enemy_armor":0.0,"enemy_shield":0.0,"bare_shots":0,"edge_shots":0,
 		"bare_fields":0,"edge_fields":0,"bare_phases":0,"edge_phases":0}
 

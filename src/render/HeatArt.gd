@@ -17,7 +17,7 @@ static func draw(c: Node2D,h: Heat) -> void:
 	var v := ship.gun
 	var w := v.orthogonal()
 	var now := h.now
-	if h.r.has(72) and h.red and ship.heat>=h.p.heat*0.75:
+	if h.r.has(72) and ship.overloaded():
 		var fire := smoothstep(0,11,11-now+h.last_sparks)
 		for i in h.p.sparks(true):
 			var side := -1 if i%2==0 else 1
@@ -26,40 +26,32 @@ static func draw(c: Node2D,h: Heat) -> void:
 			Face.plate(c,root+v*8,to,5.1,COPPER.lerp(GOLD,fire))
 			if fire>0: Mark.cut(c,to,to+v*18*fire,Color(WHITE,fire),2.8)
 	if now<h.arc:
-		var angle := ship.heading.angle()-PI/2
-		var life := clampf((h.arc-now)/(60*h.tier(86,1.6,2.4)),0,1)
-		c.draw_arc(p,94,angle,angle+PI,48,DARK,5.5,true)
-		c.draw_arc(p,94,angle,angle+PI,48,EDGE,2.0,true)
-		c.draw_arc(p,84,angle,angle+life*PI,42,GOLD,3.4,true)
-		for i in 5:
-			var a := angle+PI*(i+0.5)/5
-			var axis := Vector2.from_angle(a)
-			var impact := 1-smoothstep(0,11,now-h.crown_hits[i])
-			var tip := p+axis*(99+6*life-18*impact)
-			for side: int in [-1,1]:
-				var foot := p+axis.rotated(side*0.28)*86
-				Face.plate(c,foot,tip,6,EDGE.lerp(WHITE,impact))
-			if impact>0: Mark.gem(c,tip,axis,GOLD,10*impact)
+		var life := clampf((h.arc-now)/(60*h.tier(86,1.2,2.0)),0,1)
+		c.draw_arc(p,73,-PI/2,TAU*life-PI/2,54,GOLD,3.0,true)
+		for i in 8:
+			var a := TAU*i/8+now*0.012
+			c.draw_arc(p,83,a+0.06,a+0.67,10,Color(EDGE,0.66),4,true)
+			Mark.gem(c,p+Vector2.from_angle(a)*83,Vector2.from_angle(a),WHITE,5)
 	if now<h.vents+24:
 		var f := (now-h.vents)/24.0
 		for i in 4:
 			var axis := v.rotated((i-1.5)*(0.38+f*1.5))
 			var edge := p+axis*(38+f*(20 if h.red else 52))
 			Face.plate(c,edge,edge+axis*(24-12*f),7,Color(ICE,1-f))
-			if h.frost_gain: Mark.gem(c,edge,axis,WHITE,9*(1-f))
-	if (h.warm and h.red or h.rail_left>0) and h.r.has(96):
+
+	if h.warm and h.r.has(96):
 		var rack := p+v*36
-		var progress := 1-h.rail_wait/(39.0 if h.red else 45.0)
+		var progress := 1-h.rail_wait/39.0
 		for i in 6:
 			var at := rack+v*6.8*i
 			Mark.cut(c,at-w*4,at+w*4,GOLD if progress*6>=i else COPPER,2.5)
 	if now<h.thunder_end:
-		var pinch := 0.0 if not h.charged else 1.0
+		var pinch := clampf((h.thunder_at-now)/24.0,0,1)
 		for side: int in [-1,1]:
 			var root := p+v*25+w*side*(21-12*pinch)
 			var to := p+v*56+w*side*(12-11*pinch)
 			Face.plate(c,root,to,7,ICE,now>=h.thunder_at)
-		var ratio := 1.0-h.spent/maxf(1,h.spent_max)
+		var ratio := (h.thunder_end-now)/180.0
 		c.draw_arc(p,74,v.angle()-0.7,v.angle()-0.7+1.4*ratio,26,ICE,2.8,true)
 	if h.r.has(101) and h.fx.cooling:
 		var t := clampf((ship.heat/h.p.heat-0.45)/0.30,0,1)
@@ -73,15 +65,16 @@ static func draw(c: Node2D,h: Heat) -> void:
 			var root := p+v*34+w*side*13
 			Face.plate(c,root,root+v*34-w*side*7,4,ICE)
 			c.draw_line(root,root+v*33*remaining,WHITE,3.0,true)
-	if h.primed or h.hammer_left:
+	var hits := int(h.r.progress.get("107:",0))
+	if hits>0 or now-h.piston<10:
 		var pulse := 1-smoothstep(0,10,now-h.piston)
 		var handle := p+v*(30-pulse*15)
 		Mark.cut(c,handle-v*16,handle+v*14,COPPER,6.4)
 		for side: int in [-1,1]:
-			Face.plate(c,handle+w*23*side,handle+v*9,9,GOLD,h.primed)
-		if h.hammer_left:
+			Face.plate(c,handle+w*23*side,handle+v*9,9,GOLD,hits==9)
+		if hits:
 			var a := v.angle()-0.72
-			c.draw_arc(p,85,a,a+1.44*h.hammer_left/210.0,24,COPPER,2.6,true)
+			c.draw_arc(p,85,a,a+1.44*hits/10.0,24,COPPER,2.6,true)
 
 # The live beam tracks the current barrel continuously. Contact cuts below
 # belong to the exact 15-tick sample. Neither needs a synthetic sweep.
@@ -138,16 +131,26 @@ static func ray(c: Node2D,h: Heat,f: Dictionary,alpha: float) -> void:
 					var base := at+w*side*6
 					c.draw_line(base-v*7,base+v*5,Color(COPPER,t*0.85),2.4,true)
 		98:
-			if v.is_zero_approx():
-				v = h.ship.gun
-				w = v.orthogonal()
-			for side: int in [-1,1]:
-				var last := a
-				for j in 5:
-					var to := a+w*side*13*(j+1)+v*(6+j*6+sin(8*j+side)*9)
-					Mark.cut(c,last,to,Color(ICE,alpha),3.6 if j<3 else 2.1)
-					if j==2: c.draw_line(to,to+w*17*side-v*20,Color(ICE,alpha),2,true)
-					last = to
+			# A forked discharge follows the confirmed shot. Geometry is
+			# derived from its lifetime so drawing never consumes combat RNG.
+			if v.is_zero_approx(): return
+			var length := a.distance_to(b)
+			var steps := clampi(ceili(length/36),4,32)
+			var phase := floorf(alpha*4)+a.x*0.01
+			var path := PackedVector2Array([a])
+			for i in range(1,steps):
+				var k := float(i)/steps
+				var side := sin(phase+i*15.75)
+				var point := a.lerp(b,k)+w*side*minf(length*0.09,17)*sin(PI*k)
+				path.append(point)
+				if i%4==2:
+					var fork := point+w*side*32+v*17
+					c.draw_polyline(PackedVector2Array([point,point+w*side*20+v*5,fork,fork+w*side*14+v*16]),Color(ICE,alpha*0.82),1.8,true)
+			path.append(b)
+			c.draw_polyline(path,Color(ICE,alpha*0.22),11,true)
+			c.draw_polyline(path,Color(ICE,alpha*0.9),4.3,true)
+			c.draw_polyline(path,Color(WHITE,alpha),1.8,true)
+			Mark.gem(c,b,v,Color(WHITE,alpha),14)
 		101:
 			if not h.beam_live: return
 			for obj: Vector2 in f.contacts:

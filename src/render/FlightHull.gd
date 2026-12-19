@@ -98,3 +98,35 @@ func _draw_muzzle_flashes() -> void:
 		draw_colored_polygon(PackedVector2Array([front*0.71,-side*0.48,-axis*3,side*0.48]),hot)
 		draw_line(-side*1.75,side*1.75,hot,2.1,true)
 	draw_set_transform(Vector2.ZERO)
+
+# Only the visible fragments across an arena seam are replicated.
+func display_edges(span: Vector2, wrap: bool, rings: Node2D, copies: PackedVector2Array,
+		edge_hulls: Array, edge_rings: Array) -> void:
+	copies.clear()
+	if wrap and visible:
+		var offset := Vector2.ZERO
+		for axis in 2:
+			var coord := position[axis]
+			if absf(coord)+156>=span[axis]*0.5: offset[axis] = -signf(coord)*span[axis]
+		if offset.x!=0: copies.append(Vector2(offset.x,0))
+		if offset.y!=0: copies.append(Vector2(0,offset.y))
+		if offset.x!=0 and offset.y!=0: copies.append(offset)
+	for i in edge_hulls.size():
+		var part: Node2D = edge_hulls[i]
+		var gauges: Node2D = edge_rings[i]
+		part.visible = i<copies.size()
+		gauges.visible = part.visible
+		if not part.visible: continue
+		part.transform = transform
+		part.position += copies[i]
+		part.servo = servo
+		part.sweep = sweep
+		part.glow = glow
+		part.bare = bare
+		part.jammed = jammed
+		part.vents = vents
+		part.overdrive = overdrive
+		part._flash = _flash
+		part.queue_redraw()
+		gauges.position = part.position
+		gauges.mirror(rings)

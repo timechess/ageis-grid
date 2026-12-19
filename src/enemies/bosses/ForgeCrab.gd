@@ -13,7 +13,7 @@ var fractured := 0
 var heart := Vector2.ZERO
 
 func configure(_d: Variant) -> void:
-	thresholds = [0.66,0.31]
+	thresholds.assign(Stats.PHASES[core.k])
 	titles = ["铸港","沸铁","开炉"]
 	color = Color("ff8849")
 	core.p = Vector2(arena.x*0.44,0)

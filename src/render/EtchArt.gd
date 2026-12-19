@@ -57,39 +57,28 @@ static func slots(c: Node2D,center: Vector2,radius: float,ink: P.Etching,blocked
 				var knee := a-v*6+g*3
 				var end := a-v*minf(0.6*r,29)*pressed-g*3
 				c.draw_polyline(PackedVector2Array([a,knee,end]),Color(WHITE if ink.pulse>4 else VIOLET,pressed),2.9,true)
-		if count==10:
+		if count>=P.ETCH_LIMIT:
 			var a := center+n*(r-15-h*3)
 			var notch := a-n*5
 			c.draw_circle(notch,11,DARK)
 			c.draw_arc(notch,9,0,TAU,6,base.lerp(WHITE,h),3.2,true)
 			if up and solid: Mark.gem(c,notch,n,WHITE,5.3)
+	# Extra marks sit on the perpendicular axis, outside the original
+	# two banks of five. Keep the ten-mark trigger legible.
+	for i in maxi(0,count-P.ETCH_LIMIT):
+		var side := 1 if i%2==0 else -1
+		var axis := ink.axis.orthogonal().rotated(((i>>1)-1)*spacing)*side
+		var pos := center+axis*(r+3)
+		Mark.gem(c,pos,axis,base if blocked else BRASS.lerp(WHITE,h),6)
 	if ink.vaulted and ink.pulse:
 		Mark.gem(c,center+ink.axis*(r+27-ink.pulse*2),ink.axis,SILVER,ink.pulse)
 
 static func draw(c: Node2D,e: Etch) -> void:
-	var d: Variant = e.lab.duel
-	if e.p.lens_rank and e.p.active(P.ETCH):
-		var delay: float = 0 if d.lens_full else 1-d.afterglow/30.0
-		for side: int in [-1,1]:
-			if delay>=1 and side>0: continue
-			var angle := PI/2+side*(0.17+delay*0.23)
-			var a := e.ship.pos+Vector2.from_angle(angle)*72
-			var b := e.ship.pos+Vector2.from_angle(angle+side*0.38)*66
-			Face.plate(c,b,a,6,VIOLET if delay<1 else Color("657393"))
 	for u: Unit in e.lab.sector.units:
 		if u.hp<=0 or not (u.etch.stacks or u.etch.pulse): continue
 		var at: Vector2 = u.prev.lerp(u.p,e.lab.fraction)
-		var ready := e.subject==u
-		slots(c,at,u.radius,u.etch,not e.fx.valid(u),ready,ready and e.aligned())
-		if ready:
-			var a := u.etch.axis.angle()+0.83
-			var time := (e.deadline-e.now)/240.0
-			if time>0:
-				c.draw_arc(at,u.radius+32,a,a+time*1.34,20,DARK,7,true)
-				c.draw_arc(at,u.radius+32,a,a+time*1.34,20,COPPER,3.6,true)
-			if e.relaxed and e.aligned():
-				var end := a+1.34*(1-e.relaxed/18.0)
-				if end>a: c.draw_arc(at,u.radius+23,a,end,20,WHITE,4,true)
+		var ready: bool = u.etch.stacks>=P.ETCH_LIMIT and e.fx.flight.eligible(116)
+		slots(c,at,u.radius,u.etch,not e.fx.valid(u),ready,ready)
 	if e.tremors:
 		var at := e.hub.p if e.hub else e.origin
 		var r := e.hub.radius+33 if e.hub else 67.0
@@ -128,13 +117,6 @@ static func ray(c: Node2D,f: Dictionary,alpha: float) -> void:
 				c.draw_arc(a,r,angle,angle+0.82,19,Color(COPPER,alpha*0.72),3.5,true)
 				c.draw_arc(a,r-8,angle,angle+0.39,12,Color(WHITE,alpha),1.9,true)
 		116:
-			if not radius:
-				var front: Vector2 = f.a.lerp(a,1-alpha*alpha)
-				c.draw_line(f.a,front,Color(VIOLET,0.69*alpha),3.4,true)
-				for i: int in f.layers:
-					var w: Vector2 = f.a.direction_to(a).rotated((i-0.5*(f.layers-1))*0.32)
-					Mark.gem(c,front+w*19,w,Color(WHITE,alpha),7)
-				return
 			for i in 6:
 				v = f.axis.rotated(i*TAU/6)
 				var at := a+v*(radius*0.76+alpha*(37 if f.first else 15))

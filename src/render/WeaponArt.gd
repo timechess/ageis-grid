@@ -6,6 +6,16 @@ const P := preload("res://src/build/Pacts.gd")
 const WHITE := Color("f5ffff")
 const ICE := Color("51e8ff")
 const INK := Color("061526")
+enum Round { BASIC, PULSE, SIDE, STAR, SPARK }
+
+# Local guns and remote muzzle events use the same layers and silhouettes.
+func projectile(kind: int, point: Vector2, axis: Vector2, tint: Color) -> void:
+	match kind:
+		Round.SPARK: spark_round(point,axis)
+		Round.STAR: star_round(point,axis)
+		Round.SIDE: bolt(point,axis,tint,0.52)
+		Round.PULSE: pulse(point,axis)
+		_: bolt(point,axis,tint,1.0)
 
 static func shot_color(p: P) -> Color:
 	if p.active(P.HEAT): return Color("ffad62")
@@ -31,18 +41,14 @@ func bolt(p: Vector2,v: Vector2,tone: Color,factor: float) -> void:
 	tri(tip,p+n*3.7,p-n*3.7,WHITE,WHITE,WHITE)
 	tri(p-n*3.7,p+n*3.7,back+v*14*factor,WHITE,WHITE,Color(WHITE,0.07))
 
-func casing(p: Vector2,v: Vector2,info: Dictionary,prism: bool,ranged: bool,can_return: bool) -> void:
+func casing(p: Vector2,v: Vector2,info: Dictionary) -> void:
 	var n := v.orthogonal()
-	var distance := p.distance_to(info.start) if ranged else 0.0
 	if info.has("rail"): edge(p-v*40,p+v*17,WHITE,3.8)
 	for side: int in [-1,1]:
 		var w := n*side
-		if info.has("pressure"):
-			var head := p+v*16+w*4
-			tri(head,head+w*8-v*22,head-v*58,WHITE,Color("c7b9f6"),Color("765fa4",0.12))
-		if info.has("glass"):
-			var tip := p+w*6+v*7
-			tri(tip,tip-v*22+w*6,tip-v*70+w*2,WHITE,Color("91cde9"),Color(ICE,0.0))
+		if info.has("guide"):
+			var tip := p+w*5+v*6
+			tri(tip,tip-v*18+w*6,tip-v*42+w*3,WHITE,ICE,Color(ICE,0.0))
 		if info.has("rail"):
 			for j in 3:
 				var a := p-v*(11+j*10)
@@ -50,15 +56,9 @@ func casing(p: Vector2,v: Vector2,info: Dictionary,prism: bool,ranged: bool,can_
 		if info.has("ember"):
 			var notch := p-v*16+w*6
 			tri(notch+v*13,notch-v*6+w*8,notch-v*23,WHITE,Color("efb775"),Color("a25734"))
-		if prism or info.has("moon"):
+		if info.has("moon"):
 			edge(p+w*5+v*5,p+w*10-v*8,ICE,3.3)
 			edge(p+w*10-v*8,p+w*6-v*26,WHITE,2.2)
-		if distance>=610 and distance<760:
-			var root := p+w*8
-			var tip := root+w*11-v*9
-			edge(root+v*6,tip,WHITE,2.7)
-			edge(root-v*14,tip,ICE,2.2)
-			if can_return: tri(root+v*4,tip,root-v*14,ICE,WHITE,ICE)
 
 func pulse(p: Vector2,v: Vector2) -> void:
 	var tint := Color("baa1ff")
@@ -90,6 +90,34 @@ func star_round(p: Vector2,v: Vector2) -> void:
 
 # Heat tracks are persistent friendly hazards. Their segmented side marks
 # and white core are distinct from a continuous red enemy sight line.
+static func lance(canvas: Node2D,ray: Dictionary,life: float,steady: bool) -> void:
+	var axis: Vector2 = ray.a.direction_to(ray.b)
+	var side := axis.orthogonal()
+	var width := 2.0+life*3.0
+	if not steady: canvas.draw_line(ray.a,ray.b,Color(ICE,0.16*life),width*4,true)
+	for sign_: int in [-1,1]:
+		var rim := side*sign_*width
+		canvas.draw_line(ray.a+rim,ray.b+rim,Color(ICE,life),1.8,true)
+	canvas.draw_line(ray.a,ray.b,Color(WHITE,life),width,true)
+	for at: Vector2 in ray.get("contacts",[]):
+		var split := side*(10+22*(1-life))
+		canvas.draw_line(at-split,at+split,Color(WHITE,life),3,true)
+
+static func blackout(canvas: Node2D,f: Dictionary,life: float,steady: bool) -> void:
+	if f.life>27:
+		var at: Vector2 = f.a+Vector2.UP*(f.radius+15)
+		for side: int in [-1,1]:
+			var p := at+Vector2.RIGHT*side*5
+			canvas.draw_line(p+Vector2.UP*7,p+Vector2.DOWN*7,Color("0b1923"),7,true)
+			canvas.draw_line(p+Vector2.UP*7,p+Vector2.DOWN*7,ICE,3,true)
+		canvas.draw_line(at+Vector2(-12,12),at+Vector2(24*life-12,12),WHITE,2,true)
+		return
+	var radius: float = 38+f.radius*(1.0-life*life)
+	for j in 12:
+		var angle := j*TAU/12.0
+		canvas.draw_arc(f.a,radius,angle,angle+0.48,18,Color(f.color,life),2 if steady else 4,true)
+		if not steady: canvas.draw_arc(f.a,radius-14,angle,angle+0.47,18,Color(ICE,0.15*life),10,true)
+
 static func beam(canvas: Node2D,start: Vector2,end: Vector2,tone: Color,life: float,steady: bool) -> void:
 	var delta := end-start
 	var distance := delta.length()
@@ -110,3 +138,23 @@ static func beam(canvas: Node2D,start: Vector2,end: Vector2,tone: Color,life: fl
 			var bright := Color(WHITE,energy)
 			var soft := Color(tint,0)
 			canvas.draw_polygon(PackedVector2Array([head-radius,head+radius,head+axis*minf(48,distance*life*life+1)]),PackedColorArray([bright,bright,soft]))
+
+func guide(origin: Vector2, velocity: Vector2, speed: float, gun: Vector2, distance: float, zoom: float,
+		pip: bool, aligned: bool, locked: bool, confirm: float) -> float:
+	# Hollow velocity chevron and a separate true firing axis.
+	if pip:
+		var axis := velocity.normalized()
+		var tip := origin+axis*(85+12*minf(1,velocity.length()/speed))
+		var wing := axis.orthogonal()*5.0
+		var tail := tip-axis*9.0
+		c.draw_polyline(PackedVector2Array([tail+wing,tip,tail-wing]),Color("78ffc3"),2.1,true)
+	var muzzle := origin+gun*85
+	var center := origin+gun*distance
+	var sight := Color("a8f5ff") if not locked else Color("ff996e")
+	var flash := confirm/6.0 if not locked else 0.0
+	var radius := (8.0+4.0*flash)/zoom
+	c.draw_line(muzzle,muzzle+gun*18,Color(sight,0.65),1.4,true)
+	c.draw_arc(center,radius,0,TAU,28,Color("031422",0.76),4,true)
+	c.draw_arc(center,radius,0,TAU,28,sight.lerp(Color.WHITE,flash),1.6+flash,true)
+	if not aligned or distance<=113: c.draw_circle(center,1.6,sight)
+	return radius

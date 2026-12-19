@@ -6,6 +6,23 @@ const Stats := preload("res://src/enemies/EnemyStats.gd")
 const Ordeals := preload("Ordeals.gd")
 const BOSS := [4,8,14,15]
 const ENDLESS_PERIOD := 4
+enum { EASY, NORMAL, HARD }
+const LEVELS := ["简单难度","普通难度","困难难度"]
+const STRENGTH := [0.80,0.90,1.0]
+const FREQUENCY := [0.70,0.85,1.0]
+var difficulty := HARD
+
+# The wave receipt multiplies hull_scale by hit_scale. Each carries
+# one difficulty factor. Ordeal bonuses are applied later, once.
+static func score_multiplier(level: int) -> float:
+	var strength_scale: float = STRENGTH[level]
+	return strength_scale*strength_scale
+
+# Only space out attacks. Keep projectile speed, telegraphs and the
+# duration of an active skill in sync with its original animation.
+func interval(ticks: int) -> int:
+	return roundi(ticks/FREQUENCY[difficulty])
+
 const SIZES := [
 	[],[1,2],[2,2],[2,3],[2],[3,3],[3,3],[3,4],[2],[4,4],[4,4],[4,4],[4,5],[5,5],[3],[4]]
 const NAMES := ["","前哨巡防","侧翼交锋","外围防线","第一哨站","深空走廊","折跃突袭","联合舰队","第二哨站","轨道封锁","碎星海沟","精英巡防","折跃合围","终末卫队","第三哨站","终焉星域"]
@@ -23,6 +40,12 @@ var received := 1.0
 var total := 0
 var id := 0
 var score_rate := 1.0
+var cooperative := false
+var seat := 0
+var core_hp := 0
+var part_basis := 0
+var bounty := 0
+var extra := 0
 var boss_key := ""
 var enhanced := false
 var endless := 0
@@ -55,6 +78,7 @@ func scaled(base: float) -> int:
 	return maxi(1,roundi(base*hull_scale*bonus_hull))
 
 func hp(k: String) -> int:
+	if cooperative and k==boss_key: return core_hp
 	return scaled(Stats.ROWS[k][Stats.HP])
 
 func damage(k: String) -> float:
@@ -65,8 +89,24 @@ func strength(group: String) -> int:
 	for k in group: result += hp(k)
 	return result
 
-func _init(stage: int, rng: RandomNumberGenerator, head := "", burden: Ordeals=null, number := 0, kills := 0) -> void:
+func _init(stage: int, rng: RandomNumberGenerator, head := "", burden: Ordeals=null, number := 0, kills := 0, lane: Dictionary = {},level := HARD) -> void:
 	id = stage
+	if not lane.is_empty():
+		cooperative = true
+		seat = lane.seat
+		score_rate = 0.0
+		boss_key = head
+		enhanced = stage==15
+		hull_scale = lane.hull
+		hit_scale = lane.hit
+		core_hp = lane.cap
+		part_basis = lane.basis
+		bounty = lane.get("bounty",0)
+		extra = lane.get("extra",0)
+		groups = PackedStringArray(lane.groups)
+		for group in groups: total += strength(group)
+		return
+	difficulty = clampi(level,EASY,HARD)
 	endless = number
 	cleared = kills
 	if burden:
@@ -74,8 +114,8 @@ func _init(stage: int, rng: RandomNumberGenerator, head := "", burden: Ordeals=n
 		bonus_hull = burden.hull
 		bonus_damage = burden.power
 		received = burden.received
-	hull_scale = HULL_CURVE[stage]
-	hit_scale = HIT_CURVE[stage]
+	hull_scale = HULL_CURVE[stage]*STRENGTH[difficulty]
+	hit_scale = HIT_CURVE[stage]*STRENGTH[difficulty]
 	elite_chance = ELITE_CHANCE[stage]
 	if endless:
 		# Scaling advances only after a boss dies. No hidden wave timer.

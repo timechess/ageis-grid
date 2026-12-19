@@ -1,129 +1,188 @@
-extends "InstrumentCase.gd"
+extends "DeckArt.gd"
 
-# The port is still a 1920 x 1080 design. All fittings, including empty
-# sockets, use the same Rect2 as Dock's input and keyboard hints.
+# The side stations are fixed to the hull. The central well stays open, with
+# a rail above the stores and one uninterrupted lip beneath the prices.
+func bridge(view: Rect2) -> void:
+	film(view,GRAPHITE,BED)
+	var width := view.size.x
+	var x := view.position.x
+	film(Rect2(x,0,width,92),Color("273239"),Color("10181e"))
+	edge(Vector2(x,89),Vector2(view.end.x,89),BED,7)
+	edge(Vector2(x,92),Vector2(view.end.x,92),RIM,1.7)
+	film(Rect2(x,95,338-x,976),Color("18242b"),Color("0b1319"))
+	film(Rect2(1483,95,view.end.x-1483,976),Color("1b262e"),Color("0b1319"))
+	spine(340,93,1051,-1)
+	spine(1479,93,1051,1)
+	film(Rect2(348,94,1123,367),Color("071016"),Color("141f28"))
+	# Recess above the rack. The coaming is behind the ten cargo positions.
+	film(Rect2(348,445,1123,161),Color("182228"),Color("0a1016"))
+	film(Rect2(348,487,1123,116),BED,Color("17242c"))
+	edge(Vector2(350,486),Vector2(1470,486),Color("465660"),1.5)
+	film(Rect2(348,612,1123,384),Color("182329"),Color("0b1319"))
+	rib(Vector2(344,612),Vector2(1475,612),12,RIM,GRAPHITE)
+	edge(Vector2(344,606),Vector2(1475,606),Color("7e8a8d"),1.6)
+	for side: int in [-1,1]:
+		var at := Vector2(909+side*551,611)
+		screw(at)
+		screw(at-Vector2(side*19,0))
+	# One shared carriage track above the goods.
+	film(Rect2(351,685,1116,9),Color("46525d"),Color("0c1217"))
+	edge(Vector2(350,685),Vector2(1469,685),RIM,1.4)
+	edge(Vector2(350,693),Vector2(1469,693),BED,4)
+	film(Rect2(350,935,1120,54),Color("222d32"),Color("12191f"))
+	edge(Vector2(350,935),Vector2(1470,935),RIM,1.6)
+	edge(Vector2(350,990),Vector2(1470,990),Color("3a4851"),2)
+	slashes(Vector2(33,66),3,SAFFRON,9,37)
+	slashes(Vector2(348,1051),6,Color("505e63"),13,12)
+	edge(Vector2(441,1045),Vector2(1466,1045),STEEL,2)
+	flush()
+
+func route(wave: int,bosses: Array) -> void:
+	var base := Vector2(368,71)
+	for j in 15:
+		var pt := base+Vector2(j*26,0)
+		var ink := SIGNAL if j<wave else Color("4a5961")
+		if j==wave-1: ink = SAFFRON
+		if j+1 in bosses:
+			tick(pt+Vector2(9,0),9,8,ink)
+		else: edge(pt,pt+Vector2(18,0),ink,5 if j==wave-1 else 3)
+		if j==wave-1:
+			halo(pt+Vector2(9,0),17,Color(ink,0.37),2)
+			tri(pt+Vector2(9,-5),pt+Vector2(4,-11),pt+Vector2(14,-11),ink,ink,ink)
+	flush()
+
 func drydock(p: Vector2, fitted: PackedByteArray) -> void:
-	halo(p,258,Color("3d8eac89"),2.2)
-	for sy: int in [-1,1]:
-		for sx: int in [-1,1]:
-			var a := p+Vector2(155*sx,78*sy)
-			var b := p+Vector2(101*sx,44*sy)
-			var part := int(sx>0)+int(sy>0)*2
-			var x := Vector2(1.0*sx,0)
-			var y := Vector2(0,1.0*sy)
-			for off: int in [-1,1]:
-				var sink := y*off
-				strip(a+sink*20,a+sink*29,Color("355368"),Color("030c14"),true)
-				strip(b+sink*12,b+sink*21,Color("7192a6"),Color("132235"),false)
-				edge(a+sink*21,b+sink*13,Color(COLD,0.59),1.8)
-			edge(a,b,VOID,33)
-			edge(a,b,Color("314959"),12)
-			edge(a,b,Color("101d29"),7)
-			for j in 2:
-				var tone := GLASS if fitted[part*2+j] else BLUE
-				var t := a-x*(6+j*8)-y*(4+j*5)
-				edge(t+y*7,t-y*7,tone,3.5)
-				if fitted[part*2+j]: halo(t,19,Color(tone,0.42))
-	disc(p,146,Color("04111ddf"))
-	arc(p,144,BLUE,2.0)
-	arc(p,135,Color("1a3046"),12.0)
-	arc(p,126,Color("506f86"),2.0)
-	arc(p,120,VOID,8)
-	arc(p,114,Color("3b657e"),1.7)
-	halo(p,160,Color("26617f94"))
-	for j in range(-4,5):
-		var dx := j*22
-		var reach := sqrt(111.0*111-dx*dx)
-		edge(p+Vector2(dx,-reach),p+Vector2(dx,reach),Color("5e92ae2a"),1)
-		edge(p+Vector2(-reach,dx),p+Vector2(reach,dx),Color("5e92ae2a"),1)
-	for k in 8:
-		var a := k*TAU/8-0.37
-		arc(p,140,Color("446680"),3.0,a,a+0.74)
-		arc(p,141,Color("b2c7d5"),1.35,a,a+0.37)
-		arc(p,121,Color(BRASS,0.60),2,a+0.12,a+0.62)
-		var v := Vector2.from_angle(a+0.37)
-		edge(p+v*125,p+v*140,BRASS,2)
-		disc(p+v*144,3.2,VOID)
-		disc(p+v*144,1.8,BRASS)
-		for j in range(1,9):
-			var t := Vector2.from_angle(a+0.37+j*TAU/72)
-			edge(p+t*128,p+t*(136 if j%3==0 else 132),Color(COLD,0.75),1.5)
+	halo(p,223,Color("456c807e"),1.85)
+	# Vertical launch rails with alternating approach lights. The lit cross
+	# beams meet the four pairs of hardpoints at their actual heights.
+	for side: int in [-1,1]:
+		var u := Vector2(side,0)
+		var axis := p+u*114
+		var y := Vector2(0,170)
+		sheet(axis-y-u*24,axis-y+u*20,axis+y-u*24,axis+y+u*20,Color("141e25"),BED)
+		for k in 7:
+			var a := axis+Vector2(0,-153+k*48)
+			edge(a-u*12,a+u*12,Color("233037"),29)
+			edge(a-u*14,a-u*14+Vector2(0,31),RIM,1.4)
+		edge(axis-y+u*23,axis+y+u*23,STEEL,4)
+		var line := p+u*73
+		edge(line-y,line+y,Color("445660"),2.0)
+		for k in 11:
+			var at := line+Vector2(0,-155+31*k)
+			edge(at,at+u*(13 if k%5==0 else 6),RIM,1.6)
+		for sy: int in [-1,1]:
+			var v := Vector2(0,sy)
+			var part := int(side>0)+int(sy>0)*2
+			var base := p+u*159+v*81
+			var grip := p+u*99+v*47
+			edge(base,grip,BED,52)
+			for track: int in [-1,1]:
+				var off := v*track
+				edge(base+off*19,grip+off*17,STEEL,7)
+				edge(base+off*22,grip+off*20,RIM,1.7)
+			edge(base,grip,Color("54636c"),24)
+			edge(base,grip,Color("26333c"),20)
+			edge(base,grip,BED,8)
+			edge(base,grip,Color("435964"),3.1)
+			sheet(base-u*8-v*40,base+u*4-v*33,base-u*8+v*40,base+u*4+v*33,RIM,STEEL)
+			for k in 2:
+				var a := base-u*(15+k*10)-v*(9+k*6)
+				var tone := SIGNAL if fitted[part*2+k] else RIM
+				edge(a-v*10,a+v*10,tone,3.1)
+				if fitted[part*2+k]: halo(a,19,Color(tone,0.42))
+			var dock := p+u*126+v*147
+			lamp(dock-v*21,dock+v*13,Color("aac9d3"),3.8)
+			edge(dock+u*9-v*20,dock+u*9+v*18,RIM,2)
+			var corner := p+u*153+v*171
+			edge(corner,corner-v*55,Color("586772"),2)
+			edge(corner,corner-u*44,Color("586772"),2)
+			screw(corner-(u+v)*10)
+		var guide := p+u*45
+		for dy: int in [-1,1]:
+			var v := Vector2(0,dy)
+			edge(guide+v*154,guide+v*171,Color("83a1ac"),2)
+			edge(guide+v*171,guide+v*171-u*23,Color("83a1ac"),2)
+	# Soft bounce from the engine bay gives the bright hull a dark surround.
+	halo(p,163,Color("030910cd"),0.98)
+	halo(p+Vector2(0,95),116,Color("398fa25d"),1.47)
+	crosshair(p+Vector2(0,-160),6.0,RIM)
 	flush()
 
 func socket(b: Rect2, cargo: bool, hot: bool, receive: bool) -> void:
 	var p := b.position
 	var q := b.end
 	var m := b.get_center()
-	var rim := GLASS if hot else (COLD if receive else Color("415e73"))
-	film(b,VOID,Color("0c2938") if hot else Color("0c1c2c"))
-	var top := b.position.y+4
-	for i in range(12,int(b.size.x-32),11):
-		var a := Vector2(p.x+i,top)
-		edge(a+Vector2(18,0),a+Vector2(0,30),Color("6aadc111"),1.8)
-	edge(p,Vector2(q.x,p.y),VOID,5)
-	edge(Vector2(p.x,q.y),q,rim,1.7)
+	var rim := SIGNAL if hot or receive else Color("52636e")
+	if not cargo:
+		film(b,Color("03080c"),Color("131f27"))
+		edge(p,Vector2(q.x,p.y),BED,5)
+		edge(Vector2(p.x,q.y),q,rim,1.6)
 	for side: int in [-1,1]:
 		var u := Vector2(side,0)
-		var t := m+u*(b.size.x*0.5-1)
-		edge(t-Vector2(0,b.size.y*0.5),t+Vector2(0,b.size.y*0.5),Color(rim,0.52),1.4)
-		for sign_y: int in [-1,1]:
-			var v := Vector2(0,sign_y)
-			var a := t+v*(b.size.y*0.5-1)
-			var span := 12 if cargo else 22
-			tri(a,a-u*span,a-v*10,rim,Color(rim,0.32),Color("223e58"))
-			edge(a-u*span,a,rim,2.0)
-			edge(a,a-v*14,rim,1.9)
-		if not cargo:
+		var t := m+u*(b.size.x*0.5-2)
+		if cargo:
+			var top := t-Vector2(0,46)
+			edge(top,top+Vector2(0,89),STEEL,1.6)
+			edge(top-u*4,top-u*4+Vector2(0,9),rim,1.6)
+			edge(top+Vector2(0,92),top+Vector2(0,92)-u*14,rim,2.4)
+		else:
+			for dy: int in [-1,1]:
+				var v := Vector2(0,dy)
+				var a := t+v*43
+				edge(a,a-u*15,rim,2.6)
+				edge(a,a-v*15,rim,2.6)
 			for j in 3:
-				var s := t-Vector2(0,5*j-5)-u*7
-				edge(s,s-u*7,rim,1.3)
-	if not hot and not receive:
-		var v := Vector2(0,8) if cargo else Vector2(0,10)
+				var s := t-Vector2(0,6*j-6)-u*5
+				edge(s,s-u*8,rim,1.6)
+	if hot or receive:
+		film(b,Color(SIGNAL,0.03),Color(SIGNAL,0.14))
+		halo(m,48,Color(SIGNAL,0.19),1.6)
+		edge(Vector2(p.x,q.y),q,rim,3)
+	elif not cargo:
 		for j in 4:
-			var d := Vector2.from_angle(j*PI/2)
-			edge(m+d*4,m+d*v.y,rim,1.4)
-		if not cargo:
-			for j in 4:
-				arc(m,18,Color(rim,0.56),1.3,PI/2*j+0.22,PI/2*j+1.35)
-	else:
-		halo(m,72,Color(GLASS,0.21),1.5)
-		edge(p,Vector2(q.x,p.y),rim,1.9)
+			var dir := Vector2.from_angle(j*PI/2)
+			edge(m+dir*7,m+dir*15,rim,1.5)
+		screw(m,4.6)
 	flush()
 
-func launch(b: Rect2, hot: bool) -> void:
+func mounted(b: Rect2,cargo: bool,ink: Color,elite: bool,hot: bool) -> void:
+	var p := b.position
+	var q := b.end
+	var mark := SIGNAL if hot else (ink.lerp(NICKEL,0.24) if ink.a>0 else RIM)
+	film(b,Color("233039") if not cargo else Color("142029"),Color("10171c"))
+	if ink.a>0: film(b,Color(ink,0.14),Color(ink,0),not cargo)
+	if not elite:
+		edge(p,Vector2(q.x,p.y),mark if hot else RIM,2.7 if hot else 1.7)
+		if not cargo: edge(p,p+Vector2(0,51),mark,3.6)
+	if hot:
+		var inset := Vector2(14,-6) if elite else Vector2.ZERO
+		edge(Vector2(p.x,q.y)+inset,q+Vector2(-inset.x,inset.y),SIGNAL,3.0)
+	flush()
+
+func launch(b: Rect2,hot: bool) -> void:
+	var p := b.position
+	var q := b.end
 	var m := b.get_center()
-	var x := Vector2(b.size.x*0.5,0)
-	var y := Vector2(0,b.size.y*0.5)
-	var lamp := ICE if hot else GLASS
-	halo(m,115,Color(GLASS,0.27 if hot else 0.12),2.9)
-	film(b,Color("1a3548"),VOID)
-	film(b.grow(-5),Color("236878") if hot else Color("164256"),Color("0b2336"))
-	halo(m,78,Color(lamp,0.27 if hot else 0.13),3.8)
-	for s: int in [-1,1]:
-		var u := Vector2(s,0)
-		var wing := m+x*s
-		edge(wing-y,wing+y,Color("4b6f85"),2.5)
-		for j: int in [-1,1]:
-			var v := Vector2(0,j)
-			var a := wing+y*j
-			var point := m+u*80+v*4
-			var root := a-v*11-u*12
-			var tip := a-v*11-u*57
-			tri(a,a-v*45,a-u*45,Color("507189"),VOID,BLUE)
-			tri(root,point,tip,Color("648e9b"),Color(BRASS,0.78),Color("18394b"))
-			edge(tip,point,Color(lamp,0.63),1.6)
-			edge(a,a-u*202,lamp,2.1)
-			edge(a-u*14-v*6,a-u*110-v*6,BRASS,1.7)
-			for k in 3:
-				var t := root-v*(k*9+2)
-				edge(t,t-u*(47-k*11)-v*(9-k*2),Color(lamp,0.72-k*0.16),1.8)
-			edge(m+u*119,m+u*154+v*21,BRASS,2.4)
-			edge(m+u*110,m+u*145+v*20,Color(ICE,0.74),1.7)
-		tick(m+u*98,4.4,10,ICE)
-		halo(m+u*98,33,Color(lamp,0.65))
-		edge(wing-u*7-y*0.37,wing-u*7+y*0.37,BRASS,3.0)
+	var face := Color("ffcc77") if hot else SAFFRON
+	var steel := Color("ffd997") if hot else Color("ef9e39")
+	var cut := Vector2(35,0)
+	var neck := Vector2(0,31)
+	var top := Vector2(q.x,p.y)
+	var bottom := Vector2(p.x,q.y)
+	sheet(p,top,bottom,q,STEEL,Color("1c272e"))
+	sheet(p,top-Vector2(112,0),bottom,q-Vector2(147,0),face,steel)
+	sheet(top-Vector2(108,0),top-Vector2(95,0),q-Vector2(143,0),q-Vector2(130,0),face,steel)
+	edge(p,top-Vector2(113,0),Color("ffe7aa"),2.6)
+	edge(bottom,q-Vector2(148,0),Color("c48026"),3.4)
+	edge(top,top+neck,Color("859299"),2.6)
+	edge(top,top-cut,Color("859299"),2.6)
+	for j in 3:
+		var v := Vector2(q.x-78+j*21,m.y)
+		var ink := face if hot or j==2 else Color(face,0.25+j*0.18)
+		edge(v-Vector2(16,24),v,ink,6)
+		edge(v-Vector2(16,-24),v,ink,6)
+	if hot: halo(m+Vector2(132,0),62,Color(face,0.36),1.22)
 	flush()
-
 
 # A silhouette on the daylight side of an orbital yard. Only painted when
 # the pact column has room. The curve is sampled along x to keep both ends
@@ -194,7 +253,7 @@ func observatory() -> void:
 	flush()
 
 func gauge(p: Vector2, key: int) -> void:
-	var ink := Color("97bed3")
+	var ink := Color("8faab4")
 	var x := Vector2(10,0)
 	var y := Vector2(0,10)
 	match key:
@@ -230,23 +289,40 @@ func gauge(p: Vector2, key: int) -> void:
 			arc(p,9.5,ink,1.9,-1.1,4.6)
 			edge(p,p-y*0.62,ICE,1.7)
 			edge(p,p+x*0.56+y*0.28,ICE,1.7)
-	rule(p.x+14,p.y+21,321,Color(BLUE,0.44),0.65)
+	rule(p.x+14,p.y+21,321,Color(RIM,0.31),0.65)
 	flush()
 
 
-func rack(b: Rect2, ink: Color, hot: bool) -> void:
-	var a := b.position+Vector2(7,8)
-	var w := b.size.x-14
-	var axis := b.get_center().x
-	var y := b.position.y+72
-	film(Rect2(a,Vector2(w,99)),Color(ink,0.085 if hot else 0.044),Color(ink,0))
-	halo(Vector2(axis-19,y),88,Color(ink,0.27 if hot else 0.17),1.3)
-	for s: int in [-1,1]:
-		var p := Vector2(axis+s*(w*0.5-4),y)
-		var t := p+Vector2(0,28)
-		edge(p-Vector2(0,20),t,Color(ink,0.27),1.3)
-		tick(p,2.2,5.2,Color(ink,0.61))
-	var foot := b.end.y-52
-	film(Rect2(a.x,foot, w,44),Color(VOID,0.64),Color(VOID,0))
-	rule(a.x,foot,w,ink if hot else Color(ink,0.47),0.5)
+func rack(b: Rect2,fleet: Color,hot: bool) -> void:
+	var left := b.position.x-6
+	var y := b.position.y
+	var right := b.end.x+6
+	if fleet.a>0:
+		# Leave the continuous price rail and selection indicators untouched.
+		var surface := GRAPHITE.lerp(fleet,0.27)
+		var shelf := BED.lerp(fleet,0.16)
+		film(Rect2(left+1,y-5,right-left-2,107),surface,shelf)
+		film(Rect2(left+1,y+102,right-left-2,129),shelf,BED.lerp(fleet,0.05))
+	if left>362:
+		edge(Vector2(left,y+14),Vector2(left,b.end.y-64),Color("37434a"),1.6)
+		edge(Vector2(left,b.end.y-44),Vector2(left,b.end.y-9),Color("596166"),1.7)
+	if hot:
+		edge(Vector2(left+5,b.end.y),Vector2(right-5,b.end.y),SIGNAL,4)
+		for side: int in [-1,1]:
+			var arm := Vector2(b.get_center().x+side*(b.size.x/2-5),y-3)
+			edge(arm,arm+Vector2(0,17),SIGNAL,3)
+			edge(arm,arm-Vector2(24*side,0),SIGNAL,3)
+	flush()
+
+func manifest_line(b: Rect2,ink: Color,lit: bool,linked: bool) -> void:
+	var m := b.get_center()
+	var edge_x := b.position.x
+	var y := b.position.y+6
+	var end := b.end.y-6
+	if lit or linked:
+		film(b,Color(ink,0.16 if lit else 0.10),Color(ink,0.01),true)
+		edge(Vector2(edge_x,y),Vector2(edge_x,end),ink,3.2)
+	if linked:
+		pointer(Vector2(b.end.x,m.y),8,SIGNAL)
+	edge(Vector2(edge_x+19,end+5),Vector2(b.end.x-8,end+5),Color("2d3a41"),1.4)
 	flush()

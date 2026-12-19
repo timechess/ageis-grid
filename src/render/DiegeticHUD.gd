@@ -10,6 +10,7 @@ const BASE := Color("020b19e6")
 const HALF := 0.80
 var shield_ratio := 1.0
 var heat_ratio := 0.0
+var overload_at := 0.0
 var fuel_ratio := 1.0
 var locked := false
 var can_dash := true
@@ -25,6 +26,7 @@ var reduced := false
 func read_ship(ship: Model,shield: float,tick: int,steady: bool) -> void:
 	shield_ratio = clampf(shield/ship.pacts.shield,0,1)
 	heat_ratio = clampf(ship.heat/ship.pacts.heat,0,1)
+	overload_at = Model.Pacts.heat_threshold(ship.pacts.fuse_rank) if ship.pacts.active(Model.Pacts.HEAT) else 0.0
 	fuel_ratio = clampf(ship.fuel/ship.pacts.fuel,0,1)
 	locked = ship.locked
 	reduced = steady
@@ -52,6 +54,7 @@ func read_ship(ship: Model,shield: float,tick: int,steady: bool) -> void:
 func mirror(gauge: Node2D) -> void:
 	shield_ratio = gauge.shield_ratio
 	heat_ratio = gauge.heat_ratio
+	overload_at = gauge.overload_at
 	fuel_ratio = gauge.fuel_ratio
 	can_dash = gauge.can_dash
 	locked = gauge.locked
@@ -155,6 +158,13 @@ func _draw() -> void:
 			var u := Vector2.from_angle(PI+(i-1)*0.26)
 			draw_line(u*(R_OUTER+5),u*(R_OUTER+5+8*armor_drain),heat,4.2,true)
 	_rail(PI-HALF,2*HALF,heat_ratio,DRY if locked else heat)
+	if overload_at>0:
+		var gate := Vector2.from_angle(PI-HALF+2*HALF*overload_at)
+		draw_line(gate*(R_OUTER-5),gate*(R_OUTER+4),BASE,6.0,true)
+		var active := heat_ratio+0.000001>=overload_at
+		draw_line(gate*(R_OUTER-4),gate*(R_OUTER+3),Color("fff3c2" if active else "ff8b49"),2.9,true)
+		if active and not locked:
+			draw_arc(Vector2.ZERO,R_OUTER,PI-HALF+2*HALF*overload_at,PI-HALF+2*HALF*heat_ratio,28,Color("ff6638"),3.7,true)
 	if heat_window>=0:
 		# The second, segmented rim empties toward gun lock or release.
 		for i in 5:

@@ -45,13 +45,12 @@ static func progress(c: Node2D,g: Growth,fx: Variant,p: Vector2) -> void:
 			c.draw_colored_polygon(PackedVector2Array([tip+gun*4,tip-gun*3+side*4,tip-gun*3-side*4]),SILVER)
 	if g.enabled(30) and counter.get("30:",0)>0:
 		ticks(c,p,46,-2.18,0.3,5,int(counter["30:"]),ICE if g.lab.duel.shield>0 else STEEL)
-	if g.enabled(46) and g.heated:
+	if g.enabled(46) and g.hot_ticks>0:
 		var to := p+gun*45+side*18
 		var end := to-gun*42
 		c.draw_dashed_line(to,end,STEEL,2.5,5,true,true)
 		end = to.lerp(end,g.hot_ticks/120.0)
-		if g.hot_hit: cut(c,to,end,COPPER)
-		else: c.draw_dashed_line(to,end,AMBER,3.2,4,true,true)
+		cut(c,to,end,COPPER)
 	if g.enabled(6):
 		for value: float in [0.8,0.9]:
 			var v := U.rotated(value*PI)
@@ -81,20 +80,12 @@ static func progress(c: Node2D,g: Growth,fx: Variant,p: Vector2) -> void:
 		for sign_: int in [-1,1]:
 			var q := g.entrance+Vector2.RIGHT*13*sign_
 			cut(c,q+U*19,q-U*19,Color(AMBER,alpha))
-	if g.enabled(38) and counter.get("38:",0)==4 and not g.r.has(76):
+	if g.enabled(38) and counter.get("38:",0)==4:
 		cut(c,p-Vector2(0,63),p-Vector2(4,75),QUARTZ)
 	if g.sample_at>=0:
 		var u := 1.0-(g.sample_at-g.now)/60.0
 		var dot := g.sample_origin.lerp(p+Vector2(0,51),smoothstep(0,1,u))
 		gem(c,dot,U,ICE,6+3*u)
-	if g.target:
-		var loc := g.target.at(g.lab.fraction)
-		var radius := g.target.radius+17-9*g.lock_ticks/120.0
-		var span := (g.lock_end-g.now)/90.0
-		var angle := loc.angle_to_point(p)+PI
-		c.draw_arc(loc,radius,angle-0.88,angle+0.88,24,INK,6,true)
-		c.draw_arc(loc,radius,angle-0.88,angle-0.88+1.76*span,24,ICE,3.2,true)
-		gem(c,loc+Vector2.from_angle(angle)*radius,Vector2.from_angle(angle),SILVER,6)
 	if fx.pulse_age and (g.enabled(33) or g.enabled(64)):
 		var total := float(g.lab.duel.pulse+fx.pulse_age)
 		for t: int in [180,240,360,540]:

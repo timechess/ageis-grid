@@ -18,6 +18,7 @@ class Segment:
 	var width := 1.0
 	var perfect := false
 	var jet := false
+	var residual := 0.0
 	var drifted := false
 	var target: DuelUnit
 	var track := 0
@@ -65,7 +66,7 @@ func clear() -> void:
 
 func live() -> bool:
 	for c in clouds:
-		if c.segment.fade<0 and c.segment.durability>0: return true
+		if c.segment.fade<0: return true
 	return false
 
 func rebase(delta: Vector2) -> void:
@@ -77,7 +78,7 @@ func rebase(delta: Vector2) -> void:
 func guide_to(victim: DuelUnit, duration: int) -> bool:
 	var guided := false
 	for seg in segments:
-		if seg.fade>=0 or seg.durability<=0 or seg.allowance==0: continue
+		if seg.fade>=0 or seg.allowance==0: continue
 		if seg.target==victim and seg.track>0: continue
 		for c in clouds:
 			if c.segment!=seg or c.through: continue
@@ -116,6 +117,7 @@ func advance(ship: Model, duel: Duel, tick: int) -> void:
 		segment.perfect = drift and ship.perfect_turn
 		segment.drifted = drift
 		segment.jet = flame
+		if flame and p.ember_rank>0: segment.residual = 1.25 if p.ember_rank==2 else 1.0
 		segment.durability = durability
 		if drift and flame:
 			segment.power = PERFECT_POWER if ship.perfect_turn else 1.25
@@ -203,7 +205,7 @@ func first_contact(b: Duel.Threat) -> float:
 	var earliest := INF
 	var step := b.pos-b.previous
 	for c in clouds:
-		if c.segment.fade>=0: continue
+		if c.segment.fade>=0 or c.segment.durability<=0: continue
 		var radius := c.radius+b.radius
 		var time := INF
 		if c.age==0:
@@ -219,12 +221,16 @@ func first_contact(b: Duel.Threat) -> float:
 	return earliest
 
 func _spend(segment: Segment, cost: int) -> void:
-	# The final contact still resolves. Remove the whole ribbon before any
-	# further projectile or target can query it during this physics step.
+	# A depleted Everflame segment keeps its original lifetime, hits and
+	# direction. It can no longer intercept, including later in this tick.
+	if segment.durability<=0: return
 	segment.durability = maxi(0,segment.durability-cost)
 	if segment.durability==0:
-		segments.erase(segment)
-		clouds = clouds.filter(func(c: Cloud) -> bool: return c.segment!=segment)
+		if segment.residual>0:
+			segment.power *= segment.residual
+		else:
+			segments.erase(segment)
+			clouds = clouds.filter(func(c: Cloud) -> bool: return c.segment!=segment)
 	queue_redraw()
 
 func on_block(point: Vector2, cost: int) -> void:

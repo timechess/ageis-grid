@@ -17,7 +17,7 @@ static func part(d: Variant, u: Unit, ship: Ship) -> void:
 		u.hp = 0
 		return
 	u.spin += 0.026
-	if u.k=="buoy" and u.age%54==45:
+	if u.k=="buoy" and u.age%d.interval(54)==d.interval(54)-9:
 		var host := u.owner as Unit
 		var other: Unit = host.link
 		if other and other.hp>0 and other.p.distance_squared_to(u.p)<470*470:

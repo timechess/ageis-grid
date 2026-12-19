@@ -61,7 +61,58 @@ func deployment(d: Sector, plan: Voyage) -> void:
 		d.resolve(lab.ship,lab.ship.pos)
 		check(d.health==pending and d.finished==(pending==0),"one objective transition "+group)
 
+func difficulty_checks() -> void:
+	for level in 3:
+		var scale: float = [0.8,0.9,1.0][level]
+		var rate: float = [0.7,0.85,1.0][level]
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 9823
+		var plan := Voyage.new(1,rng,"",null,0,0,{},level)
+		var ledger := Lab.Run.new().ledger
+		var expected: int = [64,81,100][level]
+		check(is_equal_approx(Voyage.score_multiplier(level),expected/100.0) and ledger.award(plan)==expected,"difficulty multiplier matches first wave receipt")
+		plan.groups = PackedStringArray(["S"])
+		plan.total = plan.hp("S")
+		var d := Sector.new()
+		var ship := Sector.Model.new()
+		var p := Lab.Run.P.new()
+		d.equip(p)
+		ship.equip(p)
+		d.setup(plan)
+		var u := d.units[0]
+		check(u.cap==roundi(216*scale) and is_equal_approx(u.attack,11*scale),"scaled deployed HP and damage")
+		check(u.cd==roundi(80/rate) and d.cycle("E")==roundi(268/rate),"initial delay and elite cycle scale with attack frequency")
+		u.cd = 1
+		d.pilot(u,ship)
+		check(u.cd==roundi(214/rate),"real cooldown after a shot")
+		var finale := Voyage.new(15,rng,"K",null,0,0,{},level)
+		finale.score_rate = 1.15
+		var standard: float = 100.0*Voyage.HULL_CURVE[15]*Voyage.HIT_CURVE[15]
+		check(ledger.award(finale)==roundi(standard*Voyage.score_multiplier(level)*1.15),"score multiplier stacks with an ordeal exactly once")
+		d = Sector.new()
+		d.equip(p)
+		d.setup(finale)
+		d._next() # Advance past the escorts to the shared boss implementation.
+		var b := d.boss
+		check(b.core.cap==roundi(2580*Voyage.HULL_CURVE[15]*scale) and is_equal_approx(b.core.attack,10*Voyage.HIT_CURVE[15]*scale),"final boss uses chosen balance")
+		b.step(d,ship)
+		var gap := roundi(b.length/rate)-b.length
+		check(b.recovery==gap and b.regalia.next==roundi(158/rate)-1,"boss skill gap and final signature scale")
+		var sequence := b.sequence
+		b.skill_tick = b.length
+		for tick in gap: b.step(d,ship)
+		check(b.sequence==sequence and b.recovery==0,"no duplicate cast while recovering")
+		b.step(d,ship)
+		check(b.sequence==sequence+1 and b.skill_tick==1,"next cast starts on schedule")
+	var coop := Lab.Run.new()
+	coop.cooperative = true
+	coop.difficulty = Voyage.EASY
+	coop.lane = {"seat":1,"hull":1.1,"hit":1.05,"cap":0,"basis":0,"groups":["S"]}
+	coop.enter()
+	check(coop.difficulty==Voyage.HARD and coop.voyage.difficulty==Voyage.HARD and coop.voyage.interval(214)==214 and coop.voyage.hp("S")==238,"co-op ignores saved solo preference and retains its own route balance")
+
 func _ready() -> void:
+	difficulty_checks()
 	add_child(lab)
 	lab.audio.muted = true
 	lab.set_physics_process(false)

@@ -28,11 +28,6 @@ static func cross(c: Node2D,g: Gun) -> void:
 	if not g.r.where(12,0): return
 	var p: Vector2 = g.lab.hull.position
 	var v := g.ship.gun
-	if g.p.prism>1:
-		for side: int in [-1,1]:
-			var a := p+v*21+v.orthogonal()*side*12
-			plate(c,a,a+v*(25+g.ship.fire_cd*0.5),4,ICE,g.r.quality(12)==2)
-		return
 	if g.now<g.mirror_end:
 		var size := minf(1.0,(g.mirror_end-g.now)/14.0)
 		var front := g.mirror_dir
@@ -126,21 +121,20 @@ static func gunner(c: Node2D,g: Gun) -> void:
 			var tip := origin+v*29+w*side*(8+2*g.echo_power)
 			Cut.cut(c,origin-v*8,origin+w*side*11,SILVER)
 			plate(c,origin+w*side*11,tip,4,SILVER,g.r.quality(41)==2)
-			if now<g.surcharge_end: Cut.cut(c,origin-v*17,origin-v*(17+30*(g.surcharge_end-now)/60.0),GOLD)
+
 	if now<g.comet_end:
 		var amount := (g.comet_end-now)/g.tier(35,180,240)
 		for i in ceili(amount*6):
 			var flank := g.ship.heading.orthogonal()
 			var a := p-g.ship.heading*(32+3*absf(i-2.5))+flank*(i-2.5)*8
 			plate(c,a,a-g.ship.heading*14,3.5,GOLD,g.r.quality(35)==2)
-	if now<g.moon_end or g.moon.size()>0:
-		var live := now<g.moon_end
-		var at: Vector2 = p+v*(44 if live else 12+32*g.moon.size()/60.0)
-		var tint := ICE if g.lab.duel.shield>0 else SILT
+	if g.r.has(51) and g.p.active(g.P.FOLD):
+		var at := p+v*44
+		var tint := ICE
 		var angle := v.angle()
-		var span := 0.8+0.8*(g.moon_end-now)/240.0 if live else 0.69
+		var span := 0.88
 		for side: int in [-1,1]:
-			var origin: Vector2 = at+w*side*(4 if live else 24-g.moon.size()*0.25)
+			var origin: Vector2 = at+w*side*4
 			var a := angle+side*PI/2
 			c.draw_arc(origin,15,a-span*0.77,a+span*0.77,22,DARK,8,true)
 			c.draw_arc(origin,15,a-span*0.77,a+span*0.77,22,tint,4.1,true)
@@ -166,39 +160,12 @@ static func gunner(c: Node2D,g: Gun) -> void:
 
 static func glass(c: Node2D,g: Gun,p: Vector2,v: Vector2,w: Vector2) -> void:
 	var age := g.now-g.glass_at
-	var left := g.glass_end-g.now
 	if age<8 and g.glass_point.is_finite():
 		var normal := p.direction_to(g.glass_point)
-		var dest := p+v*31 if left>0 else p+normal*58
+		var dest := p+normal*58
 		var t := smoothstep(0,7,age)
 		var a := g.glass_point.lerp(dest,t)+normal*10*sin(t*PI)
 		plate(c,a-w*7,a+w*9,5,ICE)
-	if left>0:
-		# The teeth are physical. Drain only the inlay for 150 steps, then
-		# fold the two sides together during the remaining half second.
-		var length := (0.54+0.46*smoothstep(0,6,age))*smoothstep(0,30,left)
-		var charge := clampf((left-30)/150.0,0.0,1.0)
-		for side: int in [-1,1]:
-			var n := w*side
-			var pt := p+v*8+n*(12+7*length)
-			var end := pt+(v*42-n*4)*length
-			plate(c,pt,end,5*length,SILT,g.r.quality(102)==2)
-			if length<0.14: continue
-			if charge>0:
-				var light := end.lerp(pt,charge)
-				c.draw_line(light,end,ICE,3.3,true)
-				c.draw_line(light-n*4,light+n*4,WHITE,2.3,true)
-			for j in 4:
-				var a := pt.lerp(end,0.15+j*0.22)
-				Cut.cut(c,a,a+(-v*4+n*7)*length,WHITE if charge>0.84-j*0.22 else SILT,2.3)
-	var elapsed := g.now-g.chip_at
-	if elapsed<14:
-		var dir := g.glass_bearing
-		var n := dir.orthogonal()
-		var a := p+dir*58
-		var f := 1-elapsed/14.0
-		Cut.cut(c,a-n*8-dir*5,a+n*6+dir*4,Color(WHITE,f),3.2)
-		plate(c,a+dir*elapsed-n*6,a+dir*(elapsed*2+5)+n*7,5,Color("ffba82",f))
 
 static func ray(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 	var a: Vector2 = f.a
@@ -236,14 +203,6 @@ static func ray(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 				var at := a+v*(9+j*12)
 				if at.distance_squared_to(a)>a.distance_squared_to(b): break
 				Cut.cut(c,at-w*5,at+w*5,white,2.2)
-		102:
-			var offset := w*(3.2+2.7*alpha)
-			c.draw_line(a,b,Color(ICE,0.19*fade),14,true)
-			for side: int in [-1,1]:
-				var root := a+side*offset
-				var tip := b+side*offset*0.55
-				Cut.cut(c,root,tip,Color(ICE,alpha),2.6)
-				plate(c,root-v*5,root+v*18,4,white)
 		89:
 			if moved<0.71: Weapon.beam(c,a,b,color,alpha,steady)
 			for side: int in [-1,1]:

@@ -148,53 +148,30 @@ static func face_lines(n: int,w: float) -> Dictionary:
 	face_cache[key] = face
 	return face
 
-# Compare the same figures in otherwise identical rules. Do not present
-# a changed trigger or target as a numeric bonus. Fallback to the full text
-# for an unknown template instead of guessing at a new module's semantics.
-static var quantity := RegEx.create_from_string(r"(\d+(?:\.\d+)?%?)( (?:个百分点|像素|点(?:资金|超频能量|护盾和燃料|护盾|燃料|外盾|护甲|伤害)?|外盾|燃料|枚瓣片|[层发次件枚款秒倍盾束遍弹]))?")
-static var change_cache := {}
+# Only label exceptions to normal fitting. Instant goods never enter the hold.
+static func usage(d: Dictionary, compact := false) -> String:
+	if d.get("instant",false): return L.t("即时" if compact else "即时使用")
+	if d.cargo: return L.t("货舱" if compact else "货舱有效")
+	return ""
 
-static func promotion(n: int) -> String:
-	var key := 2*n+int(L.english)
-	if change_cache.has(key): return change_cache[key]
-	var d: Dictionary = D[n]
-	var result := ""
-	if n==7: result = "每 2 次付费刷新  →  每次付费刷新"
-	elif n==21: result = "保留 1 件  →  最多 2 件"
-	elif n==82: result = "上架 1 款  →  最多 2 款"
-	elif n==28: result = "武器槽  →  任一已装配件"
-	elif n==59: result = "候选 1 款  →  至多 2 款"
-	elif n==42: result = "重抽 1 次  →  2 次，可保留 1 件"
-	elif d.normal!=d.elite and quantity.sub(d.normal,"#",true)==quantity.sub(d.elite,"#",true):
-		var normal := quantity.search_all(d.normal)
-		var elite := quantity.search_all(d.elite)
-		var spans := PackedStringArray()
-		for i in normal.size():
-			if normal[i].get_string()==elite[i].get_string(): continue
-			var a := normal[i].get_string(1)
-			var b := elite[i].get_string(1)
-			var unit := elite[i].get_string(2)
-			if normal[i].get_string(2)!=unit: return ""
-			if unit==" 点" and d.kind=="经济": unit = " 点资金"
-			if unit==" 个百分点":
-				a += "%"
-				b += "%"
-				unit = ""
-			if unit.is_empty() and not b.ends_with("%") and d.elite.left(elite[i].get_start()).ends_with("半径 "):
-				a = L.t("半径 ")+a
-			if L.english and unit in [" 秒"," 倍"]: a += L.t(unit)
-			spans.append(a+" → "+b+L.t(unit))
-		result = (" · " if spans.size()>2 else "    ·    ").join(spans)
-	result = L.t(result)
-	change_cache[key] = result
-	return result
+static func copy_rule(d: Dictionary) -> String:
+	if d.get("instant",false): return L.t("每件单独结算，购买后立即使用。")
+	if d.get("when","")=="obtain": return L.t("每次入手均触发，换槽不触发。")
+	return L.t("同款只生效一件。先看装配，再看精锐，最后按槽位顺序。")
 
-static func limits(d: Dictionary) -> String:
-	if d.get("consume",false): return L.t("一次性" if d.get("instant",false) else "一次性 · 每港 1 次")
-	if d.kind=="叠层": return L.t("每港最多 %d 次" if d.get("target",0)==-3 else "每波最多 %d 次")%d.cap
-	if d.kind=="经济": return L.t("每轮最多 %d 次")%d.cap
-	if d.cd: return L.t("冷却 ")+String.num(d.cd/60.0,2).trim_suffix(".0")+L.t(" 秒")
-	return L.t(str(d.get("limit","")))
+static func limits(d: Dictionary, actual := -1,elite := false) -> String:
+	var cap: int = d.get("elite_cap",d.cap) if elite else d.cap
+	if actual>=0: cap = actual
+	if d.get("on_triple",false): return L.t("每次三连消耗 1 件")
+	if d.get("consume",false): return L.t("一次性" if d.get("instant",false) else "同款每港共用 1 次")
+	if d.get("when","")=="obtain": return L.t("每次获得均生效")
+	if d.has("relay"): return L.t("仅作用于同部位的搭档")
+	if d.has("target"):
+		if d.get("when","") in ["arrive","sale","refresh"]: return L.t("每港最多 %d 次")%cap
+		return L.t("每波最多 %d 次")%cap
+	if d.kind=="经济": return L.t("同款每港共用 %d 次")%cap
+	if d.cd: return L.t("冷却 ")+String.num((d.get("elite_cd",d.cd) if elite else d.cd)/60.0,2).trim_suffix(".0")+L.t(" 秒")
+	return ""
 
 # Explanations are opt-in. Match the live description so the handbook,
 # in-port dossier and issued badges never require a separate ID list.
@@ -205,26 +182,25 @@ const TERMS := {
 	"有效连撞":"激活破阵，带盾冲撞间隔不超过 1.75 秒。同舰须弹射。",
 	"破盾":"舰体自身的护盾降到 0。",
 	"擦弹":"速度超过 260，从普通敌弹旁掠过且未被击中。",
-	"格挡":"激活破阵或装上贯潮锥，带盾冲刺时挡住正面普通弹。",
+	"格挡":"带盾冲刺时挡住普通弹。破阵挡正面，贯潮锥能挡任意方向。",
 	"外盾":"临时防护层，先于舰体护盾吸收伤害。",
 	"搭档":"同部位另一槽里生效的插件。",
 	"直击":"主炮弹体直接击中目标。",
 	"本体":"敌舰的主舰体，通常位于炮台等部件之间。",
-	"刻痕":"蚀刻学会的持续伤害。最多 10 层，再次施加会刷新时长。",
+	"刻痕":"蚀刻学会的持续伤害。基础上限 10 层，再次施加刷新时长。",
 	"超频":"能量充满且主炮未锁定时按{overdrive}启动，开火不积热。",
-	"过载":"激活赤线重工后，热量达到 75% 时主炮增伤、提速。",
+	"过载":"赤线主炮达到过载门槛时增伤、提速。默认门槛为 75% 热量。",
 	"满热":"热量达到上限。激活赤线后，可消耗护盾或护甲继续射击。",
 	"过热锁定":"主炮过热后暂停射击，冷却后即可开火。",
 	"普通弹":"尾迹可以拦截的敌弹。",
 	"易伤":"目标受到的伤害提高，重复施加只刷新持续时间。",
 	"破招":"在首领出招期间达成该招的打断条件。",
 	"精准冲撞":"激活破阵后，带盾冲刺点火 0.15 秒内撞中敌舰。",
-	"尾迹耐久":"同一次漂移的尾迹共用耐久，拦弹时消耗，耗尽即消散。",
+	"尾迹耐久":"同段尾迹共用耐久，拦弹和命中都会消耗。耗尽后不再拦弹。",
 	"透支":"冲刺时最多借 5 点燃料。下次点火前须先还清。",
 	"换批":"同一波中上一批敌舰被清空，下一批入场。",
 	"大阵营":"赤线、破阵、借时、蚀刻、彗尾、折盾，决定作战方式。",
 	"小阵营":"六大阵营之外的徽章。荣誉席位与独行按件数生效。",
-	"重抽":"免费换一组发现奖励。",
 	"手动刷新":"按 {roll} 刷新，先用免费次数，用完后每次花 1 点资金。",
 	"付费刷新":"花费 1 点资金刷新商店。",
 	"转职":"为插件增加一个阵营徽章，原有阵营和效果保留。",
@@ -246,4 +222,7 @@ static func terms(d: Dictionary) -> PackedStringArray:
 	return result
 
 static func rule_text(d: Dictionary) -> String:
-	return d.get("note","同一型号只生效一件。卸下插件保留已有层数。")
+	var text := L.t(d.note)
+	if d.kind in ["经济","调度"] or d.get("when","") in ["refresh","sale"]:
+		text += " "+copy_rule(d)
+	return text

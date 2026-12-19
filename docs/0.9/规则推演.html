@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星轨协议 · 0.9 联机航程推演</title>
+<style>
+:root{color-scheme:dark;--paper:#070f1d;--panel:#0c1929;--fg:#eff8ff;--muted:#a8bed1;--aqua:#79eddf;--edge:#263e53;--gold:#f6cf8d;--bad:#ff999f;--num:Consolas,"SFMono-Regular",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 26% -15%,#142a42 0,transparent 50%),var(--paper);color:var(--fg);font:15px/1.6 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;font-variant-numeric:tabular-nums;min-height:100vh}
+button,select{font:inherit;color:inherit;cursor:pointer;transition:background .15s,border-color .15s}
+button,select,.field{border:1px solid #32506b;border-radius:6px;background:#102439;padding:7px 13px;font-size:14px}
+button:enabled:hover,select:hover{background:#1a394d;border-color:#67b3c6}
+button:disabled{cursor:default;opacity:.46}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+[hidden]{display:none!important}
+.wrap{width:min(1190px,94%);margin:auto;padding:22px 0 24px}
+header,.label,.row,.logo,nav,.rail,.stageTop,.actionBar,.step,.event,.choices,footer,.operator,.details{display:flex;align-items:center;gap:10px}
+header,.row,.stageTop,.actionBar,footer,.details{justify-content:space-between}
+header,.row,.actionBar,footer,.choices,.details,nav{flex-wrap:wrap}
+h1,h2,h3,p,ol{margin:0}
+h1{font-size:clamp(20px,2.6vw,28px);font-weight:640;letter-spacing:.04em;line-height:1.3}
+h1 span{font-size:.63em;vertical-align:2px;color:var(--aqua);letter-spacing:.01em;font-weight:500;margin-left:8px}
+h2{font-weight:600;font-size:17px;letter-spacing:.04em}
+h3{font-size:18px;font-weight:600}
+.logo svg{width:44px;height:48px;color:var(--aqua)}
+.label{gap:8px;font-size:13px;color:var(--muted)}
+.label select{font-size:14px;color:var(--fg);padding:6px 24px 6px 10px}
+.options{gap:20px}
+nav{padding:19px 0 12px;gap:7px}
+nav button{border-color:transparent;background:none;color:#bdcfdf;padding:6px 8px;font-weight:500}
+nav button[aria-pressed="true"]{background:#1b3946;color:#acfff3;border-color:#46878b}
+nav .hint{display:none;margin-left:auto;font-size:13px;color:var(--muted)}
+.rail{position:relative;isolation:isolate;justify-content:space-between;gap:4px;margin:0 0 17px;padding:9px 6px 12px}
+.rail:before{content:"";position:absolute;inset:calc(50% - 2px) 10px auto;height:1px;background:var(--edge);z-index:-1}
+.rail button{font:500 14px var(--num);color:#b2c6dc;padding:0;width:36px;height:32px;border:1px solid var(--edge);border-radius:50%;background:var(--paper);flex-shrink:0}
+.rail button.boss{color:var(--gold);border-color:#826441;border-radius:5px;position:relative}
+.rail button.boss:before{content:"";position:absolute;left:calc(50% - 3px);width:6px;height:6px;top:-4px;transform:rotate(45deg);background:var(--gold)}
+.rail button[aria-current=step]{background:var(--aqua);border-color:var(--aqua);box-shadow:0 0 0 4px #29545c;color:#051423;font-weight:bold}
+.rail button.boss[aria-current=step]{background:var(--gold);border-color:var(--gold);box-shadow:0 0 0 4px #4d392f}
+.grid{display:grid;grid-template-columns:minmax(0,1.56fr) minmax(392px,1fr);gap:16px;align-items:stretch}
+.box{min-width:0;background:linear-gradient(125deg,#0e1e30,var(--panel));border:1px solid var(--edge);border-radius:13px}
+.left,.right{display:flex;flex-direction:column}
+.left{overflow:hidden}
+.stageTop{padding:14px 20px;min-height:57px;border-bottom:1px solid var(--edge);gap:6px}
+.stageTop b{color:var(--aqua);font-size:14px;font-weight:550}
+.stageTop small{color:var(--gold)}
+.kicker{color:var(--muted);font-size:13px;letter-spacing:.03em}
+.gold{color:var(--gold)}
+.mint{color:var(--aqua)}
+.bad{color:var(--bad)}
+.mono{font-family:var(--num)}
+.fieldView{position:relative;overflow:hidden;isolation:isolate;border-bottom:1px solid var(--edge);background:radial-gradient(ellipse at 58% 35%,#24435a55,transparent 63%),radial-gradient(ellipse at 78% 75%,#3c2d5440,transparent 40%),#060e20;min-height:290px;flex:1;display:flex;flex-direction:column;justify-content:space-between}
+.fieldView:before{content:"";position:absolute;inset:0;z-index:-2;background-image:linear-gradient(#5785a00f 1px,transparent 1px),linear-gradient(90deg,#5785a00f 1px,transparent 1px);background-size:34px 34px;mask-image:linear-gradient(15deg,#0008,#000)}
+#timebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 20px 3px;font-size:13px;color:var(--muted)}
+#timebar button{font-size:13px;padding:3px 9px}
+#countdown{color:var(--aqua);font:600 19px var(--num)}
+#countdown.urgent{color:var(--bad)}
+#phaseLabel{margin-right:auto}
+#scene{position:relative;flex:1 0 clamp(145px,19vw,270px);min-width:0;display:grid;place-items:center}
+#scene svg{position:absolute;width:100%;height:100%;overflow:visible}
+#bar{margin:15px 21px 0;z-index:1;font-size:14px;text-shadow:0 1px 5px #020811;letter-spacing:.02em}
+#bar strong{font-weight:600;color:var(--gold)}
+.health,.railLine{position:relative;height:6px;background:#243a53;margin:7px 0 0}
+.health>div{height:100%;background:linear-gradient(90deg,#d68e4b,#ffda82);transition:width .2s}
+.health i{width:7px;height:10px;position:absolute;top:-2px;transform:translateX(-50%) skew(-15deg);background:#eff7fe}
+#caption{padding:6px 20px 14px;background:linear-gradient(transparent,#050e1def 85%);text-align:left}
+#caption h2{font-size:clamp(19px,2vw,25px);margin-bottom:3px;font-weight:650;text-shadow:0 2px 10px #000}
+#caption p{font-size:14px;color:#c1d6e6;line-height:1.6;max-width:46em}
+#caption p b{color:var(--fg)}
+#views{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-bottom:7px}
+#views button{font:600 14px var(--num);padding:4px 10px;border-radius:4px}
+#views button[aria-pressed=true]{color:var(--paper);background:var(--pilot)}
+#views span{margin-left:6px;font-size:13px}
+.pilot .main .stock{color:var(--aqua);font-size:13px;margin-left:auto;white-space:nowrap}
+.pilot .main .stock.paid{color:var(--bad)}
+.pilot .main b small{font:12px "Microsoft YaHei UI",sans-serif;color:var(--gold);margin-left:4px}
+#team article.leftRoom{opacity:.6}
+#ledger .safe{color:var(--aqua)}
+#auto[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+#auto[hidden]{display:none}
+#views .safe{color:var(--aqua)}
+.actionBar{gap:8px;padding:14px 18px}
+.step{gap:7px}
+.primary{background:var(--aqua);color:#042329;font-weight:650;border-color:var(--aqua);padding:10px 19px;font-size:15px}
+button.primary:enabled:hover{background:#abfff4;border-color:#abfff4}
+.ghost{background:transparent;color:#c2d6e5;border-color:#314760}
+#stepHint{font-size:13px;color:var(--muted)}
+#forward{min-width:180px}
+#team{display:grid;flex:1;grid-auto-rows:minmax(80px,1fr)}
+.pilot{padding:13px 17px;display:grid;grid-template-columns:50px 1fr;align-content:center;align-items:center;gap:4px 13px;border-top:1px solid var(--edge);position:relative}
+.pilot:first-child{border:0}
+.pilot:last-child{border-radius:0 0 12px 12px}
+.pilot.focus{background:linear-gradient(100deg,#1843498a,transparent);box-shadow:inset 3px 0 var(--aqua)}
+.portrait{grid-row:1 / span 2;display:grid;place-items:center;position:relative;color:var(--pilot);align-self:center}
+.portrait svg{width:52px;height:52px}
+.pilot.down .portrait svg{opacity:.56;filter:grayscale(.5)}
+.pilot .main{min-width:0;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.pilot .main b{color:var(--pilot);font:bold 18px var(--num)}
+.pilot .main strong{font-weight:550;font-size:15px}
+.pilot .main em{margin-left:0;font-style:normal;font-size:13px;color:var(--gold)}
+.hint,.operator,.fine{color:var(--muted);font-size:13px;line-height:1.6}
+.operator{gap:6px;flex-wrap:wrap;grid-column:2}
+.operator button{font-size:13px;padding:5px 11px}
+.operator button.act{border-color:#326862;background-color:#153537;color:#98f6e8}
+.operator button.down{border-color:#623f50;background:#291f32;color:#ffb3b6}
+.operator button:hover{background:#254960;border-color:currentColor}
+.operator .fine{width:100%}
+#draft{display:grid;align-content:center;gap:10px;padding:6px 18px 12px}
+.order{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.order span{font-family:var(--num);font-size:15px;color:var(--pilot)}
+.order .taken{opacity:.65}
+.order .now{background:var(--pilot);color:var(--paper);padding:2px 10px;border-radius:4px;font-weight:bold}
+.market{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.market button{text-align:left;display:flex;flex-direction:column;gap:6px;padding:10px 12px;line-height:1.5;background:linear-gradient(120deg,#193749,#10243b)}
+.market button:disabled{opacity:.7;border-color:#7f7457;background:#282934}
+.market button>span:first-child{display:flex;width:100%;justify-content:space-between;align-items:center}
+.market small{color:var(--muted);font-family:var(--num)}
+.market b{color:var(--gold);font-size:13px}
+.market strong{font-size:16px}
+.market .detail{font-size:13px;color:#c6deed}
+.pilot .retire{background:transparent;border:none;color:#96aabb;padding:4px;font-size:12px}
+.pilot .retire:hover{color:var(--bad)}
+@media(max-width:600px){
+  #draft{padding:6px 12px}.market{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .market button{padding:7px}.market strong{font-size:14px}.market .detail{font-size:12px}
+}
+#ledger{border-top:1px solid var(--edge);padding:11px 18px;line-height:1.7;color:var(--muted);font-size:13px}
+#ledger b{color:var(--gold);font-weight:550}
+.timeline{margin-top:16px;padding:14px 19px 16px}
+#log{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px;padding:0;gap:16px}
+.event{align-items:start;gap:11px;font-size:14px;color:#abc2d7;line-height:1.65}
+.event strong{color:#a9c6dd;font:15px var(--num);padding-top:4px}
+.event:last-child,.event:last-child strong{color:var(--aqua)}
+footer{color:var(--muted);font-size:12px;margin-top:17px}
+a{color:#9bdfdf;text-underline-offset:3px}
+footer .choices{gap:15px}
+#overlay{width:100%;height:100%;position:absolute;inset:0;display:grid;place-items:center;color:#a9f6ff;cursor:pointer;z-index:2;border-radius:0;padding:0;border:0;background:#041123ed;overflow:hidden}
+#overlay.gold{color:var(--gold);background:radial-gradient(ellipse,#33281d,#070f1afa 80%)}
+#overlay svg{position:absolute;width:100%;height:100%;animation:focus .36s both}
+#overlay .word{position:relative;display:grid;gap:6px;text-align:center;animation:pop .32s ease-out}
+#overlay h2{color:#fff;font-size:clamp(28px,3.5vw,42px);letter-spacing:.14em;line-height:1.28;padding-left:.14em}
+#overlay .word small{font-size:13px}
+#overlay .word span{font-size:16px;font-weight:550}
+#overlay .skip{position:absolute;font-size:12px;color:#afc7dc;bottom:8px;right:12px}
+#overlay .spin{animation:spin 44s linear infinite;transform-origin:center}
+dialog{width:min(390px,92%);background:#0f2134;color:var(--fg);border:1px solid #406683;padding:24px;border-radius:14px;box-shadow:0 20px 70px #000a}
+dialog::backdrop{background:#040b16bc;backdrop-filter:blur(4px)}
+dialog h2{font-size:20px;margin-bottom:16px}
+dialog label{margin:12px 0}
+dialog label select{min-width:123px}
+dialog .row.end{justify-content:flex-end;margin-top:17px}
+#preview{margin-top:17px;color:var(--gold);font-size:14px}
+@keyframes focus{from{opacity:.2;transform:scale(1.24)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.94)}}
+@keyframes drift{to{transform:translate(7px,-9px)}}
+@keyframes fire{to{stroke-dashoffset:-90}}
+.move{animation:drift 1.9s ease-in-out infinite alternate}
+.fire{animation:fire .65s linear infinite}
+.spin{animation:spin 85s linear infinite;transform-box:fill-box;transform-origin:center}
+@media(min-width:841px) and (max-height:850px) {
+  .wrap{padding:9px 0 15px}nav{padding:8px 0 4px}.rail{margin-bottom:7px;padding:6px 6px 8px}
+  .stageTop{min-height:45px;padding:9px 16px}#bar{margin-top:10px}
+  #scene{flex-basis:clamp(180px,26vh,230px)}.actionBar{padding:10px 16px}
+  .pilot{padding:9px 15px}#team{grid-auto-rows:minmax(71px,1fr)}
+  #ledger{padding:8px 16px}.timeline{margin-top:10px}#caption{padding-bottom:9px}
+}
+@media(min-width:1120px){nav{justify-content:space-between;gap:4px}nav button{font-size:13px;padding:6px}}
+@media(min-width:710px) and (max-width:1119px){nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}nav button{font-size:13px;padding:5px}}
+@media(max-width:1050px){
+  .wrap{width:96%}.grid{grid-template-columns:minmax(0,1.22fr) minmax(355px,1fr);gap:12px}
+  .actionBar{padding:12px}.pilot{padding:12px;grid-template-columns:43px 1fr;gap:5px 10px}
+  .portrait svg{width:44px;height:44px}.operator button{padding:5px 8px}
+  nav .hint{display:none}#stepHint{display:none}
+}
+@media(max-width:840px){
+  .wrap{width:min(95%,720px);padding-top:13px}.grid{grid-template-columns:minmax(0,1fr)}
+  #team{grid-auto-rows:minmax(75px,auto);grid-template-columns:repeat(2,minmax(0,1fr))}#team.compact{grid-template-columns:1fr}
+  .pilot:first-child{border-top:1px solid var(--edge)}
+  .right .stageTop{border-bottom:0}
+  .pilot{padding:14px}.rail button{width:31px;height:30px}#stepHint{display:inline}
+  .rail{gap:6px;padding-left:0;padding-right:0}
+  .options{gap:8px}.label{gap:5px}.label select{padding:5px 9px}
+  nav button{padding:6px 10px}#log{grid-template-columns:1fr;gap:8px}
+  .fieldView{min-height:295px}#scene{flex-basis:clamp(155px,35vw,250px)}
+}
+@media(max-width:600px){
+  .wrap{width:94%}header{gap:12px}.logo{gap:5px}.logo svg{width:36px;height:37px}.options{width:100%}
+  nav{padding:13px 0 8px;gap:4px}nav button{font-size:13px;padding:6px 9px}
+  .rail{display:grid;grid-template-columns:repeat(8,1fr);padding:7px 0 0;gap:8px 5px;margin-bottom:13px}
+  .rail:before{display:none}.rail button{width:100%;height:30px;border-radius:4px;font-size:13px}
+  .rail button[aria-current=step]{box-shadow:none}
+  .stageTop{padding:10px 12px;min-height:45px}h2{font-size:16px}
+  .fieldView{min-height:269px}#caption{padding:4px 12px 11px}#caption p{font-size:13px}
+  #bar{margin:11px 12px 0;font-size:13px}#timebar{gap:6px;padding:8px 12px 0}#timebar button{padding:4px 6px;font-size:12px}#countdown{font-size:16px}#caption h2{font-size:19px}
+  #team{grid-template-columns:1fr}#stepHint{display:none}
+  #forward{min-width:0;flex:1 1 145px;padding:9px 6px;font-size:14px}
+  .step button{padding:7px 10px;font-size:13px}.pilot{padding:12px}.actionBar{gap:7px}
+  .timeline{padding:13px;margin-top:12px}.operator button{padding:7px 10px}
+  #overlay .word span{font-size:14px}
+  .kicker{font-size:12px}
+}
+@media(max-width:373px){.step{gap:4px}.step button{padding:7px}.pilot .main em{margin-left:0}}
+@media(max-width:460px){#forward{flex-basis:100%}#phaseLabel{font-size:12px}.step{flex:1}.step button{flex:1}.label{font-size:12px}.options{gap:7px}.stageTop{flex-wrap:wrap}.label select{font-size:13px;padding:5px}.pilot .main .stock{margin-left:0}#views span{margin-left:0}}
+@media(pointer:coarse){button,.operator button,#views button,select{min-height:44px}.rail{display:grid;grid-template-columns:repeat(8,1fr)}.rail button{width:100%;border-radius:5px}.rail:before{display:none}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+body.still *{animation:none!important;transition:none!important}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 52 52" aria-hidden="true"><use href="#ship" transform="translate(26 25) scale(.74)"/></svg>
+      <h1>联机航程<span>0.9 规则推演</span></h1>
+    </div>
+    <div class="options row">
+      <label class="label">开局 <select id="count"><option value="2">2 人</option><option value="3">3 人</option><option value="4">4 人</option></select></label>
+      <label class="label">初始防线 <select id="lives"><option value="mixed" disabled>分席</option><option value="30">30 点</option><option value="20">20 点</option><option value="10">10 点</option><option value="5">5 点</option><option value="3">3 点</option><option value="1">1 点</option></select></label>
+      <label class="label"><input type="checkbox" id="still">精简动效</label>
+    </div>
+  </header>
+  <nav id="presets" aria-label="推演示例"></nav>
+  <div class="rail" id="rail" role="group" aria-label="从任意波次开始，金色为首领波"></div>
+  <div class="grid">
+    <section class="box left" aria-label="战场推演">
+      <div class="stageTop"><h2 id="wave"></h2><span id="rescue"></span></div>
+      <div class="fieldView">
+        <div id="bar"></div>
+        <div id="timebar">
+          <strong id="countdown"></strong><span id="phaseLabel"></span>
+          <button id="addTime" type="button">经过 30 秒</button>
+          <button id="finishTime" type="button">推至超时</button>
+        </div>
+        <div id="scene" aria-hidden="true"></div><div id="draft" hidden></div>
+        <div id="caption" aria-live="polite" aria-atomic="true"></div>
+        <button type="button" id="overlay" hidden aria-label="跳过转场"></button>
+      </div>
+      <div class="actionBar">
+        <div class="step"><button type="button" id="undo" class="ghost">上一步</button><button type="button" id="reset" class="ghost">重来</button><button type="button" id="auto" class="ghost" aria-pressed="false">连播</button></div>
+        <span id="stepHint"></span><button type="button" id="forward" class="primary"></button>
+      </div>
+    </section>
+    <section class="box right">
+      <div class="stageTop"><h2 id="squad">小队</h2><span class="kicker" id="note"></span></div>
+      <div id="team"></div><div id="ledger" hidden></div>
+    </section>
+  </div>
+  <section class="box timeline">
+    <div class="details"><h2>战况记录</h2><span class="hint" id="last"></span></div>
+    <ol id="log" aria-live="polite"></ol>
+  </section>
+  <footer>
+    <span>星轨协议 · 离线示意，未联机。计时随步骤推进。更换开局参数或波次会重开。</span>
+    <div class="choices"><a href="README.md">玩法规划</a><a href="联机数值.md">数值试表</a><a href="实施与验收.md">实施与验收</a></div>
+  </footer>
+</main>
+<dialog id="deadline">
+  <form method="dialog" id="deadlineForm">
+    <h2>个人战场 · 时间到</h2>
+    <p class="hint">为还在战斗的队员选择到点时的常规残敌。未登场编队和赏金舰另计。</p>
+    <div id="atLimit"></div>
+    <p class="gold" id="sums" aria-live="polite"></p>
+    <div class="row end"><button id="cancelTime" type="button">取消</button><button class="primary" id="acceptTime">确认超时</button></div>
+  </form>
+</dialog>
+<dialog id="loss">
+  <form method="dialog" id="lossForm">
+    <h2 id="lossTitle"></h2>
+    <label class="row">阵亡时的批次<select id="batch"></select></label>
+    <label class="row">当批常规敌舰剩余<select id="left"></select></label>
+    <label class="row">常规首舰剩余耐久<select id="hp"><option>100%</option><option>75%</option><option>50%</option><option>40%</option><option>25%</option><option>10%</option></select></label>
+    <p id="preview" aria-live="polite"></p>
+    <p class="hint">未登场和未击破的赏金舰都计入。首次进入联防时存活舰回满，联防换人保留余血。</p>
+    <div class="row end"><button id="cancel" type="button">取消</button><button id="confirmLoss" class="primary" value="ok">确认阵亡</button></div>
+  </form>
+</dialog>
+<svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <defs>
+    <linearGradient id="metal" x1="0" x2="1"><stop stop-color="#6097b7"/><stop offset=".45" stop-color="#e5ffff"/><stop offset=".55" stop-color="#b3d6ec"/><stop offset="1" stop-color="#477896"/></linearGradient>
+    <radialGradient id="mist"><stop stop-color="#52f4ff" stop-opacity=".44"/><stop offset="1" stop-color="#22a9fd" stop-opacity="0"/></radialGradient>
+    <radialGradient id="amber"><stop stop-color="#fff4cd" stop-opacity=".6"/><stop offset="1" stop-color="#fb7c39" stop-opacity="0"/></radialGradient>
+    <g id="ship">
+      <path fill="currentColor" opacity=".8" d="M-12 19L-9 34L-5 19M12 19L9 34L5 19M-3 19L0 32L3 19"/>
+      <path d="M0-32L7-6L25 17L11 13L9 20L0 15L-9 20L-11 13L-25 17L-7-6Z" fill="#0b243c" stroke="currentColor" stroke-width="1.3"/>
+      <path fill="url(#metal)" d="M0-32L4-3L1 14L0 10L-1 14L-4-3ZM-7-7L-14 9L-24 16ZM7-7L14 9L24 16ZM-6-4L-11 12L-8 19L-5 14ZM6-4L11 12L8 19L5 14Z"/>
+      <path fill="#f8c677" d="M-4-13L-7-1L-5-2ZM4-13L7-1L5-2Z"/><circle cy="3" r="6" fill="#0e2039" stroke="currentColor" stroke-width="1.4"/><circle cy="3" r="3.4" fill="currentColor"/><circle cy="3" r="1.5" fill="white"/>
+    </g>
+    <g id="enemy">
+      <path d="M-19-9L-5-12L2-8L13-14L10-5L18 0L10 5L13 14L2 8L-5 12L-19 9L-6 0Z" fill="#412337" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M-15-8L-3-10L7-5L2-4ZM-15 8L-3 10L7 5L2 4Z" fill="currentColor"/>
+      <path d="M-11 0L-1-5L8 0L-1 5Z" fill="#f1ccbd"/><circle r="3" fill="#f56156"/><path d="M11-3L22 0L11 3Z" fill="currentColor"/>
+    </g>
+    <g id="flare"><path fill="currentColor" d="M0-9L1-1L8 0L1 1L0 9L-1 1L-8 0L-1-1Z"/></g>
+  </defs>
+</svg>
+<script src="规则模型.js"></script>
+<script>
+"use strict";
+const M = VoyageModel, $=id=>document.getElementById(id);
+const I = (n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join("");
+const colors = {A:"#79ede2", B:"#ffcb83", C:"#95c9ff", D:"#d0affa"};
+const two = n=>String(n).padStart(2,"0");
+const actions = {ready:"就绪",unready:"取消就绪",spend:"支出 1 点",down:"阵亡",clear:"清场",join:"清完护卫",hit:"削减",kill:"击毁 1 艘",weaken:"首舰打至 25%",sweep:"击毁场上敌舰",watch:"继续观战",exit:"立即退房",fall:"接手者阵亡",pick:"选卡",target:"击破赏金舰",damage:"赏金舰打至 25%",next:"进港"};
+const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+$("still").checked=reduced.matches;
+document.body.classList.toggle("still",$("still").checked);
+let hist=[], s=null, guide=null, index=0, animation=null, lossId="", effects=[], viewId="", playing=false, timer=null;
+const focusPilot = () => M.actor(s) || s.players.find(p=>p.state==="core")?.id || M.active(s)[0]?.id || "A";
+function dial(r,n,color) {
+  return '<circle r="'+r+'" stroke="'+color+'" opacity=".33" fill="none"/>'+
+  I(n,i=>'<path transform="rotate('+(i*360/n)+')" d="M0 -'+(r+3)+'v-'+(i%6?4:10)+'" stroke="'+color+'" stroke-width="'+(i%6?1:2)+'" opacity="'+(i%6?.38:.83)+'"/>');
+}
+function portrait(p) {
+  return '<div class="portrait"><svg viewBox="-43 -43 86 86" aria-hidden="true"><path d="M0-41L35-20V20L0 41L-35 20V-20Z" fill="#0a1929" stroke="currentColor" opacity=".76" stroke-width="1.9"/><circle r="28" fill="none" stroke="currentColor" opacity=".2"/><use href="#ship" transform="scale(.92)"/></svg></div>';
+}
+function starfield() {
+  return I(138,i=>'<circle cx="'+((i*127.62)%760-36)+'" cy="'+((i*i*33.12)%410-42)+'" r="'+(.45+(i%4)*.19)+'" fill="#d5f4ff" opacity="'+(.14+(i%6)*.1)+'"/>')+
+    I(7,i=>'<use href="#flare" transform="translate('+((i*124.1+34)%700)+' '+((i*i*63.21+26)%311)+') scale(.68)" color="#b0dffa" opacity=".56"/>');
+}
+const space=starfield();
+function insignia(x,y,r,tone) {
+  return '<g transform="translate('+x+' '+y+')"><circle r="'+(r*1.6)+'" fill="url(#mist)" opacity=".34"/>'+
+    '<g class="spin">'+dial(r,72,tone)+'<circle fill="none" stroke="'+tone+'" r="'+(r-6)+'" stroke-width="2" stroke-dasharray="69 42 101 99" opacity=".7"/></g>'+
+    '<circle fill="#071428" stroke="'+tone+'" opacity=".54" r="'+(r-16)+'"/>'+
+    I(2,i=>'<g transform="scale('+(i?1:-1)+' 1)"><path stroke="'+tone+'" opacity=".6" d="M'+(r+11)+' 0h170M'+(r+23)+' -6h106M'+(r+23)+' 6h106"/><path fill="'+tone+'" d="M'+(r+9)+' 0l12 -6v12Z"/></g>')+'</g>';
+}
+
+function foe(x,y,hp,marked) {
+  const color=marked?"#ffd587":"#ff9195";
+  return '<g transform="translate('+x+' '+y+')" color="'+color+'"><use href="#enemy"/>'+
+    (marked?'<path d="M-27-10V-20H-17M27-10V-20H17M-27 10V20H-17M27 10V20H17" stroke="#ffda79" stroke-width="1.6" fill="none"/><path d="M0-26L5-21L0-16L-5-21Z" fill="#ffe7a5"/>':"")+
+    '<rect x="-20" y="25" width="40" height="3" rx="1" fill="#37405c"/><rect x="-20" y="25" width="'+(hp*.4)+'" height="3" rx="1" fill="'+color+'"/></g>';
+}
+function player(x,y,id,scale=1) {
+  return '<g transform="translate('+x+' '+y+') scale('+scale+')" color="'+colors[id]+'"><ellipse rx="75" ry="58" fill="url(#mist)" opacity=".42"/>'+
+    '<g transform="rotate(82)"><path d="M-10 20Q-18 56 -5 141Q-9 61 -7 20M8 20Q-3 62 14 106Q2 49 13 19" fill="currentColor" opacity=".62"/><use href="#ship"/><circle r="36" fill="none" stroke="currentColor" opacity=".72" stroke-width="1.5" stroke-dasharray="55 21"/></g></g>';
+}
+function clockwork() {
+  return '<g transform="translate(465 141)"><circle r="144" fill="url(#amber)" opacity=".32"/><g class="spin">'+dial(90,48,"#ecbc7a")+
+    I(16,i=>'<g transform="rotate('+(22.5*i)+')"><path d="M-10-47L0-83L10-47L0-56Z" stroke="#ffdc98" stroke-width=".9" fill="#67442b"/><path d="M0-83L7-55L0-61Z" fill="#ffdf9f"/></g>')+
+    I(10,i=>'<g transform="rotate('+i*36+')"><circle cy="-105" r="4" fill="#ffeab9"/><circle cy="-105" r="7.5" stroke="#67f3e6" stroke-width="1.6" fill="none" stroke-dasharray="29 18"/></g>')+'</g>'+
+    '<circle r="45" fill="#1b192b" stroke="#f2c17e" stroke-width="2"/><path d="M-26-24L3-4L26-18L4 3L-7 38L-4 3Z" fill="#ffd489"/><circle r="20" fill="url(#amber)"/><circle r="7" fill="#fff8dd"/></g>';
+}
+function emblem(wave) {
+  if (wave===15) return clockwork();
+  const motif=wave===4?
+    I(2,i=>'<g transform="scale('+(i?-1:1)+' 1)"><path d="M0-64L23-32L113-55L95-15L61 21L22 12L13 29L0 55Z" fill="#153452" stroke="#86dbec" stroke-width="2"/><path d="M17-23L105-49L63-2L26 8L49-8L12 3Z" fill="url(#metal)"/><path d="M41 13L104-22L69 14L97 58L59 23Z" fill="#f5c97b"/></g>')+'<path d="M-6-17L0-81L6-17L0 77Z" fill="url(#metal)"/>':
+    wave===8?'<path d="M-94-7C-85-109 89-107 94-7L65 10H-65Z" fill="#1c3550" stroke="#a9f8f1" stroke-width="2"/>'+
+      I(7,i=>'<path d="M0-80Q'+(i*27-81)+'-57 '+(i*26-78)+' 0q-9 33 8 46t0 43" fill="none" stroke="'+(i%2?"#90e5f2":"#f7c780")+'" stroke-width="2.5"/><circle cx="'+(i*26-70)+'" cy="'+(i%2?44:76)+'" r="7" fill="#fae2b4"/>'):
+    I(14,i=>'<g transform="rotate('+(i*23)+')"><path d="M-23-88L-10-104L17-77L4-45L-18-50L-10-71Z" fill="#243f54" stroke="#90dfed" stroke-width="2"/><path d="M-12-82L11-77L0-61Z" fill="#f6cc83"/></g>')+
+      '<path d="M-89-25L-96-83L-63-63L-6-79L-43-27L-77-11Z" stroke="#fae4b5" stroke-width="2" fill="#23516a"/><circle cx="-52" cy="-52" r="6" fill="#ffc55a"/>';
+  return '<g transform="translate(464 137)"><circle r="131" fill="url(#mist)" opacity=".45"/>'+motif+
+    '<circle r="23" fill="#193546" stroke="#ffd88f" stroke-width="2"/><circle r="17" fill="url(#amber)"/><use href="#flare" color="#fff3ce" transform="scale(1.6)"/></g>';
+}
+function watching() {
+  return s.leaks.includes(viewId)?viewId:s.leaks[0];
+}
+function views() {
+  const id=watching();
+  const total=M.ships(s,id);
+  const on=M.field(s).filter(u=>u.from===id).length;
+  const text=total?(s.stage==="relay"?"场上 "+on+" · 后备 "+(total-on)+" · 此刻失守扣 "+M.cost(total)+" 点":"本波未清完"):"已肃清 · 本波防线未受损";
+  return '<div id="views">观战视角 '+s.leaks.slice().sort().map(x=>'<button type="button" data-view="'+x+'" aria-label="从 '+x+' 的视角观战" style="--pilot:'+colors[x]+'" aria-pressed="'+(x===id)+'">'+x+'</button>').join("")+
+    '<span class="'+(total?"":"safe")+'">'+text+'</span></div>';
+}
+function formation(id) {
+  const spots=[[451,126],[567,59],[566,185],[337,59],[337,185]];
+  const fleet=M.field(s);
+  const [tx,ty]=spots[s.slots.indexOf(fleet[0].key)];
+  let html='<g class="move">'+player(151,140,id,1.08)+
+    '<path d="M193 136L'+(tx-24)+' '+ty+'" stroke="'+colors[id]+'" stroke-dasharray="16 74" stroke-width="3.4" class="fire"/>'+
+    '<path d="M'+(tx-24)+' '+ty+'L70 47M'+(tx-24)+' '+ty+'L70 216" stroke="#ff978a" opacity=".8" stroke-dasharray="5 28" stroke-linecap="round" stroke-width="3.8" class="fire"/>';
+  for (const u of fleet) {
+    const [x,y]=spots[s.slots.indexOf(u.key)];
+    html+='<g data-ship="'+u.key+'">'+foe(x,y,u.hp,u.marked)+
+      '<text x="'+x+'" y="'+(y+49)+'" text-anchor="middle" fill="'+colors[u.from]+'" font-family="Consolas,monospace" font-size="18" font-weight="bold">'+
+      u.from+(u.marked?" ◆":"")+" "+u.hp+'%</text></g>';
+  }
+  return html+'</g>';
+}
+function scene() {
+  const boss=M.bosses[s.wave], id=focusPilot();
+  const resting=s.stage==="done" || s.stage==="prize";
+  let drawing="";
+  if (resting) {
+    const lost=["empty","exhausted","final_lost","skipped"].includes(s.result);
+    drawing=insignia(345,135,90,lost?"#ff939a":"#f9d59b")+
+      '<g transform="translate(345 133)" color="'+(lost?"#ff939a":"#ffe3a9")+'">'+
+      (lost?'<path d="M-31-31L31 31M-31 31L31-31" stroke="currentColor" stroke-width="4"/>':
+      '<g fill="currentColor">'+I(2,i=>'<path transform="scale('+(i?1:-1)+' 1)" d="M8-5L78-36L55-10L9 4ZM10 10L50-4L35 14L12 21Z"/>')+'</g><use href="#flare" transform="scale(2.8 5.8)"/><circle r="6" fill="white"/>')+'</g>';
+  } else if (s.stage==="relay") {
+    drawing=formation(id);
+  } else if (boss && s.stage!=="dock") {
+    drawing='<g class="move">'+emblem(s.wave)+player(161,145,id,1.12)+
+      '<path d="M202 140L369 155" stroke="'+colors[id]+'" stroke-dasharray="16 74" stroke-width="3" class="fire"/>'+
+      I(5,i=>'<circle r="'+(143+i*21)+'" cx="465" cy="141" fill="none" stroke="'+(i%2?"#efae67":"#84eeeb")+'" opacity=".64" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 42"/>')+'</g>';
+  } else {
+    drawing='<g transform="translate(344 136)"><circle r="211" fill="url(#mist)" opacity=".44"/><g class="spin">'+dial(117,72,"#487da0")+'</g>'+
+      '<circle r="97" fill="none" stroke="#5498b9" stroke-dasharray="3 8" opacity=".63"/>'+
+      '<path d="M-307 50C-200-150 240-118 306 20S-200 104-307 50Z" fill="none" stroke="#7bc6da" stroke-dasharray="3 6" opacity=".4"/></g>'+
+      M.pilots(s).map((p,i)=>{
+        const x=344+(i-(s.roster-1)*.5)*141, y=131+Math.abs(i-(s.roster-1)*.5)*12;
+        const tone=p.state==="down"?"#ff969e":colors[p.id];
+        return '<g transform="translate('+x+' '+y+')" color="'+tone+'"><circle r="46" fill="#0c1a2c" stroke="'+tone+'" stroke-opacity=".6"/><circle r="52" fill="none" stroke="'+tone+'" stroke-dasharray="46 33" stroke-width="2" opacity=".6"/>'+
+          (p.state==="down"?'<g opacity=".28"><use href="#ship"/></g><path d="M-22 22L22-22" stroke="currentColor" stroke-width="3"/>':'<g class="'+(p.state==="fight"?"move":"")+'"><use href="#ship"/></g>')+
+          '<text y="76" text-anchor="middle" fill="currentColor" font-family="Consolas, monospace" font-size="19" font-weight="bold">'+p.id+'</text>'+
+          (["ready","clear"].includes(p.state)?'<path d="M18-28L25-21L37-36" stroke="currentColor" fill="none" stroke-width="4"/>':"")+'</g>';
+      }).join("");
+  }
+  $("scene").innerHTML='<svg viewBox="0 0 690 270" preserveAspectRatio="xMidYMid meet">'+space+drawing+'</svg>';
+}
+function hideOverlay() {
+  if (animation) animation.cancel();
+  animation=null; $("overlay").hidden=true;
+}
+function overlay(kind) {
+  hideOverlay();
+  const win=kind==="perfect", entry=kind==="entry", port=kind==="port";
+  const tone=win?"#ffd48b":"#9ae4ed";
+  const el=$("overlay");
+  const title=win?"完美作战":entry?"联防阶段":port?"休整港":"联防接力";
+  const msg=win?"全队防线未受损":port?"第 "+s.wave+" 波 · 基础拨款 "+M.pay(s.wave):
+    M.actor(s)+" 接手 "+M.owners(s).join("、")+" · 场上 "+M.field(s).length+" · 后备 "+s.waiting.length;
+  const wings=win ? I(2,i=>'<g transform="translate(345 156) scale('+(i?1:-1)+' 1)" fill="#fcd589"><path d="M136 -7L246 -52L226 -25L136 1Z"/><path d="M136 11L215-10L188 9L136 21Z"/></g>') : "";
+  el.className=win?"gold":"";
+  el.innerHTML='<svg viewBox="0 0 690 315">'+insignia(345,157,128,tone)+wings+'</svg>'+
+    '<div class="word"><small>第 '+two(s.wave)+' 波　/　15</small><h2>'+title+'</h2><span>'+msg+'</span></div><span class="skip">单击跳过</span>';
+  el.hidden=false;
+  const duration=kind==="switch"?250:win?1100:entry?800:800;
+  animation=el.animate([{opacity:1},{opacity:1,offset:entry ? .46 : .66},{opacity:0}],{duration:$("still").checked?550:duration,fill:"both"});
+  animation.onfinish=()=>{el.hidden=true;animation=null;};
+}
+
+const briefing={
+  "隔舱准线": "绕到侧面夹射 · 双折盾改增伤",
+  "熔点公约": "热量达上限叠层",
+  "拦星帷幕": "尾迹拦弹叠层",
+  "半月棱镜": "带盾命中五次 · 折盾叠层",
+  "退火余晖": "高热冷却叠层",
+  "迟到的钟声": "持续超频叠层",
+  "复写航迹": "尾迹命中同舰叠层",
+  "彗芯弹匣": "漂移后主炮溅射",
+  "蓝光索引": "刷新出现同款 · 幸运签叠层",
+  "秒蚀针": "超频主炮命中叠层",
+  "余烬偏导": "漂移后拦弹叠层",
+  "远港账簿": "每花六点 · 返还资金",
+  "虚席引擎": "引擎位漂移添弹 · 另一槽空时更强",
+  "第二次发现": "三连发现 · 重抽奖励",
+  "盈月井": "折盾带盾开火 · 增强附加伤害",
+  "双星授时": "超频期间蓄能 · 结束后发射光束",
+  "裂谷龙骨": "带盾撞击后 · 穿屏叠层",
+  "量子栈桥": "核心搭档多阵营 · 延长超频",
+  "应力装甲": "低盾漂移 · 搭档小阵营叠层",
+  "孪生频段": "刷新三件同阶 · 分红叠层",
+  "异构摇篮": "选货舱普通件 · 升阶换同阵营",
+  "回环星门": "穿屏后漂移叠层",
+  "盾缘抄本": "武器位小阵营 · 折盾叠层",
+  "群峰议席": "精锐部位叠层",
+  "破晓残片": "连撞新舰回燃料 · 未激活改靠避弹",
+  "长昼归档": "按超频时长叠层",
+  "遗言译码": "击毁或破招 · 有刻痕则叠层",
+  "拦潮笛": "单次漂移拦弹 · 自身小阵营叠层",
+  "蓝焰税契": "主炮消耗护盾叠层",
+  "寒炉铭文": "满热冷却叠层",
+  "切线骑枪": "漂移后带盾 · 撞击叠层",
+  "清仓委托": "卖出三阶及以上 · 搭档大阵营叠层",
+  "复燃菌落": "尾迹复燃刻痕",
+  "日蚀计量": "过载随射 · 平行火星",
+  "联营委托": "指定小阵营 · 付费刷新叠层",
+  "孤脉连星": "开火命中储星 · 松开射击放星",
+  "无损勋环": "冲刺撞击未掉盾 · 反射来弹",
+  "满弦时计": "超频持续命中 · 回护盾与燃料",
+  "双面石版": "切换刻痕目标 · 蚀刻叠层",
+  "半仓远日": "高燃料状态 · 完美漂移叠层",
+  "海退之后": "破盾后回半盾 · 折盾叠层",
+  "遍野星火": "过载时漂移 · 赤线叠层",
+  "同源编钟": "连中两次作标记 · 高速靠近回盾",
+  "定向遗迹": "指定大阵营 · 付费刷新上架",
+  "门后余光": "尾迹尚存时 · 穿屏叠层",
+  "第十道刻痕": "主炮命中震荡 · 换目标转移震源",
+  "弓形激波": "带盾冲撞 · 或擦身放激波",
+  "静默半径": "超频清弹 · 空场待机",
+  "迟燃新星": "尾迹延迟爆炸 · 炸中多舰增伤",
+  "三声部": "超频持续开火 · 三道光束齐射",
+  "反照之矢": "带盾开炮回扫 · 接住金矢回盾",
+  "开炉重锤": "满热后再开炮 · 命中爆破",
+  "引潮锚": "光索切副目标 · 或折返收索",
+  "断章黑匣": "破招修复护甲 · 满甲存修理片",
+  "银弧风帆": "完美漂移 · 清前方弹",
+  "双向沙漏": "低盾冲刺点火 · 充能或回盾",
+  "余温转写": "刻痕满后停火 · 消耗六层引爆",
+  "五色航迹": "四种不同特技 · 搭档阵营叠层",
+  "余款造船厂": "每余两点资金 · 最低层阵营叠层",
+  "引彗线": "漂移后命中 · 尾迹追击目标"
+};
+function draftBoard() {
+  const d=s.draft, plugin=d.kind==="plugin", id=M.turn(s);
+  $("draft").innerHTML='<div class="order">本轮顺序　'+d.order.map((x,i)=>'<span class="'+(i===d.index?"now":i<d.index?"taken":"")+'" style="--pilot:'+colors[x]+'">'+x+(i<d.index?" ✓":"")+'</span>').join(" → ")+'</div>'+
+    '<div class="market">'+d.cards.map(c=>{
+      const label=plugin?c.name:M.offer(c.value)+"舰";
+      const details=plugin?briefing[c.name]:c.name;
+      return '<button type="button" data-slot="'+c.slot+'" '+(c.owner?"disabled":"")+'>'+
+        '<span><small>'+two(c.slot+1)+'</small><b>'+(c.owner?"已选 · "+c.owner+(plugin?"":"　+"+c.value):plugin?M.bosses[s.wave].level+" 阶":"赏金 +"+c.value)+'</b></span>'+
+        '<strong>'+label+'</strong><span class="detail">'+details+'</span></button>';
+    }).join("")+'</div>';
+  $("draft").querySelectorAll("button").forEach(btn=>{
+    const event={kind:"pick",id,round:d.kind,slot:+btn.dataset.slot,rev:s.log.length,epoch:s.epoch};
+    btn.onclick=()=>{stopPlaying();perform(event);};
+  });
+}
+function situation() {
+  const b=M.bosses[s.wave], r=s.result, a=M.active(s);
+  const who=a.map(p=>p.id).join("、"), view=watching(), own=M.ships(s,view);
+  let title="", note="", top="", tail="";
+  $("wave").textContent="第 "+two(s.wave)+" 波　"+(b?b.name:M.names[s.wave]);
+  $("rescue").innerHTML='<b>房主 '+(s.host??'—')+' · '+M.pilots(s).length+' 人参战</b>';
+  if (s.stage==="prize") {
+    top=s.draft.kind==="plugin"?b.level+" 阶插件 · 六选"+"零一二三四"[s.draft.order.length]:"赏金编队 · 六选"+"零一二三四"[s.draft.order.length];
+    tail="轮到 "+M.turn(s)+" 选择";
+  } else if (s.stage==="dock") {
+    top="休整港 · "+M.pilots(s).filter(p=>p.state==="ready").length+" / "+s.roster+" 已就绪";
+    tail="基础拨款 "+M.pay(s.wave);
+  } else if (b) {
+    top="共享耐久　"+(s.hp ? "阶段 "+["Ⅰ","Ⅱ","Ⅲ"][M.phase(s)-1] : "已击破");
+    tail=s.hp+"%";
+  } else if (s.stage==="relay") {
+    top="联防阶段 · "+M.actor(s)+" 接手";
+    tail="场上 "+M.field(s).length+" · 后备 "+s.waiting.length;
+  } else {
+    top="个人战场　"+M.groups[s.wave].join(" + ")+" 艘";
+    tail= s.leaks.length ? "残敌 "+M.remaining(s)+" 艘" : "第 "+two(s.wave)+" / 15 波";
+  }
+  if (s.stage==="dock") {
+    title="全员就绪可提前出击";
+    note="90 秒到点按当前装配出击，剩余资金按离港规则结算。取消就绪不重置时间。";
+  } else if (s.stage==="done") {
+    title={empty:"已无参战者",passed:s.perfect?"完美作战":b?"奖励已领取":"全队清场",skipped:b?"首领未击破":s.hadRelay?"联防失守":"未能守住本波",exhausted:"无人可出击 · 航程失败",won:"首领击破 · 联机通关",final_lost:"终焉失守 · 航程失败"}[r];
+    if (s.expired.includes("relay") && r==="skipped") title="联防超时";
+    else if (s.expired.includes("own") && b && r!=="exhausted") title=s.wave===15?"首领超时 · 航程失败":"首领超时 · 未击破";
+    note=({empty:"其余成员均已离开或淘汰，航程结束。",passed:s.perfect?"联防完成，全队防线未受损。":b?(s.wave===14?"六阶插件已领取，末战没有赏金任务。":"两轮选择完成，赏金需要击破下波增援才能拿到。"):"全队防线未受损。",
+      skipped:b?"每位参战者扣 10 点，最低为 0。没有插件或任务。":"仅 "+s.unresolved.join("、")+" 防区仍有残敌。防线强度 "+M.deductions(s)+"。",
+      exhausted:"所有参战者都已淘汰，无法进入下一港。",
+      won:"击破第 15 波首领，航程到此为止。",
+      final_lost:"首领尚存。末战直接判负，不再扣除防线强度，也不能进入无尽。"})[r];
+    if (M.continuing(s)) note+=" 下一站为第 "+(s.wave+1)+" 波休整港。";
+    if (!b) {top="本波结果";tail=s.hadRelay && s.leaks.length?view+" · 防区残敌 "+own+" 艘":"";}
+  } else if (s.stage==="prize") {
+    const first=s.draft.kind==="plugin";
+    title=first?"第 1 轮 · 公开选插件":"第 2 轮 · 公开选赏金";
+    note=first?(s.wave===14?"每人最多 10 秒。只选插件，末战不增加赏金舰。":"每人最多 10 秒。插件选完后，重新抽取赏金轮顺序。"):
+      "每档至少一组，整组归收尾者。超时按剩余最低档自动选，之后休整 90 秒。";
+  } else if (s.stage==="relay") {
+    const next=s.clear.slice(1).join("、");
+    const count=M.remaining(s);
+    title=view+" · 防区残敌 "+own+" 艘";
+    note="全队还剩 "+count+" 艘。"+(s.waiting.length?"击毁即补位，保持 5 艘在场。":"后备已空，清完即获胜。")+
+      (next?"下一位为 "+next+"。":"没有候补。");
+  } else if (b) {
+    const engaged=a.filter(p=>p.state==="core");
+    title=engaged.length ? engaged.map(p=>p.id).join("、")+" 正在攻击本体" : "各自清护卫，先清先打";
+    note="出击锁定 "+s.roster+" 人 · "+M.factor(s.roster).toFixed(2)+" 倍耐久，共 "+M.teamHP(s.wave,s.roster).toLocaleString("zh-CN")+" 点。"+
+      (engaged.length?"全队共用一条血。首领战结束时按实际扣除的血量排名。":"迟到者从当前血量加入，阵亡者的护卫撤退。");
+  } else if (a.length<s.roster) {
+    title="等待 "+who+" 完成本波";
+    note=s.leaks.length?"个人战场暂停。全员打完才联防，存活敌舰入场时回满一次。":"先清场者等候。场上仍有 "+a.length+" 人作战，暂不结算。";
+  } else {
+    title=Object.keys(s.tasks).length?"本波有赏金增援":s.roster===1?"最后一位驾驶员出击":"各自出击，清场后待命";
+    note=Object.keys(s.tasks).length?"整组最后一艘的击破者拿全部赏金，残敌转交给队友时赏金随行。":s.roster===1?"本局继续使用联机规则。没有接手人，按本区残敌数结算。":"阵亡后等待队友，联防由最先清场的人接手。可逐步推演，也能直接操作队员。";
+  }
+  $("bar").innerHTML='<div class="row"><span>'+top+'</span><strong>'+tail+'</strong></div>'+
+    (b && !["dock","prize"].includes(s.stage)?'<div class="health" role="meter" aria-label="首领共享剩余耐久" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+s.hp+'"><div style="width:'+s.hp+'%"></div>'+b.tiers.map(t=>'<i style="left:'+t+'%"></i>').join("")+'</div>':"");
+  $("caption").innerHTML=(s.hadRelay && s.leaks.length?views():"")+'<h2 class="'+(s.perfect || r==="won" ? "gold" : ["exhausted","final_lost","empty"].includes(r)?"bad":s.stage==="relay" && !own?"mint":"")+'">'+title+'</h2><p>'+note+'</p>';
+  $("scene").hidden=s.stage==="prize";
+  $("draft").hidden=s.stage!=="prize";
+  if (s.stage==="prize") draftBoard(); else scene();
+}
+
+function control(e,label,tone="") {
+  const k=effects.push({...e,rev:s.log.length,epoch:s.epoch})-1;
+  return '<button type="button" data-e="'+k+'" class="'+tone+'" aria-label="'+e.id+' '+label.replace(/<[^>]+>/g," ")+'">'+label+'</button>';
+}
+function team() {
+  const b=M.bosses[s.wave], current=M.actor(s), done=s.stage==="done";
+  effects=[];
+  $("squad").textContent="房间 · "+s.players.filter(p=>p.role!=="left").length+" 人";
+  $("note").textContent=done?"本波结算":s.stage==="dock"?"只需参战者就绪":s.stage==="prize"?"每人 10 秒 · 公开轮选":current?"仅接手者能操作":b?"结算时查看伤害排名":"可手动改变清场和阵亡顺序";
+  $("team").classList.toggle("compact",!!b || !!current || !!Object.keys(s.tasks).length || s.roster<s.n);
+  $("team").innerHTML=s.players.map(p=>{
+    const id=p.id, c=s.clear.indexOf(id), left=M.ships(s,id), target=s.tasks[id];
+    const act=(kind,label,tone,value)=>control({id,kind,value},label,tone);
+    let state={dock:"休整中",ready:"已就绪",fight:"战斗中",guard:"清理护卫",core:"攻击本体",timeout:"已超时",down:"已阵亡",clear:"已清场",out:"已淘汰"}[p.state];
+    let extra=b ? "" : "本港 "+(M.pay(s.wave)+p.bonus)+" 资金";
+    let ops="";
+    if (s.leaks.includes(id)) extra=left?"残敌 "+left+" 艘":"残敌 0 · 防线安全";
+    if (p.role!=="pilot") {
+      extra="";
+      if (p.role==="left") {state="已退房";ops=p.damage?"已确认伤害保留":"已离开本局";}
+      else if (done && !M.continuing(s)) {state="已淘汰";ops="本局已结束";}
+      else {
+        if (p.role==="choice") {
+          extra="防线已崩溃";
+          ops=act("watch","继续观战","act");
+        } else {
+          state="观战中";
+          extra=current?"跟随 "+current:"不占出击人数";
+        }
+        ops+=act("exit","立即退出","down");
+        if (id===s.host) ops+='<div class="fine">退出后由 '+M.pilots(s)[0].id+' 接任房主</div>';
+      }
+    } else if (s.stage==="dock") {
+      extra="可用资金 "+p.funds;
+      ops=p.state==="ready"?act("unready","取消就绪"):act("ready","就绪","act")+(p.funds?act("spend","支出 1 点"):"");
+      if (p.bonus) ops+='<div class="fine">本港已收赏金 +'+p.bonus+'</div>';
+    } else if (done || s.stage==="prize") {
+      if (s.stage==="prize" || p.plugin) {
+        state=M.turn(s)===id?"轮到选择":s.stage==="prize" && !p[s.draft.kind]?"等待选择":"已选定";
+        ops=p.plugin?"插件 · "+p.plugin.name:"尚未选择插件";
+        if (p.bounty) ops+='<div class="fine gold">下波 '+p.bounty.enemies.join("、")+' · 赏金 +'+p.bounty.value+'</div>';
+        if (s.wave===14) ops+=" · 无任务";
+      } else if (!b && M.continuing(s)) {
+        const gained=M.earned(s,id);
+        ops="下港 "+(M.pay(s.wave+1)+gained)+" 资金（含赏金 "+gained+"）";
+        state=p.spent?"扣 "+p.spent+" 点":p.fell?"联防阵亡 · 不扣":"免费归队";
+        if (!s.leaks.includes(id)) extra="已清场";
+      } else {
+        ops=s.result==="won"?"联机通关":s.result==="skipped"?"扣 "+p.spent+" 点 · 跳过，无奖励":"本局结束";
+      }
+    } else if (current) {
+      if (id===current) {
+        const live=M.field(s), marked=live.find(u=>u.marked);
+        state="联防中";extra="已清场 · 不扣";
+        for (const from of [...new Set(live.map(u=>u.from))].sort()) {
+          ops+=control({id,kind:"kill",from},"击毁 "+from+" 的 1 艘","act");
+        }
+        if (live.length>1) ops+=act("sweep","击毁场上 "+live.length+" 艘");
+        if (live[0].hp>25) ops+=act("weaken",live[0].from+" 舰打至 25%");
+        if (marked) ops+=act("target","击毁 "+marked.from+" 组赏金舰");
+        ops+=act("fall","接手阵亡","down");
+      } else {
+        state=c>=0?"候补 "+c:p.fell?"联防阵亡":p.state==="timeout"?"超时 · 观战":"阵亡 · 观战";
+        if (!s.leaks.includes(id)) extra="已清场 · 不扣";
+        ops=s.leaks.includes(id) && !left?'<span class="mint">本波防线未受损，下波归队</span>':"跟随 "+current+" 的联防视角";
+      }
+    } else if (p.state==="guard") {
+      ops=act("join","清完护卫","act")+act("down","阵亡","down");
+    } else if (p.state==="core") {
+      ops=[10,20,30].map(v=>act("hit","+"+v+"%","act",v)).join("")+act("down","阵亡","down");
+    } else if (p.state==="fight") {
+      ops=act("clear","清场","act")+act("down","阵亡","down");
+      if (target && !target.payee) {
+        ops+=act("target","击破赏金舰");
+        if (M.extras(s,id)[0].hp>25) ops+=act("damage","打至 25%");
+      }
+      if (p.bonus) ops+='<div class="fine gold">已收赏金 +'+p.bonus+'，含在本港资金中</div>';
+    } else {
+      ops=p.state==="down"?(b?"观看队友 · 不转移护卫":"战场已暂停，等待队友"):"联防顺位 "+(c+1)+"，等待队友";
+    }
+    const stock=p.role==="left"?"":'<span class="stock '+(p.spent?"paid":"")+'">防线强度 '+(p.spent?(p.rescue+p.spent)+" → ":"")+p.rescue+'</span>';
+    const leave=p.role==="pilot" && (!done || M.continuing(s))?act("exit","退房","retire"):"";
+    return '<article data-pilot="'+id+'" class="pilot '+(p.state==="down" || p.fell || p.role!=="pilot"?"down ":"")+(p.role==="left"?"leftRoom":current===id || M.turn(s)===id?"focus":"")+'" style="--pilot:'+colors[id]+'">'+
+      portrait(p)+'<div class="main"><b>'+id+(s.host===id?"<small>房主</small>":"")+'</b><strong>'+state+'</strong><em>'+extra+'</em>'+stock+leave+'</div><div class="operator">'+ops+'</div></article>';
+  }).join("");
+  const messages=[];
+  for (const d of s.rounds) messages.push((d.kind==="plugin"?"插件":"赏金")+"顺序　"+d.order.join(" → "));
+  if (s.stage==="dock") messages.push("此页只演示支出、就绪与离港时限。");
+  if (s.leaks.length && !done) messages.push("联防顺位　"+(s.clear.join(" → ")||"等待清场")+"　｜　残敌　"+s.leaks.map(id=>id+" "+M.ships(s,id)).join(" · "));
+  if (current) messages.push("个人转联防时回满一次，换接手者保留余血。");
+  for (const [id,t] of Object.entries(s.tasks)) {
+    const left=M.extras(s,id);
+    messages.push(id+" 组 · "+M.offer(t.value)+"舰（"+t.enemies.join("、")+"）　"+(t.payee?"<b>"+t.payee+" 得 +"+t.value+"</b>":t.void?"未完成，已作废":"击破 "+(t.size-left.length)+"/"+t.size+" · <b>赏金 "+t.value+"</b>"+(left[0].hp<100?" · 余血 "+left[0].hp+"%":"")));
+  }
+  if (b && s.stage==="own") messages.push("每次削减代表一批已确认的有效伤害。实机约每 250 毫秒同步一次常规伤害。");
+  const rows=M.ranking(s);
+  if (rows.length) messages.push("<b>首领伤害排名</b>　"+rows.map(p=>"第 "+p.rank+" 名　"+p.id+"　"+p.damage+"%").join("　·　"));
+  if (Object.keys(s.tasks).length && s.stage==="own") messages.push("清场包含击破本人全部剩余增援。");
+  $("ledger").hidden=!messages.length;
+  $("ledger").innerHTML=messages.join("<br>");
+}
+
+function suggest() {
+  if (guide && index<guide.events.length) return M.resolve(s,guide.events[index]);
+  if (s.stage==="done") return ["passed","skipped"].includes(s.result)?{kind:"next"}:null;
+  if (s.stage==="dock") return {id:M.pilots(s).find(p=>p.state==="dock").id,kind:"ready"};
+  if (s.stage==="prize") return M.resolve(s,{kind:"demoPick"});
+  if (s.stage==="relay") return {id:M.actor(s),kind:"kill"};
+  const p=M.active(s)[0];
+  if (p.state==="guard") return {id:p.id,kind:"join"};
+  if (p.state==="core") return {id:p.id,kind:"hit",value:Math.min(20,s.hp)};
+  return {id:p.id,kind:"clear"};
+}
+function explain(e) {
+  if (!e) return "重新推演";
+  if (e.kind==="elapse") return e.seconds===s.seconds?phaseName()+"时间到":"经过 "+e.seconds+" 秒";
+  if (e.kind==="next") return "进入第 "+(s.wave+1)+" 波";
+  if (e.kind==="pick") return e.id+" 选第 "+(e.slot+1)+" 项";
+  if (e.kind==="hit") return e.id+" 削减 "+e.value+"%";
+  if (e.kind==="fall") return e.id+" 联防阵亡";
+  if (e.kind==="kill" && e.from) return e.id+" 击毁 "+e.from+" 的 1 艘";
+  return e.id+" "+actions[e.kind];
+}
+function render() {
+  $("count").value=s.n; $("lives").value=Array.isArray(start.rescue)?"mixed":start.rescue;
+  [...$("presets").querySelectorAll("button")].forEach((b,i)=>b.setAttribute("aria-pressed",String(guide===M.scenarios[i])));
+  [...$("rail").children].forEach((b,i)=>{
+    if (s.wave===i+1) b.setAttribute("aria-current","step"); else b.removeAttribute("aria-current");
+  });
+  situation(); team(); timing();
+  $("undo").disabled=!hist.length;
+  $("auto").hidden=!guide || index>=guide.events.length;
+  $("auto").textContent=playing?"暂停":"连播";
+  $("auto").setAttribute("aria-pressed",String(playing));
+  const event=suggest();
+  $("forward").textContent=explain(event)+"　›";
+  $("stepHint").textContent=guide && index<guide.events.length ? "示例 "+(index+1)+" / "+guide.events.length : "";
+  $("last").textContent=s.log.length?"最近 "+Math.min(s.log.length,3)+" 步　/　共 "+s.log.length+" 步":"选择示例后，按高亮按钮逐步推进";
+  $("log").innerHTML=s.log.length?s.log.slice(-3).map((line,i,list)=>'<li class="event"><strong>'+two(s.log.length-list.length+i+1)+'</strong><span>'+line+'</span></li>').join(""):
+    '<li class="event"><strong>01</strong>阵亡后等待队友，不立即扣防线强度</li><li class="event"><strong>02</strong>联防最多 5 艘，随击毁补位</li><li class="event"><strong>03</strong>本区残敌归零，防线安全</li>';
+}
+let start={};
+function stopPlaying() {
+  playing=false;
+  clearTimeout(timer);
+  $("auto").textContent="连播";
+  $("auto").setAttribute("aria-pressed","false");
+}
+function play() {
+  if (!guide || index>=guide.events.length) {stopPlaying();return;}
+  playing=true;
+  perform(suggest(),true);
+  if (index>=guide.events.length) {stopPlaying();return;}
+  timer=setTimeout(play,s.perfect?1900:1550);
+}
+function load(n,wave,rescue=30,scenario=null) {
+  stopPlaying();hideOverlay();viewId="";
+  start={n,wave,rescue,scenario};
+  hist=[];guide=scenario;index=0;s=(scenario?.dock?M.dock:M.initial)(n,wave,rescue,scenario?.picks);
+  render();
+}
+function reset() {load(start.n,start.wave,start.rescue,start.scenario);}
+function perform(event,automatic=false) {
+  if (!event) {reset();return;}
+  const next=M.step(s,event);
+  if (s===next) return;
+  hideOverlay();
+  const prev=s;
+  hist.push({s,guide,index,viewId});s=next;
+  if (prev.wave!==s.wave) viewId="";
+  if (automatic && guide && index<guide.events.length) index++;
+  else guide=null;
+  render();
+  if (event.kind==="next") overlay("port");
+  else if (!prev.perfect && s.perfect) overlay("perfect");
+  else if (s.stage==="relay" && prev.stage!=="relay") overlay("entry");
+  else if (s.stage==="relay" && M.actor(prev)!==M.actor(s)) overlay("switch");
+}
+function phaseName() {
+  return {dock:"休整",prize:"选卡",own:M.bosses[s.wave]?"首领战":"个人战场",relay:"联防"}[s.stage];
+}
+function timing() {
+  const total=s.seconds;
+  const running=s.stage!=="done";
+  $("timebar").hidden=!running;
+  if (!running) return;
+  $("countdown").textContent=two(Math.floor(total/60))+":"+two(total%60);
+  $("countdown").classList.toggle("urgent",total<=30);
+  $("phaseLabel").textContent=s.stage==="relay"?"联防全队共用":phaseName();
+  $("addTime").hidden=s.stage==="prize";
+  $("addTime").disabled=total<=30;
+}
+function deadlines() {
+  const pending={};
+  for (const select of $("atLimit").querySelectorAll("select")) {
+    const [batch,count]=select.value.split("/").map(Number);
+    pending[select.dataset.seat]={batch,count,hp:100};
+  }
+  return pending;
+}
+function showSums() {
+  $("sums").textContent=Object.entries(deadlines()).map(([id,v])=>{
+    const later=M.groups[s.wave].slice(v.batch+1).reduce((x,y)=>x+y,0);
+    return id+" 剩 "+(v.count+later+M.extras(s,id).length)+" 艘";
+  }).join("　");
+}
+function expire(seconds) {
+  stopPlaying();
+  if (seconds<s.seconds || M.bosses[s.wave] || s.stage!=="own") {
+    perform({kind:"elapse",seconds});
+    return;
+  }
+  $("atLimit").innerHTML=M.active(s).map(({id})=>{
+    let list="";
+    const sizes=M.groups[s.wave];
+    for (let i=s.tasks[id]?.engaged?1:0;i<sizes.length;i++) {
+      for (let c=sizes[i];c>=0;c--) {
+        if (!c && i===sizes.length-1 && !M.extras(s,id).length) continue;
+        list+='<option value="'+i+'/'+c+'">第 '+(i+1)+' 批，还剩 '+c+' 艘</option>';
+      }
+    }
+    return '<label class="row">'+id+' 的战场<select data-seat="'+id+'">'+list+'</select></label>';
+  }).join("");
+  showSums();
+  $("deadline").showModal();
+}
+$("atLimit").onchange=showSums;
+$("addTime").onclick=()=>expire(30);
+$("finishTime").onclick=()=>expire(s.seconds);
+$("cancelTime").onclick=()=>$("deadline").close();
+$("deadlineForm").onsubmit=e=>{
+  e.preventDefault();$("deadline").close();
+  perform({kind:"elapse",seconds:s.seconds,snapshots:deadlines()});
+};
+function countOptions() {
+  const n=M.groups[s.wave][+$("batch").value];
+  $("left").innerHTML=I(n+1,i=>'<option value="'+i+'">'+i+' 艘</option>');
+  $("left").value="1";updateLoss();
+}
+function updateLoss() {
+  const later=M.groups[s.wave].slice(+$("batch").value+1).reduce((v,x)=>v+x,0);
+  const extra=M.extras(s,lossId).length;
+  $("hp").disabled=!+$("left").value;
+  $("preview").textContent="共转交 "+(later+extra+Number($("left").value))+" 艘，其中后续常规 "+later+" 艘、赏金舰 "+extra+" 艘。";
+}
+function chooseLoss(id) {
+  lossId=id;
+  $("lossTitle").textContent=id+" 阵亡时的战场";
+  $("batch").innerHTML=M.groups[s.wave].map((n,i)=>'<option value="'+i+'">第 '+(i+1)+' 批 · '+n+' 艘</option>').join("");
+  $("batch").disabled=!!s.tasks[id]?.engaged;
+  if ($("batch").disabled) $("batch").value="1";
+  $("hp").value="40%"; countOptions(); $("loss").showModal();
+}
+$("batch").onchange=countOptions;$("left").onchange=updateLoss;
+$("cancel").onclick=()=>$("loss").close();
+$("lossForm").onsubmit=e=>{
+  e.preventDefault();$("loss").close();
+  perform({id:lossId,kind:"down",batch:+$("batch").value,count:+$("left").value,hp:parseInt($("hp").value,10)});
+};
+$("team").onclick=e=>{
+  const b=e.target.closest("button[data-e]"); if (!b) return;
+  stopPlaying();
+  const event=effects[+b.dataset.e];
+  if (event.kind==="down" && !M.bosses[s.wave]) chooseLoss(event.id); else perform(event);
+};
+$("caption").onclick=e=>{
+  const button=e.target.closest("[data-view]");
+  if (!button) return;
+  viewId=button.dataset.view;situation();
+  $("caption").querySelector('[data-view="'+viewId+'"]').focus({preventScroll:true});
+};
+$("auto").onclick=()=>playing?stopPlaying():play();
+$("undo").onclick=()=>{
+  if(!hist.length)return; stopPlaying();hideOverlay();
+  ({s,guide,index,viewId}=hist.pop());render();
+};
+$("reset").onclick=reset;
+$("forward").onclick=()=>{stopPlaying();perform(suggest(),true);};
+$("overlay").onclick=hideOverlay;
+$("count").onchange=()=>load(+$("count").value,s.wave,Array.isArray(start.rescue)?30:start.rescue);
+$("lives").onchange=()=>load(s.n,s.wave,+$("lives").value);
+$("still").onchange=()=>document.body.classList.toggle("still",$("still").checked);
+$("presets").innerHTML=M.scenarios.map((x,i)=>'<button type="button" data-i="'+i+'">'+x.name+'</button>').join("")+
+  '<span class="hint">金色为首领波</span>';
+$("presets").onclick=e=>{
+  const t=M.scenarios[e.target.dataset.i]; if(t) load(t.n,t.wave,t.rescue??30,t);
+};
+$("rail").innerHTML=I(15,i=>'<button type="button" class="'+(M.bosses[i+1]?"boss":"")+'" aria-label="第 '+(i+1)+' 波 '+(M.bosses[i+1]?"首领 · ":"")+M.names[i+1]+'" data-wave="'+(i+1)+'">'+two(i+1)+'</button>');
+$("rail").onclick=e=>{if (e.target.dataset.wave) load(s.n,+e.target.dataset.wave,start.rescue);};
+load(4,7,30,M.scenarios[0]);
+</script>
+</body>
+</html>

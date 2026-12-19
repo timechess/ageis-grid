@@ -43,7 +43,7 @@ float stars(vec2 p, float pitch, float r) {
 
 void fragment() {
 	vec2 p = (UV-.5)*canvas_size+vec2(960.,540.);
-	vec2 q = p - vec2(1350.,470.);
+	vec2 q = p - vec2(1392.,451.);
 	float t = clock;
 	float tilt = q.y+.54*q.x;
 	vec2 wind = vec2(q.x*.0025+.008*t,tilt*.004);
@@ -52,18 +52,18 @@ void fragment() {
 	float crest = tilt+mist*178.-85.;
 	float band = glow(crest,225.);
 	float grain = hash(FRAGCOORD.xy)-.5;
-	vec3 field = vec3(.009,.022,.058)+vec3(.041,.083,.167)*mist;
-	field += mix(vec3(.12,.22,.67),vec3(.02,.67,.85),mist)*band*dust*dust*.77;
-	field += vec3(.32,.12,.48)*glow(crest+162.,125.)*mist*dust*1.7;
-	field += vec3(.25,.63,.82)*glow(crest+40.,16.+dust*20.)*pow(dust,3.)*.65;
+	vec3 field = vec3(.009,.021,.033)+vec3(.04,.075,.094)*mist;
+	field += mix(vec3(.18,.33,.39),vec3(.26,.53,.62),mist)*band*dust*dust*.73;
+	field += vec3(.24,.36,.42)*glow(crest+162.,148.)*mist*dust*.85;
+	field += vec3(.53,.75,.83)*glow(crest+40.,16.+dust*20.)*pow(dust,3.)*.61;
 	field += vec3(.49,.71,.93)*(stars(p+vec2(1.6,-.5)*t,27.,.87)*.73+stars(p+vec2(3.,-1.6)*t,89.,1.38));
 	field += vec3(.87,.75,.55)*stars(p+vec2(3.7,-1.8)*t,174.,1.75)*.96;
-	field += vec3(.062,.25,.37)*glow(length(q),258.);
+	field += vec3(.042,.11,.19)*glow(length(q),240.);
 	// An oblique sunrise. Cloud layers compress into the limb with depth.
 	vec2 v = p-vec2(2090.,2300.);
 	float h = length(v)-1652.;
 	float light = glow(v.x+479.,165.);
-	vec3 cold = vec3(.075,.44,.92);
+	vec3 cold = vec3(.22,.53,.74);
 	vec3 warm = vec3(1.,.5,.19);
 	vec3 sunrise = mix(cold,warm,light);
 	if (h<1.) {
@@ -73,9 +73,9 @@ void fragment() {
 		float cover = clouds(land*vec2(.019,.032)+ridge*3.+vec2(4.,t*.015));
 		float valleys = smoothstep(.29,.58,ridge-.17*cover);
 		float ice = smoothstep(.46,.81,cover)*(.3+.7*ridge);
-		vec3 surface = vec3(.011,.035,.088)+vec3(.022,.065,.103)*valleys;
-		surface += (vec3(.12,.36,.53)+warm*light*.45)*ice;
-		surface *= .37+.63*glow(h,97.);
+		vec3 surface = vec3(.018,.036,.051)+vec3(.041,.067,.091)*valleys;
+		surface += (vec3(.22,.36,.47)+warm*light*.53)*ice;
+		surface *= .41+.77*glow(h,97.);
 		float lamps = smoothstep(.87,1.,noise2(land*.185)) * glow(ridge-.49,.06);
 		surface += vec3(.98,.59,.24)*lamps*(1.-ice);
 		field = mix(surface,field,smoothstep(-1.,1.,h));
@@ -85,8 +85,8 @@ void fragment() {
 	field += vec3(1.,.71,.49)*glow(h,18.)*glow(v.x+479.,52.);
 	field += warm*.57*glow(h-6.,3.)*glow(v.x+479.,153.);
 	// Leave a quiet patch behind the wordmark, even on wider displays.
-	float clear = smoothstep(572.,1170.,p.x);
-	field = mix(field*vec3(.35,.39,.55)+vec3(.005,.015,.025),field,clear);
+	float clear = smoothstep(386.,1110.,p.x-p.y*.06);
+	field = mix(field*vec3(.17,.21,.25)+vec3(.017,.034,.046),field,clear);
 	field *= 1.-.62*dot(UV-.5,UV-.5);
-	COLOR = vec4(field+grain*.011,1.);
+	COLOR = vec4(field+grain*.020,1.);
 }

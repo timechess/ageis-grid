@@ -12,7 +12,6 @@ var now: int:
 	get: return lab.tick
 var fx: Variant:
 	get: return lab.fx
-var relock := false
 var guide_end := -1
 var assign_at := 0
 var assigned := false
@@ -27,7 +26,6 @@ func _init(host: Node2D,run: Run) -> void:
 	r = run
 	p = r.p
 	ship = host.ship
-	relock = r.where(87,1) and r.partner(87)>=0 and P.AIM in r.tags(r.partner(87))
 
 func reset_batch() -> void:
 	rings.clear()
@@ -36,8 +34,6 @@ func reset_batch() -> void:
 	assigned = false
 
 func shed(u: Unit) -> void:
-	for f in rings:
-		if f.target==u: f.target = null
 	for f in charges:
 		if f.host==u:
 			f.pos = u.p
@@ -45,7 +41,7 @@ func shed(u: Unit) -> void:
 
 func turn() -> void:
 	if fx.ready(87):
-		rings.append({"pos":ship.pos,"end":now+240,"left":-1,"target":null,"power":fx.use(87)})
+		rings.append({"pos":ship.pos,"end":now+240,"left":-1,"power":fx.use(87)})
 	if fx.flight.eligible(120):
 		guide_end = now+int(fx.flight.level(120,180,240))
 		assigned = false
@@ -77,9 +73,6 @@ func depart() -> Dictionary:
 
 func hit(u: Unit) -> void:
 	if not fx.valid(u) or not lab.sector._main(u): return
-	if relock and not rings.is_empty():
-		var ring := depart()
-		if not ring.is_empty(): ring.target = u
 	if now>=guide_end or now<assign_at: return
 	if not lab.trail.guide_to(u,int(fx.flight.level(120,60,90))): return
 	if not assigned:
@@ -94,15 +87,11 @@ func recover() -> void:
 	for i in range(rings.size()-1,-1,-1):
 		if now>=rings[i].end: rings.remove_at(i)
 	if first.is_empty() or ship.pos.distance_squared_to(first.pos)>140*140: return
-	var target: Unit = first.target if relock else fx.nearest(ship.pos)
-	if not fx.valid(target): target = null
-	if not target and not relock: return
-	var at: Vector2 = target.p if target else first.pos
+	var target: Unit = fx.nearest(ship.pos)
+	if not target: return
 	rings.erase(first)
-	if target: fx.glow(first.pos,at,"9cd4c9",0,14,87)
-	var index: int = fx.rays.size()
-	fx.blast(at,290,p.trail*first.power*(1.0 if target else 0.5),"83cfc1",87)
-	fx.rays[index].weak = not target
+	fx.glow(first.pos,target.p,"9cd4c9",0,14,87)
+	fx.blast(target.p,290,p.trail*first.power,"83cfc1",87)
 	lab.audio.notify("ping",0.92)
 
 func intercept(point: Vector2,dir: Vector2) -> void:
@@ -117,9 +106,7 @@ func intercept(point: Vector2,dir: Vector2) -> void:
 static func nova_damage(run: Run) -> float:
 	var elite := run.quality(97)==2
 	var base := run.p.trail*(6 if elite else 4)
-	if not run.p.active(P.FLAME): return base
-	var factor := (1.30 if elite else 0.80)+run.p.minor(P.ASH)*(0.03 if elite else 0.02)
-	return maxf(base,run.p.layers[P.FLAME]*factor)
+	return base+run.p.active_layers(P.FLAME)*(1.30 if elite else 0.80)
 
 func prime(u: Unit) -> void:
 	if not fx.ready(97): return
@@ -141,6 +128,6 @@ func step() -> void:
 			if not fx.valid(u) or u.p.distance_to(f.pos)>165+u.radius: continue
 			targets.append(u)
 			if lab.sector._main(u): bodies += 1
-		fx.area_damage(targets,f.value,f.pos,1.25 if bodies>1 else 1.0)
+		fx.area_damage(targets,f.value,f.pos)
 		fx.glow(f.pos,f.pos,"e9af70",165,17,97)
 		fx.rays.back().linked = bodies>1

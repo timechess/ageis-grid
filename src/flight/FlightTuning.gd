@@ -1,7 +1,9 @@
 extends RefCounted
 
 # Collision and HUD share the outer shield radius, even when depleted.
-const HIT_RADIUS := 58.0
+const HIT_RADIUS := 52.0
+# Keep the old reach for an intentional shielded ram only.
+const RAM_RADIUS := 58.0
 
 # Two independent profiles. C favours longer glides, D adds active control only.
 const LIMITS := {

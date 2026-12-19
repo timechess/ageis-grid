@@ -71,6 +71,7 @@ func _draw() -> void:
 	var s: Model = lab.ship
 	if lab.menu or lab.demo or lab.lesson>=4 or lab.halted: return
 	if lab.duel_mode and lab.duel.finished:
+		if lab.campaign and lab.campaign.cooperative: return
 		if lab.feedback.finish_delay<=0: _debrief(lab.duel)
 		return
 	if lab.duel_mode: _duel(lab.duel)
@@ -384,8 +385,8 @@ func _duel(d: Duel) -> void:
 		if d.pacts.advanced(Duel.Pacts.TIME):
 			if active: label = (L.t("续时    %.1f 秒")%((Duel.Pacts.TIME_LIMIT-d.borrowed_ticks)/60.0) if d.sustaining_time else label)+L.t("    {overdrive}")
 			elif d.charge>=Duel.Pacts.TIME_MIN and not lab.ship.locked: label = L.t("{overdrive}超频    %.1f / 100")%d.charge
-		if active and lab.fx and lab.fx.flight.reserve and lab.fx.flight.eligible(76):
-			label += L.t("   ·   回补 %.1f")%lab.fx.flight.rewind()
+		if active and lab.fx and lab.fx.flight.deferred>0:
+			label += L.t("   ·   待结算伤害 %.1f")%lab.fx.flight.balance_due()
 		_engraved(Vector2(0,clock_y-14),label,24,Color(VIOLET if active or d.charge==100 else WHITE,power_alpha),size.x,HORIZONTAL_ALIGNMENT_CENTER)
 		var remaining := d.pulse/float(d.pulse_duration) if active else d.charge/100.0
 		if d.sustaining_time: remaining = 1.0-d.borrowed_ticks/float(Duel.Pacts.TIME_LIMIT)

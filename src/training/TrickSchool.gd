@@ -50,7 +50,7 @@ func setup(l: Variant) -> void:
 # No prediction is made for arbitrary approaches in free practice.
 static func preview(first: Vector2) -> Vector2:
 	const DEMO_RECOIL := 13.60
-	return first-R*(D.BODY+D.HIT_RADIUS+NEXT_DISTANCE+DEMO_RECOIL)
+	return first-R*(D.BODY+D.RAM_RADIUS+NEXT_DISTANCE+DEMO_RECOIL)
 
 func after(l: Variant) -> void:
 	var d: D = l.duel

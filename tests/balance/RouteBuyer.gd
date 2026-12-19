@@ -11,11 +11,11 @@ var cores := 0
 var producers := 0
 
 const PLANS := [
-	{"start":[1,92,85,101],"grow":[80,62,68,46,19,1],"fight":[96,72,92,107,85,101],"assist":[100,106,81,112,76,25],"minor":[6,10,7],"tiers":[2,4,6,8,11]},
+	{"start":[1,92,85,128],"grow":[80,62,68,46,19,1],"fight":[96,72,128,107,92,85,101],"assist":[100,106,81,112,76,25],"minor":[6,10,7],"tiers":[2,4,6,8,11]},
 	{"start":[2,20,32,14],"grow":[69,53,47,2,32],"fight":[63,20,91,108,114,75],"assist":[105,23,102,112,86,100],"minor":[11,14,8],"tiers":[2,4,6,8,10]},
 	{"start":[3,103,88,27],"grow":[38,64,48,33,3],"fight":[99,52,88,103,109,95,27],"assist":[56,23,76,115,119,74],"minor":[7,6,10],"tiers":[2,4,6,8,10]},
 	{"start":[104,16,10,28],"grow":[77,65,43,34,16],"fight":[55,116,71,90,104],"assist":[100,106,94,81,112,35],"minor":[6,9,7],"tiers":[2,4,6,8,11]},
-	{"start":[5,105,87,11],"grow":[78,60,44,39,5],"fight":[97,35,87,93,120,105],"assist":[111,102,23,74,112,41],"minor":[9,11,6],"tiers":[2,4,6,8,10]},
+	{"start":[5,105,87,11],"grow":[78,60,44,39,5],"fight":[97,35,87,93,129,120,105],"assist":[111,102,23,74,112,41],"minor":[9,11,6],"tiers":[2,4,6,8,10]},
 	{"start":[6,106,89,24],"grow":[79,67,61,45,30,6],"fight":[12,51,98,106,89],"assist":[100,81,94,112,76,115],"minor":[6,14,10],"tiers":[2,4,5,8,11]}]
 var plan: Dictionary
 var boss := false
@@ -32,7 +32,7 @@ var journal := []
 var issued := []
 var acquired := {}
 var held := {}
-var fixed := [2,12,14,16,23,50,56]
+const PREFERRED_PAIR := {3:3,8:2,61:2}
 var matched := [3,54,57,117,37,70]
 var all_spares := []
 var lane := []
@@ -71,15 +71,17 @@ func utility(n: int, fight: bool) -> float:
 	var own: bool = route in d.tags
 	var val := d.tier*0.48+minor_score(d.tags) as float
 	if own: val += 6.8
-	if d.kind=="叠层":
-		var gain := d.amount*d.cap as float
+	if d.has("relay"):
+		val += 5 if not fight else -3
+	elif d.has("target"):
+		var gain := d.amount*maxi(1,d.cap) as float
 		if n==62 and not r.slots.any(func(v: Dictionary) -> bool: return v.get("elite",false)): gain = 0
 		if n in [43,65,77] and r.p.pieces[P.ETCH]<2: gain *= 0.2
-		if n==61 and not r.p.active(P.AIM): gain *= 0.7
-		if n in [46,47,67,80] and r.p.pieces[route]<2: gain *= 0.4
-		if n in [54,117] and r.p.pieces[route]>=3: val += 8 if not fight else 0
+		if n==61 and not r.p.active(route): gain *= 0.7
+		if n in [46,47,67,80] and r.p.count_for(route)<2: gain *= 0.4
+		if n in [54,117] and r.p.count_for(route)>=3: val += 8 if not fight else 0
 		var broad: bool = d.get("target",0) in [Run.OWN_MINOR,Run.PARTNER_MINOR]
-		var major: bool = d.target==route or (d.target==Run.OWN_ACTIVE and own)
+		var major: bool = d.target==route or (d.target==Run.OWN_ACTIVE and own) or n==61
 		if not fight:
 			val += rank_of(plan.grow,n)*4.5
 			if major: val += 1.7+gain*0.44
@@ -93,6 +95,7 @@ func utility(n: int, fight: bool) -> float:
 	elif d.kind=="战力":
 		val += (6.4 if fight else 1.8)+(8.0 if fight else 3.5)*rank_of(plan.fight,n)
 		val += (5.5 if fight else 3.7)*rank_of(plan.assist,n)
+		if n==126: val += minf(14,(r.p.active_layers(P.AIM)+r.p.active_layers(P.VOLLEY))*0.3)
 		if n in [74,85,87,107,104]: val += 1.8
 		if n in [12,20,51,52,55,63,71,72,77,90,97,116] and not own: val -= 5
 		if n in [52,63,97] and r.p.layers[route]<12: val -= 2
@@ -102,7 +105,6 @@ func utility(n: int, fight: bool) -> float:
 	else:
 		val += (4.5 if r.wave<10 else 1) if not fight else -4.5
 		if n==7 and r.wave<=10: val += 2
-		if n==28 and not fight: val += 1
 	if n in [18,29,66,113] and not fight and r.wave<=12:
 		# Shield-dependent ships collect one defensive pair when offered.
 		if route in [P.FOLD,P.RAM] or (route==P.HEAT and n in [18,113]):
@@ -126,7 +128,7 @@ func remember() -> void:
 		if i>=8: all_spares.append(i)
 
 func one_short() -> bool:
-	var count := r.p.pieces[route]
+	var count := r.p.count_for(route)
 	return count==r.p.required(route)-1 or count==r.p.required(route,true)-1
 
 func market_value(n: int) -> float:
@@ -156,7 +158,7 @@ func market_value(n: int) -> float:
 			var incentive := 1.4*int(r.p.pieces[P.SHARE]>0)+0.8*int(r.p.pieces[P.PAY]==1)
 			return (8.4 if r.wave<=7 else 7.9)+incentive
 		26: return 11 if r.wave<11 else -99
-		28: return 10.7 if own and r.wave<12 and not r.uses.has(28) else -99
+		28: return 13.0 if held.values().has(2) else (9.2 if not held.is_empty() else -99)
 		40: return 20.5 if r.wave<12 else -99
 		42: return 9.6 if held.values().has(2) and r.wave<12 else -99
 		50: return 7.6 if r.wave<10 and route in [P.RAM,P.FLAME,P.TIME] else -99
@@ -172,7 +174,7 @@ func market_value(n: int) -> float:
 	if own and not r.p.advanced(route):
 		val += 3.5
 		if one_short(): val += 4
-	if r.p.pieces[route] in [2,5] and P.SEAT in D[n].tags and r.p.pieces[P.SEAT]==1: val += 6
+	if r.p.count_for(route) in [2,5] and P.SEAT in D[n].tags and not r.p.active(P.SEAT): val += 6
 	for t: int in plan.minor:
 		if t in D[n].tags and r.p.pieces[t]==1: val += 1.5
 	if D[n].kind=="叠层" and r.wave>=14 and not own: return -99
@@ -248,10 +250,9 @@ func fit(fight: bool) -> void:
 	var remaining := chosen.duplicate()
 	lane = [0,0,0,0,0,0,0,0]
 	# Priority sockets with a real condition, followed by a compatible mate.
-	for n: int in [12,16,3,56,117,54,57,70,37,2,23,50,14,8,41]:
+	for n: int in [12,3,56,117,54,57,70,37,123,124,125,2,61,14,8,41]:
 		if n not in remaining: continue
-		var part: int = D[n].part
-		if n in matched and n!=3: part = -1
+		var part: int = Run.EFFECT_SLOT.get(n,PREFERRED_PAIR.get(n,-1))
 		var start := 2*part
 		if part<0:
 			for k: int in [6,2,4,0]:
@@ -262,20 +263,22 @@ func fit(fight: bool) -> void:
 		if lane[start]: start += 1
 		lane[start] = n
 		remaining.erase(n)
-		if lane[start^1] or n not in [12,16,3,56,54,117,57,70,37]: continue
+		if lane[start^1] or n not in [3,56,54,117,57,70,37,123,124,125,61]: continue
 		var best := -INF
 		var mate := -1
 		for k: int in remaining:
 			var tags: Array = index[k]
 			var benefit := 0.0
-			if n==12 and P.FOLD in tags: benefit += 21
-			if n==16 and P.AIM in tags: benefit += 21
-			if n==3 and P.TIME in tags: benefit += 21
+			if n==61 and route in tags: benefit += 17
+			if n==3 and (P.TIME in tags or P.SEAT in tags): benefit += 21
+			if n==123 and D[k].get("when","")=="obtain": benefit += 20
+			if n==124 and D[k].get("when","")=="launch": benefit += 20
+			if n==125 and D[k].has("target") and not D[k].has("when"): benefit += 12+D[k].amount
 			if n==56: benefit += 6*r.subset(tags,false).size()
 			if n in [54,117,70] and route in tags: benefit += 17
 			if n in [54,117,57,37]:
 				benefit += minor_score(tags)+r.active_minor(tags).size()*3
-			if k in fixed or k in matched: benefit -= 4
+			if k in Run.EFFECT_SLOT or k in matched: benefit -= 4
 			if benefit>best:
 				best = benefit
 				mate = k
@@ -321,12 +324,26 @@ func badge_slot(targets: Array) -> int:
 			best = value
 	return pick
 
+func recast_slot() -> int:
+	var best := -INF
+	var target := -1
+	for i: int in r.recast_targets():
+		var n := r.at(i)
+		var triple := int(held.get(n,0))>=2
+		if r.space()<8 and not triple: continue
+		var score := market_value(n)+(24 if triple else 0)
+		if score>best:
+			best = score
+			target = i
+	return target
+
 func shelf_value(j: int) -> float:
 	var n := r.offers[j]
+	if n==28 and recast_slot()<0: return -99
 	if n!=Run.TRANSFER: return market_value(n)
 	var t: int = r.badges[j]
 	if best_target(j)<0: return -99
-	if t==route and r.p.pieces[route]<=6: return 30.0
+	if t==route and r.p.count_for(route)<=6: return 30.0
 	if t in plan.minor and r.p.pieces[t] in [1,2]: return 15.1
 	return -99
 
@@ -343,14 +360,9 @@ func resolve() -> void:
 			if v>best:
 				best = v
 				pick = j
-		if task.type==0 and r.rerolls>0 and best<12.0:
-			if r.discovery_rank==2 and best>7.0: r.pin = options[pick]
-			r.reroll_discovery()
-			record("reroll",42)
-		else:
-			var id: int = options[pick]
-			r.choose(pick)
-			record("choice",id)
+		var id: int = options[pick]
+		r.choose(pick)
+		record("choice",id)
 		remember()
 		prices.clear()
 
@@ -361,12 +373,6 @@ func configure_orders() -> void:
 				r.config[73] = t
 				break
 	if route in r.dispatch_targets(82): r.config[82] = route
-	var best := -INF
-	for slot: int in r.dispatch_targets(28):
-		var score := market_value(r.at(slot))
-		if score>best:
-			best = score
-			r.config[28] = slot
 	if r.eligible_economy(21):
 		for j in r.offers.size():
 			if r.offers[j] and r.keep.size()<r.quality(21) and shelf_value(j)>8: r.keep.append(j)
@@ -397,9 +403,10 @@ func handle_trade() -> void:
 	if not r.has(59) or r.uses.has(59): return
 	var slot := trade_slot()
 	if slot<0: return
+	var old := r.at(slot)
 	r.trade(slot)
-	if r.pending.size():
-		record("trade",r.at(slot))
+	if r.pending.size() or r.at(slot)!=old:
+		record("trade",old)
 		resolve()
 		fit(false)
 
@@ -455,7 +462,6 @@ func shop() -> void:
 			if missing>0 or full:
 				if discard==-2: discard = sellable()
 				var recovery := r.sell_value(discard) if discard>=0 else 0
-				if discard>=0 and r.at(discard)!=14 and r.where(14,2) and r.eligible_economy(14): recovery += r.quality(14)+1
 				if discard<0 or (missing>0 and recovery<missing) or reserve_value(discard)>value-2.5:
 					if value>=13 and r.wave<15: lock = true
 					continue
@@ -486,7 +492,9 @@ func shop() -> void:
 			transfer_count += 1
 			record("transfer",tag)
 		else:
-			r.buy(best)
+			if id==28:
+				if not r.recast(best,recast_slot()): break
+			else: r.buy(best)
 			if r.offers[best]: break
 			record("buy",id)
 			remember()

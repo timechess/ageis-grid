@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "可留空，自动读取工程版本。重新打包可用 v0.8.0+1 格式"
+        description: "可留空，自动读取工程版本。重新打包可用 v0.9.0+1 格式"
         type: string
         required: false
       publish:
@@ -52,6 +52,12 @@ jobs:
       - name: Run headless tests
         run: ./tools/Test-FlightLab.ps1
 
+      - name: Verify two-player voyage over WebRTC
+        run: python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe
+
+      - name: Verify four-player relay and short invites
+        run: python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --players 4 --short-code
+
       - name: Export Windows, Linux and Web
         run: |
           $source = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip"
@@ -87,6 +93,8 @@ jobs:
           done
           unzip -q Aegis-Grid-Linux-x86_64.zip -d linux
           test -x linux/AegisGrid.x86_64
+          test -s linux/libwebrtc_native.linux.template_release.x86_64.so
+          test -s linux/LICENSE.webrtc-native.txt
           timeout 60s linux/AegisGrid.x86_64 --headless --quit-after 30 2>&1 | tee startup.log
           grep -Fq 'Godot Engine' startup.log
           if grep -E 'ERROR:|SCRIPT ERROR' startup.log; then exit 1; fi
@@ -127,11 +135,27 @@ jobs:
             fi
           fi
           repo="$GITHUB_SERVER_URL/$GH_REPO"
+          news=""
+          if [[ "${TAG%%+*}" == "v0.9.0" ]]; then
+            news="## 联机航程 · LAN co-op
+
+          - Windows 和 Linux 支持 2 至 4 人局域网组队。各守一条防线，清场后接力联防。首领战共享血条，第 15 波决胜。
+          - 单人新增简单、普通和困难三档难度。调整阵营和插件效果，重绘插件图标，图鉴可按阵营筛选。
+
+          - Fly with 2–4 pilots on the same LAN on Windows and Linux. Defend your lane, take over for a teammate and share one boss health bar. Wave 15 decides the run.
+          - Solo runs now offer Easy, Normal and Hard. Factions and modules have been rebalanced. Browse the new module icons by faction in the catalog.
+
+          [组队指南]($repo/blob/$GITHUB_SHA/docs/0.9/组队与部署.md) · [Flight manual]($repo/blob/$GITHUB_SHA/docs/Play.md)
+
+          "
+          fi
           gh release create "$TAG" Aegis-Grid-Windows-x86_64.zip Aegis-Grid-Linux-x86_64.zip Aegis-Grid-Web.zip SHA256SUMS.txt \
             --target "$GITHUB_SHA" --title "星轨协议 · $TAG" \
-            --notes "桌面版请完整解压。Windows x64 运行 Aegis Grid.exe，Linux x86_64 运行 ./AegisGrid.x86_64。Web 包可直接上传到 itch.io，或解压后通过本地 HTTP 服务运行。
+            --notes "${news}## 运行游戏 · Play
 
-          Extract the desktop archive. Run Aegis Grid.exe on Windows or ./AegisGrid.x86_64 on Linux. Upload the Web ZIP to itch.io or serve its contents over HTTP. English and Simplified Chinese are available in Settings.
+          桌面版请完整解压。Windows x64 运行 Aegis Grid.exe，Linux x86_64 运行 ./AegisGrid.x86_64。Web 包仅供单人游玩，解压后通过 HTTP 服务运行。
+
+          Extract the desktop archive. Run Aegis Grid.exe on Windows or ./AegisGrid.x86_64 on Linux. For solo play in a browser, serve the extracted Web files over HTTP. English and Simplified Chinese are available in Settings.
 
           [对应源码 / Corresponding source]($repo/archive/$GITHUB_SHA.zip) · GPL-3.0-only"
           {

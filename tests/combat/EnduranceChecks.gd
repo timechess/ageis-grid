@@ -49,7 +49,7 @@ func drafts() -> void:
 			check(b.offer(r) and b.choices.size()==3,"three rewards at checkpoint")
 			var options := b.choices.duplicate(true)
 			check(b.offer(r) and b.choices==options,"reopening cannot reroll")
-			var expected := r.sample_cards(3,tier,-1,[P.HEAT,P.COOL,P.AIM])
+			var expected := r.sample_cards(3,tier,[P.HEAT,P.COOL,P.AIM])
 			var matches := 0
 			var names := {}
 			var kinds := {}
@@ -160,14 +160,14 @@ func pressure_rules() -> void:
 func award_ui() -> void:
 	var f := lab.flow
 	var dock := f.dock
-	for scenario in 3:
+	for scenario in 4:
 		f.title()
 		var r := Run.new()
 		lab.campaign = r
 		r.tier = 5
 		r.wave = 3
 		f.rest()
-		if scenario==0:
+		if scenario in [0,3]:
 			for i in range(8,18): install(r,i,[1,2,3,5,6,7,8,10,11,12][i-8])
 		dock.execute("launch")
 		lab.sector.finished = true
@@ -183,15 +183,17 @@ func award_ui() -> void:
 		dock.execute("reward 0")
 		check(dock.modal=="插件档案" and dock.current==j,"reward inspection")
 		key(KEY_ESCAPE)
-		if scenario==0:
-			var old := r.at(9)
+		if scenario in [0,3]:
+			var old := r.slots.duplicate(true)
 			dock.execute("claim 0")
-			check(dock.options.size()==10 and dock.modal_open(),"full cargo requires replacement")
-			key(KEY_ESCAPE)
-			check(r.at(9)==old and r.burden.history.is_empty(),"cancel has no side effects")
-			dock.execute("claim 0")
-			dock.execute("take 9")
-			check(r.at(9)==j,"selected reserve alone replaced")
+			check(r.waiting.size()==1 and r.waiting[0].id==j and r.slots==old and not dock.modal_open(),"full hold never overwrites another card")
+			if scenario==0:
+				r.exchange(9,0)
+				check(r.at(9)==j and r.at(0)==old[9].id and r.waiting.is_empty(),"making space auto-claims a prize")
+			else:
+				var reserved: int = r.pool[j]
+				dock.execute("launch")
+				check(r.waiting.is_empty() and r.slots==old and r.pool[j]==reserved+1,"launch forfeits an unclaimed prize and returns reserved stock")
 		elif scenario==1:
 			install(r,8,j)
 			install(r,9,j)
@@ -455,6 +457,9 @@ func all_ports() -> void:
 	lab.advance(Z,R,false,Z)
 	lab.feedback.finish_delay = 0
 	f._choose(1)
+	if f.session.prompt=="lesson": f.session.decide(1)
+	check(f.session.prompt=="difficulty","a new run after defeat offers a difficulty choice")
+	key(KEY_ENTER)
 	check(f.bans.visible and r!=lab.campaign and not lab.campaign.ledger.bosses and not lab.campaign.burden.history.size(),"new flight resets both ledgers")
 	key(KEY_ESCAPE)
 

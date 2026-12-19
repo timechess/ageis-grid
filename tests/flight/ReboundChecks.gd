@@ -24,7 +24,7 @@ func contact(side := 0.0, powered := true) -> void:
 	d.active.clear()
 	d.shield = d.pacts.shield
 	ship = lab.ship
-	ship.pos = d.sentry-R*(D.BODY+D.HIT_RADIUS+4.0)
+	ship.pos = d.sentry-R*(D.BODY+D.RAM_RADIUS+4.0)
 	ship.vel = R*720+U*side
 	lab.advance(Z,R,false,R if powered else Z)
 	check(d.ram_ok and d.style.redirect-d.style.now==36,"successful shielded impact opens exactly 36 steps")
@@ -125,8 +125,9 @@ func transfer() -> void:
 			u.cap = u.hp
 		ship = lab.ship
 		ship.pos = Z
+		ship.fuel = 50
 		ship.vel = R*705
-		first.p = R*(first.radius+D.HIT_RADIUS+5)
+		first.p = R*(first.radius+D.RAM_RADIUS+5)
 		first.prev = first.p
 		second.p = U*180-R*100
 		second.prev = second.p
@@ -134,13 +135,15 @@ func transfer() -> void:
 		var style := field.style
 		check(not r.p.layers[Lab.Pacts.RAM],"47 skips departure and first contact")
 		check(style.perfect and first.hp<first.cap and second.hp==second.cap,"first hull only")
-		check(style.redirect-style.last_ram==(57 if elite else 45),"precision ring extends only this opening")
+		check(style.redirect-style.last_ram==style.RETURN_WINDOW,"precision ring keeps the standard rebound window")
+		var expected := 50.0-Model.IGNITION*field.pacts.cost+12+(16 if elite else 10)
+		check(is_equal_approx(ship.fuel,expected),"base reward and precision ring both pay on contact")
 		for tick in 7: lab.advance(Z,U,false,Z)
 		var to := ship.pos.direction_to(second.p)
 		var left := ship.fuel
 		lab.advance(Z,to,false,to)
 		check(style.redirected and ship.vel.normalized().is_equal_approx(to),"paid right-angle release in a fleet")
-		check(is_equal_approx(ship.fuel,left-Model.IGNITION*field.pacts.cost+(16 if elite else 10)),"one precision ring refund at launch")
+		check(is_equal_approx(ship.fuel,left-Model.IGNITION*field.pacts.cost),"no second refund on launch")
 		for tick in 20:
 			if second.hp<second.cap: break
 			lab.advance(Z,to,false,Z)

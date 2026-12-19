@@ -6,6 +6,7 @@ const LIMITS := [0,80,180,320,510,760,1040]
 signal effect(kind: String, at: Vector2, axis: Vector2)
 var now := 0
 var points := 0
+var scoring := true
 var rank := 0
 var peak := 0
 var best := 0
@@ -50,7 +51,7 @@ var guards := 0
 func add(tag: String, value: int) -> void:
 	var repeat := now-int(recent.get(tag,-300))<150
 	if tag=="主炮命中" and repeat and streak>4 and now-last_drift>180 and now-last_ram>180: return
-	points += roundi(value*(0.25 if repeat else 1.0))
+	if scoring: points += roundi(value*(0.25 if repeat else 1.0))
 	recent[tag] = now
 	counts[tag] = int(counts.get(tag,0))+1
 	streak += 1
@@ -135,9 +136,10 @@ func impact(d: Variant, ship: Variant, id: int, axis: Vector2) -> bool:
 	perfect = d.ramming and now-ignition<9
 	var fresh := now-int(targets.get(id,-300))>CHAIN_GAP
 	var next := mini(CHAIN_LIMIT,chain+1) if d.ramming and (returning() or fresh) else 1
-	var mult: float = (d.pacts.rush_mult if d.ramming else 1.0)*(1.0+0.2*smoothstep(300,1000,speed))*(1.2 if perfect else 1.0)*(0.8+next*0.2)
+	var mult: float = (1.0+0.2*smoothstep(300,1000,speed))*(1.2 if perfect else 1.0)*(0.8+next*0.2)
 	var bonus := 1.0+float(bank>=now)*0.25
-	if not d.ram_target(d.pacts.ram(d.shield,minf(MAX_IMPACT,mult*bonus))):
+	var damage: float = d.pacts.ram(d.shield,minf(MAX_IMPACT,mult*bonus))
+	if not d.ram_target(damage):
 		return_until = -1
 		return false
 	repeat_contact = not fresh
@@ -160,5 +162,7 @@ func impact(d: Variant, ship: Variant, id: int, axis: Vector2) -> bool:
 	add("精准冲撞" if perfect else "冲撞",250 if perfect else 65)
 	if chain>1: add("连续弹射",120)
 	effect.emit("slam" if perfect else "dash_hit",ship.pos,axis)
-	if perfect: d.shock(ship.pos,id)
+	if perfect:
+		d.shock(ship.pos,id)
+		if d.mods: d.mods.flight.shockwave(ship.pos,damage)
 	return true

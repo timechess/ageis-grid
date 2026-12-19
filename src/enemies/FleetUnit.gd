@@ -13,6 +13,8 @@ var v := Vector2.ZERO
 var face := Vector2.LEFT
 var home: Vector2
 var hp: int
+var fleet_id := 0 # Only cooperative main hulls have an identity across battlefields.
+var prize := 0
 var attack := 0.0
 var fraction := 0.0
 var entry_delay := 0
@@ -42,6 +44,7 @@ var solid := true
 var vulnerable := true
 var exposed := 0
 var disruption := 0
+var stunned_until := -1
 var alarm := 0
 var weak := false
 var joint := -1

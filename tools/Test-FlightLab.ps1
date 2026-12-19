@@ -10,11 +10,17 @@ param(
 $ErrorActionPreference = 'Stop'
 $base = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $engine = (Get-Command $Godot -CommandType Application -TotalCount 1).Source
+# Register the native peer before the first headless editor scan.
+$extensions = Join-Path $base '.godot/extension_list.cfg'
+if (-not (Test-Path -LiteralPath $extensions)) {
+    $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $extensions))
+    [IO.File]::WriteAllText($extensions, "res://addons/webrtc_native/webrtc_native.gdextension`n")
+}
 $gpuOnly = 'Render','Interface','Shutdown'
 $scenes = @(Get-ChildItem -LiteralPath "$base/tests" -Recurse -Filter '*Checks.tscn' -File |
     Where-Object { $Graphics -or ($_.BaseName -replace 'Checks$','') -notin $gpuOnly } |
     Sort-Object FullName)
-$available = @($scenes.BaseName -replace 'Checks$','') + 'BossTrace'
+$available = @($scenes.BaseName -replace 'Checks$','') + 'BossTrace','Room','Peers'
 $selected = $available
 if ($PSBoundParameters.ContainsKey('Suite')) {
     $selected = @(($Suite -split ',').Trim() | Sort-Object -Unique)
@@ -72,11 +78,13 @@ try {
         $case = $scene.BaseName -replace 'Checks$',''
         if ($case -notin $selected -or $case -eq 'Session') { continue }
         $path = [IO.Path]::GetRelativePath($base, $scene.FullName).Replace('\','/')
-        $flags = if ($Graphics -and $case -in 'Render','Signal','Interface','Shutdown') { $video } else { @('--headless') }
+        $flags = if ($Graphics -and $case -in 'Render','Signal','Interface','Shutdown','Feed') { $video } else { @('--headless') }
         # The mixer captures six seconds of wall time. An empty viewport
         # runs much faster than the gameplay renderer without a cap.
         if ($case -eq 'Signal' -and $Graphics) { $flags += @('--max-fps','120') }
-        $flags = @($flags) + @('--quit-after','3000',"res://$path")
+        # GPU capture also waits on actual rendered frames under load.
+        $limit = if ($case -eq 'Render') { '9000' } else { '3000' }
+        $flags = @($flags) + @('--quit-after',$limit,"res://$path")
         $pattern = "^$case checks:? ([1-9][0-9]*) failures:? 0$"
         $log = Invoke-FlightCheck -Label $case -Flags $flags -Finish $pattern
         $summary = Select-String -LiteralPath $log -Pattern $pattern | Select-Object -Last 1
@@ -94,6 +102,18 @@ try {
             $total += [int]$summary.Matches[0].Groups[1].Value
         }
     }
+    if ('Room' -in $selected) {
+        $pattern = '^Room checks: ([1-9][0-9]*) failures: 0$'
+        $log = Invoke-FlightCheck -Label 'Room' -Flags @('--headless','--script','res://tests/coop/RoomCheck.gd') -Finish $pattern
+        $total += [int](Select-String -LiteralPath $log -Pattern $pattern).Matches[0].Groups[1].Value
+    }
+    if ('Peers' -in $selected) {
+        foreach ($check in 'Radio','Directory','Lobby','Party','Volley','Network') {
+            $flags = @('--headless','--max-fps','120','--quit-after','5000','--script',"res://tests/coop/$($check)Check.gd")
+            $null = Invoke-FlightCheck -Label $check -Flags $flags -Finish '^PASS '
+        }
+        Write-Host "Six LAN and WebRTC checks passed."
+    }
     if ('BossTrace' -in $selected) {
         $trace = Invoke-FlightCheck -Label 'BossTrace' -Flags @('--headless','--quit-after','60','res://tests/combat/BossTrace.tscn','--','feedback') -Finish '^Boss trace failures: 0$'
         $windows = @(Select-String -LiteralPath $trace -Pattern '^CLOCK,').Count
@@ -103,7 +123,7 @@ try {
     if ($DamageLog) {
         Copy-Item -LiteralPath "$tempPath/Output.log" -Destination $DamageLog -Force
     }
-    $count = @($selected | Where-Object { $_ -ne 'BossTrace' }).Count
+    $count = @($selected | Where-Object { $_ -notin 'BossTrace','Peers' }).Count
     if ($count) { Write-Host "$total checks passed in $count suites." }
 } finally {
     if (Test-Path -LiteralPath $tempPath) {

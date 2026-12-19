@@ -38,24 +38,23 @@ static func cannon(run: Run, pulse: bool, hot: bool) -> float:
 	var shot := p.shot(pulse,hot)
 	# Critical hits only apply to the main round. Parked minor stacks add nothing.
 	var direct := 1.0+p.crit+0.4*p.extra+p.sparks(hot)*p.spark_ratio()
-	if run.has(85): direct += FX.magnitude(run,85)*0.01*3.5/6.0
+	if hot and p.active(P.HEAT) and run.has(107): direct += 0.675 if run.quality(107)==2 else 0.45
+	var lance := p.base*FX.lance_ratio(run)*0.2 if run.has(126) else 0.0
 	if hot and run.has(96): direct += FX.magnitude(run,96)*0.01*minf(1.0,1.0/(hz*0.65))
-	var shield := p.attached*(1.0+FX.Guns.well_bonus(run)*4.0/7.0 if run.has(51) else 1.0)
-	return hz*(shot*direct+shield)
+	var shield := p.attached*(1.0+FX.Guns.well_bonus(run) if run.has(51) else 1.0)
+	return hz*(shot*direct+shield+lance)
 
 static func pulse_window(run: Run) -> float:
 	var p := run.p
-	var pressure := run.where(88,0) and p.duration>=360
-	var seconds := p.duration/60.0-(2 if pressure else 0)
+	var seconds := p.duration/60.0
 	var shots := floori(rate(p,true,false)*seconds)
 	var marked := mini(shots-1,floori(rate(p,true,false)*8))
-	var bonus := FX.magnitude(run,88)/100.0 if run.has(88) and not pressure else 0.0
+	var bonus := FX.magnitude(run,88)/100.0 if run.has(88) else 0.0
 	var beams := FX.magnitude(run,99)*0.03 if run.has(99) else 0.0
-	var lances := FX.discharge_count(run,roundi(seconds*60))*4 if run.has(52) else 0
+	var lances := FX.discharge_count(run,roundi(seconds*60))*FX.discharge_damage(run)
 	var salvos := shots+marked*bonus
 	var groups := floori(seconds/0.6)+floori(minf(8,seconds)/0.6)*bonus
-	var high := floori(rate(p,true,false)*4)*(1.1 if run.quality(88)==2 else 0.8) if pressure else 0.0
-	return (p.shot(true,false)*(salvos*(1+p.crit+0.4*p.extra)+groups*beams+lances+high)+p.attached*salvos)/seconds
+	return (p.shot(true,false)*(salvos*(1+p.crit+0.4*p.extra)+groups*beams)+lances+p.attached*salvos)/seconds
 
 static func rams(run: Run) -> float:
 	var p := run.p
@@ -63,26 +62,23 @@ static func rams(run: Run) -> float:
 	var count := Style.CHAIN_LIMIT
 	var damage := 0.0
 	for step in count:
-		var factor := minf(Style.MAX_IMPACT,p.rush_mult*1.2*1.2*(1+step*0.2))
+		var factor := minf(Style.MAX_IMPACT,1.2*1.2*(1+step*0.2))
 		damage += p.ram(p.shield,factor)
-	if run.has(91): damage += maxf(p.shield,p.ram_base(p.shield))*FX.magnitude(run,91)/100.0
+	if run.has(91): damage += p.shield*FX.magnitude(run,91)/100.0
 	var net := Flight.IGNITION*p.cost*count-12-4*(count-1)
 	if run.has(114): net -= 16 if run.quality(114)==2 else 10
 	var cycle := (count-1)*0.2+0.5+maxf(net,0)/15.0
 	return damage/maxf(cycle,Style.CHAIN_GAP/60.0+0.8)
 
-static func marks(run: Run, pulse: bool) -> float:
+static func marks(run: Run, _pulse: bool) -> float:
 	var p := run.p
-	var hz := rate(p,pulse,false)
-	# Six missing stacks after transcription. Rebuild one on each subsequent shot.
-	var active := 10.0
+	var active := p.etch_limit()
 	var payout := 0.0
 	if run.has(116):
 		var cooldown: float = Run.DATA[116].cd/60.0
-		active -= 21.0/(hz*cooldown)
-		payout += 6*(12 if run.quality(116)==2 else 8)/cooldown
-	var quake := FX.Etch.quake_value(run,roundi(active))*360/Run.DATA[90].cd if run.has(90) else 0.0
-	return p.tick_damage()*(active*60.0/p.etch_interval+payout)+quake
+		payout = active*(6 if run.quality(116)==2 else 4)/cooldown
+	var quake := FX.Etch.quake_value(run,active)*360/Run.DATA[90].cd if run.has(90) else 0.0
+	return p.tick_damage()*(active*60.0/P.BASE_INTERVAL+payout)+quake
 
 static func flames(run: Run, pulse: bool) -> float:
 	var p := run.p
@@ -99,7 +95,7 @@ static func output(run: Run, route: int, pulse := false) -> float:
 		P.RAM: total += rams(run)
 		P.TIME:
 			if pulse: total = pulse_window(run)
-		P.ETCH: total += marks(run,pulse)
+		P.ETCH: total = (total+marks(run,pulse))*run.p.mark_multiplier(run.p.etch_limit())
 		P.FLAME: total += flames(run,pulse)
 	return total
 

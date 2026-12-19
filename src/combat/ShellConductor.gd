@@ -99,4 +99,4 @@ static func lost(d: Variant, u: Unit) -> void:
 	# as one who breaks the final magazine during its aiming animation.
 	if (shell.cd<=LOAD or shell.load>=3) and cartridges(d,shell).is_empty():
 		d.disrupt(shell,128)
-		shell.cd = 276
+		shell.cd = d.interval(276)

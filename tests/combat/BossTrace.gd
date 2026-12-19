@@ -31,7 +31,7 @@ func verify(ok: bool, msg: String) -> void:
 		faults += 1
 		push_error(msg)
 
-func setup_sortie(id: int, layers: int, small: int, lens := 1, transfer := true, escort := false) -> Sector:
+func setup_sortie(id: int, layers: int, small: int, lens := 1, transfer := true, escort := false, isolated := false) -> Sector:
 	route = id
 	run = Fixture.loadout(target_index,id,3)
 	if escort:
@@ -41,16 +41,19 @@ func setup_sortie(id: int, layers: int, small: int, lens := 1, transfer := true,
 		run.voyage.groups.resize(1)
 		run.voyage.total = run.voyage.strength(run.voyage.groups[0])
 	if route==P.ETCH:
+		# Module 90 also ticks every 0.5s. Never include it in the passive-only trace.
+		if isolated: run.slots[3] = {}
 		if lens!=1: run.slots[1] = run.card(55,true) if lens==2 else run.card(65)
 		if not transfer: run.slots[6] = run.card(71)
 		run.rebuild()
+	run.p.rng.seed = 913711+target_index
 	run.p.layers.fill(0)
 	run.p.layers[id] = layers
 	for t in range(6,18):
 		if run.p.active(t) and t not in [P.SOLO,P.SEAT]: run.p.layers[t] = small
 	# Only the stack awards are exhausted. Keep item triggers, ammo and cooldowns.
 	for n: int in run.owners:
-		if Run.DATA[n].has("target"): run.uses[n] = Run.DATA[n].cap
+		if Run.DATA[n].has("target"): run.uses[n] = run.trigger_limit(n)
 	run.p.compile_stats()
 	run.leave()
 	lab.campaign = run
@@ -77,7 +80,7 @@ func setup_sortie(id: int, layers: int, small: int, lens := 1, transfer := true,
 	return d
 
 func stop_fire(layers: int, full: bool, lens: int, transfer: bool, small := 0) -> void:
-	var d := setup_sortie(P.ETCH,layers,small,lens,transfer)
+	var d := setup_sortie(P.ETCH,layers,small,lens,transfer,false,true)
 	var body := d.boss.core
 	var p := d.pacts
 	# For this isolated test only, hold shield state fixed. No shots or trails
@@ -86,20 +89,19 @@ func stop_fire(layers: int, full: bool, lens: int, transfer: bool, small := 0) -
 	d.draw_ticks = 800
 	if not full: d.shield *= 0.5
 	lab.advance(Vector2.ZERO,Vector2.RIGHT,false,Vector2.ZERO)
-	# Prime through normal impact handling. A transcription consumes six marks,
-	# so six more hits are needed before starting the standalone timer.
+	# Prime through real primary hits at the equipped mark limit.
 	var start := lab.ship.pos
 	var dir := start.direction_to(body.p)
-	for i in (16 if transfer else 10):
+	for i in p.etch_limit():
 		var info := lab.fx.fire(start,dir,false,full,false,p.shot(false,false))
 		verify(d.hit_unit(body,body.p-dir*body.radius,-dir,false,info.main),"priming shot")
 		lab.fx.hit(body,body.etch.stacks,body.p,info)
-	verify(body.etch.stacks==10 and body.etch.remaining==600,"fully primed")
+	verify(body.etch.stacks==p.etch_limit() and body.etch.remaining==600,"fully primed")
 	var hp := body.hp
 	var initial: int = d.dealt[P.Source.DOT]
 	var ticks := PackedInt32Array()
 	var amounts := PackedInt32Array()
-	var per := roundi(10*p.tick_damage())
+	var per := roundi(p.etch_limit()*p.tick_damage()*p.mark_multiplier(p.etch_limit()))
 	for i in 601:
 		var old := body.hp
 		lab.advance(Vector2.ZERO,Vector2.RIGHT,false,Vector2.ZERO)
@@ -108,7 +110,7 @@ func stop_fire(layers: int, full: bool, lens: int, transfer: bool, small := 0) -
 			amounts.append(old-body.hp)
 			verify(old-body.hp==per,"isolated tick")
 	var total := hp-body.hp
-	var each := p.etch_interval if full else 30
+	var each := P.BASE_INTERVAL
 	verify(total==d.dealt[P.Source.DOT]-initial and total==per*floori(600.0/each) and body.etch.stacks==0,"isolated total")
 	verify(d.boss.phase==1 and body.hp>0 and full==(d.shield==p.shield),"isolation")
 	for i in ticks.size(): verify(ticks[i]==(i+1)*each,"tick spacing")
@@ -135,7 +137,7 @@ func flight(id: int, layers: int, small: int, keep_firing := false) -> void:
 		if i%reaction==0: decide(d)
 		# In a second heat-only pass keep the trigger down through aim breaks,
 		# and reserve the charged pulse for the overdrive band.
-		var hot := lab.ship.energy<=d.pacts.heat*0.25 and not lab.ship.locked
+		var hot := lab.ship.overloaded() and not lab.ship.locked
 		if keep_firing: lab.activate = hot and d.charge>=100 and d.pulse==0
 		lab.advance(drive,look,tapping or keep_firing,rush,burn>0)
 		rush = Vector2.ZERO
@@ -193,8 +195,9 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	# A short mechanics check with identical starting layers. Never infer
 	# balance, clear rates or human performance from one pilot.
-	if "feedback" in args:
-		for index: int in [0,3,6]:
+	var sample := "feedback" in args or "survey" in args
+	if sample:
+		for index: int in (range(Fixture.KEYS.size()) if "survey" in args else [0,3,6]):
 			target_index = index
 			for id in 6:
 				flight(id,200,40)
@@ -208,13 +211,13 @@ func _ready() -> void:
 		stop_fire(350,true,2,true)
 		stop_fire(350,true,1,true,30)
 		stop_fire(350,true,2,true,60)
-	if "feedback" not in args and not "dot" in args and not "escort" in args:
+	if not sample and not "dot" in args and not "escort" in args:
 		for id in 6:
 			for level: int in RATES:
 				for small: int in [0,40]:
 					flight(id,level,small)
 					if id==P.HEAT: flight(id,level,small,true)
-	if "feedback" not in args and not "dot" in args and not "flight" in args:
+	if not sample and not "dot" in args and not "flight" in args:
 		for id in 6: formation(id)
 	lab.queue_free()
 	await get_tree().process_frame
@@ -322,7 +325,7 @@ func decide(d: Sector) -> void:
 	look = aim
 	if d.intro>0: return
 	var ignition: bool = (d.pacts.advanced(P.TIME) and d.charge>=P.TIME_MIN) or d.charge>=100
-	if d.pacts.active(P.HEAT) and s.energy>d.pacts.heat*0.25 and d.shield>10: ignition = false
+	if d.pacts.active(P.HEAT) and not s.overloaded() and d.shield>10: ignition = false
 	if ignition or (d.sustaining_time and d.shield<0.2*d.pacts.shield): lab.activate = true
 	if d.pacts.advanced(P.TIME):
 		# Let go to use the end-of-pulse volley before another hit is due.
@@ -333,7 +336,7 @@ func decide(d: Sector) -> void:
 	elif d.pacts.active(P.HEAT) and not s.full_heat() and d.shield<15:
 		# When low on shields, avoid entering full heat. Feather the
 		# trigger just below lock once its per-wave uses are exhausted.
-		if d.pulse>0 or s.energy>=s.pacts.heat*0.25 or wants_heat_trigger(): cooling = false
+		if d.pulse>0 or not s.overloaded() or wants_heat_trigger(): cooling = false
 		elif s.energy<=10: cooling = true
 	elif d.pulse>0 or s.energy>s.pacts.heat*0.92: cooling = false
 	elif s.energy<=6 and not d.pacts.active(P.HEAT): cooling = true

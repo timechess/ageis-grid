@@ -13,6 +13,8 @@ var resolution := 2
 var steady := false
 var muted := false
 var music_off := false
+var difficulty := 1
+var tutorial_seen := false
 var levels := [100,100,100]
 var keys := DEFAULT.duplicate()
 
@@ -25,6 +27,9 @@ func open(path := "user://settings.cfg",locale := OS.get_locale_language()) -> v
 	for field: String in ["fullscreen","steady","muted","music_off"]:
 		var value: Variant = cfg.get_value("preferences",field,false)
 		set(field,value is bool and value)
+	var level: Variant = cfg.get_value("voyage","difficulty",1)
+	difficulty = clampi(level,0,2) if level is int else 1
+	tutorial_seen = cfg.get_value("voyage","tutorial_seen",false)==true
 	var width: Variant = cfg.get_value("display","width",1280)
 	resolution = 2
 	for i in SIZES.size():
@@ -44,6 +49,8 @@ func save() -> bool:
 	var cfg := ConfigFile.new()
 	cfg.set_value("display","language","en" if english else "zh")
 	cfg.set_value("display","width",SIZES[resolution].x)
+	cfg.set_value("voyage","tutorial_seen",tutorial_seen)
+	cfg.set_value("voyage","difficulty",difficulty)
 	for field: String in ["fullscreen","steady","muted","music_off"]:
 		cfg.set_value("preferences",field,get(field))
 	for i in 3: cfg.set_value("volume",["master","music","effects"][i],levels[i])
@@ -59,6 +66,8 @@ func draft() -> RefCounted:
 	copy.steady = steady
 	copy.muted = muted
 	copy.music_off = music_off
+	copy.tutorial_seen = tutorial_seen
+	copy.difficulty = difficulty
 	copy.levels = levels.duplicate()
 	copy.keys = keys.duplicate()
 	return copy

@@ -5,7 +5,6 @@ extends RefCounted
 const Run := preload("res://src/campaign/DockRun.gd")
 const Unit := preload("res://src/enemies/FleetUnit.gd")
 const P := Run.P
-const Tracking := 90
 var r: Run
 var lab: Node2D
 var now: int:
@@ -14,14 +13,7 @@ var launch_until := -1
 var sample_at := -1
 var sample_origin := Vector2.ZERO
 var sample_ready := 0
-var heated := false
-var cycle := 0
 var hot_ticks := 0
-var hot_hit := false
-var target: Unit
-var lock_at := -1
-var lock_end := -1
-var lock_ticks := 0
 var probing := {}
 var decoded := {}
 var pair_at := {}
@@ -33,7 +25,7 @@ func _init(host: Node2D,run: Run) -> void:
 	r = run
 
 func enabled(n: int) -> bool:
-	return not r.endless and r.has(n) and r.uses.get(n,0)<Run.DATA[n].cap
+	return not r.endless and r.has(n) and r.uses.get(n,0)<r.trigger_limit(n)
 
 func earn(n: int,pos := Vector2.INF,axis := Vector2.ZERO) -> bool:
 	if not enabled(n): return false
@@ -45,7 +37,7 @@ func earn(n: int,pos := Vector2.INF,axis := Vector2.ZERO) -> bool:
 	return true
 
 func ignite(shielded: bool) -> void:
-	launch_until = now+24 if shielded and not r.p.active(P.RAM) else -1
+	launch_until = now+24 if shielded else -1
 
 func dodge(parry: bool,point: Vector2) -> void:
 	if launch_until>=0 and now<launch_until:
@@ -55,58 +47,17 @@ func dodge(parry: bool,point: Vector2) -> void:
 	sample_origin = point
 	sample_at = now+60
 
-func damaged(retained: bool) -> void:
+func damaged() -> void:
 	sample_at = -1
-	if retained: _sample()
-
-func _sample() -> void:
-	if now>=sample_ready and earn(45): sample_ready = now+Run.DATA[45].cd
 
 func fire_clock(hot: bool,firing: bool) -> void:
 	if not enabled(46): return
-	if not hot:
-		if heated: cycle += 1
-		heated = false
-		hot_ticks = 0
-		hot_hit = false
-		return
-	heated = true
-	if firing: hot_ticks = mini(120,hot_ticks+1)
-	_release_chain()
-
-func overdrive_hit(info: Dictionary) -> void:
-	if not heated or not info.get("hot",false) or info.get("cycle",-1)!=cycle: return
-	hot_hit = true
-	_release_chain()
-
-func _release_chain() -> void:
-	if hot_ticks==120 and hot_hit:
-		earn(46)
-		hot_ticks = 0
-		hot_hit = false
-
-func track(u: Unit) -> void:
-	if not enabled(49): return
-	_follow()
-	if u.hp<=0 or u.guard or not u.vulnerable:
-		target = null
-		return
-	if u!=target: lock_ticks = 0
-	target = u
-	lock_at = now
-	lock_end = now+Tracking
-
-func _follow() -> void:
-	if not target: return
-	if target.hp<=0 or target.guard or not target.vulnerable or not enabled(49):
-		target = null
-		return
-	lock_ticks += mini(now,lock_end)-lock_at
-	lock_at = now
-	if lock_ticks>=120:
-		lock_ticks -= 120
-		earn(49,target.p)
-	if now>=lock_end: target = null
+	if not hot: hot_ticks = 0
+	elif firing:
+		hot_ticks += 1
+		if hot_ticks>=120:
+			earn(46)
+			hot_ticks = 0
 
 func etched(u: Unit) -> void:
 	if not enabled(43) or u.etch.stacks<6 or not lab.sector._main(u): return
@@ -137,6 +88,5 @@ func change_target(previous: Unit,current: Unit) -> void:
 func step() -> void:
 	if sample_at>=0 and now>=sample_at:
 		sample_at = -1
-		_sample()
-	_follow()
+		if now>=sample_ready and earn(45): sample_ready = now+Run.DATA[45].cd
 	while not seals.is_empty() and seals[0].tick+24<=now: seals.pop_front()

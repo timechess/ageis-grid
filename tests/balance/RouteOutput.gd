@@ -28,8 +28,8 @@ static func drive(r: Run) -> Dictionary:
 	var red := p.active(P.HEAT)
 	var cold_hz := Budget.rate(p,false,false)
 	var hot_hz := Budget.rate(p,false,red)
-	var ramp := (15.0 if red else floorf(p.heat/4.0))/(1.0-p.no_heat)/cold_hz
-	var hot := ceili(p.heat*0.25/4.0)/(1.0-p.no_heat)/hot_hz if red else 0.0
+	var ramp := (roundf(P.heat_threshold(p.fuse_rank)*20.0) if red else floorf(p.heat/4.0))/(1.0-p.no_heat)/cold_hz
+	var hot := ceili(p.overload_energy()/4.0)/(1.0-p.no_heat)/hot_hz if red else 0.0
 	var down := Ship.LOCK_STEPS/60.0
 	var peak := 1.0
 	var condensed := 0.0
@@ -56,14 +56,14 @@ static func drive(r: Run) -> Dictionary:
 	var hot_fraction := hot/(ramp+hot)
 	var off_hz := (ramp*cold_hz+hot*hot_hz)/cycle
 	var gain := off_hz*(3 if p.active(P.TIME) else Duel.HIT_CHARGE)+Duel.DRIFT_CHARGE/TURN
-	if r.has(23): gain += level(r,23,4,6)*(2 if r.full(1) else 1)/cd(23)
+	if r.has(23): gain += level(r,23,6,9)/cd(23)
 	if p.active(P.RAM): gain += 5.0*Style.CHAIN_LIMIT/chain_time(r)
 	var charge := 100.0
 	if r.has(103) and r.wave not in Run.Voyage.BOSS:
 		# One batch-start bonus per reference interval. Additional batches
 		# and all sources of energy during a pulse are excluded.
 		charge -= level(r,103,28,40)
-	var pulse := p.duration/60.0-(2 if r.where(88,0) else 0)
+	var pulse := p.duration/60.0
 	if p.advanced(P.TIME):
 		var available := p.shield+p.armor-1.0
 		if red: available -= minf(HORIZON,hot)*P.HEAT_DRAIN
@@ -80,10 +80,6 @@ static func guns(r: Run, state: Dictionary) -> Array:
 	var direct := 0.0
 	var other := 0.0
 	var hits := 0.0
-	# With no incoming fire an advanced Fold holds just under half a shield.
-	# A paid furnace can still drain that reserve. Keep the old fallback
-	# for an unpromoted hull without an external shield source.
-	var live_well := not p.active(P.HEAT) and (p.advanced(P.FOLD) or r.has(100) or r.has(81) or r.has(106))
 	for rapid: bool in [false,true]:
 		for hot: bool in [false,true]:
 			var share: float = (state.on if rapid else state.firing)*(state.hot if hot else 1.0-state.hot)
@@ -93,44 +89,34 @@ static func guns(r: Run, state: Dictionary) -> Array:
 			var mult := 1.0+p.crit+0.4*p.extra+p.sparks(hot)*p.spark_ratio()
 			if r.has(85):
 				var duty := 3.5/6.0
-				mult += FX.magnitude(r,85)*0.01*duty
-				other += share*hz*shot*duty*(level(r,85,0.7,1.05)+p.minor(P.AIM)*level(r,85,0.015,0.02))
+				other += share*hz*shot*duty*(level(r,85,1.0,1.5)+p.active_layers(P.AIM)*level(r,85,0.015,0.02))
 			if r.alone(41,1): mult += 0.4*(1+r.quality(41))
 			if hot and r.has(96): mult += FX.magnitude(r,96)*0.01*minf(1.0,1.0/(hz*0.65))
-			if rapid and r.where(88,0): mult += level(r,88,0.8,1.1)*4.0/state.pulse
+			if hot and r.has(107): mult += level(r,107,0.45,0.675)
+			if r.has(126): direct += share*hz*p.base*FX.lance_ratio(r)/5.0
 			if rapid and r.has(99): mult += FX.magnitude(r,99)*0.05/hz
 			if r.has(74): mult += level(r,74,0.35,0.5)*24.0/(5.6*hz)
 			var shield := p.attached
-			if r.has(51) and p.active(P.FOLD) and (live_well or rapid): shield *= 1+FX.Guns.well_bonus(r)*4.0/7.0
+			if r.has(51) and p.active(P.FOLD): shield *= 1+FX.Guns.well_bonus(r)
 			direct += share*hz*(shot*mult+shield)
 			if r.has(100): direct += share*minf(hz,1/cd(100))*shot*FX.magnitude(r,100)/100
 			if r.has(89): other += share*minf(hz,1/cd(89))*(p.base+p.attached)*FX.magnitude(r,89)/100
 			hits += hz*share
 	if r.has(52):
-		direct += p.shot(true,false)*4*FX.discharge_count(r,roundi(state.pulse*60.0))/state.period
-	if r.has(107): direct += p.shot(false,true)*level(r,107,1.30,1.95)*minf(9*state.peak,2.5)
+		direct += FX.discharge_damage(r)*FX.discharge_count(r,roundi(state.pulse*60.0))/state.period
 	if r.has(101): direct += p.shot(false,true)*level(r,101,0.8,1.2)*minf(12*state.vent,4.0)
-	if not p.active(P.HEAT) and r.has(96):
-		direct += p.shot(false,false)*level(r,96,1,1.5)*minf(4*state.peak,1/0.75)
-	if r.has(104):
-		var mark := 10*p.tick_damage() if p.active(P.ETCH) else 0.0
-		other += 2*(p.base*level(r,104,2.0,2.8)+2*mark)*minf(1/cd(104),hits/10.0)
+	if r.has(104): other += 2*p.base*level(r,104,2.0,2.8)*minf(1/cd(104),hits/10.0)
 	return [direct,other,hits]
 
 static func dots(r: Run, hz: float, wake_hits: float) -> float:
 	var p := r.p
 	if not p.active(P.ETCH): return FX.Etch.quake_value(r,0)*6/cd(90) if r.has(90) else 0.0
-	var stacks := float(P.ETCH_LIMIT)
+	var stacks := float(p.etch_limit())
 	var stamps := 0.0
-	if r.has(116):
-		var interval := maxf(cd(116),6.0/hz)
-		stacks -= 21.0/(hz*interval)
-		stamps += 6*level(r,116,8,12)/interval
+	if r.has(116): stamps += stacks*level(r,116,4,6)*minf(hz,1/cd(116))
 	var quake := FX.Etch.quake_value(r,roundi(stacks))*6/cd(90) if r.has(90) else 0.0
 	if r.has(71): stamps += 2*r.quality(71)*stacks*minf(wake_hits,1/cd(71))
-	var full := not p.active(P.HEAT) and not p.active(P.FOLD) and not p.advanced(P.TIME)
-	var interval := p.etch_interval if full else P.BASE_INTERVAL
-	return p.tick_damage()*(stacks*60.0/interval+stamps)+quake
+	return p.tick_damage()*(stacks*60.0/P.BASE_INTERVAL+stamps)+quake
 
 static func rams(r: Run) -> float:
 	var p := r.p
@@ -138,9 +124,9 @@ static func rams(r: Run) -> float:
 	var duration := chain_time(r)
 	var total := 0.0
 	for step in Style.CHAIN_LIMIT:
-		var scale := minf(Style.MAX_IMPACT,p.rush_mult*1.2*1.2*(1+step*0.2))
+		var scale := minf(Style.MAX_IMPACT,1.2*1.2*(1+step*0.2))
 		total += p.ram(p.shield,scale)
-	if r.has(91): total += maxf(p.shield,p.ram_base(p.shield))*FX.magnitude(r,91)/100.0
+	if r.has(91): total += p.shield*FX.magnitude(r,91)/100.0
 	if r.has(75): total += maxf(3*p.base,p.ram_base(p.shield))*level(r,75,1.0,1.45)*4.0*duration/maxf(duration,cd(75))
 	return total/duration
 
@@ -164,10 +150,11 @@ static func evaluate(r: Run) -> Array:
 	var contacts := rams(r)
 	var solo: float = main[0]+stream+dot+contacts
 	var extra: float = main[1]
-	if r.has(108): extra += maxf(p.shield,p.ram_base(p.shield))*level(r,108,2.1,3.0)/maxf(cd(108),chain_time(r))
-	if r.has(98): extra += p.shield*level(r,98,3.5,5.5)/cd(98)
+	if r.has(108): extra += p.shield*level(r,108,2.1,3.0)/maxf(cd(108),chain_time(r))
+	if r.has(98): extra += p.shield*level(r,98,2.25,3.5)/cd(98)
 	var amp := 1.0
-	if r.has(88) and not r.where(88,0): amp += FX.magnitude(r,88)/100*minf(8.0,state.pulse+4.0)/state.period
+	if r.has(88): amp += FX.magnitude(r,88)/100*minf(8.0,state.pulse+4.0)/state.period
+	amp *= p.mark_multiplier(p.etch_limit())
 	return [solo*amp,(solo+extra)*amp,main[0]*amp,stream*amp,dot*amp,contacts*amp]
 
 # Sensitivity only. Keep the active pieces, promotions, modules and

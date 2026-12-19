@@ -74,10 +74,10 @@ static func _description(d: Control, r: Run, t: int, tone: Color) -> void:
 		if hot: Chart.glow(d,arrow,Vector2(41,56),Color(tone,0.36))
 		Chart.chevron(d,arrow+Vector2(side*6,0),side*14,tone if hot else DIM,3)
 	d.mid(x,367,528,P.NAMES[t],37,WHITE)
-	var status := L.t("%d 件")%p.pieces[t]
+	var status := L.t("%d 件")%p.count_for(t)
 	if t not in [P.SEAT,P.SOLO]: status += L.t("    ·    %d 层")%p.layers[t]
 	if t in r.bans: status += L.t("    ·    限池")
-	if t<6 and p.active(P.SEAT): status += L.t("    ·    荣誉席位")
+	if t<6 and p.honors(t): status += L.t("    ·    荣誉席位")
 	d.mid(x,411,528,status,22,tone)
 	var effects: Array = d.faction_summary(t)
 	var y := 482
@@ -87,7 +87,7 @@ static func _description(d: Control, r: Run, t: int, tone: Color) -> void:
 		var cap := p.required(t,j==1)
 		d.label(x,y,L.t("%d 件激活" if not j else "%d 件进阶")%cap,23,accent)
 		for k in cap:
-			var lit := enabled or (k<p.pieces[t] and t!=P.SOLO)
+			var lit := enabled or (k<p.count_for(t) and t!=P.SOLO)
 			d.hangar.tick(Vector2(x+136+k*18,y-9),6,8,accent if lit else INK)
 		d.hangar.rule(x+151+cap*18,y-10,365-cap*18,Color(accent,0.52))
 		d.hangar.flush()
@@ -107,7 +107,7 @@ static func _model(d: Control, n: int, t: int, box: Rect2, wide: bool, open: boo
 	var transfer := n==Run.TRANSFER
 	var datum: Dictionary = Run.DATA[n]
 	var tags: Array = [t] if transfer else datum.tags
-	var color := Color(Text.ACCENT[tags[0]])
+	var color: Color = d.art.fleet(tags,d.art.NEUTRAL)
 	var p := box.get_center()
 	var at := Vector2(box.position.x+59,p.y) if wide else p-Vector2(0,15)
 	if hot:
@@ -126,6 +126,7 @@ static func _model(d: Control, n: int, t: int, box: Rect2, wide: bool, open: boo
 			if other==t: continue
 			d.icon(other,x,p.y+10,32,Color(Text.ACCENT[other]))
 			x += 38
-		d.label(x+3,p.y+33,datum.kind,18,DIM)
+		var use := Text.usage(datum,true)
+		if not use.is_empty(): d.label(x+3,p.y+33,use,18,DIM)
 	else:
 		d.mid(box.position.x,p.y+44,box.size.x,title,19,ink)

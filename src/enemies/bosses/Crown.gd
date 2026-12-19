@@ -34,6 +34,7 @@ func step(d: Variant, brain: Variant, ship: Variant) -> void:
 		casts += 1
 		left = 158
 		next = 570-36*brain.phase
+		if d.voyage: next = d.voyage.interval(next)
 		origin = brain.predict(0.29)
 		bearing = ship.vel.normalized() if ship.vel.length()>200 else ship.heading
 		if bearing==Vector2.ZERO: bearing = Vector2.RIGHT

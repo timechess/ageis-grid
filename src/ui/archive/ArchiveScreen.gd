@@ -7,15 +7,15 @@ const EffectText := preload("res://src/ui/EffectText.gd")
 
 # The two read-only title screens share focus, hit testing and text metrics.
 const FONT := preload("res://assets/fonts/Dock.otf")
-const BG := Color("050e19")
-const SURFACE := Color("0b1b2b")
-const FRAME := Color("233e55")
+const BG := Color("0a1016")
+const SURFACE := Color("101c23")
+const FRAME := Color("3c4e56")
 const MINT := Color("89dbda")
 const GOLD := Color("ffcc78")
 const WHITE := Color("edf7ff")
-const DIM := Color("92aec5")
+const DIM := Color("a2b5bf")
 const COOL := Color("78c3f6")
-const BACK := Rect2(1640,47,213,60)
+const BACK := Rect2(1640,32,213,60)
 const VIEW := Vector2(1920,1080)
 var flow: Control
 var offset := Vector2.ZERO
@@ -56,23 +56,25 @@ func hot(box: Rect2, key: String) -> bool:
 
 func tab(box: Rect2, key: String, caption: String, on := false, ink := MINT) -> void:
 	var over := hot(box,key)
-	if key.get_slice(" ",0) in ["panel","section","mode"] or key.begins_with("page ") and box.size.x>=200:
+	if key.get_slice(" ",0) in ["panel","section","mode","tactics"] or key.begins_with("page ") and box.size.x>=200:
 		Chart.tab(self,box,ink,on,over)
 	else: Chart.control(self,box,ink,on,over)
 	mid(box,caption,22,ink if on or over else WHITE)
 
-func background(title: String, sub: String) -> void:
+func background(title: String, sub: String,scope: RefCounted = null) -> void:
 	hits.clear()
 	offset = (size-VIEW)*0.5
-	Chart.sky(self,size,offset.y+145.0)
 	draw_set_transform(offset)
 	registers.c = self
-	draw_rect(Rect2(66,49,5,52),MINT)
-	text(92,91,title,42)
-	text(340,89,sub,23,DIM)
+	if scope:
+		scope.c = self
+		scope.console_base(Rect2(-offset,size))
+	else:
+		draw_rect(Rect2(-offset,size),BG)
+	Chart.header(self,Rect2(-offset,size),Vector2(45,80),118)
+	text(105,78,title,42,WHITE,218)
+	text(347,76,sub,23,DIM)
 	tab(BACK,"back","返回标题   Esc")
-	draw_line(Vector2(66,137),Vector2(1854,137),FRAME,1.5)
-	draw_line(Vector2(66,137),Vector2(300,137),MINT,2.0)
 
 func paragraph(x: float,y: float,w: float,body: String,sz := 22,ink := WHITE) -> float:
 	var lines: PackedStringArray = EffectText.effect_lines(body,w,sz)

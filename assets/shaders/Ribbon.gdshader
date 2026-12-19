@@ -7,11 +7,11 @@ void fragment() {
 	float x = UV.x/max(4.,96.*COLOR.a);
 	float t = UV.y;
 	float strength = COLOR.r;
-	// A whole segment has the same flame/perfect bits. The blue channel
+	// A whole segment shares flame, perfect-turn and depleted flags. The blue channel
 	// softens the fine accents as a bend squeezes the rails together.
-	float flags = round(3.*COLOR.g);
+	float flags = round(7.*COLOR.g);
 	float hot = mod(flags,2.);
-	float perfect = step(2.,flags);
+	float perfect = step(2.,mod(flags,4.));
 	float grain = .57*sin(t*3.7+x*5.4) + .43*sin(t*6.1-x*8.1);
 	// Keep the hot filament on the spine when a guided turn doubles back.
 	// Turbulence changes its width, never which side of the bend it is on.
@@ -40,6 +40,13 @@ void fragment() {
 		vec3 gilt = mix(vec3(.98,.67,.32),vec3(1.,.98,.84),.53+.27*sweep+.20*hot);
 		rgb = mix(rgb,gilt,twin);
 		a = max(a,twin*.93);
+	}
+	// Only the hot filament remains when bullets can pass through.
+	// A faint veil still shows the full area that can burn a target.
+	if (flags>=4.) {
+		float glow = .64+.21*grain+.15*sweep;
+		rgb = mix(vec3(.86,.20,.045),vec3(1.,.83,.47),core);
+		a = clamp(core+inner*glow*.67+veil*.29,0.,1.);
 	}
 	COLOR = vec4(rgb,a*strength*(1.-.13*hot));
 }

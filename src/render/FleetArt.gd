@@ -113,10 +113,9 @@ func rig(u: Sector.Unit, t: float, lit: Color) -> void:
 			pen.edge(socket-X*9-y*4,socket-X*9+y*4,lit,2)
 		match k:
 			"S":
-				var s := y*(34+open*12)
-				lance(s-X*3,0,42,6,BONE)
-				pen.edge(s-X*9,s+X*30,lit,2)
-				pen.edge(s,s*0.35,METAL,6)
+				# Swept spars stay bolted to the drive. Only the barrels recoil.
+				plate(X*12+y*10,-X*31+y*45,-X*48+y*38,-X*17+y*10,IRON)
+				pen.edge(-X*37+y*38,-X*19+y*16,METAL,3.6)
 			"C":
 				var tip := X*57+y*(7+9*open)
 				plate(tip,-X*12+y*40,-X*46+y*53,-X*8+y*24,Color("9b3a47"))
@@ -201,21 +200,28 @@ func hull(u: Sector.Unit, clock: float, _phase: int) -> void:
 				lance(n*28,a+PI/2,20,13,light)
 			ring(Z,25,Color("e76bdb"),4)
 		"S":
-			for j: int in [-1,1]:
-				var y := j*(23+8*sin(clock*2))
-				plate(Vector2(32,y),Vector2(-18,51*j),Vector2(-33,12*j),Vector2(-10,8*j),light)
-				var fin := Vector2(-18,51*j)
-				pen.tri(fin,Vector2(29,y),Vector2(-14,y),BRASS,Color("ffb696"),Color("793345"))
-				pen.edge(fin,Vector2(29,y),WHITE,1.7)
-				pen.edge(Vector2(-16,y),Vector2(22,y),INK,5)
-				pen.edge(Vector2(-16,y),Vector2(22,y),AMBER,2)
+			var charge := smoothstep(0,54,54-u.cd) if ready else 0.0
+			for side: int in [-1,1]:
+				var y := Vector2(0,side)
+				var tip := -X*29+y*47
+				var rack := y*27
+				var muzzle := rack+X*(38-6*u.recoil)
+				plate(X*28+y*9,tip,-X*39+y*29,-X*13+y*6,light)
+				pen.tri(tip,-X*34+y*31,X*14+y*15,BRASS,IRON,COPPER)
+				pen.edge(tip,X*19+y*14,BONE,1.9)
 				for i in 3:
-					var at := fin+Vector2(1+i*4,-j*(7+i*2))
-					pen.edge(at,at+Vector2(5,-j*5),IRON,2.2)
-				glow(Vector2(28,y),2.85,accent)
-			lance(Z,0,53,16,BONE)
-			lance(X*22,0,20,5,IRON)
-			pen.edge(X*21,X*48,WHITE,2)
+					var vent := -X*(28-5*i)+y*(36-3*i)
+					pen.edge(vent,vent+X*6-y*9,INK,2.4)
+				plate(rack+X*21,rack-X*12+y*6,rack-X*25,rack-X*6-y*7,METAL)
+				pen.edge(rack-X*9,muzzle,INK,8)
+				pen.edge(rack-X*8,muzzle,BONE,3.5)
+				pen.edge(rack-X*8,muzzle-X*3,IRON,1.6)
+				pen.edge(muzzle-X*8,muzzle,BRASS,5.5)
+				pen.edge(rack-X*8,rack-X*8+X*(7+26*charge),AMBER,2.0)
+				glow(muzzle,2.7+2.8*charge+2*u.recoil,accent.lerp(WHITE,charge))
+			lance(Z,0,51,15,BONE)
+			lance(X*16,0,24,7,IRON)
+			pen.edge(X*22,X*43,AMBER,2.0)
 		"B":
 			lance(Z,0,36,32,METAL)
 			for j: int in [-1,1]:
@@ -351,7 +357,13 @@ func _draw() -> void:
 
 func paint() -> void:
 	if preview!="":
+		# Keep the feather width in screen pixels in both the contact strip and
+		# the enlarged dossier. Boss portraits use quarter-scale design units.
+		var scale_px := maxf(0.01,get_screen_transform().x.length())
+		pen.pixel = minf(2.4,1.0/scale_px)
+		wing.pixel = pen.pixel
 		if preview in Sector.BOSSES:
+			portraits.pixel = minf(2.4,4.0/scale_px)
 			draw_set_transform(Z,0,Vector2.ONE*0.25)
 			portraits.portrait(self,preview,preview_clock)
 			portraits.flush()
@@ -421,7 +433,7 @@ func paint() -> void:
 		var here := u.at(lab.fraction)
 		var a := u.face.angle()
 		var scale_in := 1.0-d.intro/72.0
-		var squash := Vector2(1-u.recoil*0.12,1+u.recoil*0.055)
+		var squash := Vector2.ONE if u.k=="S" else Vector2(1-u.recoil*0.12,1+u.recoil*0.055)
 		pen.flush()
 		draw_set_transform(here,a,squash*r/50*maxf(0.01,smoothstep(0,0.82,scale_in)))
 		hull(u,t,d.phase)
@@ -436,6 +448,14 @@ func paint() -> void:
 				pen.stroke(bracket,INK,7)
 				pen.stroke(bracket,BRASS,4)
 		if u.guard: ring(here,r+8,WHITE,5)
+		if u.prize:
+			# One gold diamond per bounty hull. Twin targets share the
+			# same mark, without promising the full reward on both kills.
+			var mark := here+Vector2(0,-r-20)
+			var badge := PackedVector2Array([mark+Vector2.UP*12,mark+X*10,mark+Vector2.DOWN*12,mark-X*10,mark+Vector2.UP*12])
+			pen.stroke(badge,INK,7)
+			pen.stroke(badge,BRASS,3)
+			pen.disc(mark,3.4,WHITE)
 		if u.exposed>0:
 			signals.sigil(here,r+12,Color("ffdf7a"),t*2.0)
 			if u.disruption>0: signals.star(here-Vector2.DOWN*(r+19),12,BRASS,t)

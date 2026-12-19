@@ -46,7 +46,11 @@ func restart_at(stop: String) -> void:
 func open_run() -> void:
 	var f := lab.flow
 	check(not f.menu_order().has(7) and profile.progress.is_empty(),"isolated new profile")
+	lab.preferences.tutorial_seen = true
 	f._choose(0)
+	check(f.session.prompt=="difficulty","show difficulty before a new run")
+	key(KEY_3)
+	key(KEY_ENTER)
 	var banned := lab.campaign.bans.duplicate()
 	restart_at("opening")
 	check(f.bans.visible and lab.campaign.bans==banned,"opening draw retained")
@@ -184,21 +188,25 @@ func resume_and_finish() -> void:
 		var stored := lab.fx.guns.voices.duplicate()
 		var cooldown: int = lab.fx.cooldown.get(93,0)
 		var bank := lab.duel.style.bank
-		var fuel_window := lab.fx.hull.token
-		var late := lab.fx.hull.extra_from
-		var redirect := lab.fx.flight.rebound_until
+		var repair_at := lab.fx.hull.scales_at
+		var pulse_ready: int = lab.fx.flight.cooldown.get(127,0)
+		var shots: float = lab.campaign.progress.get("126:",0.0)
 		lab.duel.armor = 2
 		lab.ship.fuel = 0
 		restart_at("battle")
 		check(lab.duel.armor==hp and lab.ship.fuel==fuel and lab.sector.voyage.groups==hulls,"endless restarts from the wave boundary")
 		check(lab.ship.turns==turns and lab.duel.style.bank==bank,"drift and handling survive restart")
 		check(lab.tick==fire_clock and lab.fx.cooldown.get(93,0)==cooldown,"timers share the preserved clock")
-		check(lab.fx.hull.token==fuel_window and lab.fx.hull.extra_from==late and lab.fx.flight.rebound_until==redirect,"refund and late ignition keep the original deadlines")
+		check(lab.fx.hull.scales_at==repair_at and lab.fx.flight.cooldown.get(127,0)==pulse_ready,"overshield clock and blackout cooldown survive restart")
+		check(lab.campaign.progress.get("126:",0.0)==shots,"partial rail volley survives restart")
 		check(lab.fx.heat.rail_wait==streak and lab.fx.guns.voices==stored,"preserve partial volleys and sampled firing angles")
-		lab.fx.hull.patch = true
-		lab.fx.hull.token = lab.tick+175
-		lab.fx.hull.extra_from = lab.tick+36
-		lab.fx.flight.rebound_until = lab.tick+57
+		lab.fx.hull.scales_at = lab.tick
+		lab.fx.hull.scales_life = 360
+		lab.fx.hull.scales_max = 20.0
+		lab.fx.outer = 20.0
+		lab.fx.until = lab.tick+360
+		lab.fx.flight.cooldown[127] = lab.tick+1800
+		lab.campaign.progress["126:"] = 4.0
 		lab.fx.heat.rail_wait = 4
 		lab.fx.cooldown[93] = lab.tick+123
 		lab.fx.guns.voices.assign([Vector2.LEFT])
@@ -222,7 +230,8 @@ func resume_and_finish() -> void:
 	key(KEY_ENTER)
 	check(lab.campaign.voyage.endless==5 and lab.campaign.burden.history.size()==4,"single endless choice")
 	check(lab.fx.guns.voices==[Vector2.LEFT] and lab.fx.cooldown[93]>lab.tick,"endless choice preserves sampled angles and cooldown")
-	check(lab.fx.hull.patch and lab.fx.hull.token>lab.tick and lab.fx.hull.extra_from<lab.fx.flight.rebound_until,"endless choice retains stored repair and ignition windows")
+	check(lab.fx.outer==20 and lab.fx.until>lab.tick and lab.fx.hull.scales_max==20,"endless choice retains the timed outer shield")
+	check(lab.fx.flight.cooldown[127]>lab.tick and lab.campaign.progress["126:"]==4,"endless choice preserves blackout and the next fifth shot")
 	var final_score := lab.campaign.ledger.score
 	check(final_score>total and lab.campaign.ledger.campaign_score==total,"separate score totals")
 	restart_at("battle")
@@ -241,6 +250,8 @@ func resume_and_finish() -> void:
 	key(KEY_ESCAPE)
 	check(not f.menu_order().has(7) and profile.progress.is_empty(),"no dead checkpoint")
 	f._choose(0)
+	check(f.session.prompt=="difficulty" and f.session.selection==2,"remember selected difficulty")
+	key(KEY_ENTER)
 	check(f.bans.visible and lab.campaign.ledger.score==0 and profile.records.size()==1,"new campaign retains history and sightings")
 
 func _ready() -> void:
@@ -251,6 +262,8 @@ func _ready() -> void:
 		folder = "user://session-test-"+Crypto.new().generate_random_bytes(12).hex_encode()
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	add_child(lab)
+	var settings_path := folder.path_join("settings.cfg")
+	lab.preferences.open(settings_path,"zh")
 	lab.audio.muted = true
 	lab.set_process(false)
 	lab.set_physics_process(false)
@@ -263,6 +276,7 @@ func _ready() -> void:
 	lab.queue_free()
 	await get_tree().process_frame
 	if folder.begins_with("user://session-test-"):
+		if FileAccess.file_exists(settings_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(settings_path))
 		for i in 2:
 			if FileAccess.file_exists(profile.path(i)): DirAccess.remove_absolute(ProjectSettings.globalize_path(profile.path(i)))
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(folder))

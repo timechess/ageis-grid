@@ -12,7 +12,7 @@ var counter := 0
 var pupil := 0.0
 
 func configure(_d: Variant) -> void:
-	thresholds = [0.55]
+	thresholds.assign(Stats.PHASES[core.k])
 	titles = ["荧海","深潜"]
 	color = Color("f290dc")
 	core.p = arena*Vector2(0.30,-0.17)
@@ -155,6 +155,6 @@ func destroyed(d: Variant, u: Unit) -> void:
 	if u.k not in ["shade","pearl"]: return
 	counter += 1
 	var recoil := 0.065 if u.k=="shade" else 0.032
-	receive(d,core,d.adjusted(core,ceili(core.cap*recoil)))
+	receive(d,core,d.adjusted(core,ceili(part_basis*recoil)))
 	signal_fx(d,"sever",u.p,axis(u.p,core.p))
 	if counter>=2: interrupt(d,106,u.p)

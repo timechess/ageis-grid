@@ -93,8 +93,12 @@ func _draw() -> void:
 			pen.edge(p+axis*(3+28*t),p+axis*(17+20*t),Color(1,1,1,1-t),2)
 	pen.flush()
 
+func _flags(segment: Segment) -> float:
+	return (int(segment.jet)+2*int(segment.perfect)+4*int(segment.durability==0))/7.0
+
 func _visibility(c: Cloud) -> float:
 	var strength := 0.22+0.78*c.segment.durability/float(durability)
+	if c.segment.jet and c.segment.durability==0: strength = 0.83
 	if c.segment.fade>=0: strength *= c.segment.fade/float(FADE_TICKS)
 	return strength if flame else strength*(1.0-smoothstep(0.0,1.0,c.age/float(life)))
 
@@ -185,7 +189,7 @@ func _trail(first: int,last: int) -> void:
 			normals.append((a+b).normalized().orthogonal())
 			exits.append(normals[-1])
 	_shape_rails(76.0 if segment.jet else 66.0)
-	var flags := (float(segment.jet)+2.0*float(segment.perfect))/3.0
+	var flags := _flags(segment)
 	var s := 0.0
 	for i in count:
 		var p := centers[i]
@@ -205,7 +209,7 @@ func _trail(first: int,last: int) -> void:
 		if axis!=exits[i]:
 			_round_join(i,rails,data)
 			continue
-		if i%3==1 and i<count-1 and edge>0.2:
+		if segment.durability>0 and i%3==1 and i<count-1 and edge>0.2:
 			var along := -axis.orthogonal()
 			var side := 1.0 if i%2 else -1.0
 			var q := p+axis*(rails.x if side<0 else rails.y)*side*(0.73+0.19*sin(phases[i]*3))
@@ -275,7 +279,7 @@ func _ember(c: Cloud) -> void:
 	var axis := c.velocity.normalized()
 	if axis.is_zero_approx(): axis = Vector2.RIGHT
 	var r := minf(c.radius,60.0)
-	var flags := (float(c.segment.jet)+2.0*float(c.segment.perfect))/3.0
+	var flags := _flags(c.segment)
 	var tint := Color(0.0,flags,1.0,0.06)
 	var side := axis.orthogonal()
 	_section(c.center-axis*r,side,r,r,c.phase,tint,false)

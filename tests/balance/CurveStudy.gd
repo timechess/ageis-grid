@@ -7,15 +7,13 @@ const DATA := Run.DATA
 const Output := preload("RouteOutput.gd")
 # Only flight triggers. Leave all shopping, sales, shared bonuses and departure
 # tests to DockRun. Failing structural prerequisites cannot be solved by skill.
-const FLIGHT := [1,2,5,6,10,11,15,17,18,19,24,29,30,31,32,33,34,38,39,43,44,45,46,47,48,49,53,54,57,60,64,65,66,67,68,69,77,78,79,80,84,113,117]
-const PORT := [3,16,22,36,37,58,61,62,70,73,83,118]
 class MeteredRun extends Run:
 	var focus := -1
 	var source := {}
 
-	func award(n: int, times := 1) -> void:
+	func _grant(n: int, targets: Array, value: int) -> void:
 		var prior := p.layers[focus]
-		super.award(n,times)
+		super._grant(n,targets,value)
 		var diff := p.layers[focus]-prior
 		if diff>0: source[n] = int(source.get(n,0))+diff
 
@@ -39,8 +37,8 @@ static func ideal(r: Run) -> void:
 	# Resolve independently of a frame script. A battle award never
 	# recursively counts as a new shot, hit, drift or refresh.
 	for n: int in r.owners:
-		if n not in FLIGHT or r.owners[n]>=8: continue
-		var cap: int = DATA[n].cap
+		if not DATA[n].has("target") or DATA[n].has("when") or r.owners[n]>=8: continue
+		var cap := r.trigger_limit(n)
 		match n:
 			2:
 				if not r.where(2,2): continue
@@ -63,6 +61,8 @@ static func inspect(r: Run) -> String:
 	if r.pending.size() or r.p.funds<0 or r.p.free<0: return "unsettled choice or debt"
 	var held := PackedInt32Array()
 	held.resize(DATA.size())
+	for item in r.waiting:
+		if item.stock: held[item.id] += 1
 	for j in r.offers.size():
 		var n := r.offers[j]
 		if n: held[n] += 1
@@ -73,15 +73,15 @@ static func inspect(r: Run) -> String:
 		if not n: continue
 		if DATA[n].get("instant",false): return "consumed card in inventory"
 		if i<8 and r.owners.get(n,-1)!=i: return "duplicate equipment"
-		held[n] += 3 if r.slots[i].elite else 1
+		held[n] += r.stock_count(i)
 		for t: int in r.slots[i].get("added",[]):
 			if t not in r.transfer_pool() or t in DATA[n].tags: return "invalid transfer on model %d"%n
 	for n in range(1,DATA.size()):
 		var stock: int = 0 if n in r.blocked else Run.Stock.supply(n)
 		if r.pool[n]<0 or held[n]+r.pool[n]!=stock: return "inventory drift on model %d"%n
 	for n: int in r.uses:
-		if n in FLIGHT or n in PORT:
-			if r.uses[n]>DATA[n].cap: return "award cap exceeded %d"%n
+		if DATA[n].has("target") and DATA[n].get("when","")!="obtain":
+			if r.uses[n]>r.trigger_limit(n): return "award cap exceeded %d"%n
 	for t in 6:
 		if t in r.bans and (r.p.pieces[t] or r.p.layers[t]): return "banned major"
 	return ""
@@ -159,7 +159,7 @@ func run_path(iteration: int) -> void:
 		var plan_minors := 0
 		for t: int in bot.plan.minor:
 			if r.p.active(t): plan_minors += r.p.layers[t]
-		var row := [iteration,route,wave,r.tier,r.p.pieces[route],int(r.p.active(route)),promos,opening,depart,r.p.layers[route],
+		var row := [iteration,route,wave,r.tier,r.p.count_for(route),int(r.p.active(route)),promos,opening,depart,r.p.layers[route],
 			carried,power,active,plan_minors,bot.producers,combat,bot.cores,bot.swaps,bot.available_swaps,fitted,bot.purchases,bot.sales,r.rolls,
 			r.triples,bot.issued.size(),int(r.frozen),balance,r.spent,before,r.p.funds,profit,r.refunds,bot.actions,
 			before_dps[0],after[0],0.5*(before_dps[0]+after[0]),0.5*(before_dps[1]+after[1]),0.5*(before_dps[2]+after[2]),
@@ -227,7 +227,7 @@ func _initialize() -> void:
 			"only": only = value.to_int()
 			"audit": audit = value!="0"
 	for n in range(1,DATA.size()):
-		if (DATA[n].kind=="叠层")!=(n in FLIGHT or n in PORT) or (n in FLIGHT and n in PORT):
+		if (DATA[n].kind=="叠层")!=(DATA[n].has("target") or DATA[n].has("relay")):
 			printerr("Unclassified growth module ",n)
 			quit(2)
 			return

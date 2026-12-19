@@ -52,15 +52,10 @@ static func draw(c: Node2D,q: Exhaust) -> void:
 			var a := TAU*i/3.0+0.5
 			c.draw_arc(pos,140,a,a+1.91,30,Color(SEA,0.37),2.5,true)
 			if t>0: c.draw_arc(pos,140,a,a+1.91*t,30,SEA,3.6,true)
-		if q.relock:
-			clamp_mark(c,pos,140,SILVER,0.08,f.left>=0)
-			if q.fx.valid(f.target):
-				clamp_mark(c,f.target.p,f.target.radius+13,SEA,0.08)
-		else:
-			var nearest: Unit = q.fx.nearest(q.ship.pos)
-			if nearest:
-				var v := pos.direction_to(nearest.p)
-				Face.plate(c,pos+v*121,pos+v*160,9,SEA)
+		var nearest: Unit = q.fx.nearest(q.ship.pos)
+		if nearest:
+			var v := pos.direction_to(nearest.p)
+			Face.plate(c,pos+v*121,pos+v*160,9,SEA)
 	for f in q.charges:
 		var at: Vector2 = f.pos
 		var remaining := clampf((f.end-now)/36.0,0,1)

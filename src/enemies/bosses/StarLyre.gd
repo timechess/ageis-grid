@@ -12,7 +12,7 @@ var axis_note := Vector2.RIGHT
 var melody := 0
 
 func configure(_d: Variant) -> void:
-	thresholds = [0.59,0.26]
+	thresholds.assign(Stats.PHASES[core.k])
 	titles = ["调弦","复调","终止式"]
 	color = Color("6dffd0")
 	core.p = Vector2(0,-arena.y*0.36)

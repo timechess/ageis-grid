@@ -4,7 +4,7 @@ const D := preload("res://tests/balance/DamageBudget.gd")
 const V := D.Run.Voyage
 const P := D.P
 const CASES := [[0,0],[80,0],[150,0],[200,0],[200,20],[200,40],[400,40],[500,40]]
-const SWAPS := [[85,1],[63,53],[88,103],[116,65],[35,39],[51,67]]
+const SWAPS := [[96,1],[63,53],[88,103],[116,65],[35,39],[51,67]]
 # [route, damage card, alternate growth card]. Real slot and badges.
 const CHOICES := [
 	[P.HEAT,85,1],[P.HEAT,72,62],[P.HEAT,96,80],
@@ -45,7 +45,7 @@ func line(route: int) -> Dictionary:
 		check(is_finite(dps) and (rate.is_empty() or dps>rate.back()),"stack conversion "+P.NAMES[route]+str(pair))
 		rate.append(dps)
 		var copy := r.p.snapshot()
-		check(copy.etch_interval==r.p.etch_interval and copy.rush_mult==r.p.rush_mult and copy.shard_rank==r.p.shard_rank and copy.spark_cost==r.p.spark_cost and copy.prism==r.p.prism,"retry retains conversion")
+		check(copy.etch_limit()==r.p.etch_limit() and copy.attached==r.p.attached and copy.shard_rank==r.p.shard_rank and copy.spark_cost==r.p.spark_cost and copy.honor_mask==r.p.honor_mask,"retry retains conversion")
 	var reference := D.build(route,D.STANDARD,D.SMALL)
 	var minors := []
 	for t in range(6,P.NAMES.size()):
@@ -107,7 +107,7 @@ func progression() -> void:
 	r.slots[3] = r.card(67)
 	r.slots[4] = r.card(80)
 	r.slots[5] = r.card(47)
-	r.slots[6] = r.card(73)
+	r.slots[6] = r.card(22)
 	r.slots[7] = r.card(77)
 	r.enter()
 	# Disable Etch; the displaced 77 is in storage and cannot fire.
@@ -126,7 +126,7 @@ func progression() -> void:
 	r.slots[0] = r.card(85)
 	r.rebuild()
 	var line_ := Model.evaluate(r)
-	check(is_equal_approx(line_[2],neutral[2]*(1.0+0.3*3.5/6.0)) and is_equal_approx(line_[1]-line_[0],neutral[2]*0.7*3.5/6.0),"85 separates first-hit and through-shot damage during the active window")
+	check(is_equal_approx(line_[2],neutral[2]) and is_equal_approx(line_[1]-line_[0],neutral[2]*3.5/6.0),"85 pierces without raising first-target damage")
 	for t in 6:
 		r = D.build(t,200,40)
 		var live := r.p
@@ -136,8 +136,8 @@ func progression() -> void:
 		check(r.p==live and r.p.layers==layers and without>0,"sensitivity snapshot cannot bleed into a shop")
 		check(is_equal_approx(result[0],result[2]+result[3]+result[4]+result[5]) and result[1]>=result[0],"DPS components and extra hulls "+str(t))
 		if t==P.ETCH:
-			var hz: float = Model.guns(r,Model.drive(r))[2]
-			var expected := r.p.tick_damage()*((10.0-21.0/(hz*5))*60.0/r.p.etch_interval+48.0/5.0)+D.FX.Etch.quake_value(r,roundi(10.0-21.0/(hz*5)))
+			var marks := r.p.etch_limit()
+			var expected := (r.p.tick_damage()*marks*(2.0+4.0/2.0)+D.FX.Etch.quake_value(r,marks))*r.p.mark_multiplier(marks)
 			check(is_equal_approx(result[4],expected),"natural tick and hit-triggered marks counted exactly once")
 
 func _ready() -> void:

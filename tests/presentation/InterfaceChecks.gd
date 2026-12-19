@@ -104,6 +104,11 @@ func play_through() -> void:
 	await paint("notes")
 	check(f.updates and not f.hero.visible and f.notes_page==0,"show log")
 	check(f.NOTES[0].version==ProjectSettings.get_setting("application/config/version"),"notes match current version")
+	for entry: Dictionary in f.NOTES:
+		check(entry.sections.size()==4 and entry.icons.size()==4,"four release highlights per version")
+		check(Lab.L.EN.has(entry.title),"translated release title: "+entry.version)
+		for line: String in entry.sections:
+			check(not line.is_empty() and line.length()<=16 and Lab.L.EN.has(line),"short bilingual highlight: "+line)
 	for prior in range(1,f.NOTES.size()):
 		click(f.log_switch().get_center())
 		if prior==1: await paint("prior_notes")
@@ -115,6 +120,7 @@ func play_through() -> void:
 	f.show_enemies()
 	var enemies := f.enemies
 	await paint("locked")
+	check(not enemies.display.visible and not enemies.hits.has("tactics 1"),"unseen contacts hide the schematic and comparison")
 	click(enemies.offset+enemies.hits["section 2"].get_center())
 	await paint("")
 	check(enemies.current=="K" and enemies.picture.material!=null and enemies.content_bottom==0,"undiscovered boss shows silhouette only")
@@ -139,7 +145,26 @@ func play_through() -> void:
 					check(not line.begins_with("」") and not line.ends_with("「") and line.count("「")==line.count("」"),"keep quoted attack together "+key)
 			await paint("archive"+enemies.current if enemies.current in ["B","p","D","Y"] else "")
 			check(enemies.picture.material==null and enemies.content_bottom>0 and enemies.content_bottom<998,"portrait and text %s > %d"%[key,enemies.content_bottom])
-			if chapter==2:
+			if chapter<2:
+				check(enemies.display.visible and enemies.content_bottom<702,"tactic diagram clears the text "+key)
+				check(not enemies.Files.cue(key).is_empty(),"missing tactical cue "+key)
+				if i==0:
+					click(enemies.offset+enemies.hits["tactics 1"].get_center())
+					await paint("compare" if chapter==1 else "")
+					check(enemies.comparison and not enemies.display.visible,"switch to class comparison "+key)
+					check(enemies.hits["unit 0"]==enemies.tile(0) and enemies.hits.has("compare 1"),"chart keeps separate list and graph targets "+key)
+					click(enemies.offset+enemies.hits["compare 1"].get_center())
+					await paint("")
+					check(enemies.index==1 and enemies.comparison,"click comparison bar "+key)
+					click(enemies.offset+enemies.tile(0).get_center())
+					await paint("")
+					check(enemies.current==key,"browse by name while comparing "+key)
+					enemies.key_pressed(KEY_SPACE)
+					enemies.queue_redraw()
+					await paint("")
+					check(not enemies.comparison and enemies.display.visible,"return to route "+key)
+			else:
+				check(not enemies.display.visible,"no schematic over boss skills "+key)
 				check(EffectText.text_width(enemies.COUNTER[key],22)<544,"single line counter "+key)
 				click(enemies.offset+enemies.hits["page 1"].get_center())
 				await paint("archiveO" if enemies.current=="O" else "")
@@ -189,8 +214,16 @@ func play_through() -> void:
 	f.rest()
 	dock.arrival.finish()
 	await paint("port")
+	var contacts := 0
+	for group: String in r.voyage.groups: contacts += group.length()
+	check(dock.radar.visible and dock.radar.used==contacts,"one preview per scheduled ship")
+	dock.pointer = Vector2(dock.radar.LEFT+65,540)
+	await paint("intel")
+	check(dock.radar.used==contacts+1 and dock.radar.contacts[contacts].preview==r.voyage.groups[0][0],"hover exposes only the selected target")
+	dock.pointer = Vector2.ZERO
 	dock.selected = 3
 	await paint("receivers")
+	check(not dock.radar.visible,"hide enemy art while inspecting gear")
 	check(dock.receivers(46)=="赤线重工","live beneficiaries don't name inactive Volley")
 	dock.selected = -1
 	tap("launch")
@@ -400,13 +433,12 @@ func range_display() -> void:
 	var u := lab.sector.units[0]
 	u.p = Vector2(375,0)
 	u.prev = u.p
-	lab.fx.flight.resonant = u
-	lab.fx.flight.chord_end = lab.tick+240
-	lab.fx.flight.ranged_until = lab.tick+10
+	var round_info := {"start":lab.ship.pos,"dir":Vector2.RIGHT}
+	lab.fx.guns.stamp(round_info)
 	lab._sync(true)
 	lab.ordnance.queue_redraw()
-	await paint("range")
-	check(lab.fx.flight.range_hint() and lab.fx.flight.approach_ready(),"far marker and chord speed cue")
+	await paint("guided")
+	check(round_info.get("guide")==u,"guided gun tracks the selected ship")
 	lab.manual = false
 	lab.flow.title()
 

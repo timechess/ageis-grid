@@ -43,9 +43,9 @@ func _ready() -> void:
 		mix.pieces[t] = 6
 		mix.layers[t] = 100
 	mix.compile_stats()
-	check(is_equal_approx(mix.fire_rate(true,false)*6,17.26),"volley plus overdrive rate")
-	check(is_equal_approx(mix.shot(true,false),33.856667),"main, aim and time damage")
-	check(is_equal_approx(mix.fire_rate(true,true)*6,18.76) and is_equal_approx(mix.shot(true,true),46.581667),"heat additive")
+	check(is_equal_approx(mix.fire_rate(true,false)*6,15.76),"volley plus overdrive rate")
+	check(is_equal_approx(mix.shot(true,false),30.08),"main, aim and time damage")
+	check(is_equal_approx(mix.fire_rate(true,true)*6,17.20) and is_equal_approx(mix.shot(true,true),41.78),"heat additive")
 	check(mix.duration==480 and P.new().duration==360,"8s and 6s")
 	for capacity: int in [100,315,613]:
 		var model := preload("res://src/flight/FlightModel.gd").new()
@@ -107,7 +107,7 @@ func _ready() -> void:
 	check(lab.training and lab.duel.dummy and not lab.halted,"dummy")
 	var p := lab.duel.pacts
 	p.rng.seed = 42
-	check(p.extra==4 and is_equal_approx(p.bonus,1.78) and is_equal_approx(p.heat,284),"250 layers")
+	check(p.extra==4 and is_equal_approx(p.bonus,2.31) and is_equal_approx(p.heat,308),"250 layers")
 	for i in 60: lab.advance(Z,R,false,Z)
 	check(lab.duel.meter.elapsed==0,"wait for first hit")
 	for i in 240: lab.advance(Z,R,true,Z)
@@ -136,7 +136,7 @@ func _ready() -> void:
 	b.pieces[P.SEAT] = 2
 	key(KEY_R)
 	p = lab.duel.pacts
-	check(p.advanced(P.HEAT) and is_equal_approx(p.shot(false,true),62.7),"seat")
+	check(p.advanced(P.HEAT) and is_equal_approx(p.shot(false,true),46.3),"seat")
 	for i in 253: lab.advance(Z,R,true,Z)
 	check(lab.duel.shield<50 and not lab.ship.locked,"overheat payment")
 	check(lab.duel.safe_ticks==0 and lab.duel.draw_ticks>0,"redline costs reset shield recovery")
@@ -201,7 +201,7 @@ func _ready() -> void:
 	lab.ship.pos = Vector2(600,0)
 	lab.advance(Z,R,false,R)
 	for i in 80: lab.advance(Z,R,false,Z)
-	check(lab.duel.meter.sources[3]>0 and lab.ship.drift_count==0 and lab.duel.pacts.durability==152,"flame")
+	check(lab.duel.meter.sources[3]>0 and lab.ship.drift_count==0 and lab.duel.pacts.durability==228,"flame")
 	b.pieces.fill(0)
 	b.pieces[P.RAM] = 6
 	b.pieces[P.REPAIR] = 3
@@ -210,7 +210,7 @@ func _ready() -> void:
 	lab.ship.pos = Vector2(213,0)
 	lab.advance(Z,R,false,R)
 	for i in 12: lab.advance(Z,R,false,R)
-	check(is_equal_approx(lab.duel.armor,332.411765) and is_equal_approx(lab.duel.shield,133.102941) and lab.duel.meter.sources[5]>0,"impact")
+	check(is_equal_approx(lab.duel.armor,383.0) and is_equal_approx(lab.duel.shield,145.75) and lab.duel.meter.sources[5]>0,"impact")
 	b.pieces[P.PAY] = 2
 	b.pieces[P.SHARE] = 2
 	b.layers[P.SHARE] = 25

@@ -4,22 +4,10 @@ const Pacts := preload("res://src/build/Pacts.gd")
 const Source := Pacts.Source
 var pacts := Pacts.new()
 var mods: Variant = null
-var ordinary_contact := false
 var contacting: Threat
 var dummy := false
 var meter := Pacts.Meter.new()
 var etch := Pacts.Etching.new()
-var lens_full := false
-var afterglow := 0
-
-func observe_lens(value: float) -> void:
-	if not pacts.lens_rank or not pacts.active(Pacts.ETCH): return
-	if value>=pacts.shield or value<pacts.shield*0.90: afterglow = 0
-	elif lens_full: afterglow = 30
-	lens_full = value>=pacts.shield
-
-func lens_shield() -> float:
-	return pacts.shield if afterglow>0 else shield
 var style := preload("res://src/flight/FlightStyle.gd").new()
 var craft: Model
 var contact_id := 0
@@ -103,7 +91,8 @@ func ignition(load_state: HeatLoad, at: Vector2, axis: Vector2) -> bool:
 	return true
 
 const Model := preload("res://src/flight/FlightModel.gd")
-const HIT_RADIUS := preload("res://src/flight/FlightTuning.gd").HIT_RADIUS
+const HIT_RADIUS := Model.Tuning.HIT_RADIUS
+const RAM_RADIUS := Model.Tuning.RAM_RADIUS
 const TARGET := Vector2(300,0)
 const BODY := 42.0
 const HEALTH := 1000
@@ -121,6 +110,7 @@ enum Kind { DIRECT, ROW, RUSH, FIELD, CONTACT }
 
 const TrailRules := preload("TrailRules.gd")
 signal trail_blocked(point: Vector2, cost: int)
+signal round_retired(id: int)
 
 class Threat:
 	var trail_cost := 0
@@ -134,6 +124,7 @@ class Threat:
 	var departure: Vector2
 	var radius: float
 	var remaining: int
+	var lifetime: int
 	var damage: float
 	var end: Vector2
 	var touching := false
@@ -219,6 +210,7 @@ func spawn(kind: int, start: Vector2, velocity: Vector2, radius: float, damage: 
 	b.velocity = velocity
 	b.departure = velocity
 	b.radius = radius
+	b.lifetime = lifetime
 	b.remaining = lifetime
 	b.damage = damage
 	active.append(b)
@@ -246,7 +238,7 @@ func strike_target(_pos: Vector2, rapid := false, base := 10.0, kind := Source.M
 	if health<=0: return
 	damage_target(base,kind)
 	if (kind==Source.MAIN and pacts.active(Pacts.ETCH)) or (kind==Source.TRAIL and pacts.advanced(Pacts.ETCH)):
-		etch.apply(sentry.direction_to(_pos))
+		etch.apply(sentry.direction_to(_pos),pacts.etch_limit())
 	if kind==Source.SIDE: return
 	strike_fx = 8
 	cues.append("hit")
@@ -270,10 +262,8 @@ func _timers(ship: Model, activate: bool) -> void:
 	draw_ticks = maxi(0,draw_ticks-1)
 	if armor>0: armor = minf(pacts.armor,armor+pacts.armor_regen*Model.DT)
 	if dummy: meter.step()
-	if afterglow: afterglow -= 1
-	observe_lens(shield)
 	var seen := etch.stacks
-	var dot := etch.advance(pacts,lens_shield())
+	var dot := etch.advance(pacts)
 	if dot>0:
 		damage_target(dot,Source.DOT)
 		etch.contact(seen)
@@ -298,7 +288,7 @@ func _timers(ship: Model, activate: bool) -> void:
 		borrowed_ticks = 0
 		pulse_duration = pacts.duration
 		pulse = roundi(charge*0.01*pulse_duration)
-		base_ticks = roundi(charge*0.01*(pulse_duration-pacts.extension_ticks))
+		base_ticks = roundi(charge*0.01*pulse_duration)
 		bridge_ticks = pulse-base_ticks
 		# A full tank can fire instantly. Toggling partial charge cannot
 		# repeatedly bypass the interval between two main shots.
@@ -439,7 +429,7 @@ func hurt(amount: float, kind: int, direction: Vector2) -> bool:
 			style.last_repair = style.now
 			var repair := Pacts.PRECISE_REPAIR if style.perfect else Pacts.RAM_REPAIR
 			shield = minf(pacts.shield,shield+pacts.shield*repair)
-		amount *= 0.0 if ramming else maxf(0,0.7-0.45*pacts.q(Pacts.RAM))
+		amount *= 0.0 if ramming else 1.0-pacts.ram_resistance()
 	if offensive and ramming:
 		if ram_ok: protected_ticks = maxi(protected_ticks,6 if craft and style.repeat_contact else 24)
 		return true
@@ -455,7 +445,6 @@ func hurt(amount: float, kind: int, direction: Vector2) -> bool:
 		return true
 	var before := shield
 	shield = maxf(0,shield-amount)
-	if ordinary_contact and mods: shield -= mods.guns.glass_loss(shield,before-shield,direction)
 	if amount>before:
 		armor = maxf(0,armor-(amount-before)*(0.5 if before>0 else 1.0))
 	damage_kind = kind
@@ -511,6 +500,9 @@ func rushing(ship: Model) -> bool:
 	# A tap remains live through the parry window while moving into the dash.
 	return ship.burst>0 or (pacts.active(Pacts.RAM) and (style.now-style.ignition<9 or style.returning()) and ship.vel.dot(ship.boost_dir)>150)
 
+func contact_radius(rush: bool) -> float:
+	return RAM_RADIUS if rush and shield>0 and pacts.active(Pacts.RAM) else HIT_RADIUS
+
 func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 	ramming = rushing(ship)
 	var motion := ship.pos-start
@@ -523,7 +515,8 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 	var tail := Vector2.ZERO
 	var relative := motion-(sentry-old_sentry)
 	if single_hull and health>0 and relative.dot(start-old_sentry)<0:
-		var t := contact(start-old_sentry,relative,BODY+HIT_RADIUS)
+		var reach := BODY+contact_radius(ramming)
+		var t := contact(start-old_sentry,relative,reach)
 		# A killing shot cancels only contacts at the same instant or later.
 		var surviving := health
 		if not dummy and t<=1:
@@ -535,7 +528,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 			split = t
 			var at := old_sentry.lerp(sentry,t)
 			normal = (at-start-motion*t).normalized()
-			pivot = at-normal*(BODY+HIT_RADIUS+0.01)
+			pivot = at-normal*(reach+0.01)
 			ship.rebound_from_hull(normal)
 			tail = ship.vel*Model.DT*(1.0-t)
 			tail -= normal*maxf(0.0,(tail-(sentry-at)).dot(normal))
@@ -613,7 +606,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 			if time<=1 and shield>0 and style.now-style.ignition<9 and b.trail_blockable:
 				var toward := point.direction_to(b.previous.lerp(b.pos,time))
 				var guard := toward.dot(ship.boost_dir)>0.45 if pacts.active(Pacts.RAM) else false
-				if not pacts.active(Pacts.RAM) and mods: guard = mods.hull.parry(toward,b.previous.lerp(b.pos,time))
+				if not guard and mods: guard = mods.hull.parry(toward,b.previous.lerp(b.pos,time))
 				if guard:
 					b.remaining = 0
 					expired = true
@@ -656,6 +649,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 		var write := 0
 		for b in active:
 			if b.remaining<=0:
+				round_retired.emit(b.id)
 				recycled.append(b)
 			else:
 				if active[write]!=b: active[write] = b
@@ -667,9 +661,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 
 func _apply_contact(damage: float, source: int, normal: Vector2, victim: Threat) -> void:
 	contacting = victim
-	ordinary_contact = victim!=null and victim.trail_blockable
 	var did_hit := hurt(damage,source,normal)
-	ordinary_contact = false
 	contacting = null
 	if not did_hit or not victim: return
 	if source==Kind.FIELD:

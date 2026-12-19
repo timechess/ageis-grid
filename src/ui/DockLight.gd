@@ -4,9 +4,10 @@ extends Node2D
 # hundreds of labels just to move a glint along the rim of the reactor.
 const Plate := preload("ModulePlate.gd")
 const Chart := preload("StarChart.gd")
-const CENTER := Vector2(909,670)
+const CENTER := Vector2(909,272)
 const ACTION := Rect2(1484,871,406,100)
 var clock := 0.0
+var overflow := false
 var market := preload("MarketLight.gd").new()
 var elite: Array[Rect2] = []
 var link := Vector2.ZERO
@@ -91,20 +92,24 @@ func _process(dt: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	if overflow:
+		var glow := 0.5+0.5*sin(clock*4.3)
+		var red := Color("ff4938")
+		for side: int in [-1,1]:
+			var anchor := Vector2(911+549*side,545)
+			Chart.glow(self,anchor,Vector2(52,97),Color(red,0.19+0.34*glow))
+			draw_line(anchor-Vector2(0,48),anchor+Vector2(0,48),Color(red,0.45+glow*0.55),4)
+		Chart.glow(self,Vector2(471,465),Vector2(133,36),Color(red,0.08+0.18*glow))
 	market.draw_shelf(self,clock)
 	transit()
-	for j in 4:
-		var seat := clampf((age-0.31)/0.39,0.0,1.0)
-		var click := sin(PI*seat)*(0.097-0.15*seat)
-		var a := clock*0.085+j*PI/2+click
-		var p := CENTER+Vector2.from_angle(a)*126
-		var color := Plate.GOLD if j%2 else Plate.MINT
-		if seat>0.0 and seat<1.0:
-			draw_arc(CENTER,139,a-0.47,a+0.48,26,Color(shade,0.66*sin(PI*seat)),3.2,true)
-		draw_arc(CENTER,126,a-0.73,a,26,Color(color,0.64),1.7,true)
-		draw_arc(CENTER,137,j*PI/2-clock*0.058,j*PI/2-clock*0.058+0.24,10,Color(color,0.19),3.0,true)
-		Chart.glow(self,p,Vector2(25,17),Color(color,0.52))
-		Chart.flare(self,p,4.4,color)
+	# Light travels up the two launch rails. Keep the hull itself unobscured.
+	for side: int in [-1,1]:
+		var rail := CENTER+Vector2(126*side,0)
+		var y := fposmod(clock*91.0,362.0)
+		var pt := rail+Vector2(0,163-y)
+		var intensity := smoothstep(0,34,y)*(1.0-smoothstep(294,326,y))
+		draw_line(pt,pt+Vector2.DOWN*12,Color(Plate.MINT,intensity*0.84),2.7,true)
+		Chart.glow(self,pt,Vector2(13,28),Color(Plate.MINT,0.33*intensity))
 	for b in elite: Plate.foil(self,b,clock*0.28+b.position.x*0.00034,Plate.GOLD)
 	if reveal<0.96 and promoted in elite:
 		# Time stands still while discovery covers the port.
@@ -126,7 +131,9 @@ func _draw() -> void:
 		var span := (delivered.size.x*0.5-14)*smoothstep(0,0.52,delivery_time)
 		for side: int in [-1,1]:
 			Chart.flare(self,p+Vector2(side*span,0),7,rim)
-	Plate.foil(self,ACTION,clock*(0.53 if ready_to_launch else 0.20),Plate.MINT)
+	if ready_to_launch:
+		var head := Vector2(ACTION.end.x-88+fposmod(clock*114,69),ACTION.get_center().y)
+		Chart.glow(self,head,Vector2(26,58),Color(Plate.GOLD,0.32))
 	if age<0.46:
 		var portion := age/0.46
 		var head := link.lerp(CENTER,smoothstep(0.0,0.8,portion))

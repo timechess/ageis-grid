@@ -71,7 +71,7 @@ func collision() -> void:
 	ship.pos = R*195
 	ship.vel = Vector2(500,120)
 	step(R)
-	check(ship.pos.distance_to(Duel.TARGET)>=100 and not ship.sustaining and d.shield==38,"solid stops boost")
+	check(ship.pos.distance_to(Duel.TARGET)>=Duel.BODY+Duel.HIT_RADIUS and not ship.sustaining and d.shield==38,"solid stops boost")
 	check(ship.vel.y>100 and ship.vel.x< -500,"reflect normal and keep tangent")
 	reset()
 	ship.pos = R*199.8
@@ -91,16 +91,16 @@ func collision() -> void:
 	for i in 40: step()
 	check(d.taken==0 and ship.pos.x>30 and ship.pos.x<55 and ship.vel.is_zero_approx(),"bounded rebound under protection, no reverse drift")
 	reset()
-	ship.pos = R*203
+	ship.pos = Duel.TARGET-R*(Duel.BODY+Duel.HIT_RADIUS-3)
 	d.health = 10
 	d.queue_strike(0.9,R*255)
-	d.resolve(ship,R*196)
+	d.resolve(ship,Duel.TARGET-R*(Duel.BODY+Duel.HIT_RADIUS+4))
 	check(d.shield==38 and d.health==0,"earlier contact precedes lethal shot")
 	reset()
 	ship.pos = R*7
-	var barrier := d.spawn(Duel.Kind.FIELD,Vector2(63,-100),Z,4,18,100)
-	barrier.end = Vector2(63,100)
-	d.spawn(Duel.Kind.DIRECT,R*76.5,-R*600,10,22,180)
+	var barrier := d.spawn(Duel.Kind.FIELD,Vector2(Duel.HIT_RADIUS+5,-100),Z,4,18,100)
+	barrier.end = Vector2(Duel.HIT_RADIUS+5,100)
+	d.spawn(Duel.Kind.DIRECT,R*(Duel.HIT_RADIUS+18.5),-R*600,10,22,180)
 	d.resolve(ship,Z)
 	check(d.shield==32 and d.damage_kind==Duel.Kind.FIELD,"field entry precedes bullet")
 	reset()
@@ -138,17 +138,20 @@ func collision() -> void:
 	check(d.finished and d.armor==0 and d.cues.has("loss"),"loss wins tie")
 
 func shield_contacts() -> void:
-	check(Duel.HIT_RADIUS==58,"blue ring radius")
+	check(Duel.HIT_RADIUS==52 and Duel.RAM_RADIUS==58,"smaller blue ring with original active ram reach")
 	reset()
 	d.shield = 0
-	d.spawn(Duel.Kind.ROW,R*66.1,Z,8,16,1)
+	d.spawn(Duel.Kind.ROW,R*66,Z,8,16,1)
+	step()
+	check(d.taken==0,"former outer six pixels are safe")
+	d.spawn(Duel.Kind.ROW,R*60.1,Z,8,16,1)
 	step()
 	check(d.taken==0,"just outside ring")
-	d.spawn(Duel.Kind.ROW,R*66,Z,8,16,1)
+	d.spawn(Duel.Kind.ROW,R*60,Z,8,16,1)
 	step()
 	check(d.taken==1,"exact ring edge even after shield breaks")
 	reset()
-	d.spawn(Duel.Kind.ROW,Vector2(60,66),-R*600,8,16,30)
+	d.spawn(Duel.Kind.ROW,Vector2(60,60),-R*600,8,16,30)
 	for j in 7: step()
 	check(d.taken==1,"tangent contact at full shield")
 	reset()
@@ -366,9 +369,9 @@ func _ready() -> void:
 	lab.restart()
 	lab.duel.relocating = true
 	lab.duel.destination = lab.duel.sentry+R*450
-	lab.ship.pos = lab.duel.sentry+R*105
+	lab.ship.pos = lab.duel.sentry+R*(Duel.BODY+Duel.HIT_RADIUS+5)
 	play(1)
-	check(lab.duel.taken==1 and lab.ship.pos.distance_to(lab.duel.sentry)>=100,"moving hull contact with stationary player")
+	check(lab.duel.taken==1 and lab.ship.pos.distance_to(lab.duel.sentry)>=Duel.BODY+Duel.HIT_RADIUS,"moving hull contact with stationary player")
 	lab.restart()
 	lab.duel.rng.seed = 83
 	for volley in 4:

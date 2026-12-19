@@ -18,6 +18,8 @@ var flow: Flow
 const Run := preload("res://src/campaign/DockRun.gd")
 var campaign: Run
 const ModuleFX := preload("res://src/build/ModuleFX.gd")
+const FlightLog := preload("res://src/coop/FlightLog.gd")
+var flight_log: FlightLog
 const MUZZLE_OFFSET := 32.0
 var fx: ModuleFX
 var details: Array[Dictionary] = []
@@ -44,7 +46,7 @@ const Pacts := preload("res://src/build/Pacts.gd")
 var loadout := Pacts.new()
 var training := false
 var shot_values: Array[float] = []
-enum Round { BASIC, PULSE, SIDE, STAR, SPARK }
+const Round := preload("res://src/render/WeaponArt.gd").Round
 var rounds: Array[int] = []
 const Instruments := preload("res://src/ui/Instruments.gd")
 const GATES := [Vector2(-400,120),Vector2(-40,-120),Vector2(430,50),Vector2(-180,260)]
@@ -266,13 +268,15 @@ func restart() -> void:
 	slow_frames = 0
 	hit_confirm = 0
 	fx = null
-	details.clear()
+	flight_log = FlightLog.new() if current_plan and current_plan.cooperative else null
+	clear_rounds()
 	var enabled := duel.enabled
 	sector = Sector.new() if stage_id else null
 	duel = sector if sector else Duel.new()
 	fleet_art.queue_redraw()
 	danger_art.queue_redraw()
 	duel.trail_blocked.connect(trail.on_block)
+	if flight_log: duel.round_retired.connect(_expired_enemy_shot)
 	duel.style.effect.connect(_trick)
 	last_cursor = Vector2.INF
 	transit = Vector2.ZERO
@@ -326,11 +330,6 @@ func restart() -> void:
 	trail.clear()
 	pending = Vector2.ZERO
 	pip = false
-	bullets.clear()
-	speeds.clear()
-	ages.clear()
-	rounds.clear()
-	shot_values.clear()
 	wake.clear()
 	wake.repeat_size = Vector2.ZERO
 	if fixed: _frame_arena()
@@ -378,6 +377,7 @@ func restore_endless(state: Dictionary) -> void:
 		duel.protected_ticks = state.protection
 		if fx and state.has("mods"):
 			Run.Fields.restore(fx,state.mods,Run.EFFECTS)
+			if not state.flight.has("deferred"): state.flight.deferred = 0.0
 			Run.Fields.restore(fx.flight,state.flight,Run.TRIGGERS)
 			Run.Fields.restore(fx.guns,state.guns,fx.guns.SAVE)
 			Run.Fields.restore(fx.heat,state.heat,fx.heat.SAVE)
@@ -389,7 +389,6 @@ func set_halt(value: bool) -> void:
 	halted = value
 	if value and fx:
 		fx.live_fire = false
-		fx.etch.stop_fire()
 		fx.heat.stop_fire()
 	threat_layer.layer = 0 if halted else 2
 	if manual: Input.set_default_cursor_shape(Input.CURSOR_ARROW if halted else Input.CURSOR_CROSS)
@@ -425,6 +424,12 @@ func _notification(what: int) -> void:
 		_lost_focus()
 	elif what==NOTIFICATION_WM_CLOSE_REQUEST and not exiting and is_inside_tree() and get_tree().current_scene==self:
 		exiting = true
+		if flow and flow.coop.visible and flow.coop.party:
+			flow.coop.leave()
+			# Let the next captain acknowledge the last committed state.
+			var deadline := Time.get_ticks_msec()+1250
+			while flow.coop.visible and Time.get_ticks_msec()<deadline:
+				await get_tree().process_frame
 		if flow: flow.session.before_exit()
 		set_process_input(false)
 		set_process(false)
@@ -433,6 +438,10 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 
 func _lost_focus() -> void:
+	if flow and flow.coop.visible:
+		tap = false
+		pending = Vector2.ZERO
+		return
 	if is_node_ready() and manual and not halted and not menu and not flow.complete:
 		flow.selected = 0
 		flow.option_focus = -1
@@ -572,6 +581,10 @@ func toggle_sound() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not manual: return
+	if flow.coop.visible and not flow.coop.party:
+		# Text entry must never trigger a rebound music, mute or flight key.
+		flow.coop.handle(event)
+		return
 	if flow.settings.visible:
 		flow.settings.handle(event)
 		return
@@ -693,7 +706,7 @@ func _sky() -> void:
 	if duel_mode and not duel.finished and ship.pacts.active(Pacts.HEAT):
 		var heat := ship.heat/ship.pacts.heat
 		if ship.locked: burn = 0.85*heat
-		elif heat>=0.75: burn = 0.25+0.75*smoothstep(0.75,1,heat)
+		elif ship.overloaded(): burn = 0.25+0.75*smoothstep(Pacts.heat_threshold(ship.pacts.fuse_rank),1,heat)
 		burn *= 0.62 if steady else 0.89+0.11*cos(tick*0.067)
 	sky.set_shader_parameter("status",Vector3(hurt,feedback.surge,alarm))
 	sky.set_shader_parameter("reactor",burn)
@@ -701,6 +714,7 @@ func _sky() -> void:
 
 func _physics_process(_dt: float) -> void:
 	if halted or not manual or menu or waiting or duel.finished or feedback.stopped() or flow.complete: return
+	if flow.coop.visible and (not flow.coop.party or flow.coop.local_done or flow.coop.party.paused): return
 	if slow_frames>0:
 		slow_frames -= 1
 		if slow_frames%2: return
@@ -754,7 +768,26 @@ func _rebase() -> void:
 	for event in feedback.events: event.origin -= delta
 	for alert in audio.alerts: alert.global_position -= delta
 
+# A side shot has an empty module stamp. Drop stamps and projectiles
+# together so that a later main round always finds its own firing context.
+func _expired_enemy_shot(id: int) -> void:
+	if flight_log: flight_log.expire(id,tick)
+
+func clear_rounds() -> void:
+	if flight_log:
+		flight_log.flying.clear()
+		flight_log.expired.clear()
+		flight_log.intercepts.clear()
+		flight_log.controls.clear()
+	bullets.clear()
+	speeds.clear()
+	ages.clear()
+	rounds.clear()
+	shot_values.clear()
+	details.clear()
+
 func emit_shot(at: Vector2, velocity: Vector2, kind: int, amount: float) -> void:
+	if flight_log: flight_log.launch(tick,at,velocity,kind)
 	bullets.append(at)
 	speeds.append(velocity)
 	ages.append(130 if sector else 60)
@@ -786,8 +819,10 @@ func advance(drive: Vector2, look: Vector2, fire: bool, push: Vector2, held := f
 	var cursor_turn := _cursor_turn()
 	if duel_mode:
 		push = duel.style.begin(ship,push,duel.shield>0 and duel.pacts.active(Pacts.RAM))
-	var hot := ship.pacts.active(Pacts.HEAT) and ship.energy<=ship.pacts.heat*0.25
+	var hot := ship.overloaded()
 	ship.step(drive,look,fire,push,held,duel.pulse>0,cursor_turn,duel_mode and duel.style.redirected)
+	if flight_log:
+		flight_log.command(ship,drive,look,fire,push,held,duel.pulse>0,duel_mode and duel.style.redirected,cursor_turn,activate)
 	var shield_before_fire := duel.shield
 	_apply_flight(pre,fire,reversing,drift_before)
 	if fx: fx.firing_clock(fire,hot)
@@ -802,6 +837,7 @@ func advance(drive: Vector2, look: Vector2, fire: bool, push: Vector2, held := f
 		_resolve_combat(pre)
 		_present_combat_cues()
 		if duel.finished: _finish_combat()
+		if campaign and campaign.cooperative and flow: flow.coop.combat_step()
 	elif lesson in [2,3]:
 		for cue in duel.cues:
 			if cue in ["ready","pulse"]: _present(cue,ship.pos,ship.gun)
@@ -845,17 +881,17 @@ func _cursor_turn() -> float:
 func _apply_flight(pre: Vector2, fire: bool, reversing: bool, drift_before: int) -> void:
 	var prior := duel.shield
 	var cannon_cost := duel.fire_cost(ship)
-	if sector and sector.audit and ship.spent>0: sector.audit.heat(prior,ship.spent)
+	if sector and sector.audit:
+		if ship.spent>0: sector.audit.heat(prior,ship.spent)
+		sector.audit.row.cannon_shield += cannon_cost
 	if fx:
 		fx.paid(prior-duel.shield-cannon_cost,false)
 		fx.paid(cannon_cost,true)
 	if duel_mode and duel.style.redirected and ship.boosted:
-		if fx: fx.flight.redirect()
 		audio.trick("sling",duel.style.chain)
 	if duel_mode: duel.style.move(ship,ship.drift_count>drift_before)
 	if fx:
 		if ship.drift_count>drift_before: fx.drift(trail.live())
-		fx.guns.surcharge()
 	trail.advance(ship,duel,tick)
 	if ship.drift_count>drift_before:
 		if duel_mode or lesson in [2,3]: duel.power(Duel.DRIFT_CHARGE)
@@ -872,7 +908,7 @@ func _apply_flight(pre: Vector2, fire: bool, reversing: bool, drift_before: int)
 		aligned = true
 		confirm = 6
 	if ship.boosted:
-		if fx: fx.ignite()
+		if fx: fx.ignite(pre)
 		_present("boost",pre,ship.boost_dir)
 	elif not reversing and ship.reversing: audio.cue("reverse")
 	audio.burn(ship.thrust.length(),minf(1,ship.vel.length()/ship.tune.boost_speed),ship.burst)
@@ -914,7 +950,10 @@ func _advance_rounds(old_target: Vector2) -> void:
 	var i := 0
 	while i<bullets.size():
 		var start := bullets[i]
+		var guided := fx!=null and details[i].has("guide")
+		if guided: speeds[i] = fx.guns.steer(details[i],start,speeds[i])
 		bullets[i] += speeds[i]*Model.DT
+		if guided and flight_log: flight_log.steer(i,tick,bullets[i])
 		ages[i] -= 1
 		var t := sector.trace(start,bullets[i]) if sector else Duel.contact(start-old_target,bullets[i]-start-(target-old_target),Duel.BODY+3 if duel_mode else 36)
 		if (course or duel_mode or lesson==2) and t<=1:
@@ -926,7 +965,7 @@ func _advance_rounds(old_target: Vector2) -> void:
 			if sector:
 				var victim := sector.picked
 				var extra := 0.0
-				if fx and kind==Pacts.Source.MAIN: extra = details[i].get("moon",0.0)+details[i].get("glass",0.0)+details[i].get("pressure",0.0)
+				if fx and kind==Pacts.Source.MAIN: extra = details[i].get("moon",0.0)
 				var success := sector.hit_unit(victim,contact,impact,rounds[i]==Round.PULSE,shot_values[i],kind,rounds[i]==Round.STAR,extra)
 				scored = success
 				if fx and kind==Pacts.Source.MAIN:
@@ -944,6 +983,7 @@ func _advance_rounds(old_target: Vector2) -> void:
 		elif ages[i]>0 and (not fixed or duel.inside_arena(bullets[i],12)):
 			i += 1
 			continue
+		if flight_log: flight_log.retire(i,tick,details[i] if fx else {})
 		if fx:
 			var info := details[i]
 			if info.size():
@@ -979,7 +1019,7 @@ func _resolve_combat(pre: Vector2) -> void:
 		if fx: fx.recovery()
 		if sector.thermal_lock and ship.locked: audio.cue("hot")
 	if fixed: _wrap_player(true)
-	if campaign and flow and sector:
+	if campaign and flow and sector and not campaign.cooperative:
 		if campaign.endless and previous_plan!=sector.voyage and not duel.finished:
 			current_plan = sector.voyage
 			campaign.capture_resources(ship,duel)
@@ -991,6 +1031,7 @@ func _present_combat_cues() -> void:
 	var index := 0
 	var signal_index := 0
 	for cue in duel.cues:
+		if campaign and campaign.cooperative and cue in ["win","loss"]: continue
 		if sector: audio.source_pos = sector.alerts.get(signal_index,duel.sentry)
 		signal_index += 1
 		match cue:
@@ -1078,35 +1119,7 @@ func _display(weight: float) -> void:
 		queue_redraw()
 
 func _display_edges() -> void:
-	copies.clear()
-	if fixed and hull.visible and not duel.mirror:
-		var span := duel.arena_size
-		var offset := Vector2.ZERO
-		for axis in 2:
-			var coord := hull.position[axis]
-			if absf(coord)+156>=span[axis]*0.5: offset[axis] = -signf(coord)*span[axis]
-		if offset.x!=0: copies.append(Vector2(offset.x,0))
-		if offset.y!=0: copies.append(Vector2(0,offset.y))
-		if offset.x!=0 and offset.y!=0: copies.append(offset)
-	for i in edge_hulls.size():
-		var part := edge_hulls[i]
-		var gauges := edge_rings[i]
-		part.visible = i<copies.size()
-		gauges.visible = part.visible
-		if not part.visible: continue
-		part.transform = hull.transform
-		part.position += copies[i]
-		part.servo = hull.servo
-		part.sweep = hull.sweep
-		part.glow = hull.glow
-		part.bare = hull.bare
-		part.jammed = hull.jammed
-		part.vents = hull.vents
-		part.overdrive = hull.overdrive
-		part._flash = hull._flash
-		part.queue_redraw()
-		gauges.position = part.position
-		gauges.mirror(rings)
+	hull.display_edges(duel.arena_size,fixed and not duel.mirror,rings,copies,edge_hulls,edge_rings)
 
 func _draw() -> void:
 	var extent := get_viewport_rect().size/camera.zoom
@@ -1130,81 +1143,33 @@ func _draw() -> void:
 func _draw_discharge() -> void:
 	if fx: fx.draw_discharge(discharge)
 
+func aim_distance() -> float:
+	if not manual or demo: return 113.0
+	var cursor := get_viewport().get_mouse_position()-get_viewport_rect().size*0.5
+	return maxf(113.0,(cursor/camera.base_zoom+camera.position-hull.position).length())
+
 func _draw_ordnance() -> void:
+	if campaign and campaign.cooperative and duel.finished and sector and sector.boss and sector.boss.core.dead: return
 	if fx: fx.draw(ordnance)
 	weapons.c = ordnance
 	var tint := weapons.shot_color(duel.pacts)
 	for i in bullets.size():
 		var axis := speeds[i].normalized()
 		var p := bullets[i]-speeds[i]*(Model.DT*(1.0-fraction))
-		match rounds[i]:
-			Round.SPARK: weapons.spark_round(p,axis)
-			Round.STAR: weapons.star_round(p,axis)
-			Round.SIDE: weapons.bolt(p,axis,tint,0.52)
-			Round.PULSE: weapons.pulse(p,axis)
-			_: weapons.bolt(p,axis,tint,1.0)
+		weapons.projectile(rounds[i],p,axis,tint)
 		if fx and rounds[i]<Round.SIDE and details[i].has("start"):
-			weapons.casing(p,axis,details[i],duel.pacts.prism>1.0,fx.r.has(106),duel.shield<duel.pacts.shield and fx.flight.eligible(106))
+			weapons.casing(p,axis,details[i])
 	weapons.flush()
 	if duel.armor<=0 or menu: return
-	# Hollow velocity chevron and a separate true firing axis.
-	if pip:
-		var axis := ship.vel.normalized()
-		var tip := hull.position+axis*(85+12*minf(1,ship.vel.length()/ship.tune.boost_speed))
-		var wing := axis.orthogonal()*5.0
-		var tail := tip-axis*9.0
-		ordnance.draw_polyline(PackedVector2Array([tail+wing,tip,tail-wing]),Color("78ffc3"),2.1,true)
-	var muzzle := hull.position+ship.gun*85
-	var distance := 113.0
-	if manual and not demo:
-		var cursor := get_viewport().get_mouse_position()-get_viewport_rect().size*0.5
-		distance = maxf(distance,(cursor/camera.base_zoom+camera.position-hull.position).length())
+	var distance := aim_distance()
+	var radius := weapons.guide(hull.position,ship.vel,ship.tune.boost_speed,ship.gun,distance,
+		camera.base_zoom.x,pip,aligned,ship.locked,confirm)
 	var center := hull.position+ship.gun*distance
-	var sight := Color("a8f5ff") if not ship.locked else Color("ff996e")
-	var flash := confirm/6.0 if not ship.locked else 0.0
-	var radius := (8.0+4.0*flash)/camera.base_zoom.x
-	ordnance.draw_line(muzzle,muzzle+ship.gun*18,Color(sight,0.65),1.4,true)
-	ordnance.draw_arc(center,radius,0,TAU,28,Color("031422",0.76),4,true)
-	ordnance.draw_arc(center,radius,0,TAU,28,sight.lerp(Color.WHITE,flash),1.6+flash,true)
-	if not aligned or distance<=113: ordnance.draw_circle(center,1.6,sight)
 	if sector and not demo and manual and not duel.finished:
 		_targeting(center,radius)
 
-# Aim guide only. Trace the visible line up to the first hull, without
-# mutating Sector.picked. Actual awards use the round's own launch point.
-func sight_distance(origin_at: Vector2, end: Vector2) -> float:
-	var length_ := origin_at.distance_to(end)
-	var first := 1.0
-	for u in sector.units:
-		if u.hp<=0 or not u.vulnerable: continue
-		first = minf(first,Duel.contact(origin_at-u.at(fraction),end-origin_at,u.radius+3))
-	return first*length_
-
-func _range_sight(center: Vector2, radius: float, px: float) -> void:
-	if sector.intro or not fx: return
-	var confirmed := tick<fx.flight.ranged_until
-	if not confirmed and not fx.flight.range_hint(): return
-	var origin_at := hull.position+ship.gun*MUZZLE_OFFSET
-	var limit := ModuleFX.Triggers.LONG_RANGE
-	var ready := sight_distance(origin_at,center)>=limit
-	var edge := origin_at+ship.gun*limit
-	var ink := Color("93ffd0") if ready else Color("91b7d6")
-	if confirmed: ink = Color("fff3ad")
-	var axis := ship.gun.angle()
-	for sign_: int in [-1,1]:
-		var v := ship.gun.orthogonal()*sign_
-		# Two small ticks indicate the actual reach along the gun axis.
-		var tip := edge+v*8*px
-		var wing := edge+v*16*px-ship.gun*4*px
-		ordnance.draw_line(wing,tip,Color("031422",0.66),4*px,true)
-		ordnance.draw_line(wing,tip,Color(ink,0.88 if ready else 0.52),2*px,true)
-		if ready or confirmed:
-			var a := axis+sign_*PI/2
-			ordnance.draw_arc(center,radius+(6 if confirmed else 4)*px,a-0.61,a+0.61,10,ink,2*px,true)
-
 func _targeting(center: Vector2, r: float) -> void:
 	var px := 1.0/camera.base_zoom.x
-	_range_sight(center,r,px)
 	if hit_confirm>0:
 		var tint := Color("97a6c8") if last_tone=="blocked" else (AMBER if last_tone=="weak" else AQUA)
 		for i in 4:

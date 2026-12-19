@@ -18,6 +18,9 @@ const ADD_CAP := 5
 var incoming := ""
 var incoming_at: Array[Vector2] = []
 var batch_id := 0
+var relay := false
+var defeated: Array[int] = []
+var shared_damage := 0
 
 var ram_unit: Unit
 
@@ -92,6 +95,7 @@ signal encountered(key: String)
 
 func setup(plan: Voyage) -> void:
 	voyage = plan
+	style.scoring = not plan.cooperative
 	single_hull = false
 	level = plan.id
 	_install_wave()
@@ -142,6 +146,7 @@ func deploy(k: String, pos: Vector2, index: int) -> Unit:
 	u.flank = -1 if (index+wave)%2 else 1
 	u.cd = 80+index*29+(78 if k in ["L","E"] else 0)
 	if k=="N": u.cd = 218+index*9
+	u.cd = voyage.interval(u.cd)
 	u.seq = index%2 if k=="S" else 0
 	if k in BOSSES:
 		boss = BOSSES[k].new()
@@ -183,7 +188,10 @@ func _next() -> void:
 			pos = Vector2((0.68 if right else -0.68)*(1 if wave%2==0 else -1),y)
 		if wave%2: pos.y *= -1
 		if k in BOSSES: pos = Vector2(0.18,0)
-		deploy(k,pos*half_size,i)
+		var u := deploy(k,pos*half_size,i)
+		if voyage.cooperative and k not in BOSSES:
+			u.fleet_id = voyage.seat*100+wave*10+i
+			if wave==1 and i>=team.length()-voyage.extra: u.prize = voyage.bounty
 	sentry = units[0].p
 	old_sentry = sentry
 	shot = units[0].attack
@@ -191,7 +199,7 @@ func _next() -> void:
 # Each endless wave is a fresh composition in the same running duel. Never
 # reset player resources, timers, cooldowns or the accumulated combat record.
 func next_endless() -> void:
-	var next := Voyage.new(15,fleet_rng,"",null,voyage.endless+1,ledger.extra_bosses)
+	var next := Voyage.new(15,fleet_rng,"",null,voyage.endless+1,ledger.extra_bosses,{},voyage.difficulty)
 	next.bonus_hull = voyage.bonus_hull
 	next.bonus_damage = voyage.bonus_damage
 	next.received = voyage.received
@@ -260,6 +268,22 @@ func live(k: String, owner: Unit=null) -> Array[Unit]:
 func _main(u: Unit) -> bool:
 	return Stats.ROWS.has(u.k)
 
+# The defensive pulse is neither a trail block nor a skill break.
+# Keep physical zones, pending phase changes and damage-over-time clocks.
+func blackout(origin: Vector2, ticks: int) -> void:
+	for b in active:
+		if b.remaining>0 and b.kind!=Kind.FIELD: b.remaining = 0
+	if mods:
+		mods.glow(origin,origin,"88decf",arena_size.length(),27,127)
+		mods.lab.audio.notify("vent",0.81)
+	for u: Unit in units:
+		if u.hp<=0 or u.entry_delay>0: continue
+		if not _main(u) and not u.parent and not u.owner: continue
+		u.stunned_until = time+ticks
+		if mods and _main(u):
+			mods.glow(u.p,u.p,"9befe5",u.radius, ticks,127)
+			mods.rays.back().target = u
+
 func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _half := Vector2.ZERO) -> void:
 	_timers(ship,activate)
 	time = tick
@@ -278,13 +302,14 @@ func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _hal
 		if victim.hp<=0: continue
 		var ink := victim.etch
 		var marks := ink.stacks
-		var dot: float = ink.advance(pacts,lens_shield())
+		var dot: float = ink.advance(pacts)
 		if dot>0 and victim.guard<=0:
 			var hp := victim.hp
+			var shared_before := shared_damage
 			var clock: Variant = boss if victim.k=="O" and boss and boss.core==victim else null
 			var pending: int = clock.pending if clock else 0
 			apply_damage(victim,maxi(1,roundi(dot*(mods.exposure(victim) if mods else 1.0))),false,Source.DOT)
-			if hp>victim.hp: ink.contact(marks)
+			if hp>victim.hp or shared_damage>shared_before: ink.contact(marks)
 			elif clock and clock.pending>pending: ink.contact(marks,true)
 	steer_rounds()
 	for u: Unit in units.duplicate():
@@ -292,13 +317,16 @@ func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _hal
 		shot = u.attack
 		u.prev = u.p
 		u.entry_delay = maxi(0,u.entry_delay-1)
-		u.age += 1
 		u.flash = maxi(0,u.flash-1)
 		u.guard = maxi(0,u.guard-1)
 		u.trail_cd = maxi(0,u.trail_cd-1)
 		u.exposed = maxi(0,u.exposed-1)
 		u.disruption = maxi(0,u.disruption-1)
 		u.recoil *= 0.78
+		if u.stunned_until>=time:
+			if not boss or not boss.transition: continue
+			u.stunned_until = -1
+		u.age += 1
 		if boss and (u==boss.core or u.owner==boss.core):
 			salvo_motif = Stats.BOSSES.find(boss.core.k)+1
 			if u==boss.core: boss.step(self,ship)
@@ -342,8 +370,11 @@ func flank_point(u: Unit, ship: Model, radius: float) -> Vector2:
 			goal = trial
 	return goal
 
+func interval(ticks: int) -> int:
+	return voyage.interval(ticks) if voyage else ticks
+
 func cycle(k: String) -> int:
-	return int(Stats.ROWS[k][Stats.INTERVAL])
+	return interval(Stats.ROWS[k][Stats.INTERVAL])
 
 func pilot(u: Unit, ship: Model) -> void:
 	var k := u.k
@@ -406,8 +437,10 @@ func pilot(u: Unit, ship: Model) -> void:
 					if u.age%300==135: a.guard = 35
 		else:
 			move(u,ship.pos-dir*450,165)
-			if u.age%178==99: cue_at("warn",u.p)
-			if u.age%178==153:
+			var period := interval(178)
+			var until := period-u.age%period
+			if until==79: cue_at("warn",u.p)
+			if until==25:
 				for j: int in [-1,1]: round_at(u.p,dir.rotated(j*0.44),475,Path.ARC,-j*0.0105)
 		return
 	if k=="C":
@@ -656,7 +689,7 @@ func resolve_zones(ship: Model) -> void:
 			z.spent = true
 			hurt(attack(z.owner)*z.hurt_scale,Kind.FIELD,z.closest(ship.pos)-ship.pos)
 			if bare and taken>prior: audit.field(boss!=null and z==boss.phase_field,edge)
-	if boss and boss.core.hp>0: boss.collide(self,ship)
+	if boss and boss.core.hp>0 and boss.core.stunned_until<time: boss.collide(self,ship)
 
 func hazard(u: Unit, ship: Model) -> void:
 	if Tactics.deploy(u): return
@@ -674,7 +707,7 @@ func hazard(u: Unit, ship: Model) -> void:
 	if u.age<72: return
 	var delta := u.p-ship.pos
 	if u.k=="well" and delta.length()<310: ship.vel += delta.normalized()*15
-	if delta.length()<88:
+	if delta.length()<HIT_RADIUS+30:
 		hurt(attack(u)*1.2,Kind.RUSH,delta)
 		kill(u,true)
 
@@ -729,7 +762,7 @@ func hurt(amount: float, kind: int, direction: Vector2) -> bool:
 		audit.row.enemy_armor += maxf(0,old_armor-armor)
 	if success and mods: mods.hurt(old,shield,ram_unit if kind==Kind.CONTACT and (ram_ok or not pacts.active(Pacts.RAM)) else null,ramming,direction)
 	if success and mods and armor<old_armor:
-		if shield==old: mods.growth.damaged(false)
+		if shield==old: mods.growth.damaged()
 		mods.hull.armor_hit(direction)
 	return success
 
@@ -742,6 +775,7 @@ func kill(u: Unit, derived := false) -> void:
 
 func _destroy(u: Unit,derived: bool) -> void:
 	u.dead = true
+	if u.fleet_id>0: defeated.append(u.fleet_id)
 	if mods: mods.growth.decode(u)
 	u.hp = 0
 	if mods and not derived and (u.parent or u.owner): mods.flight.break_skill()
@@ -751,7 +785,7 @@ func _destroy(u: Unit,derived: bool) -> void:
 		for caster in units:
 			if caster.k=="L" and caster.hp>0 and caster.link==u:
 				caster.link = null
-				caster.cd = 218
+				caster.cd = interval(218)
 				disrupt(caster,105)
 	if u.k=="mote": Shell.lost(self,u)
 	if u.k in ["mirror","buoy"]: Wing.sever(self,u)
@@ -808,6 +842,7 @@ func apply_damage(u: Unit, amount: int, derived := false, source := -1) -> void:
 	amount = adjusted(u,amount)
 	if amount<=0: return
 	var start := u.hp
+	var pending := shared_damage
 	if boss and (u==boss.core or u.owner==boss.core):
 		var previous := secondary_break
 		secondary_break = previous or derived
@@ -818,7 +853,7 @@ func apply_damage(u: Unit, amount: int, derived := false, source := -1) -> void:
 		if source>=0: ledger.damage(mini(start,amount),voyage!=null and voyage.endless>0)
 		if u.hp<=0: kill(u,derived)
 	if source>=0:
-		var actual := clampi(start-u.hp,0,amount)
+		var actual := clampi(start-u.hp+shared_damage-pending,0,amount)
 		dealt[source] += actual
 		if audit and source==Source.TRAIL and boss and u==boss.core: audit.trail_contact(actual,derived)
 
@@ -834,6 +869,7 @@ func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := 10.
 		u.load += 1
 	if u.exposed>0: factor *= 1.42
 	if mods: factor *= mods.exposure(u)
+	if u.etch.stacks: factor *= pacts.mark_multiplier(u.etch.stacks)
 	if u.k=="scale": factor *= 1.55 if u.weak else 0.7
 	if u.k=="M" and not live("pod",u).is_empty(): factor *= 0.46
 	var amount := roundi((amount_for(base,kind)+extra)*factor)
@@ -851,7 +887,7 @@ func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := 10.
 	if amount<=0: return false
 	if u.k=="H" and u.link and not derived and kind!=Source.SIDE: u.load += 1
 	if (kind==Source.MAIN and pacts.active(Pacts.ETCH)) or (kind==Source.TRAIL and not derived and pacts.advanced(Pacts.ETCH)):
-		u.etch.apply(side)
+		u.etch.apply(side,pacts.etch_limit())
 		if mods: mods.growth.etched(u)
 	if not rapid and kind==Source.MAIN: power(hit_charge())
 	apply_damage(u,amount,derived,kind)
@@ -860,7 +896,6 @@ func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := 10.
 func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 	if intro==0:
 		resolve_zones(ship)
-		if mods: mods.hull.tangent(start)
 		var total := left
 		for u in units:
 			if u.hp<=0 or u.entry_delay>0 or (not _main(u) and not u.parent and not u.owner): continue
@@ -872,12 +907,14 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 			sentry = boss.core.p if boss else u.p
 			if boss and (u==boss.core or u.owner==boss.core) and (boss.transition>0 or boss.time==0): continue
 			var approach := ship.pos-start-(u.p-u.prev)
-			var at := contact(start-u.prev,approach,u.radius+HIT_RADIUS)
+			var rush := rushing(ship)
+			var reach := u.radius+contact_radius(rush)
+			var at := contact(start-u.prev,approach,reach)
 			if at==0 and style.returning() and (start-u.prev).dot(approach)>0: continue
 			if at<=1:
 				ram_unit = u
 				contact_id = u.get_instance_id()
-				ramming = rushing(ship)
+				ramming = rush
 				var n := start.lerp(ship.pos,at).direction_to(u.at(at))
 				if n.is_zero_approx(): n = approach.normalized()
 				if hurt(attack(u)*(1.25 if u.k=="C" else 0.55),Kind.CONTACT,n):
@@ -885,7 +922,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 					if ram_ok and at>0:
 						# Spend the remainder of the collision frame on the outward
 						# path. This matches single-hull impacts at high approach speed.
-						ship.pos = u.at(at)-n*(u.radius+HIT_RADIUS+0.01)+ship.vel*Model.DT*(1.0-at)
+						ship.pos = u.at(at)-n*(reach+0.01)+ship.vel*Model.DT*(1.0-at)
 					if u.k in ["C","V"]:
 						u.ray = 0
 						u.exposed = 45
@@ -894,7 +931,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 				if u.hp>0 and (_main(u) or u.parent): total += u.hp
 		health = total
 		units = units.filter(func(u: Unit) -> bool: return u.hp>0)
-		if total==left and not finished:
+		if total==left and not finished and not relay:
 			if voyage and mods and armor>0 and left>0:
 				var confrontation := waves[wave+1] in BOSSES
 				shield = minf(pacts.shield,shield+pacts.shield*(0.50 if confrontation else 0.30))
@@ -905,7 +942,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 	# Parent resolves projectiles, shields and final result. Fleet hulls are handled above.
 	if audit: audit.start = start
 	super.resolve(ship,start,trail_contact)
-	if voyage and not voyage.endless and finished and armor>0: ledger.award(voyage)
+	if voyage and not voyage.cooperative and not voyage.endless and finished and armor>0: ledger.award(voyage)
 
 func _apply_contact(amount: float, source: int, normal: Vector2, victim: Threat) -> void:
 	var before := taken

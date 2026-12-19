@@ -11,11 +11,11 @@ const Run := preload("res://src/campaign/DockRun.gd")
 const P := Run.P
 const FONT := preload("res://assets/fonts/Dock.otf")
 const ICON := preload("res://src/build/Modules.gd").BADGES
-const BG := Color("08121f")
-const EDGE := Color("263f54")
-const TEXT := Color("edf6ff")
-const DIM := Color("99afc5")
-const MINT := Color("89dedb")
+const BG := Color("10191f")
+const EDGE := Chart.LINE
+const TEXT := Chart.WHITE
+const DIM := Chart.DIM
+const MINT := Chart.MINT
 const RED := Color("ff9383")
 const CTA := Rect2(1488,946,366,82)
 const BACK := Rect2(1640,34,214,58)
@@ -116,10 +116,10 @@ func column(t: int,x: float,w: float) -> void:
 	label(x+72,455,Run.P.NAMES[t],23)
 	draw_line(Vector2(x+14,482),Vector2(x+w-14,482),EDGE)
 	if t>=6:
-		draw_line(Vector2(x+14,830),Vector2(x+w-14,830),EDGE)
-		label(x+21,877,L.t("仍有 %d 款可用")%remaining[t],19,MINT)
+		draw_line(Vector2(x+14,858),Vector2(x+w-14,858),EDGE)
+		label(x+21,894,L.t("仍有 %d 款可用")%remaining[t],19,MINT)
 		if entries.is_empty(): label(x+20,520,"无插件移出",18,DIM)
-	var pitch := minf(37,(411.0 if t<6 else 330.0)/maxi(1,entries.size()))
+	var pitch := minf(37,(411.0 if t<6 else 360.0)/maxi(1,entries.size()))
 	for i in entries.size():
 		var n: int = entries[i]
 		var d: Dictionary = Run.DATA[n]
@@ -133,7 +133,7 @@ func column(t: int,x: float,w: float) -> void:
 func overview() -> void:
 	label(66,178,"常规大阵营",30,TEXT,200)
 	label(292,176,"本局可用的主要打法",22,DIM)
-	label(1240,176,L.t("剩余救援 %d 次    ·    重试与改装共用")%run.rescues,22,TEXT,614,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(1240,176,L.t("防线强度 %d" if run.cooperative else "剩余救援 %d 次    ·    重试与改装共用")%run.rescues,22,TEXT,614,HORIZONTAL_ALIGNMENT_RIGHT)
 	var open_idx := 0
 	var locked_idx := 0
 	for t in 6:
@@ -180,7 +180,7 @@ func excluded_list() -> void:
 	label(66,374,"移出卡池",29,TEXT,146)
 	label(226,372,str(run.blocked.size()) if L.english else L.t("%d 件")%run.blocked.size(),23,DIM)
 	label(355,372,"保留的插件仍可激活受限小阵营并叠层。",21,MINT,907)
-	label(1296,372,L.t("剩余救援 %d 次    重试与改装共用")%run.rescues,21,TEXT)
+	label(1296,372,L.t("防线强度 %d" if run.cooperative else "剩余救援 %d 次    重试与改装共用")%run.rescues,21,TEXT)
 	var x := 66
 	for t: int in run.bans:
 		var w := 248 if t<6 else 240
@@ -193,20 +193,17 @@ func _draw() -> void:
 	Chart.sky(self,size)
 	draw_set_transform(offset)
 	marks.c = self
-	label(66,85,"本局阵营",43)
+	Chart.header(self,Rect2(-offset,size),Vector2(49,81),118)
+	label(109,82,"本局阵营",43)
 	var legend := "受限大阵营的插件移出卡池。仅有小阵营的插件，全部阵营受限时才移出。"
-	label(306,77,legend if details else "本局阵营已确定，进入休整港后可随时查看。",21,DIM,927)
+	label(311,77,legend if details else "本局阵营已确定，进入休整港后可随时查看。",21,DIM,756 if run.cooperative else 922)
 	Chart.control(self,BACK,MINT,false,BACK.has_point(pointer))
 	label(1640,72,"返回标题" if run.wave==0 else "关闭",22,TEXT,214,HORIZONTAL_ALIGNMENT_CENTER)
 	Chart.control(self,TOGGLE,MINT,details,TOGGLE.has_point(pointer))
 	var tab := L.t("返回概览") if details else L.t("移出清单   %d 件")%run.blocked.size()
 	label(1266,72,tab+"     Tab",22,MINT,351,HORIZONTAL_ALIGNMENT_CENTER)
 	if details: excluded_list()
-	else:
-		draw_line(Vector2(66,118),Vector2(1854,118),EDGE,2)
-		draw_line(Vector2(66,118),Vector2(241,118),MINT,2)
-		overview()
+	else: overview()
 	supply()
-	Chart.control(self,CTA,MINT,true,CTA.has_point(pointer))
-	Chart.chevron(self,Vector2(1812,987),12,MINT,3)
-	label(1488,998,"进入休整港" if run.wave==0 else "返回休整港",27,TEXT,342,HORIZONTAL_ALIGNMENT_CENTER)
+	Chart.launch(self,CTA,0.0,false,CTA.has_point(pointer))
+	label(1498,998,"进入休整港" if run.wave==0 else "返回休整港",27,Chart.INK,274,HORIZONTAL_ALIGNMENT_CENTER)

@@ -124,6 +124,7 @@ func draw_history(history: Array,saved: Dictionary) -> void:
 		registers.entry(b,MINT,i==selected,over)
 		var score: int = item.endless.get("score",item.score)
 		text(92,b.get_center().y-7,item.date,20,DIM)
+		text(312,b.get_center().y-7,Run.Voyage.LEVELS[item.get("difficulty",Run.Voyage.HARD)],19,MINT,169,HORIZONTAL_ALIGNMENT_RIGHT)
 		text(92,b.get_center().y+26,L.t("%d 分")%score,28 if score<1000000000 else 19,WHITE,254)
 		text(296,b.get_center().y+23,L.t("无尽 %02d 波")%item.endless.wave if item.endless.size() else "主航程",20,GOLD,185,HORIZONTAL_ALIGNMENT_RIGHT)
 	var grouped := history.size()>PER_PAGE
@@ -207,6 +208,7 @@ static func tag_layout(words: PackedStringArray) -> Dictionary:
 func modules(build: Dictionary) -> void:
 	var p := P.new()
 	p.pieces = build.pieces
+	p.honor_mask = build.get("honor_mask",0x3f)
 	for i in 8:
 		var slot: Dictionary = build.slots[i]
 		var x := 566+(i%2)*645
@@ -219,7 +221,7 @@ func modules(build: Dictionary) -> void:
 			text(x+147,y+59,"空槽",22,FRAME.lerp(DIM,0.6))
 			continue
 		var card: Dictionary = D[slot.id]
-		var tone := art.primary(slot.id,card.tags)
+		var tone := art.fleet(card.tags,art.NEUTRAL)
 		Plate.bevel(self,b,tone,card.tier,false,slot.elite)
 		art.paint(self,offset,slot.id,Vector2(x+60,y+50),72,card.tags)
 		var badges: Array = card.tags.duplicate()
@@ -258,7 +260,7 @@ func cargo_rack(cargo: Array) -> void:
 			draw_line(b.get_center()-Vector2(11,0),b.get_center()+Vector2(11,0),FRAME,2)
 			continue
 		var card: Dictionary = D[slot.id]
-		var tone := art.primary(slot.id,card.tags)
+		var tone := art.fleet(card.tags,art.NEUTRAL)
 		Chart.plate(self,b,SURFACE.lerp(tone,0.04),GOLD if slot.elite else FRAME.lerp(tone,0.36),8)
 		art.paint(self,offset,slot.id,b.position+Vector2(29,22),43,card.tags)
 		text(b.position.x+59,b.position.y+30,card.name,20,GOLD if slot.elite else WHITE,161)
@@ -266,6 +268,7 @@ func cargo_rack(cargo: Array) -> void:
 func factions(build: Dictionary) -> void:
 	var p := P.new()
 	p.pieces = build.pieces
+	p.honor_mask = build.get("honor_mask",0x3f)
 	for t in 18:
 		var x := 566+(t%3)*431
 		var y := 400+int(t/3.0)*96
@@ -278,7 +281,7 @@ func factions(build: Dictionary) -> void:
 		draw_texture_rect(ICON[t],Rect2(x+18,y+14,56,56),false,ink if lit else Color(ink,0.53))
 		text(x+89,y+36,P.NAMES[t],24,ink)
 		var note := "进阶" if p.advanced(t) else ("激活" if lit else "未激活")
-		text(x+89,y+66,L.fmt("%d 件    %s",[build.pieces[t],note]),19,WHITE if lit else DIM)
+		text(x+89,y+66,L.fmt("%d 件    %s",[p.count_for(t),note]),19,WHITE if lit else DIM)
 		var layers := "不叠层" if t in [P.SEAT,P.SOLO] else L.t("%d 层")%build.layers[t]
 		text(x+216,y+53,layers,24,WHITE if lit else DIM,172,HORIZONTAL_ALIGNMENT_RIGHT)
 
@@ -300,7 +303,7 @@ func contracts(view: Dictionary) -> void:
 		var y := 396+j*183
 		var n: int = c.recipient if c.id==Run.TRANSFER else c.id
 		var card: Dictionary = D[n]
-		var tone := art.primary(n,card.tags)
+		var tone := art.fleet(card.tags,art.NEUTRAL)
 		var reward: String = L.t(card.name)
 		if c.id==Run.TRANSFER: reward += " + "+L.t(P.NAMES[c.tag])
 		registers.etching(Rect2(566,y,1283,164),tone,false)

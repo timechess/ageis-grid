@@ -98,7 +98,26 @@ func _ready() -> void:
 	var flow := lab.flow
 	check(lab.menu,"opens on title")
 	await snap("title")
+	var prefs_path := "user://intro-"+Crypto.new().generate_random_bytes(8).hex_encode()+".cfg"
+	lab.preferences.open(prefs_path,"zh")
+	click(10)
+	check(flow.session.prompt=="lesson" and not flow.coop.visible,"first multiplayer entry suggests flight training")
+	key(KEY_ESCAPE)
+	check(not lab.preferences.tutorial_seen and lab.menu,"cancel is not a tutorial decision")
 	click(0)
+	check(flow.session.prompt=="lesson" and flow.session.selection==0,"training recommended before a first solo voyage")
+	await snap("lesson")
+	key(KEY_RIGHT)
+	key(KEY_ENTER)
+	check(flow.session.prompt=="difficulty" and flow.session.selection==1 and lab.preferences.tutorial_seen,"skip training leads to normal by default")
+	await snap("difficulty")
+	key(KEY_1)
+	key(KEY_ENTER)
+	var stored := preload("res://src/app/Preferences.gd").new()
+	stored.open(lab.preferences.file)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(prefs_path))
+	lab.preferences.file = ""
+	check(stored.tutorial_seen and stored.difficulty==0 and lab.campaign.difficulty==0,"save first-run decision and difficulty")
 	check(flow.bans.visible and not flow.dock.visible and lab.campaign.wave==0,"bans before shopping")
 	await snap("bans")
 	key(KEY_ENTER)
@@ -121,21 +140,38 @@ func _ready() -> void:
 	check(book.visible and not book.guide,"codex")
 	await snap("pacts")
 	var by_tag := {}
-	for id in range(1,book.DATA.size()):
-		for tag: int in book.DATA[id].tags:
-			by_tag.get_or_add(tag,[]).append(id)
+	for tier in range(1,7):
+		for id in range(1,book.DATA.size()):
+			if book.DATA[id].tier!=tier: continue
+			for tag: int in book.DATA[id].tags:
+				by_tag.get_or_add(tag,[]).append(id)
 	for t in 18:
 		book.action("tag "+str(t))
 		book.action("related")
+		book.action("choose")
+		check(book.choosing,"filter accessible in the module list")
+		book.action("filter "+str(t))
 		check(book.items==by_tag[t],"filter %d expected %s, found %s"%[t,by_tag[t],book.items])
 	book.action("modules")
 	check(book.items.size()==book.DATA.size()-1,"all modules")
 	await snap("modules")
-	var last_page := ceili(book.items.size()/float(book.PER_PAGE))-1
-	for i in last_page: key(KEY_RIGHT)
-	check(book.selected==1+last_page*book.PER_PAGE,"last page")
-	book.action("pick %d"%(book.DATA.size()-1))
+	# Transfer has a dedicated chart after all fitted and instant models.
+	var rows := ceili((book.DATA.size()-2)/float(book.PER_PAGE))
+	check(book.module_pages()==rows+1,"the chart has its own page")
+	for page in range(1,rows):
+		key(KEY_RIGHT)
+		check(book.selected==book.items[page*book.PER_PAGE],"page begins with the displayed model %d"%page)
+	for i in range(1,book.items.size()):
+		check(book.DATA[book.items[i]].tier>=book.DATA[book.items[i-1]].tier,"ascending tier")
+	var newest: int = book.items[-2]
+	check(book.items.find(newest)/book.PER_PAGE==book.page,"latest module is on the final grid page")
+	book.action("pick %d"%newest)
+	check(book.selected==newest,"new models can be opened without selecting Transfer")
 	await snap("last")
+	key(KEY_RIGHT)
+	check(book.page==rows and book.selected==book.Run.TRANSFER,"the dedicated chart follows the last module grid")
+	key(KEY_RIGHT)
+	check(book.page==0 and book.selected==book.items.front(),"module index wraps after the chart")
 	key(KEY_ESCAPE)
 	click(2)
 	await snap("desk")

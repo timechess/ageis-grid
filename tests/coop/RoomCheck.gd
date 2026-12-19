@@ -1,0 +1,449 @@
+extends SceneTree
+
+const Room := preload("res://src/coop/Room.gd")
+const Run := preload("res://src/campaign/DockRun.gd")
+const R := Room.Rules
+var room := Room.new()
+var checks := 0
+var failures := 0
+
+func check(condition: bool, why: String) -> void:
+	checks += 1
+	if not condition:
+		failures += 1
+		if failures<10: push_error(why)
+
+func send(id: int, op: String, args: Array = []) -> void:
+	var n: int = room.s.pilots[id].ack+1
+	var stage: int = room.s.seq
+	check(room.apply(id,stage,n,op,args),"input %s / %s / %d"%[room.s.stage,op,id])
+	check(Room.readable(room.s,id),"replicable %s"%room.s.stage)
+	check(not room.apply(id,stage,n,op,args),"duplicate %s"%op)
+
+func start(n := 2) -> void:
+	room = Room.new()
+	room.create("test",1,"North",1337)
+	for i in range(2,n+1): check(room.add(i,str(i)),"join")
+	for id: int in room.active(): send(id,"ready",[true])
+	send(1,"start")
+	check(room.s.stage=="dock" and room.s.wave==1,"open first port")
+	check(room.s.bans.size()==7,"compatible shelves")
+
+func battle(w: int) -> void:
+	if room.s.wave!=w:
+		room.s.wave = w-1
+		room._port()
+	for id: int in room.active(): send(id,"ready",[true])
+	check(room.s.stage in ["battle","boss"],"launch")
+
+func ids(id: int, bounty_only := false) -> Array:
+	return room.s.ships.keys().filter(func(uid: int) -> bool:
+		var u: Dictionary = room.s.ships[uid]
+		return u.owner==id and (not bounty_only or u.prize>0))
+
+func hit(id: int, kills: Array, lost := false, damage := 0, hulls: Dictionary = {}) -> void:
+	send(id,"combat",[kills,lost,room.s.core.get("phase",0),damage,hulls])
+
+func timeout() -> void:
+	check(room.due>0,"timer")
+	room.step(room.due)
+
+func voyage() -> void:
+	start()
+	var rounds := 0
+	for w in range(1,16):
+		check(room.s.wave==w and room.remaining()==90000,"port %d"%w)
+		if w==1: timeout()
+		else: battle(w)
+		if w not in R.WAVE:
+			hit(1,ids(1))
+			check(room.s.stage=="battle","wait for partner")
+			hit(2,ids(2))
+		else:
+			var hp: int = room.s.core.cap
+			hit(2,ids(2))
+			hit(2,[],false,roundi(hp*0.3))
+			check(room.s.pilots[1].status=="fly" and room.s.core.hp==hp-roundi(hp*0.3),"early boss")
+			hit(1,ids(1))
+			for i in 3:
+				if room.s.stage=="boss": hit(1,[],false,hp)
+			check(room.s.core.hp==0 and room.s.core.damage[1]+room.s.core.damage[2]==hp,"boss")
+			check(room.shares(100)=={1:70,2:30} and room.shares(1000)=={1:700,2:300},"rounded team credits")
+		if w==15: break
+		timeout()
+		while room.s.stage in Room.PICKS and rounds<10:
+			rounds += 1
+			var d: Dictionary = room.s.draft
+			check(d.cards.size()==6,"draft size")
+			if room.s.stage=="bounty":
+				for n: int in [1,2,3]: check(d.cards.any(func(x: Dictionary) -> bool: return x.amount==n),"three rewards")
+			var first := room.current_pick()
+			send(first,"pick",[0])
+			var second := room.current_pick()
+			check(first!=second and not room.apply(second,room.s.seq,999,"pick",[0]),"exclusive")
+			timeout()
+			check(room.current_pick()==0,"auto pick")
+			timeout()
+	check(rounds==5 and room.s.stage=="end" and room.s.win,"15 waves, five drafts, no endless")
+
+func relay() -> void:
+	start()
+	battle(7)
+	hit(1,ids(1).slice(0,2),true)
+	check(room.count(1)==5 and room.s.stage=="battle","pending batch included")
+	hit(2,ids(2))
+	check(room.s.stage=="relay_intro" and room.s.pilot==2,"entry")
+	timeout()
+	check(room.remaining()==120000 and room.s.field.size()==5,"fresh relay clock")
+	hit(2,room.s.field.duplicate())
+	check(room.s.report.result=="perfect" and room.s.pilots[1].life==30,"perfect")
+	timeout()
+	battle(9)
+	hit(2,ids(2))
+	timeout()
+	timeout()
+	hit(2,room.s.field.slice(0,5))
+	timeout()
+	check(room.s.pilots[1].life==27 and room.s.pilots[2].life==30,"only outstanding ships")
+	room.s.pilots[1].life = 3
+	battle(1)
+	hit(1,[],true)
+	hit(2,ids(2))
+	timeout()
+	hit(2,[],true)
+	check(room.active()==[2] and room.s.pilots[2].life==30,"helper survives")
+	timeout()
+	room.leave(1)
+	check(room.s.host==2 and room.s.term==2,"handoff")
+	battle(15)
+	check(room.s.core.cap==R.boss_hp(room.head(),15,1),"solo finish")
+	timeout()
+	check(room.s.stage=="end" and not room.s.win,"hard loss")
+
+func bounty() -> void:
+	start()
+	room.s.contracts = {1:{"ships":"Ng","amount":3},2:{"ships":"C","amount":1}}
+	battle(5)
+	var a := ids(1)
+	a.pop_back()
+	hit(1,a,true)
+	hit(2,ids(2))
+	check(room.s.pilots[1].earned==0 and room.s.pilots[2].earned==1,"unpaid half group")
+	timeout()
+	hit(2,ids(1))
+	timeout()
+	check(room.s.pilots[1].pay==0 and room.s.pilots[2].pay==4,"last kill takes all")
+	start()
+	battle(4)
+	var hp: int = room.s.core.cap
+	room.leave(2)
+	check(room.s.core.cap==hp,"locked hp")
+	timeout()
+	check(room.s.pilots[1].life==20,"boss cost")
+	timeout()
+	check(room.s.stage=="dock" and room.s.wave==5 and room.s.gifts.is_empty(),"skip")
+
+func four() -> void:
+	start(4)
+	battle(7)
+	hit(1,ids(1).slice(0,2),true)
+	hit(3,ids(3))
+	hit(2,ids(2).slice(0,5),true)
+	check(room.s.stage=="battle","wait for fourth lane")
+	hit(4,ids(4))
+	timeout()
+	check(room.s.pilot==3 and room.s.field.size()==7,"first helper faces both lanes")
+	var field: Array = room.s.field.duplicate()
+	check(not room.apply(4,room.s.seq,100,"combat",[[field[0]],false,0,0,{}]),"inactive helper")
+	check(not room.apply(3,room.s.seq,100,"combat",[[field[6]],false,0,0,{}]),"reserve immune")
+	room.step(room.now+35000)
+	hit(3,[field[0]],true,0,{field[1]:[52,0,0,67,120,55,10]})
+	check(room.s.pilot==4 and room.s.wounds[field[1]][0]==52 and room.remaining()==85000,"handoff hp and clock")
+	while room.count(1) and room.s.stage=="relay":
+		var targets: Array = room.s.field.slice(0,5).filter(func(uid: int) -> bool: return room.s.ships[uid].owner==1)
+		hit(4,targets)
+	check(room.count(1)==0 and room.count(2)==2,"personal leak view includes reserve")
+	timeout()
+	for id: int in room.active():
+		check(room.s.pilots[id].life==(28 if id==2 else 30),"per owner")
+	start(4)
+	for id in range(1,4): room.s.contracts[id] = {"ships":"gE","amount":3}
+	battle(9)
+	for id in range(1,4): hit(id,[],true)
+	hit(4,ids(4))
+	timeout()
+	check(room.s.field.size()==30,"5 on screen + 25 in reserve")
+	var wire := preload("res://src/coop/Wire.gd")
+	var packed := wire.pack(["state",room.s,room.remaining(),0,0])
+	check(packed.size()<15000 and wire.unpack(packed)[1]==room.s,"snapshot round trip")
+	room.leave(1)
+	check(room.s.field.size()==20 and room.s.host==2 and room.s.pilots[4].earned==0,"host leave withdraws unpaid bounty")
+	room.leave(4)
+	check(room.s.stage=="report" and room.s.pilots[3].life==20,"last helper leaves")
+	start(4)
+	room.s.pilots[1].life = 10
+	battle(13)
+	hit(1,[],true)
+	hit(2,[],true)
+	hit(3,ids(3))
+	hit(4,ids(4))
+	timeout()
+	timeout()
+	check(room.active()==[2,3,4] and room.s.pilots[1].life==0,"observer excluded")
+	room.leave(1)
+	room.leave(3)
+	battle(15)
+	var hp: int = room.s.core.cap
+	check(room.s.crew==2 and hp==R.boss_hp(room.head(),15,2),"four seats become two")
+	room.leave(4)
+	check(room.s.core.cap==hp,"departing during combat does not rescale")
+	start(4)
+	battle(15)
+	for id in range(1,5):
+		hit(id,ids(id))
+		hit(id,[],false,roundi(room.s.core.cap*0.07341))
+	room.leave(1)
+	for i in 3:
+		if room.s.stage=="boss": hit(3,[],false,room.s.core.cap)
+	var parts := room.shares(1000)
+	check(parts[1]>0 and parts[1]+parts[2]+parts[3]+parts[4]==1000,"departed damage stays visible")
+
+func edge_cases() -> void:
+	start()
+	battle(15)
+	hit(1,ids(1))
+	room.now = room.due
+	check(not room.apply(1,room.s.seq,999,"combat",[[],false,1,1000,{}]),"late hit ignored")
+	timeout()
+	check(not room.s.win and room.s.core.hp==room.s.core.cap,"final deadline is definitive")
+	start(4)
+	var broken := room.s.duplicate(true)
+	broken.pilots[1].erase("ack")
+	check(not Room.readable(broken,1),"incomplete pilot ignored")
+	broken = room.s.duplicate(true)
+	broken.order[1] = 1
+	check(not Room.readable(broken,1),"duplicate seat ignored")
+	broken = room.s.duplicate(true)
+	broken.stage = "boss"
+	check(not Room.readable(broken,1),"missing boss ignored")
+	battle(1)
+	check(not room.apply(1,room.s.seq,105,"combat",[[110],false,0,0,{}]),"unspawned lane immune")
+	hit(1,[],true)
+	hit(2,[],true)
+	hit(3,ids(3))
+	hit(4,ids(4))
+	timeout()
+	room.leave(1)
+	hit(3,[100,200],true)
+	check(room.s.pilot==4 and room.count(2)==2,"one owner withdrew during a simultaneous kill and handoff")
+	hit(4,ids(2))
+	check(room.s.report.result=="perfect","no phantom leak after a withdrawal")
+	start()
+	battle(13)
+	room.s.ships[199] = {"owner":1,"k":"S","batch":1,"prize":0}
+	timeout()
+	check(room.s.report.remaining[1]==11 and room.s.pilots[1].life==20,"cap an overfull wave at ten")
+	start()
+	battle(4)
+	hit(1,[],true)
+	check(room.count(1)==0 and room.s.stage=="boss","downed guards retreat")
+	hit(2,ids(2))
+	var hp: int = room.s.core.cap
+	hit(2,[],false,hp)
+	var left: int = room.s.core.hp
+	send(2,"combat",[[],false,1,hp,{}])
+	check(room.s.core.hp==left and left>0,"old shell cannot erase a new one")
+	hit(2,[],true)
+	check(room.s.pilots[2].life==20 and room.s.pilots[1].life==20,"shared boss penalty")
+	battle(8)
+	timeout()
+	battle(14)
+	timeout()
+	check(room.active().is_empty() and room.s.stage=="end" and not room.s.win,"three boss failures")
+	start()
+	battle(4)
+	hit(1,ids(1))
+	for i in 3:
+		if room.s.stage=="boss": hit(1,[],false,room.s.core.cap)
+	timeout()
+	room.leave(room.current_pick())
+	check(room.current_pick()==room.active()[0] and room.remaining()==10000,"skip departed pick")
+	timeout()
+	timeout()
+	check(room.s.stage=="bounty","one remaining player still drafts")
+	timeout()
+	check(room.s.contracts[room.active()[0]].amount==1,"auto choose cheapest")
+
+func abandoned() -> void:
+	# A spectator remains while the only surviving player leaves either
+	# during a successful boss draft or after accepting both rewards.
+	for after_port: bool in [false,true]:
+		start()
+		room.s.pilots[1].life = 1
+		battle(3)
+		hit(1,[],true)
+		hit(2,ids(2))
+		timeout()
+		hit(2,[],true)
+		timeout()
+		battle(4)
+		hit(2,ids(2))
+		while room.s.stage=="boss": hit(2,[],false,room.s.core.cap)
+		timeout()
+		if after_port:
+			while room.s.stage in Room.PICKS: timeout()
+			check(room.s.stage=="dock" and room.s.report.is_empty(),"no results leak into the next port")
+		room.leave(2)
+		check(room.s.order==[1] and room.s.stage=="end" and not room.s.win,"spectator sees withdrawal")
+		check(room.s.report.result=="withdrawn","no stale boss win after last pilot leaves")
+
+func rewards() -> void:
+	var rng := RandomNumberGenerator.new()
+	for seed_value in 64:
+		rng.seed = seed_value
+		var bans := R.restrictions(rng)
+		check(bans.size()==7,"restricted factions")
+		for rank: int in R.TIER.values():
+			check(R.modules(rank,bans).size()>=6,"enough usable modules for all six slots")
+		var cards := R.bounties(rng)
+		var groups := {}
+		var seen := {}
+		for c: Dictionary in cards:
+			var key: String = c.ships
+			groups[c.amount] = true
+			check(key.length()==(2 if c.amount==3 else 1),"contract size")
+			for k: String in key:
+				check(k in (R.Stats.NORMAL if c.amount==1 else R.Stats.ELITE),"contract class")
+			check(not seen.has(key) and not seen.has(key.reverse()),"no mirrored bounties")
+			seen[key] = true
+		check(groups.size()==3 and cards.size()==6,"all tiers, six groups")
+
+	var run := Run.new()
+	run.cooperative = true
+	run.set_bans([])
+	run.wave = 5
+	run.bounty = 4
+	run.enter()
+	check(run.p.funds==13 and run.temporary_balance()==4 and run.deposit_balance()==9,"next-port bounty")
+	check(run.pay(3) and run.temporary_balance()==1 and run.deposit_balance()==9,"spend bounty first")
+	for j in 18: run.slots[j] = run.card(1,j!=9)
+	var gift: int = R.modules(3,[])[0]
+	run.reward(gift,false)
+	check(run.waiting.size()==1 and run.at(4)==1,"full hold defers rewards")
+	var prior: int = run.pool[1]
+	run.finish_orders()
+	check(run.at(9)==1 and run.pool[1]==prior,"timeout never replaces cargo")
+	run.sell(9)
+	check(run.at(9)==gift and run.waiting.is_empty(),"free cargo space claims the waiting reward")
+	run.slots[10] = run.card(gift)
+	run.reward(gift,false)
+	check(run.slots[9].elite and not run.pending.is_empty(),"triple in a full hold")
+	run.finish_orders()
+	check(run.pending.is_empty() and run.at(10)>0 and run.waiting.is_empty(),"timeout resolves discovery")
+	run.reward(gift,false)
+	run.sell(11)
+	check(run.at(11)==gift and run.waiting.is_empty(),"next free slot receives cargo")
+	run.pending.append({"type":59,"slot":11,"choices":[2],"left":1})
+	run.finish_orders()
+	check(run.pending.is_empty() and run.at(11)==gift,"cancel uncommitted trade preview at launch")
+	var intact := run.slots.duplicate(true)
+	var stock := run.pool.duplicate()
+	run.reward(85,false)
+	run.reward(1)
+	check(run.waiting.size()==2,"both shared and local overflow held until launch")
+	run.finish_orders()
+	run.leave()
+	check(run.waiting.is_empty() and run.slots==intact and run.pool==stock,"timed launch drops only pending rewards and only refunds local stock")
+
+func boss_batches() -> void:
+	start(4)
+	battle(4)
+	for id: int in room.active(): hit(id,ids(id))
+	var party := preload("res://src/coop/Party.gd").new()
+	party.room = room
+	party.self_id = 1
+	party.sent = room.s.rev
+	var before: int = room.s.core.cap
+	var volleys := 0
+	var batches := 0
+	var pending := 0
+	var submitted := 0
+	# 120 hits at 60 Hz from two lanes. No other state changes.
+	for i in range(120):
+		party.now = 1200+roundi(i*1000.0/60)
+		room.now = party.now
+		pending += 1
+		if party.volley_due(pending,party.now):
+			var prior_hp := party.published_hp()
+			var rev: int = party.sent
+			for id: int in [1,2]:
+				var ack: int = room.s.pilots[id].ack+1
+				check(party._apply(id,room.s.seq,ack,"combat",[[],false,1,pending,{}]),"accepted damage batch")
+				check(not party._apply(id,room.s.seq,ack,"combat",[[],false,1,pending,{}]),"duplicate damage batch")
+			check(party.holding_damage() and party.sent==rev,"one window for two pilots")
+			check(party.published_hp()==prior_hp and room.s.core.hp<prior_hp,"captain holds the visible meter")
+			party.next_volley = 0
+			volleys += 1
+			submitted += pending
+			pending = 0
+		if party.sent!=room.s.rev and not party.holding_damage():
+			check(party.published_hp()==room.s.core.hp,"captain publishes with the guests")
+			batches += 1
+			party.sent = room.s.rev
+			party.batch_rev = -1
+	room.now = 3200
+	party.now = room.now
+	if party.sent!=room.s.rev and not party.holding_damage(): batches += 1
+	check(volleys==8 and batches==8,"quarter-second cadence")
+	check(room.s.core.hp+2*submitted==before and submitted+pending==120,"all hits accounted for")
+	print("HP windows ",batches," from ",submitted*2," hits, ",2*pending," pending")
+	party.sent = room.s.rev
+	party.batch_rev = -1
+	room.now += 10
+	party.now = room.now
+	check(party.volley_due(room.shell_left(),room.now),"break shell immediately")
+	check(party._apply(1,room.s.seq,room.s.pilots[1].ack+1,"combat",[[],false,1,room.shell_left(),{}]),"shell hit")
+	check(not party.holding_damage() and room.s.core.phase==2,"flush shell transition")
+	party.sent = room.s.rev
+	check(party._apply(2,room.s.seq,room.s.pilots[2].ack+1,"combat",[[],false,2,7,{}]),"next shell")
+	check(party.holding_damage(),"noncritical damage buffered")
+	check(party._apply(3,room.s.seq,room.s.pilots[3].ack+1,"combat",[[],true,2,9,{}]),"final hit before death")
+	check(not party.holding_damage() and room.s.core.damage[3]==9,"immediate death flush")
+	room.now = room.due-30
+	party.now = room.now
+	check(party.volley_due(1,room.now),"do not hold at timeout")
+	timeout()
+	check(room.remaining()==Room.RANK_MS and room.s.report.result=="boss_lost","time to read failed encounter")
+	var rows := room.ranking()
+	var sum := 0
+	for row: Dictionary in rows: sum += row.share
+	check(rows.size()==4 and rows[0].seat==1 and rows[3].amount==0,"rank participants including zero")
+	check(sum==roundi((1.0-room.s.core.hp/float(before))*1000) and sum<1000,"failed battle is not normalized")
+	start(4)
+	battle(15)
+	for id: int in room.active(): hit(id,ids(id))
+	hit(4,[],false,57)
+	hit(1,[],false,83)
+	hit(3,[],false,57)
+	room.leave(1)
+	for i in 3:
+		if room.s.stage=="boss": hit(2,[],false,room.s.core.cap)
+	rows = room.ranking()
+	check(rows[0].seat==2 and rows[1].seat==1 and rows[1].name=="North","retain a departed pilot in rank order")
+	check(rows[2].rank==3 and rows[3].rank==3 and rows[2].seat==3,"stable ties")
+	check(Room.readable(room.s,2),"ranking survives captain change")
+	var invalid := room.s.duplicate(true)
+	invalid.core.damage[2] += 1
+	check(not Room.readable(invalid,2),"total contribution must match HP")
+
+func _initialize() -> void:
+	boss_batches()
+	voyage()
+	relay()
+	bounty()
+	four()
+	edge_cases()
+	abandoned()
+	rewards()
+	print("Room checks: ",checks," failures: ",failures)
+	quit(1 if failures else 0)

@@ -35,7 +35,7 @@ var gate_edge := 0.0
 var gate_radius := 0.0
 
 func configure(d: Variant) -> void:
-	thresholds = [0.67,0.32]
+	thresholds.assign(Stats.PHASES[core.k])
 	titles = ["云游","衔尾","焚天"]
 	color = Color("ff9051")
 	core.p = Vector2(-arena.x*0.35,-arena.y*0.49)
@@ -290,7 +290,7 @@ func destroyed(d: Variant, u: Unit) -> void:
 	mate.dead = true
 	gap = u.joint&~1
 	wound += 1
-	super.receive(d,core,d.adjusted(core,ceili(core.cap*0.031)))
+	super.receive(d,core,d.adjusted(core,ceili(part_basis*0.031)))
 	signal_fx(d,"sever",u.p,u.face)
 	if transition==0: core.exposed = maxi(core.exposed,57)
 	if wound in [2,4]: interrupt(d,74,u.p)

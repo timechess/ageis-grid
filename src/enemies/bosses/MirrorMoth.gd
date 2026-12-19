@@ -13,7 +13,7 @@ var trails: Array[Vector2] = []
 var shattered := false
 
 func configure(_d: Variant) -> void:
-	thresholds = [0.64,0.33]
+	thresholds.assign(Stats.PHASES[core.k])
 	titles = ["入镜","叠影","万花镜"]
 	color = Color("cb8cff")
 	core.p = Vector2(arena.x*0.29,-arena.y*0.39)

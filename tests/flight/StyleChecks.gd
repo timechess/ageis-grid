@@ -49,7 +49,7 @@ func _ready() -> void:
 		build.pieces[t] = 6
 		build.layers[t] = 200
 	build.compile_stats()
-	check(is_equal_approx(build.ram(build.shield),build.shield*2.73) and is_equal_approx(build.ram(build.shield/2),build.shield*2.73*0.7) and build.ram(0)==0,"damage calibration")
+	check(is_equal_approx(build.ram(build.shield),build.shield*2.32) and is_equal_approx(build.ram(build.shield/2),build.shield*2.32*0.7) and build.ram(0)==0,"damage calibration")
 	var ram := D.new()
 	ram.equip(build)
 	ram.shield = build.shield*0.5

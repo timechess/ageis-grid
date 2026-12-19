@@ -62,10 +62,10 @@ func check_advice() -> void:
 				if valid!=(n not in r.blocked) or (valid and r.available_tags(n)!=tags): invalid += 1
 			for t in r.bans:
 				var count_: int = r.excluded[t].size()
-				if t<6 and count_!=(11 if t in [Run.P.ETCH,Run.P.FLAME] else 12): invalid += 1
+				if t<6 and count_!=(11 if t==Run.P.ETCH else 12): invalid += 1
 				if t>=6: largest = maxi(largest,count_)
 	check(cases==9900 and not invalid,"whole-card supply for all 9900 ban sets")
-	check(411.0/12>=34 and largest<=11 and 330.0/largest>=30,"ban panel fits the largest list at readable spacing")
+	check(411.0/12>=34 and largest<=12 and 360.0/largest>=30,"ban panel fits the largest list at readable spacing")
 	for n in range(1,Run.DATA.size()):
 		check(Bans.FONT.get_string_size(Run.DATA[n].name,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x<=110,"banned item label %d"%n)
 
@@ -141,10 +141,10 @@ func check_etch_preview(ui: Control) -> void:
 	p.pieces[p.ETCH] = 6
 	p.layers[p.ETCH] = 350
 	p.compile_stats()
-	check(ui.Effects.etch_readout(p)=="10 层刻痕    每次 406    每秒 812","unmodified ten stacks")
+	check(ui.Effects.etch_readout(p)=="10 层刻痕    每次 237    每秒 474","unmodified ten stacks")
 	p.lens_rank = 1
 	p.compile_stats()
-	check(ui.Effects.etch_readout(p).ends_with("满盾时每秒 1218（3 次）"),"full shield lens")
+	check(ui.Effects.etch_readout(p)=="14 层刻痕    每次 401    每秒 802","lens extends the cap and increases damage")
 	p.lens_rank = 2
 	p.pieces[p.AIM] = 2
 	p.layers[p.AIM] = 60
@@ -152,14 +152,13 @@ func check_etch_preview(ui: Control) -> void:
 	p.layers[p.ETCH] = 999
 	p.compile_stats()
 	var text: String = ui.Effects.etch_readout(p)
-	check(text.ends_with("（6 次）") and EffectText.text_width(text,22)<870,"max lens rate and width")
+	check(text.begins_with("16 层刻痕") and EffectText.text_width(text,22)<870,"max lens cap and width")
 
 func _ready() -> void:
 	check_bans()
 	check_advice()
-	check(EffectText.promotion(6)=="3 → 5 层","exclude repeated shield thresholds")
-	check(EffectText.promotion(51)=="1.55 → 1.85 倍    ·    15 → 10 层","preserve two independent changes in source order")
-	check("每次付费刷新" in EffectText.promotion(7) and "任一已装配" in EffectText.promotion(28),"non-numeric condition changes")
+	# A player comparing ranks should be able to read either effect on its own.
+	var digits := RegEx.create_from_string("[0-9]+(?:\\.[0-9]+)?")
 	seed(45)
 	add_child(lab)
 	lab.audio.muted = true
@@ -172,7 +171,16 @@ func _ready() -> void:
 	var r := lab.campaign
 	check(ui.arrival.visible and ui.arrival.funds==r.p.funds,"initial arrival")
 	check(ui.ship.get_script()==f.hero.get_script() and ui.ship.showroom,"dock uses the detailed menu starfighter")
-	check(ui.ship.scale.x*46<126 and ui.ship.scale.y*32<126,"dock model fits the inner dial")
+	var mooring := ui.PortFX.CENTER+Vector2(0,8)
+	var span := ui.ship.scale*Vector2(46,46)
+	check(mooring.x-span.x>ui.slot_rect(1).end.x and mooring.x+span.x<ui.slot_rect(2).position.x,"wing tips clear both pairs of mounts")
+	check(mooring.y-span.y>95 and mooring.y+span.y<445,"hull fits between the header and hold")
+	for i in 18:
+		var socket := ui.slot_rect(i)
+		for j in i: check(not socket.intersects(ui.slot_rect(j)),"mounts have independent hit targets")
+		for count_: int in [4,5,6]:
+			for col in count_:
+				check(not socket.intersects(ui.offer_rect(col,count_)),"working across the supply rail must not trigger refits")
 	ui.arrival.finish()
 	await snap("open")
 	var statement := Run.new()
@@ -203,6 +211,7 @@ func _ready() -> void:
 			statement.wave = 15
 			check(not ui.unavailable(n).is_empty(),"no future orders at the final dock")
 			statement.wave = 0
+		elif n==28: check(ui.unavailable(n).is_empty(),"a second legacy order can still be used")
 		else: check(not ui.unavailable(n).is_empty(),"spent protocol %d"%n)
 		statement.rolls = 0
 		statement.uses.clear()
@@ -222,20 +231,20 @@ func _ready() -> void:
 		chs += d.brief+d.normal+d.elite+EffectText.rule_text(d)+EffectText.limits(d)
 		var glossary := EffectText.terms(d)
 		check(glossary.size()<=4,"module glossary rows %d"%id)
-		var change := EffectText.promotion(id)
-		check(change.is_empty()==d.get("instant",false),"promotion summary %d"%id)
-		# The limit sits on the standard row and the comparison on the elite row.
-		var deltas := change.split("·",false)
-		var named: Array = ui.UPGRADE_STATS.get(id,[])
-		var fits := deltas.size()<=3 and (not named.size() or deltas.size()==named.size())
-		for row: String in deltas:
-			if EffectText.text_width(row.strip_edges(),21)>(216 if named.size() else 337): fits = false
-		check(fits and EffectText.text_width(change,21)<=532 and EffectText.text_width(EffectText.limits(d),21)<=352,"dock rows and handbook widths %d %s"%[id,change])
+		check(EffectText.text_width(EffectText.limits(d),21)<=352,"dock limit fits %d"%id)
+		if id==28:
+			check(d.tier==4 and d.instant and "普通插件" in d.normal and "货舱" in d.normal,"Recast is an instant ordinary-model purchase")
+		elif id==42:
+			check("两件" in d.normal and "全部" in d.elite,"Second Look grants multiple claims")
+		elif id==59:
+			check("直接随机" in d.normal and "两件" in d.elite,"Cradle explicitly distinguishes random and choice")
+		else:
+			check(digits.sub(d.normal,"#",true)==digits.sub(d.elite,"#",true),"both ranks use the complete effect %d"%id)
 		check(EffectText.effect_lines(EffectText.rule_text(d),680,22).size()<=3,"limitations fit %d"%id)
 		check(EffectText.effect_lines(d.story,675,19).size()<=2,"logbook text fits %d"%id)
 		check(not d.normal.is_empty() and not d.elite.is_empty(),"effect and upgrade %d"%id)
 		check(not d.brief.is_empty() and d.brief!=d.normal and d.brief!=d.elite,"separate shelf copy %d"%id)
-		check(d.has("target")==("叠层" in d.brief or "成长" in d.brief),"stacking summary %d"%id)
+		check((d.has("target") or id==125)==("叠层" in d.brief or "成长" in d.brief),"stacking summary %d"%id)
 		for width: int in [156,193,248]:
 			var face := EffectText.face_lines(id,width)
 			var ok: bool = face.font>=19 and face.lines.size()<=2
@@ -248,17 +257,20 @@ func _ready() -> void:
 		check(EffectText.text_width(EffectText.limits(d),16)<=166,"limit number %d"%id)
 		for elite: bool in [false,true]:
 			check(ui.effect_text(0,383,354,d,elite,19,true)-36+ui.FONT.get_descent(19)<493-ui.FONT.get_ascent(18),"inspector %d"%id)
-			check(ui.effect_text(0,577,352,d,elite,18,true)-35+ui.FONT.get_descent(18)<686-ui.FONT.get_ascent(17),"compare %d"%id)
+			check(ui.effect_text(0,579,354,d,elite,19,true)-36+ui.FONT.get_descent(19)<682-ui.FONT.get_ascent(17),"compare %d"%id)
 			var body: String = d.elite if elite else d.normal
 			check(EffectText.effect_lines(body,680,23).size()<=3 and EffectText.effect_lines(body,815,22).size()<=3,"handbook and inventory %d"%id)
 			check(ui.effect_text(0,0,970,d,elite,23,true)<=200,"archive %d"%id)
-		for cols in range(2,6):
-			var sz := ui.choice_size(cols)
-			var rows := EffectText.effect_lines(d.normal,1320.0/cols-58,sz).size()
-			var baseline := ui.choice_baseline(sz)+ui.choice_pad(rows,sz)
-			check(baseline-ui.FONT.get_ascent(sz)>=ui.CHOICE_BADGE_Y+ui.CHOICE_BADGE_SIZE+20,"badge gap")
-			var end := ui.effect_text(0,baseline,1320.0/cols-58,d,false,sz,true)
-			check(end-sz-17+ui.FONT.get_descent(sz)<=684,"choice %d columns %d"%[id,cols])
+		for cols in range(1,6):
+			var span_x := ui.choice_hit(0,cols).size.x-2*ui.choice_inset(cols)
+			for english: bool in [false,true]:
+				Lab.L.english = english
+				var sz := ui.choice_size(cols,d)
+				var baseline := ui.choice_baseline(sz)
+				check(baseline-ui.FONT.get_ascent(sz)>=ui.CHOICE_BADGE_Y+ui.CHOICE_BADGE_SIZE+20,"badge gap")
+				var end := ui.effect_text(0,baseline,span_x,d,false,sz,true)
+				check(end-sz-17+ui.FONT.get_descent(sz)<=684,"choice %d columns %d EN %s"%[id,cols,english])
+			Lab.L.english = false
 	for term: String in EffectText.TERMS:
 		check(EffectText.text_width(term,19)<99 and EffectText.text_width(EffectText.TERMS[term],19)<=580,"module glossary fits "+term)
 	for t in 18:
@@ -269,8 +281,8 @@ func _ready() -> void:
 		var text := ui.Effects.describe(demo,t)
 		chs += text[0]+text[1]
 		check("{" not in text[0]+text[1] and not text[0].is_empty() and bool(Run.P.SECOND[t])==(not text[1].is_empty()),"effect tiers %d"%t)
-		if t==0: check("44.5%" in text[0] and "304.1%" in text[0] and "5 秒" in text[0] and "停火 3 秒" in text[1] and "2.5 点" in text[1],"heat tiers")
-		if t==3: check("21.12" in text[0] and "27.46" in text[1],"etch tiers")
+		if t==0: check("42%" in text[0] and "240%" in text[0] and "5 秒" in text[0] and "停火 3 秒" in text[1] and "2.5 点" in text[1],"heat tiers")
+		if t==3: check("13.2" in text[0] and "17.16" in text[1],"etch tiers")
 		if t==16: check("4 层" in text[0],"share gift")
 	for ch in chs:
 		if ch.strip_edges()!="" and not ui.FONT.has_char(ch.unicode_at(0)) and ch not in missing: missing += ch
@@ -283,28 +295,26 @@ func _ready() -> void:
 	# This interaction specifically exercises a draggable module.
 	r.replace_offer(0,1)
 	if DisplayServer.get_name()=="headless":
-		ui.zones = [[Rect2(365,178,264,284),"offer 0"],[Rect2(641,178,264,284),"offer 1"]]
-	for pt: Vector2 in [Vector2(750,430),Vector2(500,430)]:
+		ui.zones = [[ui.offer_rect(0,4),"offer 0"],[ui.offer_rect(1,4),"offer 1"]]
+	for pt: Vector2 in [ui.offer_rect(1,4).get_center(),ui.offer_rect(0,4).get_center()]:
 		mouse(ui,pt,true)
 		mouse(ui,pt,false)
 	check(r.p.funds==4 and r.at(8)==0 and ui.armed_id==r.offers[0],"preview only")
 	await snap("preview")
-	mouse(ui,Vector2(500,250),true)
-	mouse(ui,Vector2(500,250),false)
+	mouse(ui,ui.offer_center(0,4),true)
+	mouse(ui,ui.offer_center(0,4),false)
 	if r.pending.size(): ui.execute("choice 0")
 	check(r.at(8)>0 and r.offers[0]==0,"second click buys")
 	ui.execute("slot 8")
 	ui.execute("slot 0")
 	check(r.at(8)>0 and not r.at(0),"slot clicks never move items")
-	# A cargo-recommended model can be the first roll. Still exercise
-	# dragging into the ship rather than dropping it back onto cargo 8.
-	var dest := (2*int(Run.DATA[r.at(8)].part))%8
+	var dest := 0
 	if DisplayServer.get_name()=="headless":
-		ui.zones = [[Rect2(365,867,102,104),"slot 8"],[Rect2(365+(dest>>1)%2*705,562+(dest>>2)*148,189,96),"slot %d"%dest]]
-	var target := Vector2(400+((dest>>1)%2)*705,600+(dest>>2)*148)
-	drag(ui,Vector2(400,900),Vector2(10,10))
+		ui.zones = [[ui.slot_rect(8),"slot 8"],[ui.slot_rect(dest),"slot %d"%dest]]
+	var target := ui.slot_rect(dest).get_center()
+	drag(ui,ui.slot_rect(8).get_center(),Vector2(10,10))
 	check(r.at(8)>0,"cancel drag")
-	drag(ui,Vector2(400,900),target)
+	drag(ui,ui.slot_rect(8).get_center(),target)
 	check(r.space()==8 and r.at(dest)>0,"drag equip")
 	await snap("partial")
 	ui.execute("offer 1")
@@ -328,9 +338,12 @@ func _ready() -> void:
 	# A merge can finish in a fitted slot even if the other card is in cargo.
 	ui.r = Run.new()
 	ui.drag_from = 17
-	for n: int in ui.POSITIONAL:
+	for n in range(1,Run.DATA.size()):
 		ui.r.slots[17] = ui.r.card(n)
-		check(ui.placement()==Run.DATA[n].part and Run.PART[ui.placement()] in Run.DATA[n].normal,"placement advice for "+Run.DATA[n].name)
+		if n in Run.EFFECT_SLOT:
+			check(ui.placement()==Run.EFFECT_SLOT[n] and Run.DATA[n].normal.begins_with("装在"+Run.PART[ui.placement()]+"位"),"placement advice for "+Run.DATA[n].name)
+		else:
+			check(ui.placement()==-1 and not Run.DATA[n].normal.begins_with("装在"),"no implied fitting restriction for "+Run.DATA[n].name)
 	ui.drag_from = -1
 	ui.r = r
 	r.replace_offer(0,1)
@@ -340,14 +353,28 @@ func _ready() -> void:
 	ui.execute("offer 0")
 	check(ui.delivery_slot()==0 and ui.placement()==-1,"unrestricted triple shows merge destination only")
 	ui.execute("offer 0")
-	check(r.triples==1 and ui.lights.promoted==ui.slot_rect(0) and ui.lights.reveal==0,"mark the precise merged slot")
+	check(r.triples==1 and ui.promotion_slot==0 and ui.lights.promoted==ui.slot_rect(0) and ui.lights.reveal==0,"mark the precise merged slot")
 	check(not r.pending.is_empty() and r.slots[0].elite,"show discovery before the new elite")
 	ui.lights.hide()
 	ui.lights._process(1.5)
 	check(ui.lights.reveal==0,"do not play the reveal behind discovery")
 	if r.pending.size():
 		var chosen: int = r.pending.front().choices[0]
-		ui.execute("choice 0")
+		var key := InputEventKey.new()
+		key.pressed = true
+		ui.pointer = Vector2.ZERO
+		key.keycode = KEY_ENTER
+		ui.handle(key)
+		check(ui.keyboard_choice==-1 and r.pending.size()==1,"an unprimed Enter never claims a reward")
+		key.keycode = KEY_LEFT
+		ui.handle(key)
+		check(ui.keyboard_choice==2 and r.pending.size()==1,"left previews the last item without submitting")
+		key.keycode = KEY_RIGHT
+		ui.handle(key)
+		check(ui.keyboard_choice==0 and r.pending.size()==1,"right wraps across the recovery bay")
+		key.keycode = KEY_ENTER
+		ui.handle(key)
+		check(ui.keyboard_choice==-1 and not r.pending.size(),"confirm once and release the keyboard selector")
 		check(r.at(8)==chosen and ui.lights.delivered==ui.slot_rect(8) and ui.lights.delivery_time==0,"trace the claimed item separately from the merged slot")
 		check(r.note.is_empty(),"merge and claim use slot glints, no persistent banner")
 		check(ui.berth(7)=="核心 2" and ui.berth(17)=="货舱 10","end positions use their physical labels")
@@ -384,7 +411,7 @@ func _ready() -> void:
 	var summary := ui.faction_summary(2)
 	check(r.p.layers[2]==123 and not r.p.active(2),"preview preserves inactive state")
 	r.p.layers[2] = 0
-	check(summary!=ui.faction_summary(2) and "135.3%" in summary[0],"inactive preview uses actual layers")
+	check(summary!=ui.faction_summary(2) and "121.5%" in summary[0],"inactive preview uses actual layers")
 	r.p.layers[2] = 123
 	await snap("inactive")
 	r.p.layers[2] = old
@@ -425,10 +452,10 @@ func _ready() -> void:
 	check(r.p.layers[4]==0,"ordinary drifts do not count")
 	lab.ship.perfect_turn = true
 	lab.fx.drift(false)
-	check(r.p.layers[4]==1 and r.p.layers[9]==0 and r.p.layers[11]==0,"one recipient per stacker")
+	check(r.p.layers[4]==2 and r.p.layers[9]==0 and r.p.layers[11]==0,"one recipient per stacker")
 	check(not r.p.active(4) and r.p.trail==10 and lab.fx.gains.size()==1,"stored layers do not activate stats")
 	for i in 3: lab.fx.drift(false)
-	check(lab.fx.gains[4].amount==3,"same tick gains merge")
+	check(lab.fx.gains[4].amount==6,"same tick gains merge")
 	lab.restart()
 	check(r.p.layers[4]==0 and lab.fx.gains.is_empty(),"no stale gain after restart")
 	r.p.layers[4] = 998
@@ -463,7 +490,7 @@ func _ready() -> void:
 		for elite: bool in [false,true]:
 			var run := Run.new()
 			run.enter()
-			var slot := 2*Run.DATA[n].part as int
+			var slot := 8 if Run.DATA[n].cargo else 2*int(Run.EFFECT_SLOT.get(n,n%4))
 			run.slots[slot] = run.card(n,elite)
 			run.rebuild()
 			check(run.has(n),"owner %d"%n)
