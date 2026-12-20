@@ -75,4 +75,41 @@ func closest(p: Vector2) -> Vector2:
 	return a+dir*radius()
 
 func overlaps(p: Vector2, hit_radius: float) -> bool:
-	return active() and not spent and not expired() and closest(p).distance_squared_to(p)<pow(width+hit_radius,2)
+	return active() and not spent and not expired() and not sheltered(p,hit_radius)
+
+# The HUD and pilot guide can use the exact same clearance as the eventual
+# contact without treating the windup itself as an active attack.
+func sheltered(p: Vector2, hit_radius: float) -> bool:
+	return closest(p).distance_squared_to(p)>=pow(width+hit_radius,2)
+
+func _limit(direction: Vector2, bounds: Vector2) -> float:
+	var extent := INF
+	for i in 2:
+		if absf(direction[i])>0.001:
+			extent = minf(extent,(bounds[i]-signf(direction[i])*a[i])/absf(direction[i]))
+	return maxf(0,extent)
+
+func refuge(p: Vector2, half: Vector2, hit_radius: float) -> Vector2:
+	var bounds := half-Vector2.ONE*(hit_radius+12.0)
+	match shape:
+		Shape.LANE:
+			# Stay on the centre line even if its perpendicular foot is off-map.
+			var v := b.orthogonal()
+			var along := (p-a).dot(v)
+			if along<0: v = -v
+			return a+v*minf(absf(along),_limit(v,bounds))
+		Shape.BAND:
+			# On a tall or wide arena the radial target can be off screen.
+			# Follow the ring to its intersection with the inset arena edge.
+			var goal := (Vector2.RIGHT if a==p else a.direction_to(p))*reach
+			for i in 2:
+				if absf(a[i]+goal[i])<=bounds[i]: continue
+				goal[i] = signf(a[i]+goal[i])*bounds[i]-a[i]
+				var chord := sqrt(maxf(0.0,reach*reach-goal[i]*goal[i]))
+				goal[1-i] = -chord if goal[1-i]<0 else chord
+			return a+goal
+		Shape.SHELTERS:
+			return a if p.distance_squared_to(a)<=p.distance_squared_to(b) else b
+		Shape.SHUTTER:
+			return a+b*minf(_limit(b,bounds),maxf(a.distance_to(p),1.6*hit_radius/maxf(0.01,sin(breach))))
+	return a

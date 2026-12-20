@@ -84,7 +84,7 @@ func wake(points: Array[Vector2], p: Vector2, width: float, tint: Color, rim: Co
 		var h := normals[i]*0.048
 		strip(curve_points[i]-h,curve_points[i]+h,Color(rim,peak[i]*0.78),Color(tint,peak[i]*0.42),i==0)
 
-func newcomers(d: Variant, b: Flight, weight: float, p: Vector2, scale_: float, flash: float) -> void:
+func newcomers(d: Variant, b: Flight, weight: float, p: Vector2, scale_: float, flash: float, charge: float, accent: float) -> void:
 	if b is Crab:
 		var a := b as Crab
 		for u in a.jaws:
@@ -99,7 +99,7 @@ func newcomers(d: Variant, b: Flight, weight: float, p: Vector2, scale_: float, 
 			pincer(0.45+a.grip*0.52,u.flash/6.0)
 			stamp()
 		stamp(p,a.orientation,scale_)
-		crab(a.grip,a.exhaust,flash,a.jaws.is_empty())
+		crab(lerpf(a.grip,0.95,charge),maxf(a.exhaust,charge+0.21*accent),flash,a.jaws.is_empty())
 	elif b is Lyre:
 		var r := b as Lyre
 		for peg in r.pegs:
@@ -114,7 +114,7 @@ func newcomers(d: Variant, b: Flight, weight: float, p: Vector2, scale_: float, 
 			lamp(q,10+peg.flash,ink)
 			recall(q,42,r.length-r.skill_tick)
 		stamp(p,0.069*sin(t*2.14),scale_)
-		lyre(r.pluck,r.tonic,flash)
+		lyre(maxf(r.pluck,0.84*accent),r.tonic+PI*charge,flash)
 	elif b is Moth:
 		var y := b as Moth
 		if y.action=="swap" and y.trails.size()>1:
@@ -128,7 +128,7 @@ func newcomers(d: Variant, b: Flight, weight: float, p: Vector2, scale_: float, 
 			sigil(q,89,ICE if y.twin.vulnerable else IRIS,t)
 			recall(q,104,y.length-y.skill_tick)
 		stamp(p,y.orientation-PI/2,scale_)
-		moth(y.fold,y.flicker,flash,false)
+		moth(lerpf(y.fold,0.92,charge),maxf(y.flicker,0.56*accent),flash,false)
 
 # Jaws are real, independently destructible targets. All linkages are
 # recessed steel so they cannot be mistaken for the hot rail projected

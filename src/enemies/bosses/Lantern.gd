@@ -34,7 +34,7 @@ func phase_attack(d: Variant, pilot: Vector2) -> void:
 	var zone_radius := pilot.length()
 	zone_radius += -310 if zone_radius>620 else 270
 	zone_radius = clampf(zone_radius,310.0,arena.length()*0.79)
-	forecast(d,"深海潮压","停留在青色环带内",Zone.Shape.BAND,Z,X,zone_radius,53,1.75)
+	forecast(d,"深海潮压","停留在青色环带内",Zone.Shape.BAND,Z,X,zone_radius,1.75)
 	phase_field.breach = 133
 
 func next_skill(d: Variant) -> void:
@@ -125,7 +125,7 @@ func execute(d: Variant, _ship: Model) -> void:
 							var v := Vector2.from_angle(i*TAU/9+time*0.009)
 							d.round_at(u.p+v*67,v,430,d.Path.ARC,0.009*turn)
 					else: fan(d,u.p,dir,3,0.29,448)
-				d.cue_at("launch",core.p)
+				if t>0: d.cue_at("lantern_jet",core.p)
 		"tide":
 			if t in [12,63,137]:
 				for side: int in [-1,1]:
@@ -156,5 +156,4 @@ func destroyed(d: Variant, u: Unit) -> void:
 	counter += 1
 	var recoil := 0.065 if u.k=="shade" else 0.032
 	receive(d,core,d.adjusted(core,ceili(part_basis*recoil)))
-	signal_fx(d,"sever",u.p,axis(u.p,core.p))
-	if counter>=2: interrupt(d,106,u.p)
+	sever_part(d,u,axis(u.p,core.p),106 if counter>=2 else 0)

@@ -83,7 +83,8 @@ func approach_ring(progress: float) -> void:
 
 func observe(_d: Variant, _ship: Model) -> void:
 	if forming and transition>0:
-		approach_ring((69.0-transition)/68.0)
+		var duration := transition_ticks()
+		approach_ring((duration+1.0-transition)/duration)
 		update_spine()
 
 func hint() -> String:
@@ -151,7 +152,7 @@ func phase_attack(d: Variant, pilot: Vector2) -> void:
 	var distance := maxf(415,pilot.length())
 	var v := axis(Z,pilot).rotated(turn*minf(0.81,475.0/distance))
 	var center := inside(v*distance,reach+12)
-	forecast(d,"逆鳞焚天","进入青色鳞甲，断脊可扩大安全区",Zone.Shape.SHELTERS,center,-center,reach,49,1.85)
+	forecast(d,"逆鳞焚天","进入青色鳞甲，断脊可扩大安全区",Zone.Shape.SHELTERS,center,-center,reach,1.85)
 
 func next_skill(d: Variant) -> void:
 	gate.clear()
@@ -291,9 +292,8 @@ func destroyed(d: Variant, u: Unit) -> void:
 	gap = u.joint&~1
 	wound += 1
 	super.receive(d,core,d.adjusted(core,ceili(part_basis*0.031)))
-	signal_fx(d,"sever",u.p,u.face)
 	if transition==0: core.exposed = maxi(core.exposed,57)
-	if wound in [2,4]: interrupt(d,74,u.p)
+	sever_part(d,u,u.face,74 if wound in [2,4] else 0)
 
 func collide(_d: Variant, _ship: Model) -> void:
 	if gate.size()==2 and (gate[0].spent or gate[1].spent):

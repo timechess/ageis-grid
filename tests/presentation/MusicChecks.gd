@@ -18,6 +18,151 @@ func key(code: Key) -> void:
 	event.pressed = true
 	lab._input(event)
 
+func clock_sections() -> void:
+	var fixture := preload("res://tests/fixtures/BuildFixture.gd")
+	var music := lab.audio.music
+	var bus := AudioServer.get_bus_index("Effects")
+	fixture.launch(lab,fixture.KEYS.find("O"),1,0)
+	lab.flow.gate.finish()
+	lab.sector.intro = 0
+	# A boss can appear on any rank. The formation picks the arrangement.
+	check(lab.stage_id==4 and lab.music_cue()==Cue.ARBITER,"clock by formation")
+	var previous: AudioStream
+	for phase in range(1,4):
+		var boss := lab.sector.boss
+		if phase>1: boss.change_phase(lab.sector)
+		lab.audio.duck_until = Time.get_ticks_usec()+480000
+		lab._process(0.06)
+		var group := music.active.stream as AudioStreamSynchronized
+		check(music.section==phase and group!=previous and group.stream_count==4,"new four-part section")
+		var length := group.get_sync_stream(0).get_length()
+		var offset: float = [0,128,192][phase-1]/60.0
+		for i in 4:
+			var stream := group.get_sync_stream(i) as AudioStreamOggVorbis
+			check(stream.loop and length-offset>34 and absf(stream.get_length()-length)<0.0001,"synchronous clock stems")
+			check(absf(stream.loop_offset-offset)<0.0001,"one-time pickup")
+			var playback := stream.instantiate_playback()
+			playback.start(length-0.025)
+			playback.mix_audio(1.0,8192)
+			check(playback.get_loop_count()==1 and absf(playback.get_playback_position()-offset)<0.32,"loop skips pickup")
+			playback.stop()
+		if phase>1:
+			check(music.duck_db==0 and lab.audio.foreground_db==16,"transition prioritizes score")
+			lab.set_halt(true)
+			lab._process(0.25)
+			check(music.active.stream_paused and lab.audio.foreground_db==0,"pause freezes the pickup and frees UI audio")
+			lab.set_halt(false)
+			lab._process(0.25)
+			check(not music.active.stream_paused and music.active.stream==group,"pickup resumes without restarting")
+			lab.audio.set_levels([100,0,50])
+			lab._process(0.25)
+			check(is_equal_approx(AudioServer.get_bus_volume_db(bus),linear_to_db(0.25)),"muted music keeps chosen effects volume")
+			lab.audio.set_levels([100,100,100])
+			boss.transition = 0
+		lab._process(1.0)
+		check(music.active.stream==group and lab.audio.foreground_db==3,"same arrangement in combat")
+		previous = group
+	lab.audio.toggle_music()
+	check(lab.audio.foreground_db==0 and music.section==0,"music off restores effects")
+	lab.audio.toggle_music()
+	lab.flow.title()
+	fixture.launch(lab,fixture.KEYS.find("K"),1,3)
+	lab._process(1.0)
+	check(music.section==1 and music.arrangement=="K" and music.current==Cue.SINGULARITY and lab.audio.foreground_db==3,"final kite uses its own score")
+	for i in 64:
+		var pos := i*0.147
+		var wait := Music.release_time("O",1,pos)
+		var point := (pos+wait-.010)*8/2.14255
+		check(wait>=0.08 and wait<0.35 and absf(point-roundf(point))<0.0001,"bounded musical release")
+
+func arrangements() -> void:
+	var fixture := preload("res://tests/fixtures/BuildFixture.gd")
+	var music := lab.audio.music
+	var previous: AudioStream
+	for key_: String in fixture.KEYS:
+		lab.flow.title()
+		fixture.launch(lab,fixture.KEYS.find(key_),1,0)
+		lab.flow.gate.finish()
+		lab.sector.intro = 0
+		var boss := lab.sector.boss
+		for phase in range(1,boss.thresholds.size()+2):
+			if phase>1: boss.change_phase(lab.sector)
+			lab._process(0.08)
+			var group := music.active.stream as AudioStreamSynchronized
+			check(group!=previous and music.section==phase and music.arrangement==key_,"distinct score "+key_+str(phase))
+			var offset := Music.Voyage.Stats.pickup(key_,phase)/60.0
+			var length := group.get_sync_stream(0).get_length()
+			for i in 4:
+				var stem := group.get_sync_stream(i) as AudioStreamOggVorbis
+				check(stem.resource_path.contains(Music.SCORES[key_]+"/"+str(phase)+"/"),"correct stage resource")
+				check(stem.loop and absf(stem.loop_offset-offset)<0.0001 and absf(stem.get_length()-length)<0.0001 and length-offset>34,"aligned loop")
+				var reader := stem.instantiate_playback()
+				reader.start(length-0.031)
+				reader.mix_audio(1.0,8192)
+				check(reader.get_loop_count()==1 and absf(reader.get_playback_position()-offset)<0.28,"skip pickup on repeat "+stem.resource_path)
+				reader.stop()
+			if phase>1:
+				check(lab.audio.foreground_db==16 and music.duck_db==0,"clear pickup "+key_)
+				var windup := Music.Voyage.Stats.pickup(key_,phase)
+				var total := windup+Music.Voyage.Stats.recovery(key_)
+				var start := Music.pickup_start(key_,phase,total,-0.003)
+				check(start==0.0 and Music.pickup_start(key_,phase,total,0.35)==0.080,
+					"bound delayed and oversized device buffers "+key_)
+				check(is_equal_approx(Music.pickup_start(key_,phase,total-30,-0.012),0.5)
+					and is_equal_approx(Music.pickup_start(key_,phase,0,0.035),windup/60.0),
+					"resume from the field clock or loop point "+key_)
+				var delayed := group.instantiate_playback()
+				delayed.start(start)
+				delayed.mix_audio(1.0,4096)
+				check(delayed.is_playing(),"delayed mixer can decode the opening "+key_)
+				delayed.stop()
+				check(music.rhythm_release>=0.08 and music.rhythm_release<music.fade_seconds,
+					"drums release before the pitched tail "+key_)
+				var prior := music.outgoing.stream as AudioStreamSynchronized
+				var harmony := prior.get_sync_stream_volume(0)
+				lab._process(music.rhythm_release)
+				check(music.outgoing.playing and prior.get_sync_stream_volume(2)< -50
+					and prior.get_sync_stream_volume(3)< -50 and prior.get_sync_stream_volume(0)==harmony,
+					"pitched parts continue while rhythm clears "+key_)
+				lab.audio.set_levels([100,0,65])
+				lab._process(0.05)
+				check(lab.audio.foreground_db==0,"no attenuation without music")
+				lab.audio.set_levels([100,100,100])
+				boss.transition = 0
+			lab._process(0.8)
+			check(music.active.stream==group and lab.audio.foreground_db==3,"enter loop without replacing it")
+			previous = group
+
+func scene_fades() -> void:
+	var music := lab.audio.music
+	music.stop()
+	music.update_mix(Cue.TITLE,1.0,false,false,false)
+	var title := music.active.stream
+	var gain := music.active.volume_linear
+	music.update_mix(Cue.ROUTE,Music.MENU_FADE/2,false,false,false)
+	var route := music.active.stream
+	var mid := music.active.volume_linear
+	check(music.outgoing.stream==title and is_equal_approx(mid,music.outgoing.volume_linear),
+		"menu overlap at half time")
+	check(is_equal_approx(2*mid*mid,gain*gain),"equal power at midpoint")
+	music.update_mix(Cue.TITLE,0.0,false,false,false)
+	check(music.active.stream==title and music.outgoing.stream==route and
+		is_equal_approx(music.active.volume_linear,mid) and is_equal_approx(music.outgoing.volume_linear,mid),
+		"reverse the crossfade without a restart or a jump")
+	music.update_mix(Cue.DOCK,0.01,false,false,false)
+	check(music.residuals.size()==1 and music.residuals[0].playing and music.residuals[0].bus=="Score",
+		"third scene releases both tails on the music bus")
+	music.update_mix(Cue.DOCK,Music.MENU_FADE,false,false,false)
+	check(music.residuals.is_empty() and not music.outgoing.stream and music.active.playing,
+		"tails return to silence")
+	music.update_mix(Cue.VECTOR,0.1,false,false,false)
+	music.update_mix(Cue.ARBITER,0.02,false,false,false,1,0,"K")
+	check(music.arrangement=="K" and music.section==1 and music.fade_seconds==Music.BOSS_FADE and
+		music.outgoing.playing and music.residuals.size()==1,"immediate boss entrance during departure")
+	music.stop()
+	check(music.residuals.is_empty() and not music.active.playing and not music.outgoing.playing,
+		"mute all tails")
+
 func _ready() -> void:
 	add_child(lab)
 	lab.audio.music_enabled = true
@@ -26,6 +171,13 @@ func _ready() -> void:
 	var music := lab.audio.music
 	var flow := lab.flow
 	check(lab.music_cue()==Cue.TITLE,"title")
+	flow.show_enemies()
+	check(lab.music_cue()==Cue.ROUTE,"bestiary plays the full theme")
+	flow.title()
+	flow.show_records()
+	check(lab.music_cue()==Cue.ROUTE,"records play the full theme")
+	flow.title()
+	check(lab.music_cue()==Cue.TITLE,"back from the archives to the title arrangement")
 	flow.book.open(false)
 	check(lab.music_cue()==Cue.TITLE,"codex")
 	flow.book.open(true)
@@ -61,7 +213,7 @@ func _ready() -> void:
 		check(group!=null and group.stream_count==4,"layer group")
 		if group==null: continue
 		if cue>0: check(music.outgoing.playing,"crossfade")
-		if cue>=Cue.ARBITER: check(music.fade>0.3,"boss entrance")
+		if cue>=Cue.ARBITER: check(music.fade>0 and music.fade<0.2,"gradual boss entrance")
 		if cue>=Cue.VECTOR:
 			music.grade = 3
 			music.update_mix(cue,1.0,false,false,false)
@@ -75,6 +227,7 @@ func _ready() -> void:
 		var length := group.get_sync_stream(0).get_length()
 		for i in 4:
 			var stream := group.get_sync_stream(i) as AudioStreamOggVorbis
+			check(stream.resource_path.contains("/"+Music.SONGS[cue]+"/"),"route layer "+str(cue))
 			check(stream.loop and length>55 and absf(stream.get_length()-length)<0.001,"loop length")
 			var playback := stream.instantiate_playback()
 			playback.start(length-0.025)
@@ -89,7 +242,7 @@ func _ready() -> void:
 			peak = maxf(peak,frame.length())
 		check(combined.is_playing() and peak>0.0001,"audible group after wrap "+Music.SONGS[cue])
 		combined.stop()
-		music.update_mix(cue,1.0,false,false,false)
+		music.update_mix(cue,Music.MENU_FADE,false,false,false)
 		check(music.outgoing.stream==null and music.active.playing,"complete fade")
 		music.update_mix(cue,1.0,true,false,false)
 		var lift := 4.5 if cue>=Cue.VECTOR else 3.0
@@ -117,6 +270,9 @@ func _ready() -> void:
 	lab.set_halt(false)
 	lab._process(1.0)
 	check(music.duck_db==0 and stream_before_pause==music.active.stream,"resume without restart")
+	scene_fades()
+	clock_sections()
+	arrangements()
 	music.stop()
 	await get_tree().create_timer(0.25).timeout
 	print("Music checks ",count," failures ",failures)

@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center">
-  <strong>Windows x64 · Linux x64 · Web</strong> · 单人 / 桌面端 2 至 4 人合作 · 简体中文 / English · 试玩版 0.9.0
+  <strong>Windows x64 · Linux x64 · Web</strong> · 单人 / 桌面端 2 至 4 人合作 · 简体中文 / English · 试玩版 0.9.1
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 
 [在 itch.io 玩单人版](https://timechess.itch.io/aegis-grid) · [查看已发布版本](https://github.com/timechess/ageis-grid/releases)
 
-本页介绍 **0.9.0 源码**。局域网联机从 0.9.0 开始支持。若 Releases 最新版本仍是 0.8.0，可以先[从源码运行](#从源码运行)。组队时请使用同一版本。
+**[0.9.1 更新日志](docs/releases/0.9.1.md)**　七位首领各有专属战曲，换相时可跟着节拍寻找安全区。战斗音效已重制，支持续玩 0.9.0 存档。组队时请使用同一版本。
 
 下载时在 **Assets** 中选择对应的 ZIP。使用键盘和鼠标，桌面版请完整解压。
 
@@ -137,7 +137,7 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 
 网页版使用浏览器站点存储，与桌面存档独立。Linux 设置了 XDG_DATA_HOME 时，使用该目录代替 ~/.local/share。
 
-尚无 0.9.0 存档时，按 0.8.0、0.7.1、0.7.0 的顺序尝试读取航程、通关记录和遭遇图鉴。新进度另存，旧版文件保留。
+尚无 0.9.1 存档时，按 0.9.0、0.8.0、0.7.1、0.7.0 的顺序尝试读取航程、通关记录和遭遇图鉴。新进度另存，旧版文件保留。
 
 </details>
 
@@ -176,13 +176,13 @@ python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --player
 进入 **Actions → Game Release → Run workflow**，选择分支。默认读取工程版本，跑完测试后导出三端，检查 Web 包入口，分别在 Windows 和 Ubuntu 上启动桌面包，再将三个 ZIP 和 `SHA256SUMS.txt` 发布到 Releases。
 
 - 只想试构建时，取消勾选「发布到 GitHub Releases」，在本次运行的 **Artifacts** 下载产物。
-- 新版本可直接推送与工程版本匹配的标签，例如 `v0.9.0`。同一版本需要重新打包时，使用新标签，例如 `v0.9.0+1`。发布不会移动已有标签。
+- 新版本可直接推送与工程版本匹配的标签，例如 `v0.9.1`。同一版本需要重新打包时，使用新标签，例如 `v0.9.1+1`。发布不会移动已有标签。
 
 [工作流配置](.github/workflows/release.yml) · [版本与发包说明](docs/架构.md#发布-windows-试玩包)
 
 ## 配乐
 
-默认配乐 [Parallax](tools/score/README.md) 共七首。每首曲子的四条分轨随连击、超频和首领阶段实时混音。游戏已附音轨，修改编曲时可用随附的[曲谱](tools/score/charts.py)和[合成器](tools/score/synthesize.py)重新生成。
+全套配乐共 13 首，涵盖标题、图鉴与记录、休整、三段普通战和七位首领的战斗。游戏按连击和超频状态实时调整四条分轨，首领换相时切入下一段变奏。原曲由 Suno 生成，经过本地剪辑、分轨和混音后接入游戏。成品音轨已随项目提供。详见[飞行手册](docs/试玩说明.md)和[配乐控制脚本](src/audio/FlightMusic.gd)。
 
 ## 许可
 

@@ -393,7 +393,7 @@ func paint() -> void:
 		return
 	var t: float = (d.time-1.0+lab.fraction)/60.0
 	if d.boss:
-		portraits.draw(self,d,lab.fraction)
+		portraits.draw(self,d,lab.fraction,lab.steady)
 		portraits.flush()
 	for u in d.units:
 		if u.k in Sector.BOSSES or (d.boss and u.owner==d.boss.core): continue

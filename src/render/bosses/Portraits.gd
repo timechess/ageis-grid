@@ -27,7 +27,7 @@ func portrait(canvas: Node2D, id: String, clock: float) -> void:
 		"R": lyre(0.34,0.72,0.0)
 		"Y": moth(0.10,0.55,0.0,false)
 
-func draw(canvas: Node2D, d: Variant, weight := 1.0) -> void:
+func draw(canvas: Node2D, d: Variant, weight := 1.0, steady := false) -> void:
 	c = canvas
 	t = (d.time-1.0+weight)/60.0
 	var brain: Flight = d.boss
@@ -38,6 +38,18 @@ func draw(canvas: Node2D, d: Variant, weight := 1.0) -> void:
 	var lightness := brain.open
 	var size := enter*(1-0.048*a*a)
 	var p := core.at(weight)
+	# Wind up the actual silhouette with the same clock as the field, then
+	# release it over the recovery beat. Never change a gameplay hitbox.
+	var charge := 0.0
+	var accent := 0.0
+	if brain.transition>0 and not steady:
+		var duration := brain.transition_ticks()
+		var age := duration-brain.transition-1.0+weight
+		var wait := maxi(1,Flight.Stats.pickup(core.k,brain.phase))
+		var f := clampf(age/wait,0,1)
+		charge = smoothstep(0.02,0.89,f)*smoothstep(0,Flight.Stats.recovery(core.k),brain.transition)
+		accent = sin(PI*f*(6 if brain.phase==3 else 4))
+		accent *= accent*smoothstep(0,0.22,f)
 	halo(p,core.radius*3.6,Color(brain.color,0.28*enter))
 	if d.intro>0:
 		sigil(p,core.radius*(3.8-2.1*enter),Color(brain.color,0.65),t)
@@ -59,7 +71,7 @@ func draw(canvas: Node2D, d: Variant, weight := 1.0) -> void:
 						tri(tip,fin,fin+v*34,Color(ICE,0.34*f),Color(SEA,0.0),Color(BLUE,0.04*f))
 					last = q
 		stamp(p,k.orientation,size)
-		manta(lightness,k.wing,a,k.phase==2)
+		manta(lightness,lerpf(k.wing,0.94,charge),a,k.phase==2)
 	elif brain is Jelly:
 		var j := brain as Jelly
 		if j.deep:
@@ -73,7 +85,7 @@ func draw(canvas: Node2D, d: Variant, weight := 1.0) -> void:
 				stamp()
 			elif u.k=="pearl" and u.hp>0: pearl(u,weight)
 		stamp(p,sin(t*1.87)*0.14,size)
-		medusa(j.breath,j.pupil,a,false)
+		medusa(lerpf(j.breath,1.83,charge)-0.47*accent,j.pupil,a,false)
 	elif brain is Wyrm:
 		var w := brain as Wyrm
 		for i in range(w.joints.size()-1,-1,-1):
@@ -94,7 +106,7 @@ func draw(canvas: Node2D, d: Variant, weight := 1.0) -> void:
 			dragon_link(link,w.phase)
 			stamp()
 		stamp(p,w.orientation,size)
-		dragon_head(w.jaws,a,w.surge)
+		dragon_head(lerpf(w.jaws,1.0,charge),a,maxf(w.surge,charge*0.75))
 	elif brain is Clock:
 		var o := brain as Clock
 		for u: Unit in d.units:
@@ -118,14 +130,17 @@ func draw(canvas: Node2D, d: Variant, weight := 1.0) -> void:
 		# Deferred damage is still held by the towers. Only paid health
 		# loss can open the seams in the dial.
 		var breach := 1.0-smoothstep(0,0.10,core.hp/float(core.cap))
-		orrery(o.open+o.shutters*0.68,a,o.eclipse,o.hand_time,breach)
+		var lock := -1.0
+		if o.transition>0 and not steady:
+			lock = (o.transition_ticks()-o.transition-1.0+weight)/Clock.Stats.pickup("O",o.phase)
+		orrery(o.open+o.shutters*0.68,a,o.eclipse,o.hand_time,breach,lock,o.phase==3)
 		if o.sealed:
 			for i in range(o.toll,12):
 				var ang := -PI/2+TAU*i/12
 				arc(Z,core.radius+41,Color(IRIS,0.85),3.4,ang+0.04,ang+0.49)
 				star(dir(ang)*(core.radius+41),8+o.chime*0.55,IVORY,ang)
 	else:
-		newcomers(d,brain,weight,p,size,a)
+		newcomers(d,brain,weight,p,size,a,charge,accent)
 	stamp()
 	if brain.regalia.enabled:
 		var lit := brain.regalia.left>0
@@ -164,13 +179,6 @@ func draw(canvas: Node2D, d: Variant, weight := 1.0) -> void:
 		for i in 6:
 			var angle := t+i*TAU/6
 			arc(p,core.radius+35,Color(ICE,0.38+0.28*f),3+3*f,angle,angle+0.93*f)
-	if brain.transition:
-		var f := 1-brain.transition/68.0
-		for i in 8:
-			var ang := f+i*TAU/8
-			arc(p,core.radius+f*520,Color(brain.color,1-f),6-4*f,ang,ang+0.56)
-			star(p+dir(ang)*(core.radius+f*520),14*(1-f),brain.color,ang)
-		halo(p,160*(1-f)+35,Color(IVORY,0.64*(1-f)),6)
 
 # The leading edge is rigid. Glass vanes fold into the slipstream independently.
 func manta(load: float, wing: float, flash: float, twin: bool) -> void:
@@ -404,7 +412,7 @@ func dragon_head(open: float, flash: float, rush: float) -> void:
 	star(X*104,12+open*24,GOLD)
 
 # Independent orbit, escapement and meridian. The outer wings open at midnight.
-func orrery(open: float, flash: float, night: float, timepiece: float, breach:=0.0) -> void:
+func orrery(open: float, flash: float, night: float, timepiece: float, breach:=0.0, lock:=-1.0, midnight:=false) -> void:
 	var ivory := IVORY.lerp(WHITE,flash)
 	var metal := Color("bc7942").lerp(Color("93628f"),night)
 	var shade := Color("33293b").lerp(Color("2d1749"),night)
@@ -472,7 +480,11 @@ func orrery(open: float, flash: float, night: float, timepiece: float, breach:=0
 		var a := i*TAU/6-timepiece*5
 		arc(Z,hole+5,Color(FLARE,0.79),2.6,a,a+0.63)
 	for i in 2:
-		var v := dir(timepiece*(2 if i else 0.5)+i*1.8-1.2)
+		var angle: float = timepiece*(2 if i else 0.5)+i*1.8-1.2
+		if lock>=0:
+			var hold := smoothstep(0.0,0.16,lock)*(1-smoothstep(1.02,1.16,lock))
+			angle = lerp_angle(angle,clock_hand(midnight,minf(1,lock),1-i),hold)
+		var v := dir(angle)
 		var n := v.orthogonal()
 		plate(v*(121 if i else 96),n*(6+3*i),-v*21,-n*(6+3*i),metal,ivory)
 	lamp(Z,12+flash*4,light_ink)

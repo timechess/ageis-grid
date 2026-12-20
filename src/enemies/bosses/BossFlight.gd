@@ -50,6 +50,7 @@ var time := 0
 var trail: Array[Vector2] = []
 var breaks := 0
 var release := 0
+var release_cue := "cast"
 var open := 0.0
 var opening_speed := 0.13
 var orientation := 0.0
@@ -141,7 +142,9 @@ func choose(scores: Dictionary) -> String:
 			selected = move
 	return selected
 
-func cast(key: String, name_: String, counter: String, warning: int, total: int) -> void:
+# An empty contact leaves the release to the move's own individual strikes.
+func cast(key: String, name_: String, counter: String, warning: int, total: int, contact := "cast") -> void:
+	release_cue = contact
 	call = name_
 	advice = counter
 	action = key
@@ -155,6 +158,15 @@ func cast(key: String, name_: String, counter: String, warning: int, total: int)
 
 func signal_fx(d: Variant, key: String, p: Vector2, dir := X) -> void:
 	d.style.effect.emit(key,p,dir)
+
+func sever_part(d: Variant, u: Unit, dir: Vector2, stun_ticks := 0) -> void:
+	# A break and an interruption share a voice. Keep the fragments, but
+	# let the interruption (or the death of the core) own the contact.
+	if stun_ticks>0 or core.hp<=0:
+		d.style.visual.emit("sever",u.p,dir)
+		if stun_ticks>0: interrupt(d,stun_ticks,u.p)
+	else:
+		signal_fx(d,"sever",u.p,dir)
 
 const Stats := preload("res://src/enemies/EnemyStats.gd")
 func summon(d: Variant, key: String, p: Vector2, portion := 0.0) -> Unit:
@@ -211,10 +223,13 @@ func field_live() -> bool:
 func phase_attack(_d: Variant, _pilot: Vector2) -> void:
 	pass
 
-func forecast(d: Variant, label: String, message: String, shape: int, a: Vector2, b: Vector2, reach: float, delay: int, power: float) -> void:
+func transition_ticks() -> int:
+	return Stats.pickup(core.k,phase)+Stats.recovery(core.k)
+
+func forecast(d: Variant, label: String, message: String, shape: int, a: Vector2, b: Vector2, reach: float, power: float) -> void:
 	phase_call = label
 	phase_hint = message
-	phase_field = d.zone("phase_"+core.k,core,shape,a,b,0.0,delay,7)
+	phase_field = d.zone("phase_"+core.k,core,shape,a,b,0.0,Stats.pickup(core.k,phase),7)
 	phase_field.reach = reach
 	phase_field.hurt_scale = power
 	d.cue_at("invoke",core.p)
@@ -225,7 +240,7 @@ func change_phase(d: Variant) -> void:
 	last.clear()
 	stun = 0
 	deflect = 0
-	transition = 68
+	transition = transition_ticks()
 	action = ""
 	call = title()
 	sequence = 0
@@ -304,7 +319,7 @@ func step(d: Variant, ship: Model) -> void:
 	if skill_tick==windup:
 		issued += 1
 		release = 14
-		d.cue_at("cast",core.p)
+		if not release_cue.is_empty(): d.cue_at(release_cue,core.p)
 	execute(d,ship)
 	regalia.step(d,self,ship)
 

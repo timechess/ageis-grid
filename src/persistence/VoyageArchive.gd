@@ -22,7 +22,7 @@ func open(directory := "user://") -> void:
 	# These builds share the checkpoint schema and every card ID. Even a
 	# broken generation must not resurrect a run from an older version.
 	var source := version
-	var compatible := ["0.9.0","0.8.0","0.7.1","0.7.0"]
+	var compatible := ["0.9.1","0.9.0","0.8.0","0.7.1","0.7.0"]
 	if version in compatible:
 		for candidate: String in compatible.slice(compatible.find(version)):
 			var base := directory.path_join("voyage-"+candidate)

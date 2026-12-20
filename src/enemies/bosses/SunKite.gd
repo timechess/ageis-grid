@@ -33,7 +33,7 @@ func phase_attack(d: Variant, pilot: Vector2) -> void:
 	var normal := Vector2(0.47*turn,1).normalized()
 	var shift := -310.0 if pilot.dot(normal)>0 else 310.0
 	var center := inside(pilot+normal*shift,175)
-	forecast(d,"断光双翼","进入两翼之间的青色航道",Zone.Shape.LANE,center,normal,172,55,1.45)
+	forecast(d,"断光双翼","进入两翼之间的青色航道",Zone.Shape.LANE,center,normal,172,1.45)
 
 func next_skill(d: Variant) -> void:
 	# Once the pilot has demonstrated a wrap, the kite can cut across the

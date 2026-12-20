@@ -32,7 +32,7 @@ func hint() -> String:
 
 func phase_attack(d: Variant, pilot: Vector2) -> void:
 	var offset := 245 if pilot.y>=0 else -245
-	forecast(d,"炉渣漫溢","沿青色铸道避开炉渣",Zone.Shape.LANE,Vector2(0,offset),Vector2.DOWN,180,57,1.35)
+	forecast(d,"炉渣漫溢","沿青色铸道避开炉渣",Zone.Shape.LANE,Vector2(0,offset),Vector2.DOWN,180,1.35)
 
 func next_skill(d: Variant) -> void:
 	cleanup(d)
@@ -63,7 +63,7 @@ func next_skill(d: Variant) -> void:
 				z.visible_from = 33
 				z.hurt_scale = 1.31
 		"tamp":
-			cast("tamp","连环锻击","在落锤前变向，避开上一道熔坑",64,219)
+			cast("tamp","连环锻击","在落锤前变向，避开上一道熔坑",64,219,"")
 		"boil":
 			cast("boil","沸铁轮舞","迎向缺口，贴近排气口反击",61,255)
 			var z := ripple(d,core.p,aim.rotated(turn*0.47),61,89,0.81,1720)
@@ -95,10 +95,14 @@ func execute(d: Variant, _ship: Model) -> void:
 				var hit := predict(0.36+0.05*phase)
 				var z: Zone = d.zone("slag",core,Zone.Shape.DISK,hit,Z,132+phase*19,63,27)
 				z.hurt_scale = 1.24
-				d.cue_at("pin",hit)
+				d.cue_at("forge_lock",hit)
 			if f>=64 and (f-64)%42==0:
 				grip = 1
-				d.cue_at("cast",core.p)
+				# The hammer lands at the marked pool, away from the moving hull.
+				for zone: Zone in d.zones:
+					if zone.owner==core and zone.tag=="slag" and zone.age==zone.windup:
+						d.cue_at("forge_hit",zone.a)
+						break
 				fan(d,core.p,axis(core.p,focus),phase+2,0.31,421,0.004*turn)
 			slide(retreat,213)
 		"boil":
@@ -132,9 +136,8 @@ func part(_d: Variant, u: Unit, _ship: Model) -> void:
 func destroyed(d: Variant, u: Unit) -> void:
 	if u.k!="vise": return
 	fractured += 1
-	signal_fx(d,"sever",u.p,u.face)
 	core.exposed = maxi(core.exposed,68)
-	if fractured>=2: interrupt(d,102,u.p)
+	sever_part(d,u,u.face,102 if fractured>=2 else 0)
 
 func resistance(u: Unit, kind: int, side: Vector2, derived: bool) -> float:
 	var factor := super.resistance(u,kind,side,derived)

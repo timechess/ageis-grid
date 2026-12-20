@@ -3,6 +3,17 @@ extends RefCounted
 # Newest first. Each highlight has a single emblem.
 const ENTRIES := [
 	{
+		"version": "0.9.1",
+		"title": "配乐与音效",
+		"icons": [99,81,103,76],
+		"sections": [
+			"配乐随连击和超频变化",
+			"七位首领各有专属战曲",
+			"换相时跟随节拍躲入安全区",
+			"战斗音效重制，天琴改用拨弦声",
+		]
+	},
+	{
 		"version": "0.9.0",
 		"title": "协同航程",
 		"icons": [52,22,64,125],

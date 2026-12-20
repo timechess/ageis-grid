@@ -4,6 +4,8 @@ const GRADES := ["D","C","B","A","S","SS","SSS"]
 const NAMES := ["起飞","流畅","果敢","王牌","星芒","超新星","奇点"]
 const LIMITS := [0,80,180,320,510,760,1040]
 signal effect(kind: String, at: Vector2, axis: Vector2)
+# A boss can pair an existing visual with a separate positional sound.
+signal visual(kind: String, at: Vector2, axis: Vector2)
 var now := 0
 var points := 0
 var scoring := true

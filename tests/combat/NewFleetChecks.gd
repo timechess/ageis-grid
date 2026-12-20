@@ -166,7 +166,55 @@ func crossfire() -> void:
 	check(b.transition>0 and b.core.hp==hp and other.hp<other.cap,"phase shield protects only the boss")
 	trail.free()
 
+func passages() -> void:
+	# The recorded phrase lengths drift by up to one tick from the global
+	# tempo. Check the actual exported pickup and tail on the simulation clock.
+	var markers := {"K":[134,34],"J":[144,36],"D":[129,193,32],"O":[128,192,32],
+		"A":[148,222,37],"R":[131,196,33],"Y":[126,190,32]}
+	for key: String in V.Stats.BOSSES:
+		for phase in range(2,V.Stats.PHASES[key].size()+2):
+			boot(key,4)
+			d.craft = s
+			# At this distance the tide's radial centreline passes beyond
+			# the top edge. Its steering guide must pick the visible arc.
+			if key=="J": s.pos = Vector2(0,610)
+			b.phase = phase-1
+			b.change_phase(d)
+			var z: S.Zone = b.phase_field
+			var ticks: int = markers[key][phase-2]
+			var recovery: int = markers[key][-1]
+			var label := key+str(phase)
+			check(z.windup==ticks and b.transition==ticks+recovery and z.duration==7,"beat length "+label)
+			var fixed := [z.a,z.b,z.reach,z.breach]
+			for fraction: Vector2 in [Vector2.ZERO,Vector2(0,0.93),Vector2(0,-0.94),Vector2(-0.81,0.78),Vector2(0.94,-0.91),Vector2(-0.94,-0.92),Vector2(0.74,0.33)]:
+				var point := z.refuge(fraction*d.half_size,d.half_size,d.HIT_RADIUS)
+				check(d.inside_arena(point,-d.HIT_RADIUS+0.1) and z.sheltered(point,d.HIT_RADIUS),"flight guide reaches a real refuge "+label)
+			var shelter := z.a
+			match z.shape:
+				S.Zone.Shape.BAND: shelter += Vector2.RIGHT*z.reach
+				S.Zone.Shape.SHUTTER: shelter += z.b*449
+			var early := false
+			var active := 0
+			var moved := false
+			var unsafe := false
+			var start := -1
+			for i in range(1,ticks+recovery+1):
+				s.pos = Vector2(479,-230) if i<ticks/2.0 else shelter
+				fly(1)
+				if z.active():
+					if start<0: start = i
+					early = early or i<ticks
+					active += 1
+					unsafe = unsafe or z.overlaps(shelter,d.HIT_RADIUS)
+				if [z.a,z.b,z.reach,z.breach]!=fixed: moved = true
+			check(not moved and not unsafe,"shelter stays fixed and safe "+label)
+			check(not early and start==ticks and active==7,"seven contact ticks on the downbeat "+label)
+			check(not b.transition and not b.phase_field and not b.skill_tick and not b.core.guard,"full recovery "+label)
+			fly(1)
+			check(b.skill_tick==1,"immediate return to skills "+label)
+
 func _ready() -> void:
+	passages()
 	brackets()
 	breakers()
 	wing()

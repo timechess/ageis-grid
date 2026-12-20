@@ -14,16 +14,23 @@ var motors: Array[AudioStreamPlayer] = []
 var gun_variant := 0
 var impact_variant := 0
 var last_hit := -100000
+var last_weak := -300000
+var last_gun := -300000
+var burst_count := 0
+var warning_until := 0
 var boss := ""
+var clock_arrangement := true
+var effects_db := 0.0
+var foreground_db := 0.0
 var deadlines := {}
 # Reserve channels so a UI click, volley or stack burst cannot steal a tell.
 # channel, dB, minimum interval (ms), music duck (ms)
 const SIGNALS := {
 	"phase":[14,-10,200,480],"stagger":[15,-10,220,285],"collapse":[14,-8,500,740],
 	"crack":[16,-15,95,0],"sever":[15,-13,110,120],"graze":[17,-17,120,0],
-	"slipgate":[17,-13,100,85],"clock":[15,-12,350,260],"bloom":[16,-15,250,0],
+	"slipgate":[17,-14,120,0],"clock":[15,-14,350,180],"bloom":[16,-16,250,0],
 	"fit":[18,-17,60,0],"cursor":[18,-24,75,0],"buy":[18,-17,50,0],
-	"upgrade":[19,-14,100,90],"gain":[20,-23,580,0],"ping":[20,-17,125,0],
+	"upgrade":[19,-14,100,90],"gain":[20,-22,580,0],"ping":[20,-19,165,0],
 	"storm":[16,-13,375,220],
 	# Separate the chart, its mechanisms and the small adjustment key.
 	# None of these can cut off an incoming attack or a phase warning.
@@ -33,7 +40,18 @@ const SIGNALS := {
 	"ui_discovery":[19,-13,160,95],"ui_chart":[19,-14,220,90],"ui_launch":[19,-14,210,0],
 }
 const ALERTS := ["warn","pin","launch","invoke","cast","tick"]
-const ALERT_DB := [-10,-8,-13,-11,-11,-12]
+const ALERT_DB := [-9,-9,-14,-7.5,-8.5,-12]
+const STRIKE_DB := {
+	"pluck_e3":-7.0,"pluck_g3":-7.5,"pluck_b3":-8.5,"pluck_e4":-9.0,
+	"pluck_g4":-10.0,"pluck_b4":-11.5,"pluck_in":-8.5,"pluck_out":-8.5,
+	"damp_e3":-7.0,"damp_g3":-7.5,"damp_b3":-8.5,"damp_e4":-9.0,
+	"lyre_touch":-13.5,"lyre_snap":-11.0,"mirror_wake":-12.5,
+	"forge_lock":-9.0,"forge_hit":-9.5,"lantern_jet":-12.0,
+}
+# Three decaying strings can overlap three additional rails at wave 15.
+const STRIKE_VOICES := 6
+var strike_index := 0
+const VOLLEY_MS := {"warn":94,"pin":96,"laser":118,"launch":68}
 # Four groups of three. Every third note resolves higher, ending an octave
 # above the first. Keep even the lowest note inside the 250 ms beat.
 const TOLLS := [-3,0,4,-1,2,6,0,4,7,2,7,9]
@@ -51,7 +69,11 @@ func set_levels(levels: Array) -> void:
 		var bus := AudioServer.get_bus_index(BUSES[i])
 		var gain := float(levels[i])/100
 		AudioServer.set_bus_mute(bus,gain==0)
-		AudioServer.set_bus_volume_db(bus,linear_to_db(maxf(0.0001,gain*gain)))
+		var level := linear_to_db(maxf(0.0001,gain*gain))
+		if BUSES[i]=="Effects":
+			effects_db = level
+			level -= foreground_db
+		AudioServer.set_bus_volume_db(bus,level)
 
 func _ready() -> void:
 	for bus: String in BUSES:
@@ -64,42 +86,26 @@ func _ready() -> void:
 	variation.seed = 708
 	cues["boost"] = _ignition(true)
 	cues["reverse"] = _ignition(false)
-	for row: Array in [["gate",740,1110,0.24,0.035],
-			["vent",480,175,0.21,0.16],
-			["hot",260,105,0.19,0.12],["reset",440,715,0.14,0.01],
-			["dock",392,784,0.54,0.025],["warn",330,760,0.27,0.01],
-			["launch",240,94,0.24,0.36],
-			["shield",560,185,0.22,0.08],["armor",132,43,0.32,0.48],
-			["ready",660,1320,0.34,0.01],["pulse",98,490,0.52,0.18],
-			["cool",480,110,0.47,0.06],["loss",185,46,0.74,0.32],
-			["win",330,990,0.62,0.15]]:
-		cues[row[0]] = _clip(row[1],row[2],row[3],row[4])
-	cues["purge"] = _pair(_clip(320,145,0.12,0.24),_clip(265,95,0.46,0.34))
-	cues["precision"] = _pair(_clip(980,480,0.068,0.29),_clip(784,1175,0.32,0.04))
-	cues["sling"] = _pair(_clip(494,205,0.032,0.11),_clip(370,1110,0.122,0.065))
-
-	cues["laurel"] = _pair(_clip(587,880,0.066,0.095),_clip(1175,1173,0.32,0.008))
-	cues["reprise"] = _pair(_clip(340,1070,0.055,0.14),_clip(920,465,0.175,0.08))
-	cues["laser"] = _clip(800,1980,0.48,0.01)
-	cues["pin"] = _pair(_clip(910,980,0.097,0.01),_clip(1280,1270,0.093,0.01))
-	cues["nova"] = _pair(_clip(1200,240,0.045,0.48),_clip(155,32,0.53,0.53))
-	cues["heat"] = _clip(670,1050,0.085,0.04)
-	cues["burst"] = _clip(153,38,0.57,0.63)
-	cues["break"] = _pair(_clip(1850,910,0.12,0.22),_clip(930,190,0.32,0.32))
+	cues["gate"] = _clip(296,444,0.29,0.065)
+	cues["dock"] = _clip(392,784,0.54,0.025)
+	cues["loss"] = _clip(185,46,0.74,0.32)
+	cues["win"] = _clip(330,990,0.62,0.15)
+	cues["sling"] = _pair(_clip(346,182,0.041,0.11),_clip(212,528,0.145,0.085))
+	for key: String in ["shield","break","armor","warn","launch","burst","nova","precision",
+			"purge","heat","hot","reset","vent","ready","pulse","cool","laurel","reprise"]:
+		_load_sound(key)
 	cues["freeze"] = _crystal(true)
 	cues["thaw"] = _crystal(false)
 	for key: String in SIGNALS:
 		if not cues.has(key): _load_sound(key)
-	for k: String in ["K","J","D","O"]:
+	for k: String in music.SCORES:
 		for cue_name: String in ["arrival","invoke","cast"]: _load_sound(cue_name+"_"+k)
-	for k: String in ["A","R","Y"]:
-		cues["arrival_"+k] = _signature(k)
-		cues["invoke_"+k] = _clip(185 if k=="A" else 422,680 if k=="R" else 988,0.35,0.16 if k=="A" else 0.03)
-		cues["cast_"+k] = _clip(820 if k=="R" else 562,57 if k=="A" else 222,0.34,0.28 if k=="A" else 0.07)
-	for key: String in ["tick","blocked","weak"]: _load_sound(key)
+	for key: String in ["tick","blocked","weak","pin","laser"]: _load_sound(key)
+	for key: String in ["clock_invoke_O","clock_cast_O","clock_tick"]: _load_sound(key)
+	for key: String in STRIKE_DB: _load_sound(key)
 	for i in 4:
 		for prefix: String in ["gun","hit","pulse"]: _load_sound(prefix+str(i))
-	for i in ALERTS.size():
+	for i in ALERTS.size()+STRIKE_VOICES:
 		var alert := AudioStreamPlayer2D.new()
 		alert.max_distance = 5100
 		alert.panning_strength = 0.62
@@ -209,7 +215,7 @@ func notify(key: String, pitch := 1.0) -> void:
 	if muted or DisplayServer.get_name()=="headless": return
 	var signature := key.begins_with("arrival_")
 	if not signature and not SIGNALS.has(key): return
-	var rule: Array = [14,-10,350,530] if signature else SIGNALS[key]
+	var rule: Array = [14,-11,350,270] if signature else SIGNALS[key]
 	var now := Time.get_ticks_usec()
 	if now<int(deadlines.get(key,0)): return
 	deadlines[key] = now+int(rule[2])*1000
@@ -251,28 +257,6 @@ func _pair(one: AudioStreamWAV, two: AudioStreamWAV) -> AudioStreamWAV:
 
 # The foundry rings twice, the lyre rolls an open chord, the reflection
 # answers a falling glissando. Generated at load time.
-func _signature(key: String) -> AudioStreamWAV:
-	var v := PackedByteArray()
-	var n := roundi(RATE*1.42)
-	v.resize(2*n)
-	var notes: Array = {"A":[116.5,58.27],"R":[293.66,440.0,587.33,880.0],"Y":[466.16,349.23,466.16]}[key]
-	for j in notes.size():
-		var start := roundi(j*RATE*(0.32 if key=="A" else 0.148))
-		var f: float = notes[j]
-		var phase := 0.0
-		for i in range(start,n):
-			var t := (i-start)/float(RATE)
-			var gain := minf(1.0,t*190)*minf(1.0,(n-i)/(0.28*RATE))
-			var bend := 0.92*exp(-26*t) if key=="A" else 0.0
-			if key=="Y": bend = (0.47 if j==0 else -0.24)*exp(-5*t)
-			phase += f*(1+bend)*TAU/RATE
-			var overtone := 2.67 if key=="A" else 2.01
-			var val := sin(phase)+0.39*sin(phase*overtone)+0.25*sin(phase*3.98)*exp(-7*t)
-			if key=="Y": val *= 0.77+0.23*sin(t*38)
-			var mix := v.decode_s16(2*i)+roundi(val*gain*exp(-3.4*t)*(11600 if key=="A" else 7960))
-			v.encode_s16(2*i,clampi(mix,-32000,32000))
-	return _pcm(v)
-
 func _clip(hz: float, end: float, seconds: float, hiss: float) -> AudioStreamWAV:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 233
@@ -285,8 +269,8 @@ func _clip(hz: float, end: float, seconds: float, hiss: float) -> AudioStreamWAV
 		var t := float(i)/count
 		phase += TAU*lerpf(hz,end,t*(2-t))/RATE
 		air = lerpf(air,rng.randf_range(-1,1),0.38)
-		var env := minf(i/120.0,1.0)*pow(1.0-t,1.7)
-		var tone := sin(phase)*0.28+sin(phase*2)*0.11+sin(phase*3)*0.06
+		var env := smoothstep(0,0.009,i/float(RATE))*pow(1.0-t,1.56)
+		var tone := sin(phase)*0.28+sin(phase*2.003)*0.083+sin(phase*3.012)*0.037
 		buf.encode_s16(i*2,roundi((tone+air*hiss*1.45)*env*18600))
 	return _pcm(buf)
 
@@ -318,12 +302,37 @@ func trick(id: String, chain: int) -> void:
 	v.volume_db = -11 if id in ["slam","nova"] else -16
 	v.play()
 
+# Repeated fire settles behind the initial discharge. A break in fire lets
+# the next trigger pull speak immediately. All timing here is local to audio.
+func _fire_level(now: int, rapid: bool) -> float:
+	var gap := now-last_gun
+	last_gun = now
+	burst_count = 0 if gap>246000 else mini(6,burst_count+1)
+	var bed := -14.0 if rapid else -11.8
+	var depth := 3.4 if rapid or gap<112000 else 2.4
+	return bed-depth*smoothstep(0,6,burst_count)
+
 func cue(id: String, energy := 100.0, rapid := false) -> void:
 	if muted or DisplayServer.get_name()=="headless": return
 	if id in ["storm","slipgate"]:
 		notify(id)
 		return
 	var now := Time.get_ticks_usec()
+	var echo := id.begins_with("echo_pluck_")
+	if echo: id = id.trim_prefix("echo_")
+	if STRIKE_DB.has(id):
+		var source := alerts[ALERTS.size()+strike_index]
+		strike_index = (strike_index+1)%STRIKE_VOICES
+		source.global_position = source_pos
+		source.stream = cues[id]
+		source.pitch_scale = 1.0
+		source.volume_db = float(STRIKE_DB[id])-(4.5 if echo else 0.0)
+		source.play()
+		if id in ["lyre_touch","forge_lock"]:
+			warning_until = maxi(warning_until,now+185000)
+		elif not echo and (id.begins_with("pluck_") or id.begins_with("damp_")):
+			warning_until = maxi(warning_until,now+128000)
+		return
 	var beat := 0
 	if id.begins_with("toll_"):
 		beat = clampi(id.get_slice("_",1).to_int(),1,12)
@@ -335,40 +344,61 @@ func cue(id: String, energy := 100.0, rapid := false) -> void:
 		voices[0].play()
 	if id=="laser": alert = 1
 	if alert>=0:
+		# Keep a single tell for a simultaneous volley. Once the lock sounds,
+		# a new beam charge cannot overwrite the second pulse of that lock.
+		if VOLLEY_MS.has(id):
+			if now<int(deadlines.get(id,0)): return
+			if id=="laser" and now<int(deadlines.get("pin",-74000))+74000: return
+			deadlines[id] = now+int(VOLLEY_MS[id])*1000
 		var source := alerts[alert]
 		source.global_position = source_pos
 		var key := id+"_"+boss if id in ["invoke","cast"] else id
+		if boss=="O" and clock_arrangement and id in ["invoke","cast","tick"]:
+			key = "clock_"+key
 		if not cues.has(key): return
 		source.stream = cues[key]
 		source.volume_db = ALERT_DB[alert]
-		source.pitch_scale = 1.10 if id=="laser" else 1.0
+		# Keep the short positional contact audible underneath the score.
+		if id=="cast": source.volume_db += maxf(0.0,foreground_db-10.0)
+		source.pitch_scale = 1.0
 		if beat:
 			source.pitch_scale = pow(2,TOLLS[beat-1]/12.0)
-			source.volume_db = -10 if beat%3==0 else -13
+			source.volume_db = -12 if beat%3==0 else -15
 		source.play()
-		if id in ["pin","laser","invoke"]: duck_until = maxi(duck_until,now+238000)
+		if id in ["pin","laser","invoke","cast"]:
+			warning_until = maxi(warning_until,now+(310000 if id=="invoke" else 221000))
 		return
 	var channel := voice
 	var loudness := -9.0
 	var clip_id := id
 	match id:
-		"hit","weak","blocked":
-			if now-last_hit<35000: return
+		"weak":
+			# A pellet striking armour in the same volley cannot hide a weak point.
+			var gap := now-last_weak
+			if gap<93000: return
+			last_weak = now
+			channel = 11
+			loudness = -15.8 if gap>=245000 else -19.0
+			for i in range(7,11): voices[i].volume_db = minf(-22,voices[i].volume_db)
+		"hit","blocked":
+			if now-last_hit<62000 or now-last_weak<68000: return
 			if voices[7+hit_channel].playing: return
 			last_hit = now
 			channel = 7+hit_channel
 			hit_channel = (hit_channel+1)%4
 			clip_id = "hit%d"%impact_variant if id=="hit" else id
 			impact_variant = (impact_variant+3)%4
-			loudness = -18.0 if id!="weak" else -15.0
+			loudness = -18.8 if id=="hit" else -17.8
 		"gun":
+			if now-last_gun<38000: return
 			channel = 2+gun_variant%2
 			clip_id = ("pulse%d" if rapid else "gun%d")%gun_variant
 			gun_variant = (gun_variant+1)%4
-			loudness = -15.3 if rapid else -13.0
+			loudness = _fire_level(now,rapid)
+			if foreground_db>0: loudness -= 1.25
 		"purge","precision":
 			channel = 13
-			loudness = -7.0 if id=="precision" else -10.0
+			loudness = -11.0 if id=="precision" else -10.0
 		"reprise":
 			channel = 18
 			loudness = -17.5
@@ -378,7 +408,7 @@ func cue(id: String, energy := 100.0, rapid := false) -> void:
 		"shield","break","armor":
 			channel = 4
 			duck_until = maxi(duck_until,now+350000)
-			for i in range(7,11): voices[i].volume_db = -20
+			for i in range(7,12): voices[i].volume_db = minf(-22,voices[i].volume_db)
 		"pulse","cool","ready": channel = 5
 		"loss","win": channel = 6
 		_:
@@ -388,10 +418,13 @@ func cue(id: String, energy := 100.0, rapid := false) -> void:
 	var v := voices[channel]
 	v.stream = cues[clip_id]
 	v.volume_db = loudness-(5.0 if now<duck_until and channel not in [4,5,6] else 0.0)
+	if now<warning_until and now>=duck_until and id in ["gun","hit","blocked","weak"]:
+		v.volume_db -= 1.5 if id=="weak" else 3.5
+	if channel==4: v.volume_db += maxf(0.0,foreground_db-8.0)
 	v.pitch_scale = 1.0
 	if id in ["gun","hit","weak","blocked"]:
-		v.volume_db += variation.randf_range(-1.5,1.5)
-		v.pitch_scale = variation.randf_range(0.95,1.05)
+		v.volume_db += variation.randf_range(-0.85,0.85)
+		v.pitch_scale = variation.randf_range(0.966,1.034)
 		if id=="gun":
 			var heat := 1.0-energy/100.0
 			v.pitch_scale *= 1.07 if rapid else 0.97+0.18*smoothstep(0.60,1.0,heat)
@@ -410,13 +443,31 @@ func _mix(index: int, level: float, pitch: float, duck: float) -> void:
 
 func toggle_music() -> void:
 	music_enabled = not music_enabled
-	if not music_enabled: music.stop()
+	if not music_enabled:
+		music.stop()
+		_foreground(0.0)
 
-func score(cue: int, delta: float, pulse: bool, quiet: bool) -> void:
+func _foreground(db: float) -> void:
+	if is_equal_approx(foreground_db,db): return
+	foreground_db = db
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Effects"),effects_db-db)
+
+func score(cue: int, delta: float, pulse: bool, quiet: bool, phase := 0, remaining := 0, key := "") -> void:
 	if muted or not music_enabled:
 		if music.current>=0: music.stop()
+		_foreground(0.0)
 		return
-	music.update_mix(cue,delta,pulse,Time.get_ticks_usec()<duck_until,quiet)
+	# Lower the effects bus once, including voices already playing. Leave the
+	# player's volume controls intact and keep full cues when the score is off.
+	var score_bus := AudioServer.get_bus_index("Score")
+	var audible := phase>0 and not quiet and not AudioServer.is_bus_mute(score_bus)
+	if audible:
+		var target := (16.0 if remaining>0 else 3.0)*smoothstep(-36.0,-12.0,AudioServer.get_bus_volume_db(score_bus))
+		_foreground(move_toward(foreground_db,target,delta*(340.0 if remaining>0 else 32.0)))
+	else:
+		_foreground(0.0)
+	var duck := phase==0 and Time.get_ticks_usec()<duck_until
+	music.update_mix(cue,delta,pulse,duck,quiet,phase,remaining,key)
 
 func burn(force: float, speed: float, boost := 0.0) -> void:
 	if muted or DisplayServer.get_name()=="headless": return
@@ -449,9 +500,15 @@ func stop_engines() -> void:
 		layer.volume_db = -72
 
 func silence() -> void:
+	_foreground(0.0)
 	stop_engines()
 	if muted: music.stop()
 	duck_until = 0
+	warning_until = 0
+	last_weak = -300000
+	last_gun = -300000
+	burst_count = 0
+	strike_index = 0
 	deadlines.clear()
 	last_hit = -100000
 	for v in voices: v.stop()

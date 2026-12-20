@@ -10,6 +10,20 @@ const BOSSES := ["K","J","D","O","A","R","Y"]
 # The host and all local boss controllers use the same shell boundaries.
 const PHASES := {"K":[0.54],"J":[0.55],"D":[0.67,0.32],"O":[0.68,0.34],
 	"A":[0.66,0.31],"R":[0.59,0.26],"Y":[0.64,0.33]}
+# At 60 ticks/s. Four beats before the second shell, six before the third.
+# The next downbeat belongs to the field even with music disabled. The first
+# beat of the loop covers contact (seven ticks) and a harmless release.
+const PICKUPS := {
+	"K":[0,0,134], "J":[0,0,144], "D":[0,0,129,193], "O":[0,0,128,192],
+	"A":[0,0,148,222], "R":[0,0,131,196], "Y":[0,0,126,190],
+}
+
+static func pickup(key: String, phase: int) -> int:
+	return PICKUPS[key][phase]
+
+static func recovery(key: String) -> int:
+	return roundi(pickup(key,2)/4.0)
+
 const ROWS := {
 	"S":["扫射弹幕艇",216,11.0,44,214],
 	"C":["裂变冲锋舰",188,11.0,48,205],

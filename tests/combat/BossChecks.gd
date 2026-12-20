@@ -86,7 +86,8 @@ func phases() -> void:
 			core.etch.apply()
 			core.scorch.times.append(1)
 			d.apply_damage(core,10*top)
-			check(core.hp==point and b.phase==bar+2 and b.transition==68,"bar cannot be skipped R%d"%id)
+			var duration: int = b.transition_ticks()
+			check(core.hp==point and b.phase==bar+2 and b.transition==duration and core.guard==duration,"bar cannot be skipped R%d"%id)
 			check(d.active.is_empty() and d.zones==[b.phase_field] and not d.mirror,"only the new phase warning remains R%d"%id)
 			check(core.etch.remaining==0 and core.etch.stacks==0 and core.scorch.times.is_empty(),"new shell clears target marks")
 			d.apply_damage(core,top)
@@ -94,7 +95,7 @@ func phases() -> void:
 			if id==14:
 				var link := d.live("scale")[0]
 				check(not d.hit_unit(link,link.p,R,false,top) and link.hp==link.cap,"no scale leak")
-			run(69)
+			run(duration+1)
 			check(b.transition==0 and not b.action.is_empty() and b.skill_tick==1,"phase restarts clock")
 		d.apply_damage(core,top)
 		if id==15:
@@ -136,7 +137,7 @@ func skill_coverage() -> void:
 			if phase>1:
 				d.apply_damage(b.core,b.core.cap)
 				last = ""
-				run(68)
+				run(b.transition)
 			var phase_moves := 0
 			while phase_moves<6 and tick<7000:
 				var angle := tick*0.013
@@ -185,7 +186,7 @@ func kite() -> void:
 	run(120)
 	check(b.action!="dive","recovery chooses another action")
 	d.apply_damage(b.core,b.core.cap)
-	run(69)
+	run(b.transition+1)
 	check(b.twin and d.zones.size()==2 and d.zones[0].tag=="sun_echo","phase two refracts both lanes")
 
 func jelly() -> void:
@@ -231,7 +232,7 @@ func dragon() -> void:
 	d.apply_damage(b.joints[3],b.joints[3].hp)
 	check(b.stun>0 and b.wound==2,"exposed after two wounds")
 	d.apply_damage(b.core,b.core.cap)
-	run(69)
+	run(b.transition+1)
 	check(d.live("scale").size()==6 and b.action=="coil","persistent holes after phase change")
 	var side := Vector2.UP
 	var first: float = b.resistance(b.core,P.Source.IMPACT,side,false)
@@ -319,6 +320,8 @@ func reverse_ring() -> void:
 	s.boosted = true
 	d.resolve_zones(s)
 	check(b.reversed and b.rewind_path.size()==expected and first.remaining==0,"one complete stopped salvo discharged")
+	check(d.cues.count("toll_12")==1 and not d.cues.has("tick")
+		and d.alerts.get(d.cues.find("toll_12"))==first.pos,"the counter owns the beat at the captured star")
 	check(later and later.remaining>0 and b.core.exposed==78,"other salvos survive the flash")
 	check(d.charge==74 and s.fuel==42 and d.shield==28,"active counter rewards")
 	if later:
@@ -343,7 +346,7 @@ func clock() -> void:
 		s.pos = R*(-1080 if k<78 else 1080)
 		run(1)
 	d.apply_damage(b.core,b.core.cap)
-	run(69)
+	run(b.transition+1)
 	check(b.action=="echo" and b.echo.size()==65 and not d.mirror,"records bounded trail before mirror")
 	var cross := false
 	for i in 199:
@@ -353,7 +356,7 @@ func clock() -> void:
 	d.kill(d.live("pendulum")[0])
 	check(not d.mirror and not b.ghost_active and d.zones.is_empty(),"pendulum clears echo and boundary")
 	d.apply_damage(b.core,b.core.cap)
-	run(69)
+	run(b.transition+1)
 	check(b.action=="midnight" and d.zones.size()==12 and d.live("bell").size()==2,"two towers and twelve spokes")
 	for i in 12:
 		var z := d.zones[i]
@@ -437,10 +440,10 @@ func coil() -> void:
 	arena(14)
 	run(1)
 	d.apply_damage(b.core,b.core.cap)
-	check(b.forming and b.transition==68,"harmless coil approach announced")
+	check(b.forming and b.transition==161,"harmless coil approach announced")
 	var center: Vector2 = b.halo
 	s.pos = center+R*680
-	run(68)
+	run(b.transition)
 	check(b.core.p.distance_to(b.destination)<0.1 and b.halo==center,"coil never tracks beyond its tell")
 	run(b.LAP)
 	var tail: Sector.Unit = b.joints.back()
@@ -501,7 +504,7 @@ func phase_fields() -> void:
 			b.change_phase(d)
 			var z: Zone = b.phase_field
 			check(z!=null and d.zones.size()==1 and b.field_live(),"single transition field "+str(id))
-			check(z.windup>=45 and z.windup+z.duration<68,"complete warning inside transition")
+			check(z.windup>=126 and z.windup+z.duration<b.transition,"complete warning inside transition")
 			check(b.hint()==b.phase_hint and not b.phase_call.is_empty(),"HUD uses the live tell")
 			var safe := z.a
 			var danger := s.pos
@@ -520,6 +523,7 @@ func phase_fields() -> void:
 					z.age = z.windup
 					check(not z.overlaps(z.b,58) and z.overlaps(z.b+R*(z.reach-57),58),"both scale shelters are real")
 				Zone.Shape.SHUTTER:
+					check(z.windup==[128,192][step] and b.transition-z.windup==32,"four or six beats to dodge, one to recover")
 					safe = z.a+z.b*422
 					danger = z.a-z.b*422
 					z.age = z.windup
@@ -552,7 +556,30 @@ func phase_fields() -> void:
 			d.resolve_zones(s)
 			check(d.zones.is_empty(),"expired field retired")
 
+func clock_countdown() -> void:
+	for phase: int in [2,3]:
+		arena(15)
+		d.craft = s
+		b.phase = phase-1
+		b.time = 10
+		b.core.p = Vector2(490,-165)
+		b.change_phase(d)
+		var z: Zone = b.phase_field
+		var safe := z.b*422
+		run(32)
+		check(b.core.p==z.a and z.b.is_equal_approx(safe.normalized()),"core docks without dragging safe wedge")
+		run(z.windup-33)
+		check(not z.active() and z.age==z.windup-1 and b.transition==33,"every warning tick is safe")
+		s.pos = safe
+		run(1)
+		check(z.active() and not z.overlaps(s.pos,Sector.HIT_RADIUS) and z.overlaps(-safe,Sector.HIT_RADIUS),"strike on downbeat")
+		run(7)
+		check(not z.active() and b.transition==25,"only seven contact ticks")
+		run(25)
+		check(not b.transition and not b.phase_field and d.zones.is_empty(),"recovery retires the dial")
+
 func _ready() -> void:
+	clock_countdown()
 	phase_fields()
 	zones()
 	floating_objectives()

@@ -1,4 +1,4 @@
-extends "Heraldry.gd"
+extends "Passages.gd"
 const Kite := preload("res://src/enemies/bosses/SunKite.gd")
 const Clock := preload("res://src/enemies/bosses/LastHour.gd")
 const Wyrm := preload("res://src/enemies/bosses/SkyWyrm.gd")
@@ -15,12 +15,18 @@ func draw(canvas: Node2D, d: Variant, top: bool, blend := 1.0) -> void:
 	for z: Zone in d.zones:
 		if z.expired() or z.age<z.visible_from: continue
 		if z.tag=="solar" and z.age<z.windup: continue
+		if z.shape==Zone.Shape.SHUTTER and not top and d.boss is Clock:
+			escapement(z,d.boss.phase==3)
+		elif not top and d.boss and z.tag=="phase_"+d.boss.core.k:
+			passage(d.boss.core.k,d.boss.phase,z,weight,steady)
+		if top and z.age<z.windup and z.shape in [Zone.Shape.LANE,Zone.Shape.BAND,Zone.Shape.SHELTERS]:
+			safe_rim(z,d.half_size)
 		if top!=z.active(): continue
 		var fade := 1.0-smoothstep(0,15,z.age-z.duration-z.windup)
 		if fade<0.01: continue
 		var progress := z.ramp()
 		var color := Color(CHERRY if top else AMBER.lerp(CHERRY,smoothstep(0.55,1.0,progress)),fade)
-		if z.spent: color = Color(Color("c38290"),0.53*fade)
+		if z.spent and not z.tag.begins_with("phase_"): color = Color(Color("c38290"),0.53*fade)
 		match z.shape:
 			Zone.Shape.RAIL: rail(z,top,color,progress)
 			Zone.Shape.DISK: disk(z,top,color,progress)
@@ -34,6 +40,8 @@ func draw(canvas: Node2D, d: Variant, top: bool, blend := 1.0) -> void:
 			if u.k=="V" and u.alarm>0: slipstream(u.exit_point,u.alarm,0.74)
 	if d.boss:
 		var brain: Flight = d.boss
+		if top and brain.field_live() and d.craft and brain.phase_field.age<brain.phase_field.windup:
+			guide(brain.phase_field,d.craft.pos,d.half_size,d.HIT_RADIUS)
 		if brain is Wyrm and brain.forming and not top and not brain.field_live(): coil_forecast(brain)
 		if brain.transition>0 or brain.stun>0: return
 		if brain is Kite and not top: sun(brain)
@@ -43,15 +51,47 @@ func draw(canvas: Node2D, d: Variant, top: bool, blend := 1.0) -> void:
 			if top and (d.mirror or brain.mirror_in>0): boundary(brain.arena,brain.mirror_in)
 		elif brain is Jelly and not top: tentacles(brain,d)
 
+# Keep the locked edge legible over a moving dragon or a folded wing.
+# The thin line follows the same boundary even when the boss obscures it.
+func safe_rim(z: Zone, half: Vector2) -> void:
+	for pass_id in 2:
+		var ink := Color(BLACK,0.54) if pass_id==0 else Color(SEA,0.94)
+		var width := 7.0 if pass_id==0 else 3.4
+		if z.shape==Zone.Shape.LANE:
+			var tangent := z.b.orthogonal()*(half.length()+z.a.length()+180)
+			for sign_: int in [-1,1]:
+				var q := z.a+z.b*z.reach*sign_
+				edge(q-tangent,q+tangent,ink,width)
+		elif z.shape==Zone.Shape.BAND:
+			arc(z.a,z.reach-z.breach,ink,width)
+			arc(z.a,z.reach+z.breach,ink,width)
+		else:
+			arc(z.a,z.reach,ink,width)
+			arc(z.b,z.reach,ink,width)
+
+# One open chevron follows the pilot, never the other way around. It goes
+# away as soon as the whole collision disc fits, including on the clock.
+func guide(z: Zone, ship: Vector2, half: Vector2, radius: float) -> void:
+	if z.sheltered(ship,radius): return
+	var n := ship.direction_to(z.refuge(ship,half,radius))
+	var v := n.orthogonal()
+	var tip := ship+n*(radius+51)
+	var points := PackedVector2Array([tip-n*23-v*19,tip,tip-n*23+v*19])
+	stroke(points,Color(BLACK,0.92),12)
+	stroke(points,Color(SEA,0.95),5.8)
+
 # Keep the safe edge stationary. Secondary lines converge on it at release.
 func phase_wash(z: Zone, half: Vector2, hot: bool, tint: Color, r: float) -> void:
 	var alpha := tint.a
 	var reach := half.length()+z.a.length()+180
-	var warning := Color(tint,alpha*(0.22 if hot else 0.042+0.054*r))
+	var warning := Color(tint,alpha*(0.17 if hot else 0.042+0.054*r))
 	var light := Color(SEA,0.96*alpha)
 	var cold := Color(SEA,alpha*(0.14 if hot else 0.078))
-	var offset := 110*(1.0-r)
+	var offset := 0.0 if steady else 91.0*(1.0-smoothstep(0.12,1.0,r))
 	var size := 7.0 if hot else 3.4
+	var motion := 0.0 if steady else t
+	var rim := Color(tint,alpha*(0.83 if hot else 0.39+0.42*r))
+	var inset := 17.0+offset
 	if z.shape==Zone.Shape.LANE:
 		var axis := z.b.orthogonal()
 		var left := z.a-axis*reach
@@ -65,11 +105,10 @@ func phase_wash(z: Zone, half: Vector2, hot: bool, tint: Color, r: float) -> voi
 			tri(left+h,right+h,left+far,warning,warning,warning)
 			tri(left+far,right+h,right+far,warning,warning,warning)
 			edge(left+h,right+h,light,size)
-			edge(left+h+n*offset,right+h+n*offset,tint,size)
-			for i in range(-11,12):
-				var center := z.a+h+axis*(i*156+fposmod(t*132,156))+n*(offset+26)
-				stroke(PackedVector2Array([center-axis*33+n*23,center,center+axis*33+n*23]),tint,3.0)
-				jewel(center-n*28,axis.angle(),16,6,light,ICE)
+			edge(left+h+n*inset,right+h+n*inset,rim,size)
+			for i in range(-8,9):
+				var center := z.a+h+axis*(i*218+fposmod(motion*62,218))+n*(inset+9)
+				stroke(PackedVector2Array([center-axis*19+n*14,center,center+axis*19+n*14]),rim,3.0)
 	elif z.shape==Zone.Shape.BAND:
 		var inner := z.reach-z.breach
 		var outer := z.reach+z.breach
@@ -83,29 +122,22 @@ func phase_wash(z: Zone, half: Vector2, hot: bool, tint: Color, r: float) -> voi
 		for side: int in [-1,1]:
 			var border := z.reach+z.breach*side
 			arc(z.a,border,light,size)
-			arc(z.a,border+side*offset,Color(tint,0.80*alpha),size)
-			for i in 24:
-				var a := i*TAU/24+t*side*0.22
-				var point := z.a+dir(a)*(border+side*(offset+20))
-				jewel(point,a+PI*0.5,22,9,tint,IVORY)
-		for i in 32:
-			var a := i*TAU/32+t*0.11
-			arc(z.a,z.reach,light,2.7,a,a+0.10)
+			arc(z.a,border+side*inset,rim,size)
+		for i in 24:
+			var a := i*TAU/24+motion*0.06
+			arc(z.a,z.reach,Color(light,alpha*0.69),2.4,a,a+0.10)
 	else:
 		# Paint the pressure, then cut two blue scale-shaped refuges out of it.
 		edge(-X*half.x,X*half.x,warning,half.y*2)
 		for center: Vector2 in [z.a,z.b]:
-			disc(center,z.reach,Color(BLACK,0.68*alpha))
+			disc(center,z.reach,Color(BLACK,(0.31 if hot else 0.68)*alpha))
 			disc(center,z.reach,cold)
 			arc(center,z.reach,light,size)
-			arc(center,z.reach+offset,tint,size)
-			sigil(center,z.reach-58,Color(SEA,0.58*alpha),t*0.42)
-			star(center,24,light,t)
-			for i in 12:
-				var a := i*TAU/12+t*0.25
-				var n := dir(a)
-				var pos := center+n*(z.reach+offset+25)
-				jewel(pos,a+PI,28,13,tint,IVORY)
+			arc(center,z.reach+inset,rim,size)
+			for i in 8:
+				var a := i*TAU/8+motion*0.1
+				arc(center,z.reach-Flight.Duel.HIT_RADIUS,Color(SEA,0.49*alpha),2.8,a,a+0.33)
+			crest("Y" if z.tag=="phase_Y" else "D",center,33,Color(SEA,0.72*alpha))
 
 # Hold the edges at the actual collision radius. The paired pointers march
 # inwards, not along the beam. The gaps in the centre disappear on firing.
@@ -464,12 +496,79 @@ func tentacles(j: Jelly, d: Variant) -> void:
 		var strand := curve(j.core.at(weight),j.core.at(weight).lerp(u.at(weight),0.26)+normal,j.core.at(weight).lerp(u.at(weight),0.77)-normal,u.at(weight))
 		stroke(strand,Color(ROSE,0.23),2.8)
 
+# Choreography lives below the ships. Only the real, locked danger field
+# moves to the foreground for the seven live frames of the strike.
+func escapement(z: Zone, midnight: bool) -> void:
+	var age := maxf(0,z.age-1+weight)
+	var f := clampf(age/z.windup,0,1)
+	var arrive := smoothstep(0,23,age)
+	var release := smoothstep(z.windup,z.windup+21,age)
+	var alpha := arrive*(1.0-release)
+	if alpha<0.002: return
+	var p := z.a
+	var tint := IRIS if midnight else GOLD
+	var hour := TAU/12
+	var rotation := 0.0 if steady else (1-smoothstep(0.0,1.0,f))*(hour if midnight else PI)
+	var radius := 557.0 if steady else 557+122*(1-arrive)+160*release
+	var dim := Color(BLACK,alpha*(0.70 if midnight else 0.39))
+	disc(p,radius+39,dim)
+	if midnight:
+		# A dark sun rises under the twelve lamps, one every eighth note.
+		var eclipse := 399.0 if steady else lerpf(154,414,smoothstep(0.0,0.93,f))
+		halo(p,eclipse*1.6,Color(IRIS,alpha*0.33))
+		disc(p,eclipse,Color(Color("08091c"),alpha*0.92))
+		arc(p,eclipse+12,Color(IRIS,alpha*0.12),46)
+		arc(p,eclipse+4,Color(IRIS,alpha*0.31),14)
+		arc(p,eclipse,Color(IVORY,alpha*0.82),3.6)
+	else:
+		for j in 4:
+			var a := j*PI/2+rotation
+			arc(p,radius-84,Color(tint,alpha*0.37),3.2,a,a+1.31)
+			var q := p+dir(a)*(radius-84)
+			var tip := dir(a-PI/2)
+			stroke(PackedVector2Array([q-tip*18+dir(a)*14,q+tip*10,q-tip*18-dir(a)*14]),Color(tint,alpha*0.86),4)
+	arc(p,radius+37,Color(tint,alpha*0.34),2.6)
+	arc(p,radius-35,Color(tint,alpha*0.61),2.2)
+	arc(p,radius,Color(tint,alpha*0.08),66)
+	for i in 60:
+		var a := -PI/2+i*TAU/60+rotation
+		var v := dir(a)
+		if i%5:
+			edge(p+v*(radius-12),p+v*(radius+10),Color(tint,alpha*0.52),3.1)
+			continue
+		var lit := smoothstep(-0.03,0.045,f-i/60.0) if midnight else 1.0
+		var point := p+v*radius
+		var light := Color(IVORY,alpha*(0.21+lit*0.78))
+		var metal := Color(tint,alpha*(0.2+lit*0.7))
+		edge(point+v*49,point+v*(145 if i%15==0 else 82),Color(tint,alpha*(0.22+lit*0.33)),2.8)
+		halo(point,84,Color(tint,alpha*lit*0.56))
+		jewel(point,a,34 if i%15 else 46,13,metal,light)
+		if midnight:
+			arc(point,24,light,2)
+			edge(point-v*57,p+v*420,Color(tint,lit*alpha*0.5),2.4)
+	# Two hands meet at twelve. They never steer or move the cyan opening.
+	if not steady:
+		for k in 2:
+			var a := clock_hand(midnight,f,k)
+			var axis := dir(a)
+			var n := axis.orthogonal()
+			var tip := p+axis*(radius-(67 if k==0 else 173))
+			var at := p+axis*108
+			tri(p,at+n*14,tip,Color(tint,0.07*alpha),Color(tint,0.60*alpha),Color(tint,alpha*0.86))
+			tri(p,at-n*14,tip,Color(tint,0.12*alpha),Color(tint,0.2*alpha),Color(tint,alpha*0.8))
+			edge(p,tip,Color(IVORY,alpha*0.74),2.7)
+	disc(p,45,Color(BLACK,alpha))
+	arc(p,45,Color(tint,alpha),3.5)
+	arc(p,28,Color(tint,alpha*0.7),7.5)
+	if release>0.0 and not steady:
+		arc(p,radius+release*540,Color(tint,alpha*0.68),8)
+
 func shutter(z: Zone, hot: bool, ink: Color, r: float) -> void:
 	var start := z.b.angle()+z.breach
 	var span := TAU-2*z.breach
 	var center := z.a
 	var radius := z.reach
-	var opacity := (0.21 if hot else 0.039+0.044*r)*ink.a
+	var opacity := (0.18 if hot else 0.049+0.080*r)*ink.a
 	for i in 48:
 		var a := start+span*i/48.0
 		var v := dir(a)
@@ -477,21 +576,26 @@ func shutter(z: Zone, hot: bool, ink: Color, r: float) -> void:
 		tri(center,center+v*radius,center+n*radius,Color(ink,opacity*0.25),Color(ink,opacity),Color(ink,opacity))
 		if i%4==0:
 			edge(center+v*183,center+v*radius,Color(ink,opacity*1.4),3)
-		if i%2==0:
-			var arm := radius-9-(27 if i%4==0 else 5)
-			edge(center+v*arm,center+v*radius,Color(ink,0.58*ink.a),3)
-	arc(center,radius,ink,9 if hot else 3,start,start+span)
-	if not hot: arc(center,168+(radius-168)*r,Color(ink,0.44*ink.a),3,start,start+span)
-	for side: int in [-1,1]:
-		var end := center+z.b.rotated(z.breach*side)*radius
-		if hot: edge(center,end,ink,8)
-		else: dash(center,end,Color(ink,0.80*ink.a),3,18)
+	if not steady and not hot and r<1.0:
+		var dial := 115+minf(921,radius-115)*(1-r)
+		arc(center,dial,Color(ink,0.13*ink.a),24,start,start+span)
+		arc(center,dial,Color(ink,0.72*ink.a),3.8,start,start+span)
 	if z.age>=z.windup+z.duration: return
 	var a := start-z.breach
-	arc(center,radius,SEA,4,a-z.breach,a+z.breach)
-	arc(center,422,Color(SEA,0.29),48,a-0.46,a+0.46)
+	# Offset each side inward by one hit radius. The cyan interior is the
+	# pilot-center region where the entire ship clears both shutter blades.
+	var apex := center+z.b*(Flight.Duel.HIT_RADIUS/maxf(0.01,sin(z.breach)))
+	var left := z.b.rotated(-z.breach)
+	var right := z.b.rotated(z.breach)
+	tri(apex,apex+left*radius,apex+right*radius,Color(SEA,0.25),Color(SEA,0.08),Color(SEA,0.08))
+	for side: Vector2 in [left,right]:
+		dash(center,center+side*radius,Color(ink,0.75),3.2,22)
+		edge(apex,apex+side*radius,Color(SEA,0.13),19)
+		edge(apex,apex+side*radius,Color(SEA,0.98),7 if hot else 3.8)
+	var clearance := z.breach-asin(Flight.Duel.HIT_RADIUS/422.0)
+	arc(center,422,Color(SEA,0.32),38,a-clearance,a+clearance)
 	var goal := center+z.b*422
-	sigil(goal,61-17*r,SEA,-t)
+	sigil(goal,52-13*r,SEA,0.0 if steady else -t)
 	star(goal,25,SEA,PI/2)
 
 func hand_forecast(pivot: Vector2, a: float, sense: int, angle: float) -> void:

@@ -1,4 +1,4 @@
-# Aegis Grid · Flight manual 0.9.0
+# Aegis Grid · Flight manual 0.9.1
 
 Use a keyboard and mouse. Extract the whole desktop archive before launching.
 
@@ -25,6 +25,7 @@ Open **Settings** on the title screen or pause menu. On the first launch, Chines
 
 - Desktop builds offer fullscreen and 16:9 window sizes. The browser fits the game to the page or switches to fullscreen when you apply the setting. Reduced motion disables hit shake and softens speed lines, distortion and hit pauses. Combat still includes fast motion and bright flashes.
 - Drag the Master, Music and Effects sliders to hear the mix. Click Master or press **M** to toggle all audio. Click Music or press **B** to mute just the score and keep sound effects. Both shortcuts can be rebound.
+- The title screen, archives and dock each have their own music. The full main theme plays in the bestiary and records. The three regular battle tracks enter at waves 1, 9 and 13. Each of the seven bosses has a dedicated score that changes with its phases.
 - Select an action on the right and press a new key. **Esc** stops listening. Thrust, dash, fire and overdrive also accept the left, middle, right and two side mouse buttons. Shop and audio actions use letters. The panel flags reserved or duplicate keys. Aim, pause, menu and lesson commands stay fixed.
 - **Defaults** keeps the language you selected. Use **Apply** to save the reset. This manual uses the default bindings. Follow the in-game prompts after rebinding.
 
@@ -52,7 +53,7 @@ The game saves your pool, dock decisions, launch, results and Ordeals. You can s
 - **Run Log** records the bosses, gear, cargo, stacks, Ordeals and wave scores at your first clear of wave 15 in each run. **Tab** switches to Endless results when available. Use the arrows and Page Up / Page Down to browse.
 - **Modules** lists 129 modules and 18 factions. **Tab** switches lists. Filter by faction and page through results with the wheel or arrows. New Colors shows 13 possible badges before the exclusions for your current run.
 - **Enemies** shows silhouettes until you meet each ship. You do not have to win. Use **1**, **2**, **3** or **Tab** for standard ships, elites and bosses. Use the arrows or wheel to browse. **Space** switches between maneuver diagrams and class comparisons, or between skill pages for a boss. Cyan arrows mark flight paths. Gold reticles mark targets. Select a bar in the comparison to view that ship.
-- With no 0.9.0 save, the game looks for 0.8.0, 0.7.1 and 0.7.0 in that order. It saves new progress separately. To back up a desktop save, close the game and copy settings.cfg and the voyage- files from your save directory.
+- With no 0.9.1 save, the game looks for 0.9.0, 0.8.0, 0.7.1 and 0.7.0 in that order. It saves new progress separately. To back up a desktop save, close the game and copy settings.cfg and the voyage- files from your save directory.
 
 - Windows — %APPDATA%\Godot\app_userdata\星轨协议 · 试玩版
 - Linux — ~/.local/share/godot/app_userdata/星轨协议 · 试玩版 by default. A custom XDG_DATA_HOME replaces ~/.local/share.
@@ -156,6 +157,8 @@ Waves start at 1. A random boss arrives every fourth wave and can call reinforce
 
 Watch the boss bar for the phase, move and windup. Dashed warnings become solid when live. Counters briefly stagger a boss. A phase change clears marks on the old shell but preserves faction stacks. Cyan safe zones lock in when the warning begins. Keep your entire shield inside.
 
+You can steer through the transition. The cyan arrow points toward shelter. When your whole ship is clear, the arrow disappears and the hint changes from gold to cyan. You have four beats before phase II and, for bosses with a third phase, six beats before phase III. Follow the countdown or listen for the downbeat. Wait for the red glow to fade before leaving. Muting music does not change the timing.
+
 ### Sunray
 
 Stay between the cyan lines at the phase change. After a dive, cross the gold ring above 260 speed to stagger the boss. In phase two, watch for delayed dives and returning feathers. After it sees you wrap, it may lunge at the exit.
@@ -170,7 +173,9 @@ Ten segments form five pairs that protect the head. Each pair has a gold weak po
 
 ### Midnight Clock
 
-Leave the center and follow the cyan sector as it shifts. When reversing star shots gain cyan rings, dash through one to turn back its group, recover 18 shield and 12 fuel and expose the core. You can do this once per cast. Beware the inner pulse and the sweeping second hand.
+Hour Lock gives you 2.13 seconds to move in Reversal and 3.20 seconds in Twelve Bells. Steer away from the center and stay between the solid cyan lines until the red light fades. The safe sector stays fixed during the countdown.
+
+When reversing star shots gain cyan rings, dash through one to turn back its group, recover 18 shield and 12 fuel and expose the core. You can do this once per cast. Beware the inner pulse and the sweeping second hand.
 
 Your recent path can replay in reverse. Wraps split the replay but the blasts remain. Shoot the gold diamond pendulum to break tracking. During the twelve chimes, the purple bar shows delayed damage. Break a tower to cancel its beam and settle part of the damage. Break both to settle the rest, end the chimes and release the bouncing boundary.
 
@@ -180,7 +185,7 @@ Break a claw to open that side of the closing gate. Destroy both to stagger the 
 
 ### Star Lyre
 
-Lit pins tell you which strings will cut across your path on the beat. Break a pin to cut its string. Break two in one round to stop the performance. Watch for returning rings. Fly into the cyan band during transition.
+Lit pins mark which strings will cut across your path. Each pluck marks a live beam. Break a pin early to mute its string and cancel its beam. Break two in one round to stop the performance. Listen for the falling notes as the arpeggio sweeps back. Watch for returning rings. Fly into the cyan band during transition.
 
 ### Mirror Moth
 

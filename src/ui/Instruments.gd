@@ -74,6 +74,8 @@ func _draw() -> void:
 		if lab.campaign and lab.campaign.cooperative: return
 		if lab.feedback.finish_delay<=0: _debrief(lab.duel)
 		return
+	if lab.sector and lab.sector.boss and lab.sector.boss.transition>0 and lab.sector.boss.phase_field:
+		_phase_matte(lab.sector.boss)
 	if lab.duel_mode: _duel(lab.duel)
 	if lab.fx and not lab.duel.finished: _layer_gains()
 	var fade := visibility_for(Rect2(size.x-373,14,328,44))
@@ -143,6 +145,9 @@ func _engraved(p: Vector2,caption: String,points: int,tone: Color,w := -1.0,alig
 
 func _boss(d: Duel) -> void:
 	var boss: DuelSector.Boss = lab.sector.boss
+	if boss.transition>0 and boss.phase_field:
+		_phase_passage(boss)
+		return
 	var body := boss.core
 	var x := size.x*0.5
 	var hue := boss.color
@@ -208,6 +213,52 @@ func _boss(d: Duel) -> void:
 		draw_line(edge,edge+Vector2(2*span,0),Color(ink,0.62),4,true)
 		draw_line(edge,tip,accent,3,true)
 		Chart.flare(self,tip,6,WHITE)
+
+func _phase_matte(boss: DuelSector.Boss) -> void:
+	var age := boss.transition_ticks()-boss.transition
+	var open := smoothstep(0,17,age)*smoothstep(0,22,boss.transition)
+	var height := 94.0 if lab.steady else lerpf(12.0,94.0,open)
+	for y: float in [0.0,size.y-height]:
+		draw_rect(Rect2(0,y,size.x,height),Color(Color("030719"),0.80*open))
+		var inner := height if y==0 else y
+		draw_line(Vector2(0,inner),Vector2(size.x,inner),Color(boss.color,0.26*open),1.5)
+
+func _phase_passage(boss: DuelSector.Boss) -> void:
+	var z := boss.phase_field
+	var x := size.x*0.5
+	var a := smoothstep(0,11,z.age)*smoothstep(0,21,boss.transition)
+	var last := boss.phase==3
+	var midnight := boss is ClockBoss and last
+	var tint := VIOLET if midnight else boss.color
+	var arc_count := 12 if midnight else (6 if last else 4)
+	var time_left := maxf(0.0,(z.windup-z.age)/60.0)
+	var title := ("Ⅲ    " if last else "Ⅱ    ")+L.t(boss.title())
+	var mark := Color(tint,a)
+	var rise := 0.0 if lab.steady else 16.0*(1-smoothstep(0,24,z.age))
+	_engraved(Vector2(x-188,46-rise),title,39,Color(WHITE,a),376,HORIZONTAL_ALIGNMENT_CENTER)
+	# Tick from right to left when the clock reverses. The label clears
+	# before the next skill and stays outside the navigable centre.
+	var step := 120.0/arc_count
+	for sign_: int in [-1,1]:
+		var side := Vector2.RIGHT*sign_
+		var anchor := Vector2(x,33)+side*(183 if L.english else 149)
+		var end := anchor+side*167
+		draw_line(anchor,end,Color(tint,0.34*a),2,true)
+		for i in arc_count:
+			var u := arc_count-1-i if boss is ClockBoss and not last else i
+			var lit := clampf(z.ramp()*arc_count-u,0,1)
+			var q := anchor+side*(20+(i+0.5)*step)
+			var h := Vector2.DOWN*(4+7*lit)
+			draw_line(q-h,q+h,Color(tint,a*(0.23+0.77*lit)),2.7,true)
+		Chart.flare(self,end,8,mark)
+	var hint := L.t(boss.phase_hint)
+	if time_left>0:
+		hint += "     %.1f s"%(ceilf(time_left*10)/10.0)
+	else:
+		hint = L.t(boss.phase_call)
+	var safe := z.sheltered(lab.ship.pos,Duel.HIT_RADIUS)
+	var ink := AQUA if safe else GOLD
+	_engraved(Vector2(x-338,80),hint,23,Color(ink,a),676,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _arrival(key: String,title: String,hue: Color,f: float,enhanced: bool) -> void:
 	var a := smoothstep(0.0,0.13,f)*(1-smoothstep(0.75,1.0,f))

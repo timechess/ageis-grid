@@ -172,14 +172,15 @@ func advance(ship: Model, duel: Duel, tick: int) -> void:
 		segments.pop_front()
 	queue_redraw()
 
-func displace(center: Vector2, radius: float, phase_age: int) -> void:
+func displace(center: Vector2, radius: float, phase_age: int, duration := 68) -> void:
 	# A phase shock front only pushes the exhaust it actually touches.
 	# Keep the rest of each trail live, including durability and ownership.
-	var r := radius+phase_age*520.0/68
+	var step := 520.0/duration
+	var r := radius+phase_age*step
 	for c in clouds:
 		var diff := c.center-center
 		var distance := diff.length()
-		if distance>r or (phase_age>1 and c.previous.distance_to(center)<r-520.0/68): continue
+		if distance>r or (phase_age>1 and c.previous.distance_to(center)<r-step): continue
 		var axis := diff/distance if distance>0.01 else Vector2.from_angle(c.phase)
 		c.through = true
 		c.velocity = axis*900+axis.orthogonal()*c.velocity.dot(axis.orthogonal())*0.35

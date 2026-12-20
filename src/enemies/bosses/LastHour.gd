@@ -42,6 +42,10 @@ func configure(_d: Variant) -> void:
 	destination = core.p
 
 func observe(d: Variant, ship: Model) -> void:
+	if transition>0 and phase_field:
+		# The core is intangible while it docks with the fixed world dial.
+		# Bring it home on the first beat, without dragging the refuge.
+		core.p = destination.lerp(phase_field.a,smoothstep(0,32,phase_field.age+1))
 	if time%3==1:
 		recording.push_front(ship.pos)
 		if recording.size()>65: recording.pop_back()
@@ -52,7 +56,11 @@ func observe(d: Variant, ship: Model) -> void:
 		mirror_in -= 1
 		if mirror_in==0:
 			d.mirror = true
-			signal_fx(d,"clock",core.p,X)
+			# Yesterday's Route turns the dial on its existing cast frame.
+			if skill_tick+1==windup and not release_cue.is_empty():
+				d.style.visual.emit("clock",core.p,X)
+			else:
+				signal_fx(d,"clock",core.p,X)
 	chime = maxi(0,chime-1)
 	rewind_left = maxi(0,rewind_left-1)
 
@@ -75,11 +83,12 @@ func cleanup(d: Variant) -> void:
 
 func phase_attack(d: Variant, pilot: Vector2) -> void:
 	# Snap to the next hour, then hold the exact same safe sector until impact.
+	destination = core.p
 	var hour := TAU/12.0
 	var index := roundi(pilot.angle()/hour)
 	var step := 1 if phase==2 else -2
 	var direction := Vector2.from_angle((index+step)*hour)
-	forecast(d,"整点封锁","进入青色扇区，避开钟心",Zone.Shape.SHUTTER,Z,direction,arena.length()+180,48,2.0)
+	forecast(d,"整点封锁","进入青色扇区，避开钟心",Zone.Shape.SHUTTER,Z,direction,arena.length()+180,2.0)
 	phase_field.breach = 0.31 if phase==2 else 0.26
 
 func next_skill(d: Variant) -> void:
@@ -119,7 +128,7 @@ func next_skill(d: Variant) -> void:
 			summon(d,"pendulum",inside(point,89))
 			if phase>1: mirror_in = 83
 		"midnight":
-			cast(key,"永夜十二响","紫色伤害逐响结算，击碎双塔立刻结清",94,325)
+			cast(key,"永夜十二响","紫色伤害逐响结算，击碎双塔立刻结清",94,325,"")
 			sealed = true
 			for side: int in [-1,1]:
 				var u := summon(d,"bell",Vector2(arena.x*side*0.58,-arena.y*0.10))
@@ -170,7 +179,7 @@ func execute(d: Variant, _ship: Model) -> void:
 					var dir := rim.rotated(TAU*i/count+t*turn*0.014)
 					d.round_at(core.p+dir*138,dir,625+phase*33,d.Path.HOUR)
 				chime = 13
-				d.cue_at("tick",core.p)
+				if t>0: d.cue_at("tick",core.p)
 			if t>100: slide(destination,292)
 		"hands":
 			var q := clampf(t/121.0,0,1)
@@ -238,8 +247,15 @@ func reverse_stars(d: Variant, ship: Model) -> void:
 	d.power(24)
 	ship.refuel(12)
 	d.style.add("逆拨星历",220)
-	signal_fx(d,"clock",caught.pos,axis(caught.pos,core.p))
-	d.cue_at("toll_12",caught.pos)
+	d.style.visual.emit("clock",caught.pos,axis(caught.pos,core.p))
+	# The first frame of the catch window may already have a hand tick.
+	# On a successful counter, resolve that beat at the captured star.
+	var beat: int = d.cues.find("tick")
+	if beat<0:
+		d.cue_at("toll_12",caught.pos)
+	else:
+		d.cues[beat] = "toll_12"
+		d.alerts[beat] = caught.pos
 
 func collide(d: Variant, ship: Model) -> void:
 	if action=="return": reverse_stars(d,ship)
@@ -273,8 +289,8 @@ func destroyed(d: Variant, u: Unit) -> void:
 	if d.voyage and d.armor>0: d.shield = minf(d.pacts.shield,d.shield+d.pacts.shield*0.22)
 	super.receive(d,core,d.adjusted(core,ceili(part_basis*(0.025 if u.k=="bell" else 0.032))))
 	pending = clampi(pending,0,maxi(0,core.hp))
-	signal_fx(d,"sever",u.p,axis(u.p,core.p))
-	if u.k=="pendulum" or d.live("bell").is_empty(): interrupt(d,109,u.p)
+	var disarmed: bool = u.k=="pendulum" or d.live("bell").is_empty()
+	sever_part(d,u,axis(u.p,core.p),109 if disarmed else 0)
 
 func hint() -> String:
 	if stun or transition: return super.hint()

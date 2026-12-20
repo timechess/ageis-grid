@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "可留空，自动读取工程版本。重新打包可用 v0.9.0+1 格式"
+        description: "可留空，自动读取工程版本。重新打包可用 v0.9.1+1 格式"
         type: string
         required: false
       publish:
@@ -59,9 +59,16 @@ jobs:
         run: python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --players 4 --short-code
 
       - name: Export Windows, Linux and Web
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           $source = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip"
           ./tools/Export-FlightLab.ps1 -OutputDirectory "$env:RUNNER_TEMP/package" -SourceUrl $source
+          $version = $env:RELEASE_TAG.Split('+')[0].Substring(1)
+          $notes = "docs/releases/$version.md"
+          if (Test-Path -LiteralPath $notes -PathType Leaf) {
+            Copy-Item -LiteralPath $notes -Destination "$env:RUNNER_TEMP/package/Release.md"
+          }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -136,14 +143,8 @@ jobs:
           fi
           repo="$GITHUB_SERVER_URL/$GH_REPO"
           news=""
-          if [[ "${TAG%%+*}" == "v0.9.0" ]]; then
-            news="## 联机航程 · LAN co-op
-
-          - Windows 和 Linux 支持 2 至 4 人局域网组队。各守一条防线，清场后接力联防。首领战共享血条，第 15 波决胜。
-          - 单人新增简单、普通和困难三档难度。调整阵营和插件效果，重绘插件图标，图鉴可按阵营筛选。
-
-          - Fly with 2–4 pilots on the same LAN on Windows and Linux. Defend your lane, take over for a teammate and share one boss health bar. Wave 15 decides the run.
-          - Solo runs now offer Easy, Normal and Hard. Factions and modules have been rebalanced. Browse the new module icons by faction in the catalog.
+          if [[ -s Release.md ]]; then
+            news="$(cat Release.md)
 
           [组队指南]($repo/blob/$GITHUB_SHA/docs/0.9/组队与部署.md) · [Flight manual]($repo/blob/$GITHUB_SHA/docs/Play.md)
 

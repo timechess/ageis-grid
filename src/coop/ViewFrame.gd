@@ -104,6 +104,7 @@ static func _pose_parts(d: Sector, packet: Array) -> bool:
 	if packet.size()!=6 or not packet[0] is Array or not packet[1] is int or not packet[2] is bool or not packet[3] is int or not packet[4] is bool: return false
 	if not packet[5] is Array or packet[5].size()!=3: return false
 	if not _read(b,BOSS_FIELDS+POSE[b.core.k],packet[0]): return false
+	if b.phase<1 or b.phase>Sector.Stats.PHASES[b.core.k].size()+1: return false
 	b.color = Color.hex(packet[1])
 	b.regalia.enabled = packet[2]
 	b.regalia.left = packet[3]

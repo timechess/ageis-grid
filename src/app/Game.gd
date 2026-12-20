@@ -278,6 +278,7 @@ func restart() -> void:
 	duel.trail_blocked.connect(trail.on_block)
 	if flight_log: duel.round_retired.connect(_expired_enemy_shot)
 	duel.style.effect.connect(_trick)
+	duel.style.visual.connect(_trick.bind(false))
 	last_cursor = Vector2.INF
 	transit = Vector2.ZERO
 	aim_anchor = Vector2.INF
@@ -628,6 +629,7 @@ func _drive() -> Vector2:
 func music_cue() -> int:
 	if flow.desk.visible or flow.dock.visible or training: return Music.Cue.DOCK
 	if flow.book.visible and flow.book.guide: return Music.Cue.DOCK
+	if flow.enemies.visible or flow.records.visible: return Music.Cue.ROUTE
 	if menu: return Music.Cue.TITLE
 	if lesson>0 and ((demo and lesson<4) or flow.complete): return Music.Cue.DOCK
 	if sector:
@@ -640,7 +642,11 @@ func _process(delta: float) -> void:
 		var quiet := (halted and not flow.desk.visible) or duel.finished
 		audio.music.grade = duel.style.rank
 		audio.music.intensity = (sector.phase-1.0)/sector.boss.thresholds.size() if sector and sector.boss else 0.0
-		audio.score(music_cue(),delta,duel.pulse>0 and not quiet,quiet)
+		var cue := music_cue()
+		var scored := cue>=Music.Cue.ARBITER and sector and sector.boss and sector.boss.core.k in Music.SCORES
+		audio.score(cue,delta,duel.pulse>0 and not quiet,quiet,
+			sector.phase if scored else 0,sector.boss.transition if scored else 0,
+			sector.boss.core.k if scored else "")
 	if halted: return
 	if manual and tick>0 and not waiting and not duel.finished and fraction<1.0:
 		var blend := Engine.get_physics_interpolation_fraction()
@@ -680,7 +686,7 @@ func _sky() -> void:
 	var scene := Vector4.ZERO
 	if sector and sector.boss:
 		var b := sector.boss
-		var phase_blend := b.phase-1.0-b.transition/68.0
+		var phase_blend := b.phase-1.0-b.transition/float(b.transition_ticks())
 		# Bosses rotate between waves and in endless mode. Reserve zero for
 		# ordinary fleets. The wave still determines scale and the star field.
 		var theatre := Sector.Stats.BOSSES.find(b.core.k)+1
@@ -735,7 +741,9 @@ func _physics_process(_dt: float) -> void:
 	pending = Vector2.ZERO
 	activate = false
 
-func _trick(kind: String, at: Vector2, axis: Vector2) -> void:
+func _trick(kind: String, at: Vector2, axis: Vector2, with_sound := true) -> void:
+	# The locked field owns its animation, pickup and positional warning.
+	if kind=="phase" and sector and sector.boss and sector.boss.phase_field: return
 	feedback.accent = sector.boss.color if sector and sector.boss else AMBER
 	if kind in ["slam","dash_hit"]:
 		# Style events originate at the pilot. Put the pressure front on
@@ -743,7 +751,7 @@ func _trick(kind: String, at: Vector2, axis: Vector2) -> void:
 		at = sector.ram_unit.p-axis*sector.ram_unit.radius if sector and sector.ram_unit else at+axis*Duel.HIT_RADIUS
 	feedback.receive(kind,at,axis,tick,ship.tune,false)
 	if kind in ["collapse","sever","stagger"] and sector and sector.boss: feedback.last_pose(sector.boss,steady)
-	audio.trick(kind,duel.style.chain)
+	if with_sound: audio.trick(kind,duel.style.chain)
 
 func _present(kind: String, origin: Vector2, axis: Vector2, rapid := false) -> void:
 	if kind=="pulse" and lesson==0 and not training and not steady: slow_frames = 12

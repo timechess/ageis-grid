@@ -4,6 +4,7 @@ extends Node
 # levels from the mixer, never a file of the player's or machine's audio.
 const Audio := preload("res://src/audio/FlightAudio.gd")
 const Music := preload("res://src/audio/FlightMusic.gd")
+const Moves := preload("res://tests/fixtures/BossSoundFixture.gd")
 var sound := Audio.new()
 var failures := 0
 var count := 0
@@ -30,9 +31,99 @@ func consume() -> void:
 		energy += frame.length_squared()
 		frames += 1
 
+func skill_sounds() -> void:
+	var recorder := Moves.new()
+	var traces := recorder.all()
+	check(traces.size()==84,"all normal and enhanced boss moves")
+	for record: Dictionary in traces:
+		var stamp := "%s %s phase %d"%[record.key,record.skill,record.phase]
+		var notes := []
+		var times := []
+		var sounds := []
+		var tolls := []
+		for e: Array in record.events:
+			var id: String = e[1]
+			sounds.append(id)
+			if id.begins_with("toll_"): tolls.append(id.get_slice("_",1).to_int())
+			if id.begins_with("pluck_") or id.begins_with("damp_") or id.begins_with("echo_pluck_"):
+				notes.append(id)
+				times.append(e[0])
+				check(Audio.STRIKE_DB.has(id.trim_prefix("echo_")),stamp+" string resource")
+			check(e[4] or id in Audio.ALERTS or id in Audio.SIGNALS or id.begins_with("toll_")
+				or Audio.STRIKE_DB.has(id.trim_prefix("echo_")),stamp+" routed sound "+id)
+		check(tolls.is_empty() or record.key=="O",stamp+" only the clock plays bells")
+		if record.key=="R" and record.skill!="crown1":
+			check(not sounds.has("crack") and not sounds.has("cast"),stamp+" no layered impact")
+			match record.skill:
+				"line":
+					check(times==([86,112,138,164] if record.phase==3 else [86,112,138]),stamp+" strings")
+				"coda": check(times==[62,98,134,170,206] and sounds.count("lyre_touch")==5,stamp+" touches")
+				"chord": check(times==[70,132] and notes==["pluck_in","pluck_out"],stamp+" dyads")
+				"invert":
+					check(times==[65,84,103,122,141,160],stamp+" six contacts")
+					check(notes==["pluck_g3","pluck_e4","pluck_b4","pluck_g4","pluck_b3","pluck_e3"],
+						stamp+" follow rail direction")
+				"crown0": check(times==[58,79,100,121],stamp+" four echoes")
+			if record.has("visuals"):
+				check(record.visuals.size()==times.size(),stamp+" silent flash on every string")
+		if record.skill=="tamp":
+			check(sounds.count("forge_hit")==4 and not sounds.has("cast"),stamp+" one contact per hammer")
+			var marks := {}
+			for e: Array in record.events:
+				if e[1]=="forge_lock": marks[e[0]+63] = e.slice(2,4)
+				if e[1]=="forge_hit":
+					check(marks.get(e[0])==e.slice(2,4),stamp+" strike follows the marked pool")
+		if record.skill=="veil":
+			check(sounds.count("lantern_jet")==2 and sounds.count("cast")==1,stamp+" lantern jets")
+		if record.key=="Y" and record.has("visuals"):
+			check(not sounds.has("warp") and not sounds.has("pin"),stamp+" no ship boost or false lock")
+			if record.skill=="swap":
+				check(record.visuals.size()==2 and sounds.count("mirror_wake")==1,stamp+" two images one wake")
+		if record.skill=="midnight":
+			check(tolls==range(1,13) and not sounds.has("cast"),stamp+" clock counts each toll once")
+		if record.key=="O" and record.skill=="echo" and record.phase>=2:
+			check(record.visuals.has([record.windup,"clock"]) and sounds.count("cast")==1
+				and not sounds.has("clock"),stamp+" reverse on the release without a second click")
+	for peg in 4:
+		var line := recorder.move("R",3,"line",peg)
+		var contacts := []
+		for e: Array in line.events: contacts.append([e[0],e[1]])
+		check(contacts.size()==5 and contacts[1]==[52,"lyre_snap"],"one snapped string "+str(peg))
+		for i in 4:
+			var beat := 86+i*26
+			var note: String = ["pluck_e3","pluck_g3","pluck_b3","pluck_e4"][i]
+			check(contacts.has([beat,note])==(i!=peg) and line.visuals.has([beat,"crack"])==(i!=peg),
+				"broken peg cancels its own flash and pluck only")
+	recorder.setup("R",3)
+	recorder.d.boss.sequence = 9
+	for action: String in ["chord","invert","coda"]: recorder.d.boss.last[action] = 9
+	for frame in 165:
+		recorder.step(0 if frame==51 else (2 if frame==71 else -1))
+	var pair := []
+	for e: Array in recorder.events: pair.append([e[0],e[1]])
+	check(pair==[[1,"invoke"],[52,"lyre_snap"],[72,"stagger"]],"second broken peg interrupts without extra plucks")
+	check(recorder.visuals==[[52,"sever"],[72,"sever"]],"two peg breaks still have two flashes")
+	for key: String in ["J","D","A","Y","O"]:
+		recorder.setup(key,2 if key=="O" else 1)
+		for frame in 50: recorder.step()
+		var part: String = {"J":"shade","D":"scale","A":"vise","Y":"twin","O":"pendulum"}[key]
+		var one := key in ["Y","O"]
+		for i in (1 if one else 2):
+			var targets := recorder.d.live(part)
+			check(not targets.is_empty(),key+" destructible part")
+			if targets.is_empty(): break
+			recorder.d.kill(targets[0])
+			if not one and i==0: recorder.step()
+		var contacts := []
+		for e: Array in recorder.events:
+			if e[1] in ["sever","stagger"]: contacts.append(e[1])
+		check(contacts==(["stagger"] if one else ["sever","stagger"]),key+" one sound per broken part")
+		check(recorder.visuals.has([recorder.tick,"sever"]),key+" fragments on the interrupting hit")
+
 func _ready() -> void:
 	add_child(sound)
-	check(sound.voices.size()==21 and sound.motors.size()==3 and sound.alerts.size()==6,"voice reservations")
+	skill_sounds()
+	check(sound.voices.size()==21 and sound.motors.size()==3 and sound.alerts.size()==12,"voice reservations")
 	var resources := {}
 	for id: String in sound.cues:
 		var stream: AudioStream = sound.cues[id]
@@ -40,7 +131,18 @@ func _ready() -> void:
 		if stream is AudioStreamOggVorbis:
 			resources[stream.resource_path] = true
 			check(not stream.loop,"single play "+id)
-	check(resources.size()==43,"independent samples")
+	check(resources.size()==93,"independent positional tells, weapon impacts and clock variants")
+	for id: String in ["warn","pin","laser","launch","shield","break","armor","pulse","cool"]:
+		check(sound.cues[id] is AudioStreamOggVorbis,"flight bank "+id)
+	var first := sound._fire_level(1000000,false)
+	for shot in range(1,7): sound._fire_level(1000000+shot*160000,false)
+	check(sound._fire_level(2120000,false)<first-2,"sustained fire gives other cues room")
+	check(sound._fire_level(2420000,false)==first,"trigger recovers between bursts")
+	sound.silence()
+	for key: String in Music.SCORES:
+		for kind: String in ["arrival_","invoke_","cast_"]:
+			var tell: AudioStream = sound.cues[kind+key]
+			check(tell is AudioStreamOggVorbis and tell.get_length()>=0.4,"dedicated tell "+kind+key)
 	if DisplayServer.get_name()!="headless":
 		tap.buffer_length = 1.0
 		AudioServer.add_bus_effect(0,tap)
@@ -52,7 +154,57 @@ func _ready() -> void:
 	print("Signal checks: ",count," failures: ",failures)
 	get_tree().quit(failures)
 
+func priorities() -> void:
+	sound.music_enabled = false
+	var base := Audio.ALERTS.size()
+	sound.source_pos = Vector2(380,255)
+	sound.cue("pluck_e3")
+	var note := sound.alerts[base]
+	sound.source_pos = Vector2(751,321)
+	sound.cue("echo_pluck_e3")
+	var echo := sound.alerts[base+1]
+	check(note.stream==sound.cues.pluck_e3 and echo.stream==note.stream
+		and note.global_position==Vector2(380,255) and echo.global_position==sound.source_pos,
+		"overlapping rails keep their own emitters")
+	check(is_equal_approx(note.volume_db-echo.volume_db,4.5),"quieter crown response")
+	sound.cue("pin")
+	check(sound.alerts[1].stream==sound.cues.pin and note.stream==sound.cues.pluck_e3,
+		"lock and musical contact use different emitters")
+	sound.silence()
+	sound.cue("hit")
+	sound.cue("weak")
+	check(sound.voices[11].stream==sound.cues.weak and sound.voices[7].volume_db<=-22,
+		"weak point wins over simultaneous ordinary contact")
+	var first := sound.last_weak
+	var level := sound.voices[11].volume_db
+	sound.cue("weak")
+	check(first==sound.last_weak,"rapid pellets share one weak point sound")
+	sound.last_weak -= 125000
+	sound.cue("weak")
+	check(sound.voices[11].volume_db<level-1,"repeated weak hits recede")
+	sound.source_pos = Vector2(430,230)
+	sound.cue("pin")
+	var origin := sound.source_pos
+	sound.source_pos = Vector2(980,390)
+	sound.cue("pin")
+	sound.cue("laser")
+	check(sound.alerts[1].stream==sound.cues.pin and sound.alerts[1].global_position==origin,
+		"coalesce simultaneous locks without interrupting their second pulse")
+	check(sound.duck_until==0 and sound.warning_until>0,"weapon duck leaves music continuous")
+	sound.cue("gun")
+	check(sound.voices[2].volume_db< -14.0,"lock has priority even without a score")
+	sound.deadlines["pin"] = 0
+	sound.cue("laser")
+	check(sound.alerts[1].stream==sound.cues.laser,"next beam remains audible")
+	sound.cue("armor")
+	check(sound.voices[4].stream==sound.cues.armor and sound.voices[11].volume_db<=-22,
+		"pilot damage has priority over repeated contact")
+	sound.silence()
+	check(sound.warning_until==0 and sound.burst_count==0 and sound.deadlines.is_empty(),
+		"no suppression carried across scenes")
+
 func mixed() -> void:
+	priorities()
 	sound.boss = "K"
 	sound.source_pos = Vector2(375,240)
 	sound.music_enabled = true
@@ -74,6 +226,13 @@ func mixed() -> void:
 	check(is_equal_approx(sound.alerts[5].pitch_scale/first_note,2.0),"final bell resolves an octave above first")
 	sound.cue("tick")
 	check(sound.alerts[5].pitch_scale==1.0,"ordinary clock tick resets pitch")
+	check(sound.alerts[5].stream==sound.cues.tick,"ordinary tick remains independent")
+	sound.boss = "O"
+	sound.cue("invoke")
+	sound.cue("cast")
+	sound.cue("toll_1")
+	check(inv.stream==sound.cues.clock_invoke_O and sound.alerts[4].stream==sound.cues.clock_cast_O and sound.alerts[5].stream==sound.cues.clock_tick,"orrery has its own warning, strike and bell")
+	sound.boss = "K"
 	for hit in 8:
 		sound.cue("gun",26,true)
 		sound.cue("hit")
@@ -94,7 +253,12 @@ func mixed() -> void:
 		sound.source_pos = get_viewport().get_visible_rect().size*0.5+Vector2.from_angle(tick*0.02)*230
 		sound.music.grade = 5
 		sound.music.intensity = 0.33*phase
-		sound.score(Music.Cue.ARBITER if phase<3 else Music.Cue.SINGULARITY,1.0/60.0,true,false)
+		# Enter a late pickup so this short stress test exercises the handoff
+		# to the actual looping score, including the effects-bus recovery.
+		var section := 2 if phase<2 else 3
+		var remaining := maxi(0,Music.Voyage.Stats.recovery(sound.boss)+21-(tick-phase*90))
+		sound.score(Music.Cue.ARBITER if phase<3 else Music.Cue.SINGULARITY,
+			1.0/60.0,true,false,section,remaining,sound.boss)
 		sound.burn(0.8,0.94,0.78)
 		if tick%4==0:
 			sound.cue("gun",2,phase%2==0)
@@ -103,7 +267,7 @@ func mixed() -> void:
 			phases += 1
 			sound.cue("invoke")
 			sound.notify("phase")
-		if tick%90==49: sound.cue("cast")
+		if tick%90==21: sound.cue("cast")
 		if tick%30==14: sound.cue("launch")
 		if tick%28==8: sound.notify("gain")
 		if tick%60==10: sound.cue("boost")

@@ -738,7 +738,8 @@ func trace(start: Vector2, end: Vector2) -> float:
 func burn(trail: Trail) -> void:
 	if intro>0: return
 	if boss and boss.transition>0:
-		trail.displace(boss.core.p,boss.core.radius,68-boss.transition)
+		var duration := boss.transition_ticks()
+		trail.displace(boss.core.p,boss.core.radius,duration-boss.transition,duration)
 	for u in units:
 		if u.hp<=0 or not u.vulnerable or u.trail_cd>0: continue
 		if boss and boss.transition>0 and (u==boss.core or u.owner==boss.core): continue

@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center">
-  <strong>Windows x64 · Linux x64 · Web</strong> · Solo / 2–4 player desktop co-op · English / 简体中文 · Demo 0.9.0
+  <strong>Windows x64 · Linux x64 · Web</strong> · Solo / 2–4 player desktop co-op · English / 简体中文 · Demo 0.9.1
 </p>
 
 <p align="center">
@@ -49,7 +49,7 @@ Fit your own ship and defend your lane. If a pilot goes down, watch the remainin
 
 [Play solo on itch.io](https://timechess.itch.io/aegis-grid) · [Browse releases](https://github.com/timechess/ageis-grid/releases)
 
-This page covers the **0.9.0 source**. LAN co-op starts with 0.9.0. If the latest download is still 0.8.0, you can [run the game from source](#run-from-source). Everyone in the crew needs the same version.
+**[0.9.1 release notes](docs/releases/0.9.1.md)** · Each of the seven bosses has a new score. Follow the beat to safety during phase changes, hear the reworked combat effects and continue your 0.9.0 save. All players in a crew should use the same version.
 
 Choose a ZIP under **Assets**. Use a keyboard and mouse. Extract the whole desktop archive before launching.
 
@@ -137,7 +137,7 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 
 Web saves use browser storage and stay separate from desktop saves. On Linux, XDG_DATA_HOME overrides ~/.local/share.
 
-If there is no 0.9.0 save, the game checks 0.8.0, 0.7.1 and then 0.7.0 for a run, victories and enemy encounters. It writes future progress to separate files.
+If there is no 0.9.1 save, the game checks 0.9.0, 0.8.0, 0.7.1 and then 0.7.0 for a run, victories and enemy encounters. It writes future progress to separate files.
 
 </details>
 
@@ -176,13 +176,13 @@ python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --player
 Choose **Actions → Game Release → Run workflow** and select the branch. By default, the workflow reads the project version, runs the tests, builds all three ZIPs, checks the Web entry point and launches the desktop builds on Windows and Ubuntu. It then publishes all three ZIPs and `SHA256SUMS.txt` to GitHub Releases.
 
 - To test a build, uncheck **发布到 GitHub Releases**. The packages are available under **Artifacts** on the workflow run.
-- Pushing a matching version tag such as `v0.9.0` also publishes a release. Use a new build number such as `v0.9.0+1` to repackage the same version. The workflow leaves existing tags in place.
+- Pushing a matching version tag such as `v0.9.1` also publishes a release. Use a new build number such as `v0.9.1+1` to repackage the same version. The workflow leaves existing tags in place.
 
 [Release workflow](.github/workflows/release.yml) · [Flight manual](docs/Play.md) · [Architecture (Chinese)](docs/架构.md)
 
 ## Soundtrack
 
-[Parallax](tools/score/README.md) is the game's seven-track score. Each track has four layers mixed live as combos build, overdrive kicks in and bosses change phase. The audio is ready to play. The [charts](tools/score/charts.py) and [synthesizer](tools/score/synthesize.py) are included for editing the music.
+The 13-track score covers the title screen, archives, dock, three stretches of regular combat and seven boss fights. The game mixes four layers in response to combos and overdrive, then moves to a new arrangement at each boss phase. The source tracks were generated with Suno, edited locally, split into layers and mixed for the game. The project includes the finished audio. See the [flight manual](docs/Play.md) and [music controller](src/audio/FlightMusic.gd).
 
 ## License
 

@@ -102,12 +102,16 @@ func _ready() -> void:
 			if id==14:
 				check(d.boss.stats.has("hunt") and d.live("scale").size()>=6,"articulated flight")
 				d.boss.core.hp = floori(d.boss.core.cap*0.5)
-				fly(76)
+				fly(1)
+				fly(d.boss.transition+8)
 				check(d.phase==2 and d.boss.action=="coil","coil phase")
 			if id==15:
 				check(d.boss.stats.has("return"),"time reversal")
 				d.boss.core.hp = floori(d.boss.core.cap*0.59)
-				fly(157)
+				fly(1)
+				fly(d.boss.transition+1)
+				check(d.boss.action=="echo" and not d.mirror,"mirror waits for the new shell's echo")
+				fly(83)
 				lab.ship.pos.x = d.half_size.x+2
 				lab.ship.vel = R*100
 				lab._wrap_player(true)

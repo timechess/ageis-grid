@@ -26,6 +26,10 @@ var panel_seam := 2.5
 func dir(a: float) -> Vector2:
 	return Vector2.from_angle(a)
 
+static func clock_hand(midnight: bool, progress: float, index: int) -> float:
+	var travel := (1.0-progress)*(PI if midnight else TAU)
+	return -PI/2+(travel if index==0 else -travel*0.5)
+
 func lamp(p: Vector2, r: float, ink: Color) -> void:
 	halo(p,r*6,Color(ink,0.80))
 	disc(p,r,ink)

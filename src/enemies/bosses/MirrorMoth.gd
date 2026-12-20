@@ -29,7 +29,7 @@ func cleanup(d: Variant) -> void:
 func phase_attack(d: Variant, pilot: Vector2) -> void:
 	var side := axis(Z,pilot).rotated(turn*0.53)
 	var safe := inside(side*clampf(pilot.length(),280,665),194)
-	forecast(d,"镜界坍缩","进入任意一处青色镜面",Zone.Shape.SHELTERS,safe,-safe,193,57,1.42)
+	forecast(d,"镜界坍缩","进入任意一处青色镜面",Zone.Shape.SHELTERS,safe,-safe,193,1.42)
 
 func observe(_d: Variant, _ship: Model) -> void:
 	flicker = maxf(0,flicker-0.044)
@@ -70,12 +70,14 @@ func next_skill(d: Variant) -> void:
 			cast(path,"反月弧刃","避开回弯的弧刃，从侧后方接近",60,227)
 			finish = inside(origin.rotated(turn*1.76),radius+58)
 
-func flare(d: Variant, at: Vector2, direction: Vector2, side: int) -> void:
+func flare(d: Variant, at: Vector2, direction: Vector2, side: int, audible := true) -> void:
 	var gap := 0.22 if phase==1 else 0.17
 	fan(d,at,direction,3+phase,gap,425,0.006*side)
-	signal_fx(d,"warp",at,direction)
+	d.style.visual.emit("warp",at,direction)
 	flicker = 1.0
-	d.cue_at("pin",at)
+	# The first fan already has its release. Later fans use a single wake,
+	# including the two simultaneous flashes when the twins swap.
+	if audible and skill_tick!=windup: d.cue_at("mirror_wake",at)
 
 func execute(d: Variant, _ship: Model) -> void:
 	var f := skill_tick
@@ -97,7 +99,7 @@ func execute(d: Variant, _ship: Model) -> void:
 			if f==windup+28:
 				core.exposed = 72
 				flare(d,core.p,axis(core.p,focus),turn)
-				if twin and twin.hp>0: flare(d,twin.p,-bearing,-turn)
+				if twin and twin.hp>0: flare(d,twin.p,-bearing,-turn,false)
 		"glass_rain":
 			if f<150 and (f-1)%46==0:
 				var p := predict(0.36)
@@ -122,7 +124,6 @@ func part(_d: Variant, u: Unit, _ship: Model) -> void:
 
 func destroyed(d: Variant, u: Unit) -> void:
 	if u.k!="twin": return
-	signal_fx(d,"sever",u.p,u.face)
-	interrupt(d,116,u.p)
+	sever_part(d,u,u.face,116)
 	shattered = true
 	flicker = 1.0

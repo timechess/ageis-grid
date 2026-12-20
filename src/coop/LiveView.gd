@@ -325,7 +325,8 @@ func _background() -> void:
 	var scene := Vector4.ZERO
 	if sector.boss:
 		var key := sector.boss.core.k
-		var blend := (sector.boss.phase-1-sector.boss.transition/68.0)/float(Sector.Stats.PHASES[key].size())
+		var progress := sector.boss.transition/float(sector.boss.transition_ticks())
+		var blend := (sector.boss.phase-1-progress)/float(Sector.Stats.PHASES[key].size())
 		scene = Vector4(Sector.Stats.BOSSES.find(key)+1,blend,time,smoothstep(0,1,1-sector.intro/72.0))
 	sky.set_shader_parameter("encounter",scene)
 	var hurt := smoothstep(0,17,sector.hit_fx)*(-1.0 if sector.armor_struck else 1.0)

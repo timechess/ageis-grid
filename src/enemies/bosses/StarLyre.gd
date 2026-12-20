@@ -2,6 +2,13 @@ extends "BossFlight.gd"
 
 # The lyre conducts in discrete beats. A broken tuning peg silences the
 # corresponding phrase (both the telegraph and its later projectile fan).
+const NOTES := {
+	"line":["pluck_e3","pluck_g3","pluck_b3","pluck_e4"],
+	"coda":["damp_e4","damp_b3","damp_g3","damp_b3","damp_e3"],
+	"chord":["pluck_in","pluck_out"],
+	# Follow the spatial ranks 0, 2, 4, 3, 1, -1 back across the screen.
+	"invert":["pluck_g3","pluck_e4","pluck_b4","pluck_g4","pluck_b3","pluck_e3"],
+}
 var pegs: Array[Unit] = []
 var key_points: Array[Vector2] = []
 var broken := 0
@@ -31,7 +38,7 @@ func hint() -> String:
 
 func phase_attack(d: Variant, pilot: Vector2) -> void:
 	var edge := 370 if pilot.length()<540 else 567
-	forecast(d,"驻波","移入明亮的同心环带",Zone.Shape.BAND,Z,X,edge,59,1.38)
+	forecast(d,"驻波","移入明亮的同心环带",Zone.Shape.BAND,Z,X,edge,1.38)
 	phase_field.breach = 135
 
 func observe(_d: Variant, _ship: Model) -> void:
@@ -51,7 +58,7 @@ func next_skill(d: Variant) -> void:
 	axis_note = drift.normalized() if drift.length()>154 else axis(core.p,anchor)
 	match key:
 		"line":
-			cast(key,"分拍拨弦","击破弦钉，切断对应的弦线",86,230)
+			cast(key,"分拍拨弦","击破弦钉，切断对应的弦线",86,230,"")
 			# Even on narrow arenas keep each socket reachable at the margins.
 			var n := 3+int(phase==3)
 			var axis_ := Vector2.from_angle(0.26*turn if absf(axis_note.x)>0.52 else 1.34*turn)
@@ -70,9 +77,9 @@ func next_skill(d: Variant) -> void:
 				z.visible_from = maxi(0,z.windup-83)
 				z.hurt_scale = 1.12
 		"coda":
-			cast(key,"远星断奏","每声钟响后变向，避开下一组音符",62,217)
+			cast(key,"远星断奏","每次拨弦后变向，避开下一组音符",62,217,"")
 		"chord":
-			cast(key,"逆向和弦","两轮音波缺口错位，先逆行再转向",70,236)
+			cast(key,"逆向和弦","两轮音波缺口错位，先逆行再转向",70,236,"")
 			for i in 2:
 				var p := inside(core.p+axis_note.orthogonal()*220*(1 if i else -1),120)
 				var z := ripple(d,p,axis(p,focus).rotated((0.59 if i else -0.28)*turn),70+i*62,90,0.92,1550)
@@ -80,7 +87,7 @@ func next_skill(d: Variant) -> void:
 				z.visible_from = 37*i
 				key_points.append(p)
 		"invert":
-			cast(key,"倒放琶音","沿弦缝飞行，最后一拍逆向扫回",65,206)
+			cast(key,"倒放琶音","沿弦缝飞行，最后一拍逆向扫回",65,206,"")
 			for i in 6:
 				var rank := [0,2,4,3,1,-1]
 				var pos := anchor+axis_note*(int(rank[i])-1.5)*201
@@ -91,8 +98,8 @@ func next_skill(d: Variant) -> void:
 func play(d: Variant, p: Vector2, accent: int) -> void:
 	melody = accent
 	pluck = 1.0
-	d.cue_at("toll_"+str([1,5,8,12][accent%4]),p)
-	signal_fx(d,"crack",p,axis(p,focus))
+	d.cue_at(NOTES[action][accent],p)
+	d.style.visual.emit("crack",p,axis(p,focus))
 
 func execute(d: Variant, _ship: Model) -> void:
 	var f := skill_tick
@@ -116,7 +123,7 @@ func execute(d: Variant, _ship: Model) -> void:
 				var p := predict(0.37)
 				key_points.append(p)
 				d.zone("tremolo",core,Zone.Shape.DISK,p,Z,125+phase*12,61,12)
-				d.cue_at("pin",p)
+				d.cue_at("lyre_touch",p)
 			if f>=windup and (f-windup)%36==0:
 				var index := floori((f-windup)/36.0)
 				var point := key_points[index]
@@ -138,7 +145,9 @@ func part(_d: Variant, u: Unit, _ship: Model) -> void:
 
 func destroyed(d: Variant, u: Unit) -> void:
 	if u.k!="peg": return
-	signal_fx(d,"sever",u.p,u.face)
+	d.style.visual.emit("sever",u.p,u.face)
 	broken += 1
 	if broken>=2:
 		interrupt(d,106,u.p)
+	else:
+		d.cue_at("lyre_snap",u.p)

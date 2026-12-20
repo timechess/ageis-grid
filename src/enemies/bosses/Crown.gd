@@ -2,6 +2,10 @@ extends RefCounted
 # A second, deliberately slow clock for wave 15. Alternate a species-specific
 # manoeuvre with three time-delayed afterimages of the pilot's route.
 const Zone := preload("res://src/combat/ThreatZone.gd")
+const LYRE_START := 58
+const LYRE_INTERVAL := 21
+const DURATION := 158
+const ANSWERS := ["echo_pluck_b3","echo_pluck_e4","echo_pluck_g3","echo_pluck_e3"]
 const MARKS := {"K":"双日落点","J":"重叠退潮","D":"逆鳞截流","O":"子午重合","A":"炉门闭合","R":"失谐回奏","Y":"镜面折返"}
 const TIPS := {"K":"两束交叉，穿出交点","J":"沿缺口进入内圈","D":"沿斜向通道脱身","O":"十字时针分两次落下","A":"两道闸门先外后内","R":"按光弦亮起的顺序换位","Y":"避开两侧对称落点"}
 var enabled := false
@@ -32,7 +36,7 @@ func step(d: Variant, brain: Variant, ship: Variant) -> void:
 	if next<=0 and not left:
 		mode = casts%2
 		casts += 1
-		left = 158
+		left = DURATION
 		next = 570-36*brain.phase
 		if d.voyage: next = d.voyage.interval(next)
 		origin = brain.predict(0.29)
@@ -43,10 +47,19 @@ func step(d: Variant, brain: Variant, ship: Variant) -> void:
 		brain.stats[title] = int(brain.stats.get(title,0))+1
 		d.cue_at("storm",origin)
 		if mode==0: signature(d,brain)
-	if left and mode and left in [158,128,98]:
+	if left and not mode and brain.core.k=="R":
+		# A new rail reaches age one on the same frame that creates it.
+		var beat := DURATION-left+1-LYRE_START
+		if beat>=0 and beat%LYRE_INTERVAL==0:
+			var index := floori(beat/float(LYRE_INTERVAL))
+			if index<ANSWERS.size(): d.cue_at(ANSWERS[index],string_point(index))
+	if left and mode and left in [DURATION,DURATION-30,DURATION-60]:
 		var z: Zone = d.zone("afterstar",brain.core,Zone.Shape.DISK,ship.pos,Vector2.ZERO,155,62,15)
 		z.hurt_scale = 1.22
 		d.cue_at("pin",ship.pos)
+
+func string_point(index: int) -> Vector2:
+	return origin+bearing*(index-1)*173
 
 func signature(d: Variant, b: Variant) -> void:
 	var axis := bearing.orthogonal()
@@ -73,7 +86,7 @@ func signature(d: Variant, b: Variant) -> void:
 				line(d,u,origin+axis*329*i,bearing,65,47)
 				line(d,u,origin+axis*107*i,bearing,110,35)
 		"R":
-			for j in 4: line(d,u,origin+bearing*(j-1)*173,axis,58+j*21,19)
+			for j in ANSWERS.size(): line(d,u,string_point(j),axis,LYRE_START+j*LYRE_INTERVAL,19)
 		"Y":
 			for j in (2 if origin.length()>=180 else 1):
 				var p := origin if not j else -origin
