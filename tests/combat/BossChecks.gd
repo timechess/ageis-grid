@@ -122,6 +122,60 @@ func salvage() -> void:
 	b.interrupt(d,68,b.core.p)
 	check(d.armor==0,"interrupt never resurrects a defeated ship")
 
+func shell_break(part: Sector.Unit, recoil: float, shield: int) -> void:
+	var floor_hp := floori(b.core.cap*b.thresholds[b.phase-1])
+	b.core.hp = floor_hp+ceili(b.part_basis*recoil)
+	d.shield = 10
+	d.armor = 50
+	d.charge = 0
+	d.apply_damage(part,part.hp,false,Sector.Source.MAIN)
+	check(b.breaks==1 and d.shield==shield and d.armor==57 and d.charge==8,
+		"the last %s breaks the outgoing shell and pays once"%part.k)
+	check(b.core.hp==floor_hp and b.transition==b.transition_ticks() and b.field_live()
+		and not b.stun and not b.core.exposed,"clean transition after "+part.k)
+
+func breaking_feedback() -> void:
+	arena(14)
+	run(24)
+	d.apply_damage(b.joints[1],b.joints[1].hp)
+	run(1)
+	check(not b.breaks,"first pair is not a break")
+	shell_break(b.joints[3],0.031,21)
+	arena(8)
+	run(65)
+	var shades := d.live("shade")
+	d.apply_damage(shades[0],shades[0].hp)
+	check(not b.breaks,"first shade is not a break")
+	shell_break(shades[1],0.065,21)
+	arena(8)
+	run(65)
+	shades = d.live("shade")
+	d.kill(shades[0])
+	d.voyage.received = 0.5
+	var hp: int = b.core.hp
+	d.kill(shades[1])
+	check(b.breaks==1 and hp-b.core.hp==floori(ceili(b.part_basis*0.065)*0.5),
+		"new exposure cannot bypass armor on the hit that earned it")
+	arena(15)
+	run(1)
+	d.apply_damage(b.core,b.core.cap)
+	run(b.transition+9)
+	shell_break(d.live("pendulum")[0],0.032,32)
+
+func escort_blackout() -> void:
+	arena(14)
+	var escort := d.deploy("S",R*630,1)
+	run(1)
+	var cd := escort.cd
+	d.blackout(Z,3)
+	d.apply_damage(b.core,b.core.cap)
+	var duration: int = b.transition
+	run(3)
+	check(b.transition==duration-3 and b.joints[0].stunned_until<tick,"phase releases the boss and its parts")
+	check(escort.age==1 and escort.cd==cd,"independent escort retains its whole blackout")
+	run(1)
+	check(escort.age==2 and escort.cd==cd-1,"escort recovers normally during the phase change")
+
 func skill_coverage() -> void:
 	var required := [["dive","molt","bank"],["veil","tide","thread"],["hunt","breath","coil","cross"],["return","hands","echo","midnight"]]
 	for i in 4:
@@ -188,6 +242,30 @@ func kite() -> void:
 	d.apply_damage(b.core,b.core.cap)
 	run(b.transition+1)
 	check(b.twin and d.zones.size()==2 and d.zones[0].tag=="sun_echo","phase two refracts both lanes")
+
+func kite_recovery() -> void:
+	for level: int in [Sector.Voyage.EASY,Sector.Voyage.NORMAL,Sector.Voyage.HARD]:
+		arena(4)
+		d.voyage.difficulty = level
+		run(198)
+		var left: int = b.gate_ticks
+		check(left>1 and b.skill_tick==b.length,"slipstream outlasts the dive")
+		s.pos = b.gate
+		s.vel = R*260
+		s.fuel = 30
+		run(left-1)
+		check(b.gate_ticks==1 and not b.breaks,"gate ticks at full speed even between actions")
+		s.vel = R*450
+		run(1)
+		check(b.breaks==1 and b.stun==118 and not b.gate_ticks and s.fuel==54,"last gate tick still pays")
+	arena(4)
+	d.voyage.difficulty = Sector.Voyage.NORMAL
+	run(198)
+	run(b.gate_ticks)
+	s.pos = b.gate
+	s.vel = R*450
+	run(1)
+	check(not b.breaks and not b.gate_ticks and b.recovery>0,"an expired gate cannot be banked")
 
 func jelly() -> void:
 	arena(8)
@@ -332,6 +410,38 @@ func reverse_ring() -> void:
 		check(later.remaining>0 and d.charge==74 and s.fuel==42 and d.shield==28,"no second payment")
 	b.change_phase(d)
 	check(not b.reversed and not b.rewind_left and b.rewind_path.is_empty(),"transition removes reverse streaks")
+
+func reverse_at_seam() -> void:
+	arena(15)
+	run(117)
+	var star: Sector.Threat = d.active.front()
+	star.pos = Vector2(0,-d.half_size.y+22)
+	s.pos = Vector2(0,d.half_size.y-36)
+	s.boosted = true
+	d.mirror = true
+	d.resolve_zones(s)
+	check(not b.reversed,"reflecting boundaries keep opposite stars out of reach")
+	d.mirror = false
+	d.protected_ticks = 0
+	s.vel = Vector2.DOWN*720
+	d.resolve_zones(s)
+	var stayed_local: bool = not b.reversed and star.remaining>0
+	s.pos += s.vel/60
+	d.resolve(s,s.pos-Vector2.DOWN*12)
+	check(stayed_local and b.reversed and star.remaining==0 and not d.taken,"dash catches the far star only on the actual crossing")
+
+func clock_unsealed() -> void:
+	arena(15)
+	run(1)
+	for i in 2:
+		d.apply_damage(b.core,b.core.cap)
+		run(b.transition+1)
+	run(258)
+	check(b.toll==12 and not b.sealed and not b.core.exposed and b.hint()=="钟芯解封，当心回波",
+		"twelfth chime unseals the core before the damage bonus")
+	check(Sector.L.EN.get(b.hint())=="Core unsealed. Watch for the echo.","unseal message in English")
+	run(45)
+	check(b.core.exposed==70,"the damage bonus still follows the echo")
 
 func clock() -> void:
 	arena(15)
@@ -585,13 +695,18 @@ func _ready() -> void:
 	floating_objectives()
 	phases()
 	salvage()
+	breaking_feedback()
+	escort_blackout()
 	skill_coverage()
 	kite()
+	kite_recovery()
 	jelly()
 	dragon()
 	moving_gate()
 	heartbeat()
 	reverse_ring()
+	reverse_at_seam()
+	clock_unsealed()
 	clock()
 	pursuit()
 	coil()

@@ -102,21 +102,14 @@ func play_through() -> void:
 	await paint("title")
 	f._choose(6)
 	await paint("notes")
-	check(f.updates and not f.hero.visible and f.notes_page==0,"show log")
-	check(f.NOTES[0].version==ProjectSettings.get_setting("application/config/version"),"notes match current version")
-	for entry: Dictionary in f.NOTES:
-		check(entry.sections.size()==4 and entry.icons.size()==4,"four release highlights per version")
-		check(Lab.L.EN.has(entry.title),"translated release title: "+entry.version)
-		for line: String in entry.sections:
-			check(not line.is_empty() and line.length()<=16 and Lab.L.EN.has(line),"short bilingual highlight: "+line)
-	for prior in range(1,f.NOTES.size()):
-		click(f.log_switch().get_center())
-		if prior==1: await paint("prior_notes")
-		check(f.updates and f.notes_page==prior and not f.hero.visible,"version %s remains accessible"%f.NOTES[prior].version)
-	click(f.log_switch().get_center())
-	check(f.updates and f.notes_page==0,"current version restored")
-	click(f.log_close().get_center())
-	check(not f.updates and f.hero.visible,"dismiss log")
+	var notes: Variant = f.notes
+	check(notes.visible and not f.hero.visible and notes.VERSION==ProjectSettings.get_setting("application/config/version"),"current release")
+	var bilingual := true
+	for item: Array in notes.HISTORY:
+		bilingual = bilingual and Lab.L.EN.has(item[1]) and Lab.L.EN.has(item[2])
+	check(bilingual,"all archived gameplay changes have English copy")
+	click(notes.EXIT.get_center()+notes.offset)
+	check(not notes.visible and f.hero.visible,"dismiss log")
 	f.show_enemies()
 	var enemies := f.enemies
 	await paint("locked")
@@ -322,8 +315,10 @@ func play_through() -> void:
 	var records := f.records
 	await paint("clears")
 	check(records.list().size()==1 and records.current().score==r.ledger.campaign_score,"clear archived before refit")
-	for i in records.route.size():
-		check(records.route[i].visible and records.route[i].preview==r.schedule[i],"boss route follows saved schedule %d"%i)
+	var shown_bosses := []
+	for portrait in records.route:
+		if portrait.visible: shown_bosses.append(portrait.preview)
+	check(shown_bosses==r.schedule,"visible boss portraits match the saved schedule in order")
 	check(not records.hits.has("select 0") and not records.hits.has("page 1"),"single clear has no false navigation")
 	for j in range(1,4):
 		click(records.offset+records.hits["panel %d"%j].get_center())

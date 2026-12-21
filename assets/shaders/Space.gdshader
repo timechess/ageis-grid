@@ -6,7 +6,6 @@ uniform float travel_time;
 uniform vec2 origin;
 uniform vec2 extent;
 uniform vec2 pilot;
-uniform bool wrapped;
 uniform vec2 drift;
 uniform float roll;
 uniform vec4 wave_a;
@@ -275,7 +274,6 @@ void fragment(){
 	vec2 pos = mat2(vec2(cos(roll),sin(roll)),vec2(-sin(roll),cos(roll)))*raw;
 	vec2 at = pos+shift;
 	vec2 rel = at-pilot;
-	if (wrapped) { rel -= round(rel/extent)*extent; }
 	vec3 wave = ripple(at,wave_a)+ripple(at,wave_b);
 	float pull = 1.0/(1.0+dot(rel,rel)*0.000046);
 	vec2 bent = at+wave.xy-(rel*0.145+drift*0.032)*pull;

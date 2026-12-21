@@ -9,6 +9,8 @@ var a: Frame
 var b: Frame
 var ticks := 1
 var poses := []
+var jump := Vector2.ZERO
+var jump_step := Vector2.INF
 var shots := {}
 var units := []
 var bullets := []
@@ -86,10 +88,11 @@ func _pilot() -> void:
 	var model := Model.new()
 	model.tune = a.craft.tune
 	Frame._read(model,Frame.SHIP,Frame._sample(a.craft,Frame.SHIP))
-	var span := a.sector.arena_size
+	var span := Model.Tuning.flight_span(a.sector.arena_size)
 	var target := b.craft.pos
 	if not a.sector.mirror:
-		target -= ((target-model.pos)/span).round()*span
+		jump = ((model.pos-target)/span).round()*span
+		target += jump
 	poses.append(_pose(model))
 	var advance := b.controls.size()-ticks*Logbook.STRIDE
 	# Simulate input only over the tiny interval being painted. Use the
@@ -106,6 +109,14 @@ func _pilot() -> void:
 	var final := _pose(b.craft)
 	final[0] = target
 	poses.append(final)
+	if jump!=Vector2.ZERO:
+		# Only fold a crossing confirmed by the two keyframes. A grazing
+		# flight inside the entry band can stay on the same side.
+		for j in range(1,poses.size()):
+			var shift := Model.Tuning.crossing(poses[j][0],poses[j][1],a.sector.arena_size)
+			for axis in 2:
+				if jump[axis]!=0 and (shift[axis]*jump[axis]>0 or j==poses.size()-1):
+					jump_step[axis] = minf(jump_step[axis],j)
 
 func pilot(ship: Model, elapsed: float) -> void:
 	var f := clampf(elapsed/ticks,0,1)*(poses.size()-1)
@@ -114,9 +125,8 @@ func pilot(ship: Model, elapsed: float) -> void:
 	var old: Array = poses[i]
 	var next: Array = poses[i+1]
 	ship.pos = old[0].lerp(next[0],t)
-	if not a.sector.mirror:
-		var span := a.sector.arena_size
-		ship.pos -= ((ship.pos+span*0.5)/span).floor()*span
+	if f>=jump_step.x: ship.pos.x -= jump.x
+	if f>=jump_step.y: ship.pos.y -= jump.y
 	ship.vel = old[1].lerp(next[1],t)
 	ship.heading = old[2].slerp(next[2],t)
 	ship.gun = old[3].slerp(next[3],t)

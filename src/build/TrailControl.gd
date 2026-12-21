@@ -63,10 +63,12 @@ func turn() -> void:
 		sail_at = now
 		fx.flight.start(111)
 
-func depart() -> Dictionary:
+func returned_ring() -> Dictionary:
 	var earliest := {}
 	for f in rings:
-		if f.left<0 and ship.pos.distance_squared_to(f.pos)>140*140: f.left = now
+		if ship.pos.distance_squared_to(f.pos)>140*140:
+			if f.left<0: f.left = now
+			continue
 		if f.left<0 or now>=f.end: continue
 		if earliest.is_empty() or f.left<earliest.left: earliest = f
 	return earliest
@@ -83,10 +85,10 @@ func hit(u: Unit) -> void:
 
 func recover() -> void:
 	if rings.is_empty(): return
-	var first := depart()
+	var first := returned_ring()
 	for i in range(rings.size()-1,-1,-1):
 		if now>=rings[i].end: rings.remove_at(i)
-	if first.is_empty() or ship.pos.distance_squared_to(first.pos)>140*140: return
+	if first.is_empty(): return
 	var target: Unit = fx.nearest(ship.pos)
 	if not target: return
 	rings.erase(first)

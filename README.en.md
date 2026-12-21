@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center">
-  <strong>Windows x64 · Linux x64 · Web</strong> · Solo / 2–4 player desktop co-op · English / 简体中文 · Demo 0.9.1
+  <strong>Windows x64 · Linux x64 · Web</strong> · Solo / 2–4 player desktop co-op · English / 简体中文 · Demo 0.9.2
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 
 In **Co-op voyage**, select **Open to LAN**. Leave the port blank for automatic selection or choose one yourself. Friends can select **Join** in the **LAN games** list or paste `IP:port` into the IP field and select **Join by IP**. Rooms have no password, so use a trusted network. The captain starts once everyone is ready. Co-op always uses Hard. Keep the WebRTC library beside the executable.
 
-Fit your own ship and defend your lane. If a pilot goes down, watch the remaining crew defend in real time. Your device renders the live battle. Each boss has a shared health bar. The [post-battle standings](docs/images/coop-ranking-en.png) show each pilot’s share of the boss’s starting health. Wave 15 decides the run. [The flight manual](docs/Play.md) covers timers, drafts and rescue points. Solo progress stays separate.
+Fit your own ship and defend your lane. If a pilot goes down, watch the rest of the crew take over in real time. Bosses have shared health. The [standings](docs/images/coop-ranking-en.png) show each pilot’s share of the damage. On wave 15, the crew pools its Defense. Each point buys one extra second after the three-minute countdown. See the [flight manual](docs/Play.md) for drafts, defense and co-op controls.
 
 <table>
   <tr>
@@ -49,7 +49,7 @@ Fit your own ship and defend your lane. If a pilot goes down, watch the remainin
 
 [Play solo on itch.io](https://timechess.itch.io/aegis-grid) · [Browse releases](https://github.com/timechess/ageis-grid/releases)
 
-**[0.9.1 release notes](docs/releases/0.9.1.md)** · Each of the seven bosses has a new score. Follow the beat to safety during phase changes, hear the reworked combat effects and continue your 0.9.0 save. All players in a crew should use the same version.
+**[0.9.2 · Special Routes](docs/releases/0.9.2.md)**　Pick supplies between waves in Deep Space, build an autonomous ship in Autopilot, or face seven bosses in the stock ship in Ace Trials.
 
 Choose a ZIP under **Assets**. Use a keyboard and mouse. Extract the whole desktop archive before launching.
 
@@ -80,7 +80,7 @@ Solo voyages default to Normal and remember your last difficulty. The first voya
   </tr>
 </table>
 
-**Survive 15 waves.** Aim independently of your direction of travel. Your trail intercepts ordinary bullets, but beams cut straight through it. Where the arena wraps, fly off one edge to reappear on the other. Each run draws four different bosses from a roster of seven for waves 4, 8, 14 and 15.
+**Survive 15 waves.** Aim independently of your direction of travel. Your trail intercepts ordinary bullets, but beams cut straight through it. In wrap arenas, fly toward a boundary to cross to the opposite side in a flash of blue. Each run draws four different bosses from a roster of seven for waves 4, 8, 14 and 15.
 
 <table>
   <tr>
@@ -101,6 +101,16 @@ Solo voyages default to Normal and remember your last difficulty. The first voya
 
 **Take your last solo loadout into Endless.** Your build locks when you enter. There are no more dock visits or rescues, so plan for the long haul before you launch.
 
+## Special Routes
+
+Open **Special Routes** on the title screen. All three routes are available for solo play in the browser. The [flight manual](docs/Play.md#special-routes) covers controls and saves.
+
+| Route | Pilot | Rules |
+| --- | --- | --- |
+| Deep Space | Solo, manual | Choose one of three supplies per wave. You may see three combat modules or three faction upgrades at once |
+| Autopilot | Ship AI | Manage your ship in port. Start with 30 Defense. Fly solo or with a crew on a desktop LAN |
+| Ace Trials | Solo, manual | Face seven bosses without armor repairs. Save mid-run. Each round reshuffles the order |
+
 ## Controls
 
 | Action | Input |
@@ -113,7 +123,8 @@ Solo voyages default to Normal and remember your last difficulty. The first voya
 | Reroll or freeze the shop | <kbd>R</kbd> or <kbd>F</kbd> |
 | Discovery | Click to take a reward or select with <kbd>←</kbd> <kbd>→</kbd> and confirm with <kbd>Enter</kbd> |
 | Enemies | Arrows or wheel to browse, <kbd>Space</kbd> to switch tactics or boss skills |
-| Pause or resume | <kbd>Esc</kbd> |
+| Ship loadout | <kbd>Esc</kbd> for modules and factions. Pauses solo combat. In Ace Trials this only pauses the fight |
+| Co-op stickers | Tap <kbd>T</kbd> to open the tray, or hold, point and release to send |
 | Mute all audio or just the music | <kbd>M</kbd> or <kbd>B</kbd> |
 
 Open **Settings** from the title screen or pause menu. The game starts in Simplified Chinese on Chinese systems and in English elsewhere. Switch language, go fullscreen, reduce motion or adjust the audio mix. Desktop builds offer window sizes. The Web build fits the embedded player. You can rebind eight actions. Aim and pause stay fixed. Choose **Apply** to save or <kbd>Esc</kbd> to cancel.
@@ -128,7 +139,7 @@ Open **Settings** from the title screen or pause menu. The game starts in Simpli
 <details>
 <summary>Saving, resuming and importing progress</summary>
 
-The game saves automatically. If you quit mid-battle, you resume at the start of that wave. Close the game before backing up the `voyage-*` files and `settings.cfg` in the appropriate folder below.
+Solo voyages, Deep Space and solo Autopilot resume at the start of the wave if you leave mid-battle. Ace Trials resumes at the start of the current boss fight. Close the game before backing up `voyage-*`, `survival-*`, `auto-*`, `rush-*` and `settings.cfg` in the appropriate folder below.
 
 ```text
 Windows    %APPDATA%\Godot\app_userdata\星轨协议 · 试玩版
@@ -137,7 +148,7 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 
 Web saves use browser storage and stay separate from desktop saves. On Linux, XDG_DATA_HOME overrides ~/.local/share.
 
-If there is no 0.9.1 save, the game checks 0.9.0, 0.8.0, 0.7.1 and then 0.7.0 for a run, victories and enemy encounters. It writes future progress to separate files.
+If there is no 0.9.2 save, the game checks 0.9.1, 0.9.0, 0.8.0, 0.7.1 and then 0.7.0 for a run, victories and enemy encounters. It writes future progress to separate files.
 
 </details>
 
@@ -176,7 +187,7 @@ python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --player
 Choose **Actions → Game Release → Run workflow** and select the branch. By default, the workflow reads the project version, runs the tests, builds all three ZIPs, checks the Web entry point and launches the desktop builds on Windows and Ubuntu. It then publishes all three ZIPs and `SHA256SUMS.txt` to GitHub Releases.
 
 - To test a build, uncheck **发布到 GitHub Releases**. The packages are available under **Artifacts** on the workflow run.
-- Pushing a matching version tag such as `v0.9.1` also publishes a release. Use a new build number such as `v0.9.1+1` to repackage the same version. The workflow leaves existing tags in place.
+- Pushing a matching version tag such as `v0.9.2` also publishes a release. Use a new build number such as `v0.9.2+1` to repackage the same version. The workflow leaves existing tags in place.
 
 [Release workflow](.github/workflows/release.yml) · [Flight manual](docs/Play.md) · [Architecture (Chinese)](docs/架构.md)
 

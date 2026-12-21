@@ -67,12 +67,15 @@ func draw(c: Control,stage: int,frame: int,total: int,copy: String) -> void:
 	var at := base+D*66
 	var first := 2 if stage==2 else 0
 	var width: int = WIDTHS[first]+WIDTHS[first+1]+16
+	if stage==2: width += WIDTHS[0]+16
 	_course(c,at-Vector2(width*0.5+16,25))
 	var left := at-R*(width*0.5-34)
+	if stage==2:
+		_key(c,0,left,thrust)
+		left += R*(WIDTHS[0]+16)
 	_key(c,first,left,firing if stage==2 else thrust)
 	_key(c,first+1,left+R*(WIDTHS[first]+16),boost if stage!=2 else false,frame-(last_pulse if stage==2 else last_dash))
 	Chart.label(c,base+Vector2(-half+39,56),"操作演示",23,AIR)
-	Chart.label(c,base+Vector2(half-379,56),"结束后进入练习",22,DIM,340,HORIZONTAL_ALIGNMENT_RIGHT)
 	copy = L.t(copy)
 	var sz := 32
 	while sz>25 and Chart.FONT.get_string_size(copy,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x>half*2-92: sz -= 1
@@ -233,8 +236,8 @@ static func result(lab: Variant) -> String:
 	var s: Variant = lab.duel.style
 	match lab.lesson:
 		1: return L.t("穿屏 %d 次    ·    通过 %d 枚航标    ·    停泊完成")%[lab.crossings,lab.gate-1]
-		2: return L.t("主炮命中 %d 次    ·    超频 %.1f 秒")%[lab.hits,lab.duel.pulse_ticks/60.0]
-		3: return L.t("漂移 %d 次    ·    尾迹消散后计次")%lab.ship.drift_count
+		2: return L.t("主炮命中 %d 发    ·    其中超频弹 %d 发")%[lab.hits,lab.pulse_hits]
+		3: return L.t("漂移 %d 次    ·    尾迹拦弹 %d 发")%[lab.ship.drift_count,lab.trail.blocks]
 		4: return L.fmt("完美漂移 %d 次    ·    %s",[s.counts.get("完美漂移",0),"彗尾焰流" if lab.flow.flame_example else "双翼尾迹"])
 		5: return L.t("尾迹聚爆 %d 次    ·    1.6 秒内命中 4 次")%s.counts.get("尾迹聚爆",0)
 		6: return L.t("精准冲撞 %d 次    ·    点火后 0.15 秒内命中")%s.counts.get("精准冲撞",0)

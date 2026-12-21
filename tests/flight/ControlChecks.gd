@@ -172,6 +172,110 @@ func cancel() -> void:
 	lab.flow._choose(1)
 	check(lab.menu and lab.flow.hero.visible,"return home")
 
+func resume_controls() -> void:
+	lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(1))
+	lab.waiting = false
+	lab.set_steady(true)
+	step(lab.sector.intro)
+	# A completed drift keeps emitting while the pilot coasts.
+	lab.ship.vel = Vector2.RIGHT*600
+	lab.ship.step(Z,Vector2.UP,false,Vector2.UP,true,false,-PI/2)
+	check(lab.ship.drift_ready,"drift before pause")
+	lab.trail.advance(lab.ship,lab.duel,lab.tick)
+	var clouds := lab.trail.clouds.size()
+	var left := lab.ship.drift_left
+	lab._lost_focus()
+	key(KEY_ESCAPE)
+	step(4)
+	check(lab.ship.drift_left==left-4 and lab.trail.clouds.size()==clouds+4,"resume the existing plume")
+	lab.ship.rebound_from_hull(Vector2.UP)
+	check(not lab.ship.drift_ready and not lab.ship.drift_left,"hull contact still cuts off the plume")
+
+	lab.preferences.keys[0] = -MOUSE_BUTTON_LEFT
+	lab.preferences.keys[2] = KEY_W
+	lab.preferences.apply_controls()
+	key(KEY_ESCAPE)
+	var button := InputEventMouseButton.new()
+	button.button_index = MOUSE_BUTTON_LEFT
+	button.position = lab.flow._button_rect(0).get_center()
+	button.pressed = true
+	Input.action_press("move_up")
+	lab._input(button)
+	check(not lab.halted and lab._drive()==Z,"resume click is not a thrust command")
+	Input.action_release("move_up")
+	button.pressed = false
+	lab._input(button)
+	Input.action_press("move_up")
+	check(lab._drive()==Vector2.UP,"thrust rearmed after releasing Resume")
+	Input.action_release("move_up")
+	lab.preferences.keys = Lab.Preferences.DEFAULT.duplicate()
+	lab.preferences.apply_controls()
+	key(KEY_ESCAPE)
+	Input.action_press("move_up")
+	key(KEY_ESCAPE)
+	check(lab._drive()==Vector2.UP,"Escape resumes with independently held thrust")
+	Input.action_release("move_up")
+	lab.set_steady(false)
+	lab.flow.title()
+
+func battle_clock() -> void:
+	var lane := {"seat":2,"groups":["CSBT"],"hull":1.0,"hit":1.0,"basis":0,"cap":0}
+	for reduced: bool in [false,true]:
+		lab.set_steady(reduced)
+		lab.flow.launch(Lab.Sector.Voyage.new(7,RandomNumberGenerator.new(),"",null,0,0,lane))
+		lab.waiting = false
+		step(lab.sector.intro)
+		var before := lab.tick
+		lab._trick("slam",Z,Vector2.UP)
+		lab.duel.charge = 100
+		key(KEY_SPACE)
+		step(18)
+		check(lab.tick==before+18 and lab.duel.pulse>0,"timed co-op combat keeps every step")
+	lab.set_steady(false)
+	lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(1))
+	lab.waiting = false
+	lab._present("pulse",Z,Vector2.RIGHT)
+	step()
+	check(lab.tick==0 and lab.slow_frames>0,"regular solo overdrive keeps its slowdown")
+	lab.flow.title()
+
+func resize_battle() -> void:
+	var view := SubViewport.new()
+	view.size = Vector2i(1920,1080)
+	add_child(view)
+	var game := Lab.new()
+	view.add_child(game)
+	game.set_physics_process(false)
+	game.audio.muted = true
+	var plan := Lab.Sector.Voyage.new(8,RandomNumberGenerator.new(),"D")
+	plan.groups = PackedStringArray(["D"])
+	plan.total = plan.strength("D")
+	game.flow.launch(plan)
+	var d := game.sector
+	var span := d.arena_size
+	var pos := Vector2(-0.46*span.x,120)
+	game.ship.pos = pos
+	d.intro = 0
+	d.begin(game.ship,1,false)
+	d.apply_damage(d.boss.core,d.boss.core.hp,false,Lab.Sector.Pacts.Source.MAIN)
+	var warning := d.boss.phase_field
+	check(absf(warning.a.x)>span.y/2+warning.reach,"the advertised shelter is beyond a square crop")
+	game.set_halt(true)
+	for frame: Vector2i in [Vector2i(1920,1920),Vector2i(2560,1080),Vector2i(1280,720)]:
+		view.size = frame
+		var fit := Vector2(frame)/span
+		check(d.arena_size==span and game.ship.pos==pos and game.crossings==0,"resizing preserves the ship and battlefield")
+		check(game.camera.current_zoom.is_equal_approx(Vector2.ONE*minf(fit.x,fit.y)),"the complete arena fits the new aspect")
+		check(game.threat_clip.clip_contents!=is_equal_approx(fit.x,fit.y),"clip the upper warning layer only when the view has margins")
+		check(game.danger_art.global_position==Z and game.incoming.global_position==Z,"threats remain aligned with hits after resizing")
+		check(warning==d.boss.phase_field and absf(warning.a.x)<d.arena_size.x/2 and absf(warning.b.x)<d.arena_size.x/2,"both advertised shelters stay inside")
+		game.set_halt(false)
+	view.size = Vector2i(1920,1920)
+	game.restart()
+	check(is_equal_approx(game.duel.arena_size.x,game.duel.arena_size.y),"a fresh battle adopts the new aspect")
+	check(not game.threat_clip.clip_contents and game.incoming.global_position==Z,"the next arena has no stale clip")
+	view.queue_free()
+
 func hangar() -> void:
 	lab.flow.rest(true)
 	lab.flow.dock.arrival.finish()
@@ -318,6 +422,9 @@ func _ready() -> void:
 	enter()
 	timing()
 	cancel()
+	resume_controls()
+	battle_clock()
+	resize_battle()
 	hangar()
 	preferences()
 	lab.queue_free()

@@ -22,7 +22,7 @@ func snap(id: String) -> void:
 func check_result(stage: int) -> void:
 	var flow := lab.flow
 	var report := flow.LessonPanel.result(lab)
-	var first := ["","穿屏 %d 次"%lab.crossings,"主炮命中 %d 次"%lab.hits,"漂移 %d 次"%lab.ship.drift_count,
+	var first := ["","穿屏 %d 次"%lab.crossings,"主炮命中 %d 发"%lab.hits,"漂移 %d 次"%lab.ship.drift_count,
 		"完美漂移 1 次","尾迹聚爆 1 次","精准冲撞 1 次","定向弹射 1 次"]
 	check(report.begins_with(first[stage]),"lesson %d reports real input totals: %s"%[stage,report])
 	if stage==7: check(report.ends_with("最长连撞 2 段"),"count the initial impact in the chain")
@@ -91,6 +91,53 @@ func click(i: int) -> void:
 	lab._input(e)
 	e.pressed = false
 	lab._input(e)
+
+func fire_at_target() -> void:
+	var travel := lab.ship.pos.distance_to(lab.target)/(lab.Model.MUZZLE_SPEED*lab.Model.DT)
+	lab.advance(Z,lab.ship.pos.direction_to(lab.practice_target(lab.tick+travel)),true,Z)
+	lab.activate = false
+	lab.flow.check_goal()
+
+func overdrive_practice() -> void:
+	var flow := lab.flow
+	for attempt in 2:
+		for i in 240:
+			fire_at_target()
+			if lab.duel.charge==100: break
+		check(lab.duel.charge==100 and not flow.victory_hold,"main hits prepare overdrive without passing")
+		key(KEY_SPACE)
+		if attempt==0:
+			for i in lab.duel.pacts.duration+1:
+				lab.advance(Z,R,false,Z)
+				lab.activate = false
+				flow.check_goal()
+			check(lab.pulse_hits==0 and not flow.victory_hold and lab.duel.charge>=flow.START_CHARGE,
+				"an idle pulse and late ordinary hits give no credit, with another try in reach")
+	for i in 180:
+		fire_at_target()
+		if flow.victory_hold: break
+	check(lab.duel.pulse>0 and lab.pulse_hits==flow.PULSE_HITS,"actual overdrive hits pass the drill")
+
+func interception_practice() -> void:
+	var flow := lab.flow
+	check_maneuver()
+	check(lab.duel.active.size()==5 and lab.duel.dummy,"a fresh five-round practice volley")
+	for i in flow.VOLLEY_INTERVAL:
+		lab.advance(Z,R,false,Z)
+		flow.check_goal()
+	check(lab.duel.shield==lab.duel.pacts.shield and lab.duel.armor==lab.duel.pacts.armor
+		and not lab.duel.taken and not lab.trail.blocks and not flow.victory_hold,
+		"taking the entire salvo does no damage and earns nothing")
+	check(lab.duel.active.size()==5,"the next volley needs no restart")
+	lab.manual = false
+	var turn := R.rotated(deg_to_rad(-66))
+	for i in 125:
+		lab.advance(Vector2.UP if i<40 else Z,R if i<40 else turn,false,turn if i==40 else Z,i>=40 and i<50)
+		flow.check_goal()
+		if flow.victory_hold: break
+	lab.manual = true
+	check(lab.ship.drift_count==1 and lab.duel.charge==lab.Duel.DRIFT_CHARGE,"one real drift grants its usual charge")
+	check(lab.trail.blocks==flow.BLOCKS and flow.victory_hold==1,"intercepting with a live trail passes immediately")
 
 func _ready() -> void:
 	add_child(lab)
@@ -190,24 +237,26 @@ func _ready() -> void:
 			flow.play_frame()
 			if lab.ship.locked: locked = true
 			if flow.panel.last_dash==flow.frame: taps += 1
-			if stage==2 and i in [55,128,813,815,884,1170]:
-				check(flow.panel.firing==(i in [55,813,884]),"tutorial reads trigger rather than inferring from heat")
-				if i==884: check(flow.panel.last_pulse==flow.frame and lab.duel.pulse>0,"pulse key marks activation")
+			if stage==2:
+				if i==40: check(flow.panel.thrust and not flow.panel.firing,"demo approach uses thrust")
+				if i==100: check(flow.panel.firing and flow.panel.aim.x<0 and lab.ship.vel.x>0,"fire back while coasting")
+				if i==820: check(not flow.panel.firing,"released trigger at the end of the burst")
+				if lab.duel.pulse_ticks==1: check(flow.panel.last_pulse==flow.frame,"pulse key marks activation")
 			if stage==3 and flow.frame==123:
 				check(flow.panel.boost and not flow.panel.thrust and flow.panel.aim.y< -0.9,"drift keys and course change together")
 			if stage==3 and flow.frame==154:
 				check(not flow.panel.boost,"released dash is distinct from a hold")
 			if stage==1 and i==150: await snap("wrap")
-			if stage==2 and i==960: await snap("pulse")
+			if stage==2 and i==615: await snap("pulse")
 			if i==[0,245,290,263][stage]: await snap("demo"+str(stage))
 		print(stage," demo: ",lab.ship.pos," gates ",lab.gate," hits ",lab.hits," drift ",lab.ship.drift_count," blocks ",lab.trail.blocks," damage ",lab.trail.hits)
 		check(taps==(0 if stage==2 else 1),"ignition marks "+str(stage))
 		if stage==1: check(lab.crossings>0 and lab.gate==4,"demonstration crosses and docks")
-		if stage==2: check(locked and not lab.ship.locked and lab.hits>0 and lab.duel.pulse_ticks>=350 and lab.duel.pulse==0,"demo overheats and activates overdrive")
+		if stage==2: check(locked and not lab.ship.locked and lab.pulse_hits>=flow.PULSE_HITS and lab.duel.pulse_ticks>=350 and lab.duel.pulse==0,"demo overheats and activates overdrive")
 		if stage==3: check(not lab.ship.perfect_turn and lab.trail.clouds.is_empty(),"ordinary trail completed")
-		if stage==3: check(lab.ship.drift_count>0 and lab.trail.blocks>0 and lab.trail.hits>0,"demo blocks and damages")
+		if stage==3: check(lab.ship.drift_count>0 and lab.trail.blocks>=flow.BLOCKS and lab.trail.hits>0,"demo blocks and damages")
 		flow.play_frame()
-		check(not lab.demo and not flow.complete and lab.tick==0 and lab.hits==0 and lab.ship.drift_count==0,"practice resets")
+		check(not lab.demo and not flow.complete and lab.tick==0 and lab.hits==0 and lab.pulse_hits==0 and lab.trail.blocks==0 and lab.ship.drift_count==0,"practice resets")
 		check(flow.panel.last_dash<0 and flow.panel.last_pulse<0 and not flow.panel.firing,"controls clear on practice")
 		await snap("practice"+str(stage))
 		key(KEY_V)
@@ -230,40 +279,9 @@ func _ready() -> void:
 				lab.advance(Z,R,false,Z)
 			for i in 30: lab.advance(Z,R,false,Z)
 		if stage==2:
-			for i in 200:
-				lab.advance(Z,lab.ship.pos.direction_to(Vector2(330,145*sin((lab.tick+28)*0.024))),true,Z)
-				if lab.hits==10: break
-			flow.check_goal()
-			check(lab.duel.charge==100 and not flow.complete,"hits prepare overdrive")
-			key(KEY_SPACE)
-			for i in 90:
-				lab.advance(Z,R,true,Z)
-				lab.activate = false
-			check(lab.duel.pulse>0 and lab.duel.charge==0,"exercise activates with space")
+			overdrive_practice()
 			await snap("exercise2")
-		if stage==3:
-			check_maneuver()
-			for i in 3:
-				lab.ship.vel = R*600
-				lab.ship.aim = R
-				lab.last_cursor = Vector2.INF
-				lab.manual = false
-				lab.advance(Z,Vector2.UP,false,Vector2.UP)
-				flow.check_goal()
-				check(not flow.complete and flow.completed_drifts()==0,"fresh overlapping drifts are pending")
-				for j in 40: lab.advance(Z,R,false,Z)
-				lab.manual = true
-			check(lab.duel.charge==15,"three drifts award 15")
-			var seen := 0
-			for i in 200:
-				flow.check_goal()
-				var done := flow.completed_drifts()
-				if done>seen:
-					check(done==seen+1,"separate expiration")
-					seen = done
-				if flow.complete: break
-				lab.advance(Z,R,false,Z)
-			check(seen==3 and lab.trail.clouds.is_empty(),"last ribbon disappears before graduation")
+		if stage==3: interception_practice()
 		flow.check_goal()
 		check(not flow.complete and flow.victory_hold>0,"observe first")
 		for j in 500:
@@ -295,6 +313,9 @@ func _ready() -> void:
 						check(forecast.distance_to(lab.duel.sentry)<1.0,"target forecast %s, second impact at %s"%[forecast,lab.duel.sentry])
 			if stage==4 and i in [165,675]:
 				check(not lab.trail.segments.is_empty() and lab.trail.segments[-1].perfect and lab.trail.segments[-1].jet==(i==675),"distinct perfect trails")
+			if stage==4 and flow.frame in [116,626]:
+				check(flow.panel.boost and not flow.panel.thrust,"finish the held turn even after perfect drift registers")
+		if stage==4: check(lab.duel.style.counts.has("尾迹聚爆"),"the three-piece drift bursts on a real target")
 		if stage==5: check(loads==[0,1,2,3,4],"flame demo shows four real hits in order")
 		check(impulses==(2 if stage in [4,7] else 1),"skill impulses "+str(stage))
 		check(lab.trail.clouds.is_empty(),"demonstration cleared")
@@ -303,6 +324,12 @@ func _ready() -> void:
 		await snap("trick"+str(stage))
 		flow.play_frame()
 		check(not lab.demo and not flow.complete,"reset practice")
+		if stage==5:
+			lab.advance(Z,R,false,R)
+			for i in 130: lab.advance(Z,R,false,Z)
+			flow.check_goal()
+			check(not flow.victory_hold,"copying the demo heading misses the offset practice target")
+			key(KEY_R)
 		lab.manual = false
 		for j in 450:
 			if stage==4 and j in [0,33]: await snap("exercise4-"+str(j))

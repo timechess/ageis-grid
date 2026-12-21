@@ -1,6 +1,7 @@
 extends Node
 
 const Archive := preload("res://src/persistence/VoyageArchive.gd")
+const Reports := preload("res://src/ui/archive/ClearRecords.gd")
 const Run := Archive.Run
 const Snapshot := Archive.Checkpoint
 const V := Run.Voyage
@@ -85,11 +86,12 @@ func disk_checks() -> void:
 	other.open()
 	check(other.progress.is_empty() and other.records.is_empty() and other.seen.is_empty(),"isolate versions")
 	check(other.read_generation(profile.path(profile.revision%2)).is_empty(),"reject renamed foreign version")
-	r.pending.append({"type":0,"choices":[3,4,5],"left":2})
+	var choices := r.eligible_cards(r.tier+1).slice(0,3)
+	r.pending.append({"type":0,"choices":choices,"left":2})
 	r.waiting.append({"id":1,"stock":true})
 	r.pool[1] -= 1
 	r = roundtrip(r,"dock")
-	check(r.pending[0].choices==[3,4,5] and r.pending[0].left==2 and r.waiting==[{"id":1,"stock":true}],"remaining picks and reserved cargo")
+	check(choices.size()==3 and r.pending[0].choices==choices and r.pending[0].left==2 and r.waiting==[{"id":1,"stock":true}],"remaining picks and reserved cargo")
 	r.pending.clear()
 	r.unpack()
 	check(r.waiting.is_empty() and r.at(8)==1,"reserved cargo is claimed only once after load")
@@ -246,15 +248,42 @@ func patch_save() -> void:
 	var kept_patch := prior_patch.progress.duplicate(true)
 	latest = Archive.new()
 	latest.open(dir)
-	check(latest.seen.has("R") and latest.progress==kept_patch and latest.resume().pool==run.pool,"0.9.1 prefers the 0.9.0 voyage and sightings")
+	check(latest.seen.has("R") and latest.progress==kept_patch and latest.resume().pool==run.pool,"fallback to the 0.9.0 voyage and sightings")
+	var released := Archive.new()
+	released.version = "0.9.1"
+	released.open(dir)
+	released.discover("Y")
+	released.remember(run,"dock")
+	kept_patch = released.progress.duplicate(true)
+	latest = Archive.new()
+	latest.open(dir)
+	check(latest.seen.has("Y") and latest.migrating and latest.progress==kept_patch and latest.prefix!=released.prefix,"0.9.2 reads the latest 0.9.1 files without sharing a destination")
+	var target := latest.path((latest.revision+1)%2)
+	latest.progress.erase("stop")
+	latest.dirty = true
+	check(not latest.flush() and latest.dirty,"verify the first migrated checkpoint before publishing")
+	check(not FileAccess.file_exists(target),"a rejected migration does not shadow the previous version")
+	var interrupted := FileAccess.open(target+".pending",FileAccess.WRITE)
+	interrupted.store_string("interrupted")
+	interrupted.close()
+	latest = Archive.new()
+	latest.open(dir)
+	check(latest.progress==kept_patch and latest.warning=="","an interrupted first write still opens the last compatible save")
 	latest.retire(run)
+	check(not latest.dirty and not FileAccess.file_exists(target+".pending"),"a successful migration replaces the incomplete staging file")
 	var again := Archive.new()
 	again.open(dir)
-	check(again.progress.is_empty() and again.seen.has("R"),"0.9.1 retirement survives restart")
+	check(again.progress.is_empty() and again.seen.has("Y"),"0.9.2 retirement survives restart")
+	interrupted = FileAccess.open(target,FileAccess.WRITE)
+	interrupted.store_string("damaged")
+	interrupted.close()
+	again = Archive.new()
+	again.open(dir)
+	check(again.progress.is_empty() and again.warning!="","a damaged published save still blocks older voyages")
 	var untouched := Archive.new()
-	untouched.version = prior_patch.version
+	untouched.version = released.version
 	untouched.open(dir)
-	check(untouched.progress==kept_patch and untouched.seen.has("R"),"0.9.0 save survives retirement in 0.9.1")
+	check(untouched.progress==kept_patch and untouched.seen.has("Y"),"0.9.1 save survives retirement in 0.9.2")
 	previous.open(dir)
 	check(previous.progress==kept,"0.8 save survives retirement in 0.9")
 	current.retire(run)
@@ -311,7 +340,34 @@ func catalogue_checks() -> void:
 	copy = Snapshot.restore(old)
 	check(copy.pool[101]==Run.Stock.supply(101) and copy.berth.pool[101]==copy.pool[101],"Anneal joins old stock when only its former major is suspended")
 
+func report_checks() -> void:
+	var build := Archive.build_of(fresh())
+	build.erase("honor_mask")
+	build.pieces[P.HEAT] = 2
+	build.pieces[P.AIM] = 2
+	build.pieces[P.VOLLEY] = 1
+	build.pieces[P.SEAT] = 1
+	var endless := build.duplicate(true)
+	endless.honor_mask = 1
+	var record := {"version":"0.8.0","build":build,"endless":{"build":endless}}
+	var saved := record.duplicate(true)
+	for i in 2:
+		var old := Reports.report_pacts(build,Reports.legacy_build(record,build))
+		check(old.count_for(P.HEAT)==2 and not old.active(P.HEAT) and not old.active(P.SEAT),"one Honor did not activate a pre-0.9 major or itself")
+		check(old.active(P.AIM) and not old.active(P.VOLLEY),"historical secondary counts are displayed as saved")
+		var live := Reports.report_pacts(endless,Reports.legacy_build(record,endless))
+		check(live.active(P.HEAT) and live.active(P.SEAT) and live.count_for(P.RAM)==0,"later endless build uses its own Honor mask")
+	check(record==saved,"switching reports leaves both builds untouched")
+	check(Reports.legacy_build({"version":"0.7.1"},build) and not Reports.legacy_build({"version":"0.9.0"},build),"only known pre-0.9 builds use historical rules")
+	build.pieces[P.SEAT] = 2
+	build.pieces[P.HEAT] = 5
+	var two := Reports.report_pacts(build,true)
+	check(two.count_for(P.SEAT)==2 and two.active(P.SEAT) and two.count_for(P.HEAT)==5 and two.advanced(P.HEAT),"two old Honors reduced the major threshold without adding pieces")
+	check(Reports.report_card(101,true).tags==[0,10] and Reports.report_card(114,true).tags==[1,11,15],"report badges from the original catalogue")
+	check(Reports.report_card(28,true).tier==2 and Reports.report_card(28,false).tier==4 and P.SEAT not in Run.DATA[114].tags,"historical tiers and tags do not alter live cards")
+
 func _ready() -> void:
+	report_checks()
 	catalogue_checks()
 	patch_save()
 	allowance_checks()

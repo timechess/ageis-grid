@@ -115,7 +115,7 @@ const CARDS := {
 		"Melt Pact", "At max heat\nStack Redline",
 		"Reaching maximum heat grants 3 Redline stacks.",
 		"Reaching maximum heat grants 5 Redline stacks.",
-		"This still triggers if Frost Clip immediately vents heat.",
+		"Triggers once per overheat.",
 		"Only when the walls glowed like daylight did the rival labs compare thermometers."],
 	"贯潮锥": [
 		"Wave Spike", "Dash guard\nAll sides",
@@ -139,7 +139,7 @@ const CARDS := {
 		"Flywheel", "Dash to refuel\nand cool",
 		"Dashing restores 10 fuel and removes 10 heat.",
 		"Dashing restores 20 fuel and removes 20 heat.",
-		"Fuel and heat change independently. Works during overdrive.",
+		"Only restores fuel while Redline holds heat in overdrive.",
 		"The engine finally speaks the language of the gun. They disagree only on which end goes first."],
 	"测距信标": [
 		"Rangefinder", "Hit one ship\nStack Focus",
@@ -259,7 +259,7 @@ const CARDS := {
 		"Deep Probe", "6 or 10 marks\nStack factions",
 		"The first time each ship reaches 6 and 10 marks, gain 3 stacks for each active faction on this module.",
 		"The first time each ship reaches 6 and 10 marks, gain 5 stacks for each active faction on this module.",
-		"Direct fire and spreading marks can both reach these thresholds on the hull.",
+		"With Etch active, main shots apply marks. At the advanced rank, direct trail hits do too. Each hull counts separately.",
 		"The probe descends into a bullet hole. A millimeter is a geological age."],
 	"双彗交会": [
 		"Conjunction", "Drift again\nStack factions",
@@ -277,7 +277,7 @@ const CARDS := {
 		"Hot Belt", "Overload fire\nStack factions",
 		"Every 2s of overload fire grants 3 stacks to each active faction here.",
 		"Every 2s of overload fire grants 4 stacks to each active faction here.",
-		"Firing time accumulates within one overload.",
+		"Progress carries across bursts within the wave.",
 		"Metal stays hot at the reactor's equator. Each passing link gets a sunrise of its own."],
 	"共振舱壁": [
 		"Resonator", "Chain rams\nStack factions",
@@ -325,7 +325,7 @@ const CARDS := {
 		"Time Sail", "Overdrive drift\nStack both",
 		"Drifting in overdrive grants 3 stacks to each active faction on this module or its partner.",
 		"Drifting in overdrive grants 5 stacks to each active faction on this module or its partner.",
-		"Shared factions count once.",
+		"Each faction counts once. If both Focus and Volley qualify, Chronos skips this award.",
 		"When the sail opened, our wake showed us the turn we had yet to finish."],
 	"末层透镜": [
 		"Last Lens", "More marks\nMore damage",
@@ -367,7 +367,7 @@ const CARDS := {
 		"Shield Script", "On docking\nShield factions",
 		"On docking, active factions in shield slots gain 7 stacks per major and 4 per minor.",
 		"On docking, active factions in shield slots gain 11 stacks per major and 7 per minor.",
-		"Count real badges across both slots. Each faction counts once.",
+		"Matching badges count once across both slots. If both Focus and Volley qualify, Chronos skips this award.",
 		"Each gun protocol leaves a line inside the shield. In time the shield guard learned to aim."],
 	"群峰议席": [
 		"Summit", "Fit elites\nStack Redline",
@@ -550,10 +550,10 @@ const CARDS := {
 		"The wave travels 260 along the impact direction and pierces multiple ships.",
 		"Before the bow arrived, the dust had already carried the shape of impact down the line."],
 	"霜花弹匣": [
-		"Frost Clip", "Max heat\nAuto vent",
-		"At full heat, vent 20% heat immediately and clear the heat lock.",
-		"At full heat, vent 25% heat immediately and clear the heat lock.",
-		"Full-heat stack effects trigger before the vent.",
+		"Frost Clip", "Faster cooling",
+		"Shorten overheat recovery by 30%.",
+		"Shorten overheat recovery by 50%.",
+		"Standard 2.17s, elite 1.55s.",
 		"Where the fire receded, two crystal flowers grew. They bloom only at the next sunrise."],
 	"逆流火种": [
 		"Backfire", "Stop 3 shots\nReturn beam",
@@ -562,10 +562,10 @@ const CARDS := {
 		"Interceptions add up across trails. The beam aims for the nearest hull and hits the first target in its path.",
 		"Every incoming ray leaves a faultless chart for the journey back."],
 	"重洋": [
-		"Deep Sea", "Below half\nGain plating",
-		"When shields fall below 50%, gain plating equal to 20% of max shields for 6s.",
-		"When shields fall below 50%, gain plating equal to 30% of max shields for 6s.",
-		"Plating absorbs damage first. Recover to at least half shields before crossing the threshold again.",
+		"Deep Sea", "Below half\nOvershield",
+		"When shields fall below 50%, gain an overshield equal to 20% of max shields for 6s.",
+		"When shields fall below 50%, gain an overshield equal to 30% of max shields for 6s.",
+		"Overshield absorbs damage first. Recover to at least half shields before crossing the threshold again.",
 		"As the first sea fell still, a second surface rose above it."],
 	"静默半径": [
 		"Quiet Zone", "Overdrive\nClear all bullets",
@@ -610,10 +610,10 @@ const CARDS := {
 		"Fire within 4s and hold for up to 12 hits over 3s. Redline uses Overload damage.",
 		"The smith said the shot really began the instant you let go."],
 	"掠险舷窗": [
-		"Near Miss", "Graze or block\nBarrier",
-		"Graze or block to gain 5 barrier for 3s.",
-		"Graze or block to gain 8 barrier for 3s.",
-		"The barrier takes hits before your shields.",
+		"Near Miss", "Graze or block\nOvershield",
+		"Graze or block to gain 5 overshield for 3s.",
+		"Graze or block to gain 8 overshield for 3s.",
+		"Overshield takes hits before your shields.",
 		"The scratch on the glass is yesterday's estimate of a safe distance."],
 	"零时刻度": [
 		"Zero Hour", "First 5s\nHit to charge",
@@ -767,9 +767,9 @@ const CARDS := {
 		"When our shield went dark, so did the whole sector."],
 	"低温引信": [
 		"Cold Fuse", "Early\nOverload",
-		"Redline enters Overload at 30% heat.",
-		"Redline enters Overload at 15% heat.",
-		"Each shot adds 5% of heat capacity before Overload and 4 heat during it. Full-heat costs stay the same.",
+		"Redline reaches peak firepower at 50% heat.",
+		"Redline reaches peak firepower at 30% heat.",
+		"Peak damage and fire rate stay the same.",
 		"On the first trial the gauge still read cold when the muzzle turned white."],
 	"长明焰芯": [
 		"Everflame", "Spent jets\nkeep burning",

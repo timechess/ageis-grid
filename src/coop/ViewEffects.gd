@@ -8,7 +8,7 @@ const Stats := Ordnance.Sector.Stats
 const STRIDE := 26
 const KINDS := ["phase","stagger","collapse","sever","crack","graze","slipgate","bloom","clock",
 	"weak","blocked","nova","slam","dash_hit","turn","warp","parry","gun","hit","drift","boost",
-	"shield","armor","break","ready","pulse","win","loss"]
+	"shield","armor","break","ready","pulse","win","loss","depart","emerge"]
 
 static func capture(feedback: Feedback) -> Array:
 	if feedback.events.is_empty(): return []

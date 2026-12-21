@@ -195,6 +195,22 @@ func next_skill(d: Variant) -> void:
 				u.alarm = windup
 				u.lock = axis(u.p,predict(0.26))
 
+func position_at(cast_tick: int) -> Vector2:
+	var t := cast_tick-windup
+	match action:
+		"hunt":
+			return start_pos.lerp(destination,smoothstep(0,1,clampf(t/94.0,0,1)))
+		"coil":
+			var lap := cast_tick-approach
+			if lap<=0: return start_pos.lerp(destination,smoothstep(0,1,cast_tick/float(maxi(1,approach))))
+			var path_time := minf(lap,LAP)+maxf(lap-LAP,0)*0.41
+			return halo+Vector2.from_angle(theta+turn*TAU*path_time/LAP)*RING
+		"cross":
+			var n := axis(start_pos,destination).orthogonal()
+			var control := inside(start_pos.lerp(destination,0.48)+n*turn*720,120)
+			return start_pos.bezier_interpolate(control,control,destination,smoothstep(0.0,1.0,t/114.0))
+	return Vector2.INF
+
 func execute(d: Variant, _ship: Model) -> void:
 	var t := skill_tick-windup
 	jaws = lerpf(jaws,1.0 if t>=-35 and t<(83 if action=="breath" else 29) else 0.0,0.12)
@@ -203,8 +219,7 @@ func execute(d: Variant, _ship: Model) -> void:
 		"hunt":
 			if t<=0: turn_to(tangent,0.061)
 			else:
-				var progress := clampf(t/94.0,0,1)
-				core.p = start_pos.lerp(destination,smoothstep(0,1,progress))
+				core.p = position_at(skill_tick)
 				if t in [22,52,82]:
 					for side: int in [-1,1]:
 						var v := tangent.orthogonal()*side
@@ -217,8 +232,7 @@ func execute(d: Variant, _ship: Model) -> void:
 			else:
 				# The last section deliberately slows so a moving gap can
 				# be threaded. All collision bodies still sample real travel.
-				var path_time := minf(lap_time,LAP)+maxf(lap_time-LAP,0)*0.41
-				core.p = halo+Vector2.from_angle(theta+turn*TAU*path_time/LAP)*RING
+				core.p = position_at(skill_tick)
 				if lap_time in [61,105,149]:
 					var v := axis(halo,core.p)
 					fan(d,core.p+v*85,v,5,0.31,526)
@@ -244,10 +258,7 @@ func execute(d: Variant, _ship: Model) -> void:
 						for j: int in [-1,0,1]:
 							d.round_at(u.p,u.lock.rotated(j*0.24),205,d.Path.IGNITE)
 			else:
-				var n := axis(start_pos,destination).orthogonal()
-				var control := inside(start_pos.lerp(destination,0.48)+n*turn*720,120)
-				var p := smoothstep(0.0,1.0,t/114.0)
-				core.p = start_pos.bezier_interpolate(control,control,destination,p)
+				core.p = position_at(skill_tick)
 				if core.p!=core.prev: turn_to(axis(core.prev,core.p),0.16)
 				if phase==3 and t%28==0:
 					var v := axis(core.p,focus)
@@ -291,11 +302,10 @@ func destroyed(d: Variant, u: Unit) -> void:
 	mate.dead = true
 	gap = u.joint&~1
 	wound += 1
-	super.receive(d,core,d.adjusted(core,ceili(part_basis*0.031)))
+	sever_feedback(d,u,u.face,0.031,74 if wound in [2,4] else 0)
 	if transition==0: core.exposed = maxi(core.exposed,57)
-	sever_part(d,u,u.face,74 if wound in [2,4] else 0)
 
-func collide(_d: Variant, _ship: Model) -> void:
+func collide(_d: Variant, _ship: Model, _start := _ship.pos) -> void:
 	if gate.size()==2 and (gate[0].spent or gate[1].spent):
 		gate[0].spent = true
 		gate[1].spent = true

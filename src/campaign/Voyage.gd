@@ -6,6 +6,9 @@ const Stats := preload("res://src/enemies/EnemyStats.gd")
 const Ordeals := preload("Ordeals.gd")
 const BOSS := [4,8,14,15]
 const ENDLESS_PERIOD := 4
+enum Mode { STANDARD, SURVIVAL, AUTO, RUSH }
+const ROUTES := ["单人航程","深空远征","自律航程","王牌试炼"]
+var mode: int = Mode.STANDARD
 enum { EASY, NORMAL, HARD }
 const LEVELS := ["简单难度","普通难度","困难难度"]
 const STRENGTH := [0.80,0.90,1.0]
@@ -30,6 +33,10 @@ const NAMES := ["","前哨巡防","侧翼交锋","外围防线","第一哨站","
 # No field here depends on the player's equipment, health or stacks.
 const HULL_CURVE := [0,1.0,1.12,1.29,1.72,2.46,2.57,2.76,3.2,3.58,4.82,6.6,9.59,13.35,20.96,29.27]
 const HIT_CURVE := [0,1.0,1.1,1.21,1.39,1.41,1.43,1.45,1.45,1.5,1.55,1.65,1.72,1.76,1.94,2.21]
+# Deep Space receives a single reward after each fight. Smooth out the
+# post-four shop jump, then keep growing after six-piece effects unlock.
+const EXPEDITION_HULL := [0,1.0,1.09,1.20,1.46,1.70,1.90,2.10,2.30,2.50,2.75,3.00,3.25,3.50,3.75,4.00]
+const EXPEDITION_HIT := [0,1.0,1.06,1.15,1.26,1.29,1.31,1.33,1.35,1.39,1.44,1.51,1.60,1.69,1.80,1.92]
 const ELITE_CHANCE := [0,0,0,0.035,0.05,0.07,0.09,0.11,0.13,0.16,0.18,0.21,0.24,0.27,0.32,0.36]
 var groups := PackedStringArray()
 var hull_scale := 1.0
@@ -89,8 +96,18 @@ func strength(group: String) -> int:
 	for k in group: result += hp(k)
 	return result
 
-func _init(stage: int, rng: RandomNumberGenerator, head := "", burden: Ordeals=null, number := 0, kills := 0, lane: Dictionary = {},level := HARD) -> void:
+func _init(stage: int, rng: RandomNumberGenerator, head := "", burden: Ordeals=null, number := 0, kills := 0, lane: Dictionary = {},level := HARD, game_mode: int = Mode.STANDARD) -> void:
 	id = stage
+	mode = game_mode
+	if mode==Mode.RUSH:
+		# One base-strength boss. "kills" counts full circuits, not individual fights.
+		assert(head in Stats.BOSSES and stage==4)
+		difficulty = NORMAL
+		boss_key = head
+		hit_scale = 1.0+0.05*kills
+		groups.append(head)
+		total = hp(head)
+		return
 	if not lane.is_empty():
 		cooperative = true
 		seat = lane.seat
@@ -114,8 +131,9 @@ func _init(stage: int, rng: RandomNumberGenerator, head := "", burden: Ordeals=n
 		bonus_hull = burden.hull
 		bonus_damage = burden.power
 		received = burden.received
-	hull_scale = HULL_CURVE[stage]*STRENGTH[difficulty]
-	hit_scale = HIT_CURVE[stage]*STRENGTH[difficulty]
+	var expedition := mode==Mode.SURVIVAL
+	hull_scale = (EXPEDITION_HULL[stage] if expedition else HULL_CURVE[stage])*STRENGTH[difficulty]
+	hit_scale = (EXPEDITION_HIT[stage] if expedition else HIT_CURVE[stage])*STRENGTH[difficulty]
 	elite_chance = ELITE_CHANCE[stage]
 	if endless:
 		# Scaling advances only after a boss dies. No hidden wave timer.

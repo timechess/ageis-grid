@@ -15,26 +15,47 @@ const Art := preload("res://src/render/FleetArt.gd")
 const TABS := ["插件装配","阵营层数","苦难选择","计分明细"]
 const PER_PAGE := 6
 const ROWS := 8
+
+# Only for reading clear reports. Resuming a voyage uses the live loadout rules.
+const LEGACY_TAGS := {
+	15:[7,6], 17:[9,17], 36:[12,6], 38:[2,7,6], 41:[17,10],
+	58:[12,13], 84:[11,17], 101:[0,10], 114:[1,11,15],
+}
+
+class LegacyPacts extends P:
+	func count_for(i: int) -> int:
+		return pieces[i]
+
+	func required(i: int, promotion := false) -> int:
+		if i==SEAT and not promotion: return 2
+		return super.required(i,promotion)-int(i<6 and pieces[SEAT]>=2)
+
 var selected := 0
 var page := 0
 var section := 0
 var extra := false
+var mode: int = Run.Mode.STANDARD
 var route: Array[Art] = []
 
 func _ready() -> void:
 	super()
-	for i in Run.Voyage.BOSS.size():
+	for i in Stats.BOSSES.size():
 		var ship := Art.new()
 		ship.hide()
 		add_child(ship)
 		route.append(ship)
 
-func open() -> void:
+func open(kind: int = Run.Mode.STANDARD) -> void:
+	mode = kind
 	super()
 	select(0)
 
+func close() -> void:
+	super()
+	if mode!=Run.Mode.STANDARD: flow.modes.options(mode,&"log")
+
 func list() -> Array:
-	return flow.session.archive.records
+	return flow.session.profile(mode).records
 
 func select(i: int) -> void:
 	selected = clampi(i,0,maxi(0,list().size()-1))
@@ -47,7 +68,25 @@ func current() -> Dictionary:
 	var record: Dictionary = list()[selected]
 	return record.endless if extra else record
 
+static func legacy_build(record: Dictionary, build: Dictionary) -> bool:
+	# A later endless sortie can update just its build on a pre-0.9 clear.
+	return record.get("version","") in ["0.7.1","0.8.0"] and not build.has("honor_mask")
+
+static func report_pacts(build: Dictionary, legacy: bool) -> P:
+	var p := LegacyPacts.new() if legacy else P.new()
+	p.pieces = build.pieces
+	p.honor_mask = build.get("honor_mask",0x3f)
+	return p
+
+static func report_card(n: int, legacy: bool) -> Dictionary:
+	if not legacy or (n!=28 and not LEGACY_TAGS.has(n)): return D[n]
+	var card: Dictionary = D[n].duplicate()
+	if n==28: card.tier = 2
+	else: card.tags = LEGACY_TAGS[n]
+	return card
+
 func pages() -> int:
+	if mode==Run.Mode.RUSH: return 1+current().get("previous",[]).size()
 	if section<2: return 1
 	var entries: Array = current().history if section==2 else current().awards
 	return maxi(1,ceili(entries.size()/float(ROWS)))
@@ -59,52 +98,70 @@ func choose(action: String) -> void:
 		"select":
 			if j!=selected: select(j)
 		"mode":
-			if list()[selected].endless.is_empty() or extra==(j==1): return
+			if list()[selected].get("endless",{}).is_empty() or extra==(j==1): return
 			extra = j==1
 			page = 0
 		"panel":
-			if j==section: return
+			if j==section or j<0 or j>=_tabs(): return
 			section = j
 			page = 0
 		"page": page = clampi(page+j,0,pages()-1)
 	if flow: flow.lab.audio.notify("ui_page")
+
+func _tabs() -> int:
+	if mode==Run.Mode.RUSH: return 0
+	if mode==Run.Mode.SURVIVAL: return 2 if list()[selected].has("build") else 0
+	return TABS.size()
 
 func key_pressed(key: Key) -> void:
 	if list().is_empty(): return
 	match key:
 		KEY_UP,KEY_DOWN:
 			if list().size()>1: select(posmod(selected+(1 if key==KEY_DOWN else -1),list().size()))
-		KEY_LEFT,KEY_RIGHT: choose("panel %d"%posmod(section+(1 if key==KEY_RIGHT else -1),TABS.size()))
+		KEY_LEFT,KEY_RIGHT:
+			if mode==Run.Mode.RUSH: choose("page 1" if key==KEY_RIGHT else "page -1")
+			elif _tabs()>1: choose("panel %d"%posmod(section+(1 if key==KEY_RIGHT else -1),_tabs()))
 		KEY_TAB: choose("mode %d"%int(not extra))
 		KEY_PAGEUP,KEY_PAGEDOWN: choose("page 1" if key==KEY_PAGEDOWN else "page -1")
 
 func _draw() -> void:
 	if not visible: return
 	var history := list()
-	background("通关记录",L.t("本版本    /    已通关 %d 次")%history.size())
+	var attempt := mode in [Run.Mode.RUSH,Run.Mode.SURVIVAL]
+	var summary := "" if history.is_empty() or attempt else L.t("本版本    /    已通关 %d 次")%history.size()
+	background("通关记录" if mode==Run.Mode.STANDARD else Run.Voyage.ROUTES[mode],summary)
 	for ship in route: ship.hide()
 	if history.is_empty():
 		var p := Vector2(960,455)
 		for i in 3:
 			draw_arc(p,107+i*35,-2.8+0.34*i,2.6+0.34*i,92,Color(MINT,0.35-i*0.09),2,true)
 		Medal.insignia(self,p,Color("7797ad"),false)
-		text(0,691,"尚无通关记录",39,WHITE,1920,HORIZONTAL_ALIGNMENT_CENTER)
-		text(0,755,"击败第 15 波首领后，将在此保存通关时的装配与得分。",24,DIM,1920,HORIZONTAL_ALIGNMENT_CENTER)
+		text(0,691,"尚无记录" if attempt else "尚无通关记录",39,WHITE,1920,HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	var saved: Dictionary = history[selected]
-	var view := current()
 	draw_history(history,saved)
+	if attempt:
+		_best(history[0].best)
+		if mode==Run.Mode.RUSH: _trial(saved)
+		else: _expedition(saved)
+		_hints(history,saved)
+		return
+	var view := current()
+	var legacy := legacy_build(saved,view.build)
 	draw_report(saved,view)
 	for i in 4: tab(Rect2(566+i*323,309,312,59),"panel %d"%i,TABS[i],i==section)
 	match section:
-		0: modules(view.build)
-		1: factions(view.build)
-		2: contracts(view)
+		0: modules(view.build,legacy)
+		1: factions(view.build,legacy)
+		2: contracts(view,legacy)
 		3: score_rows(view.awards)
+	_hints(history,saved)
+
+func _hints(history: Array,saved: Dictionary) -> void:
 	var controls := PackedStringArray()
 	if history.size()>1: controls.append("上下键或滚轮  切换记录")
-	controls.append("左右键  切换详情")
-	if not saved.endless.is_empty(): controls.append("Tab  主航程与无尽")
+	if _tabs()>1: controls.append("左右键  切换详情")
+	if not saved.get("endless",{}).is_empty(): controls.append("Tab  主航程与无尽")
 	if pages()>1:
 		if page>0: tab(Rect2(1392,939,139,53),"page -1","上一页")
 		mid(Rect2(1531,939,174,53),"%d / %d"%[page+1,pages()],22)
@@ -122,6 +179,9 @@ func draw_history(history: Array,saved: Dictionary) -> void:
 		var b := Rect2(66,170+(i-first)*stride,442,stride-9)
 		var over := i!=selected and hot(b,"select %d"%i)
 		registers.entry(b,MINT,i==selected,over)
+		if mode in [Run.Mode.RUSH,Run.Mode.SURVIVAL]:
+			_attempt_row(item,b)
+			continue
 		var score: int = item.endless.get("score",item.score)
 		text(92,b.get_center().y-7,item.date,20,DIM)
 		text(312,b.get_center().y-7,Run.Voyage.LEVELS[item.get("difficulty",Run.Voyage.HARD)],19,MINT,169,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -132,6 +192,7 @@ func draw_history(history: Array,saved: Dictionary) -> void:
 		if first>0: tab(Rect2(66,948,128,48),"select %d"%(first-PER_PAGE),"上一组")
 		mid(Rect2(192,948,190,48),"%d / %d"%[selected+1,history.size()],20,DIM)
 		if first+PER_PAGE<history.size(): tab(Rect2(380,948,128,48),"select %d"%(first+PER_PAGE),"下一组")
+	if mode in [Run.Mode.RUSH,Run.Mode.SURVIVAL]: return
 	var top := 206+stride*count
 	var available := (920 if grouped else 995)-top
 	text(69,top,"主航程    /    首领航迹",21,DIM)
@@ -139,29 +200,87 @@ func draw_history(history: Array,saved: Dictionary) -> void:
 	# The same four ships stay visible in a compact grid for long lists.
 	var compact := available<406
 	var step := (available-14.0)/(2 if compact else 4)
-	for i in mini(route.size(),saved.bosses.size()):
+	for i in mini(Run.Voyage.BOSS.size(),saved.bosses.size()):
 		var key: String = saved.bosses[i]
 		var cell := Vector2(66+(i%2)*222 if compact else 86,top+14+step*((i>>1 if compact else i)+0.5))
 		var radius := minf(step*0.39,39 if compact else 72)
 		var p := cell+Vector2(45 if compact else 89,0)
-		var ship := route[i]
-		var box: Rect2 = Portrait.FOOTPRINT[key]
 		var hue := GOLD if i==3 else MINT
 		if not compact and i<3:
 			draw_line(p+Vector2.DOWN*radius,p+Vector2.DOWN*(step-radius),Color(MINT,0.38),1.8,true)
-		Chart.glow(self,p,Vector2.ONE*radius*1.6,Color(hue,0.17))
-		draw_arc(p,radius,0,TAU,64,Color(hue,0.40),1.5,true)
-		for side in 2: draw_arc(p,radius+4,side*PI-0.3,side*PI+0.3,11,hue,2,true)
-		ship.visible = true
-		ship.preview = key
-		ship.preview_clock = 0.65
-		ship.rotation = Portrait.ROTATE[key]
-		ship.scale = Vector2.ONE*radius*1.68/maxf(box.size.x,box.size.y)
-		ship.position = offset+p-box.get_center()*ship.scale
-		ship.queue_redraw()
+		_portrait(i,key,p,radius,hue)
 		var x := cell.x+(98 if compact else 195)
 		text(x,p.y-8,L.t("第 %02d 波")%Run.Voyage.BOSS[i],19,DIM)
 		text(x,p.y+23,Stats.ROWS[key][0],22 if compact else 28,GOLD if i==3 else WHITE)
+
+func _portrait(i: int,key: String,p: Vector2,radius: float,hue: Color) -> void:
+	var ship := route[i]
+	var box: Rect2 = Portrait.FOOTPRINT[key]
+	Chart.glow(self,p,Vector2.ONE*radius*1.6,Color(hue,0.17))
+	draw_arc(p,radius,0,TAU,64,Color(hue,0.40),1.5,true)
+	for side in 2: draw_arc(p,radius+4,side*PI-0.3,side*PI+0.3,11,hue,2,true)
+	ship.visible = true
+	ship.preview = key
+	ship.preview_clock = 0.65
+	ship.rotation = Portrait.ROTATE[key]
+	ship.scale = Vector2.ONE*radius*1.68/maxf(box.size.x,box.size.y)
+	ship.position = offset+p-box.get_center()*ship.scale
+	ship.queue_redraw()
+
+func _attempt_row(item: Dictionary,b: Rect2) -> void:
+	var trial := mode==Run.Mode.RUSH
+	var level: String = L.t("第 %d 轮")%_round(item) if trial else Run.Voyage.LEVELS[item.difficulty]
+	var result := L.t("%d 连胜" if trial else "完成 %d 波")%item.cleared
+	var y := b.get_center().y
+	text(92,y-7,item.get("date",""),20,DIM,226)
+	text(320,y-7,level,19,MINT,161,HORIZONTAL_ALIGNMENT_RIGHT)
+	text(92,y+26,result,27,WHITE,237)
+	if trial:
+		text(319,y+24,Stats.caption(item.boss),21,GOLD,162,HORIZONTAL_ALIGNMENT_RIGHT)
+	else:
+		text(316,y+24,L.t("击败首领    %d")%item.bosses,21,GOLD,165,HORIZONTAL_ALIGNMENT_RIGHT)
+
+func _best(best: Dictionary) -> void:
+	var trial := mode==Run.Mode.RUSH
+	var top := 750 if not trial else 817
+	draw_line(Vector2(66,top-42),Vector2(505,top-42),FRAME,1.5)
+	text(86,top,"最佳成绩",24,GOLD)
+	if trial:
+		text(86,top+70,L.t("%d 连胜")%best.get(Run.Voyage.NORMAL,0),46,WHITE,381)
+		return
+	for i in 3:
+		var y := top+49+i*48
+		text(86,y,Run.Voyage.LEVELS[i],22,DIM,180)
+		text(261,y,L.t("完成 %d 波")%best[i] if best.has(i) else "—",23,WHITE,222,HORIZONTAL_ALIGNMENT_RIGHT)
+
+static func _round(item: Dictionary) -> int:
+	# The last boss may have ended the streak. A round contains at most one loss.
+	return maxi(0,item.cleared-item.order.size()+1)/Stats.BOSSES.size()+1
+
+func _trial(item: Dictionary) -> void:
+	var fights: Dictionary = item if page==0 else item.previous[-page]
+	var circuit := _round(item)-page
+	var start := (circuit-1)*Stats.BOSSES.size()
+	text(580,214,L.t("第 %d 轮")%circuit,37,WHITE)
+	text(1334,212,L.t("击破 %d 位首领")%item.cleared,29,GOLD,481,HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_line(Vector2(566,247),Vector2(1849,247),FRAME,1.5)
+	for i: int in fights.order.size():
+		var y := 307+i*89
+		var failed: bool = start+i>=item.cleared
+		var tone := Color("ff987e") if failed else GOLD
+		registers.etching(Rect2(566,y-40,1283,80),tone,false)
+		text(602,y+9,"%02d"%(start+i+1),25,DIM,104)
+		_portrait(i,fights.order[i],Vector2(768,y),36,tone)
+		text(857,y+10,Stats.caption(fights.order[i]),29,WHITE,356)
+		text(1250,y+9,L.t("护甲损失  %.1f")%fights.losses[i],24,DIM,275)
+		text(1540,y+9,"战败" if failed else "已击破",25,tone,266,HORIZONTAL_ALIGNMENT_RIGHT)
+
+func _expedition(item: Dictionary) -> void:
+	text(578,224,L.t("完成 %d 波    ·    击破 %d 位首领")%[item.cleared,item.bosses],34,WHITE,1230)
+	if not item.has("build"): return # Older reports only kept the two totals.
+	for i in 2: tab(Rect2(566+i*646,302,634,60),"panel %d"%i,TABS[i],i==section)
+	if section==0: modules(item.build,false)
+	else: factions(item.build,false)
 
 func draw_report(saved: Dictionary,view: Dictionary) -> void:
 	var overtime: bool = not saved.endless.is_empty()
@@ -180,6 +299,9 @@ func draw_report(saved: Dictionary,view: Dictionary) -> void:
 		text(566,268,L.t("无尽 +%d 分")%(view.score-saved.score) if extra else L.t("总分 %d 分")%saved.endless.score,21,DIM,313)
 	var captions := ["累计输出","承伤","击破首领" if extra else "剩余救援"]
 	var values := [str(view.dealt),"%.1f"%view.taken,str(view.bosses if extra else saved.rescues)]
+	if not extra and saved.has("defense"):
+		captions[2] = "防线强度"
+		values[2] = str(saved.defense)
 	for i in 3:
 		var x := 1214+i*222
 		draw_line(Vector2(x-24,181),Vector2(x-24,248),FRAME,1.5)
@@ -205,10 +327,8 @@ static func tag_layout(words: PackedStringArray) -> Dictionary:
 			return {"points":points,"size":font_size,"double":row>0}
 	return {"points":points,"size":12,"double":true}
 
-func modules(build: Dictionary) -> void:
-	var p := P.new()
-	p.pieces = build.pieces
-	p.honor_mask = build.get("honor_mask",0x3f)
+func modules(build: Dictionary, legacy: bool) -> void:
+	var p := report_pacts(build,legacy)
 	for i in 8:
 		var slot: Dictionary = build.slots[i]
 		var x := 566+(i%2)*645
@@ -220,7 +340,7 @@ func modules(build: Dictionary) -> void:
 			text(x+30,y+59,part,21,DIM)
 			text(x+147,y+59,"空槽",22,FRAME.lerp(DIM,0.6))
 			continue
-		var card: Dictionary = D[slot.id]
+		var card := report_card(slot.id,legacy)
 		var tone := art.fleet(card.tags,art.NEUTRAL)
 		Plate.bevel(self,b,tone,card.tier,false,slot.elite)
 		art.paint(self,offset,slot.id,Vector2(x+60,y+50),72,card.tags)
@@ -231,14 +351,15 @@ func modules(build: Dictionary) -> void:
 			words.append(("+" if j>=card.tags.size() else "")+L.t(P.NAMES[badges[j]]))
 		var layout := tag_layout(words)
 		var y1 := y+(36 if layout.double else 45)
-		text(x+115,y1,part,20,DIM)
-		text(x+205,y1,card.name,26,GOLD if slot.elite else WHITE)
+		text(x+115,y1,part,20,DIM,95)
+		text(x+225,y1,card.name,26,GOLD if slot.elite else WHITE,211)
 		text(x+440,y1,L.fmt("%d 阶    %s",[card.tier,"精锐" if slot.elite else "普通"]),20,GOLD if slot.elite else DIM,158,HORIZONTAL_ALIGNMENT_RIGHT)
 		for j in badges.size():
 			var t: int = badges[j]
 			var at: Vector2 = Vector2(x+115,y+(60 if layout.double else 78))+layout.points[j]
 			text(at.x,at.y,words[j],layout.size,Color(EffectText.ACCENT[t]) if p.active(t) else DIM)
-	cargo_rack(build.cargo)
+	if mode==Run.Mode.SURVIVAL: return
+	cargo_rack(build.cargo,legacy)
 	text(566,1003,"主阵营",22,GOLD)
 	var left := 663
 	for t in 6:
@@ -249,7 +370,7 @@ func modules(build: Dictionary) -> void:
 		left += 198
 	if left==663: text(left,1003,"未激活",20,DIM)
 
-func cargo_rack(cargo: Array) -> void:
+func cargo_rack(cargo: Array, legacy: bool) -> void:
 	text(566,892,"货舱",22,GOLD)
 	text(566,929,"%d / 10"%(10-cargo.count({})),20,DIM)
 	for i in 10:
@@ -259,19 +380,20 @@ func cargo_rack(cargo: Array) -> void:
 			Chart.plate(self,b,BG,FRAME,8)
 			draw_line(b.get_center()-Vector2(11,0),b.get_center()+Vector2(11,0),FRAME,2)
 			continue
-		var card: Dictionary = D[slot.id]
+		var card := report_card(slot.id,legacy)
 		var tone := art.fleet(card.tags,art.NEUTRAL)
 		Chart.plate(self,b,SURFACE.lerp(tone,0.04),GOLD if slot.elite else FRAME.lerp(tone,0.36),8)
 		art.paint(self,offset,slot.id,b.position+Vector2(29,22),43,card.tags)
 		text(b.position.x+59,b.position.y+30,card.name,20,GOLD if slot.elite else WHITE,161)
 
-func factions(build: Dictionary) -> void:
-	var p := P.new()
-	p.pieces = build.pieces
-	p.honor_mask = build.get("honor_mask",0x3f)
+func factions(build: Dictionary, legacy: bool) -> void:
+	var p := report_pacts(build,legacy)
+	var index := 0
 	for t in 18:
-		var x := 566+(t%3)*431
-		var y := 400+int(t/3.0)*96
+		if mode==Run.Mode.SURVIVAL and not p.active(t): continue
+		var x := 566+(index%3)*431
+		var y := 400+(index/3)*96
+		index += 1
 		var lit := p.active(t)
 		var tone := Color(EffectText.ACCENT[t])
 		var ink := tone if lit else DIM
@@ -281,11 +403,12 @@ func factions(build: Dictionary) -> void:
 		draw_texture_rect(ICON[t],Rect2(x+18,y+14,56,56),false,ink if lit else Color(ink,0.53))
 		text(x+89,y+36,P.NAMES[t],24,ink)
 		var note := "进阶" if p.advanced(t) else ("激活" if lit else "未激活")
-		text(x+89,y+66,L.fmt("%d 件    %s",[p.count_for(t),note]),19,WHITE if lit else DIM)
+		text(x+89,y+66,note if mode==Run.Mode.SURVIVAL else L.fmt("%d 件    %s",[p.count_for(t),note]),19,WHITE if lit else DIM)
 		var layers := "不叠层" if t in [P.SEAT,P.SOLO] else L.t("%d 层")%build.layers[t]
 		text(x+216,y+53,layers,24,WHITE if lit else DIM,172,HORIZONTAL_ALIGNMENT_RIGHT)
+	if index==0: text(582,454,"尚未激活阵营",24,DIM)
 
-func contracts(view: Dictionary) -> void:
+func contracts(view: Dictionary, legacy: bool) -> void:
 	var entries: Array = view.history
 	if not entries.size(): text(566,454,"尚未选择无尽苦难" if extra else "尚未选择苦难",24,DIM)
 	for j in range(page*ROWS,mini((page+1)*ROWS,entries.size())):
@@ -302,7 +425,7 @@ func contracts(view: Dictionary) -> void:
 			continue
 		var y := 396+j*183
 		var n: int = c.recipient if c.id==Run.TRANSFER else c.id
-		var card: Dictionary = D[n]
+		var card := report_card(n,legacy)
 		var tone := art.fleet(card.tags,art.NEUTRAL)
 		var reward: String = L.t(card.name)
 		if c.id==Run.TRANSFER: reward += " + "+L.t(P.NAMES[c.tag])

@@ -133,7 +133,7 @@ func column(t: int,x: float,w: float) -> void:
 func overview() -> void:
 	label(66,178,"常规大阵营",30,TEXT,200)
 	label(292,176,"本局可用的主要打法",22,DIM)
-	label(1240,176,L.t("防线强度 %d" if run.cooperative else "剩余救援 %d 次    ·    重试与改装共用")%run.rescues,22,TEXT,614,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(1240,176,run.reserve_text() if run.uses_defense() else L.t("剩余救援 %d 次    ·    重试与改装共用")%run.rescues,22,TEXT,614,HORIZONTAL_ALIGNMENT_RIGHT)
 	var open_idx := 0
 	var locked_idx := 0
 	for t in 6:
@@ -180,7 +180,7 @@ func excluded_list() -> void:
 	label(66,374,"移出卡池",29,TEXT,146)
 	label(226,372,str(run.blocked.size()) if L.english else L.t("%d 件")%run.blocked.size(),23,DIM)
 	label(355,372,"保留的插件仍可激活受限小阵营并叠层。",21,MINT,907)
-	label(1296,372,L.t("防线强度 %d" if run.cooperative else "剩余救援 %d 次    重试与改装共用")%run.rescues,21,TEXT)
+	label(1296,372,run.reserve_text() if run.uses_defense() else L.t("剩余救援 %d 次    重试与改装共用")%run.rescues,21,TEXT)
 	var x := 66
 	for t: int in run.bans:
 		var w := 248 if t<6 else 240

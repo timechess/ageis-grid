@@ -31,7 +31,9 @@ func install(r: Run, slot: int, id: int) -> void:
 func drafts() -> void:
 	var any_badge := false
 	var ordinary := false
-	for sample in 240:
+	# Cover all nine kind/grade pairs at each stop, every credential slot,
+	# both mixed contracts and three of each single kind.
+	for sample: int in [48,61,98,131,146,153,178,183,221,227]:
 		var r := Run.new()
 		r.stock_rng.seed = 211+sample*223
 		r.set_bans([1,2,5,7,9,11,16])
@@ -214,6 +216,45 @@ func hostiles(d: S) -> Array[S.Unit]:
 		if d._main(u) and u.hp>0 and (not d.boss or d.boss.core!=u): list.append(u)
 	return list
 
+func endless_debt() -> void:
+	const Checkpoint := preload("res://src/persistence/Checkpoint.gd")
+	var r := Run.new()
+	r.set_bans([1,2,5,7,9,11,16])
+	r.wave = 14
+	r.tier = 6
+	install(r,0,76)
+	install(r,1,119)
+	lab.campaign = r
+	lab.flow.rest()
+	lab.flow.dock.execute("launch")
+	lab.duel.finished = true
+	lab.flow._choose(0)
+	lab.flow.dock.execute("launch")
+	var d := lab.sector
+	d.intro = 0
+	d.pulse = 3
+	d.base_ticks = 3
+	var shield := d.shield
+	d.hurt(16,S.Kind.ROW,R)
+	check(lab.fx.flight.deferred==8 and lab.fx.flight.owed==8 and d.shield==shield,"new damage is deferred in endless")
+	for u in hostiles(d): d.kill(u)
+	lab.advance(Z,R,false,Z)
+	check(d.voyage.endless==2 and lab.fx.flight.deferred==8 and lab.fx.flight.owed==8,"endless transfer retains both debts")
+	var restored := Checkpoint.restore(Checkpoint.capture(r,"battle"))
+	check(restored!=null,"endless checkpoint can be loaded")
+	if not restored: return
+	lab.flow.session.restore(restored,"battle")
+	d = lab.sector
+	var flight := lab.fx.flight
+	check(flight.deferred==8 and flight.owed==8 and flight.due==240,"endless reload retains both debts and deadline")
+	for i in 3: lab.advance(Z,R,false,Z)
+	check(flight.deferred==0 and d.shield==shield-8,"fresh clock damage lands when overdrive ends")
+	lab.tick = flight.due
+	flight.begin()
+	flight.begin()
+	check(d.shield==shield-16 and restored.ledger.extra_taken==16,"fresh note is paid exactly once")
+	lab.flow.title()
+
 func endless() -> void:
 	var f := lab.flow
 	var dock := f.dock
@@ -249,8 +290,14 @@ func endless() -> void:
 	lab.fx.flight.cooldown[119] = 377
 	lab.fx.flight.owed = 4
 	lab.fx.flight.due = 55
+	lab.fx.flight.receipts = 2
+	lab.fx.flight.deferred = 12
 	f._choose(0)
 	check(r.fitting and not r.endless and dock.visible and not dock.arrival.visible,"one post-game fitting period")
+	for field: String in ["deferred","owed","due","paid"]:
+		check(not r.transition.effects.has(field),"no refit debt field "+field)
+	# A refit saved before this rule changed may still contain both kinds of debt.
+	r.transition.effects.merge({"deferred":12.0,"owed":4.0,"due":5,"paid":2})
 	check(not r.final_fit(lab.ship,duel),"no double fitting")
 	var funds := r.p.funds
 	var stock := r.pool.duplicate()
@@ -280,9 +327,12 @@ func endless() -> void:
 	check(d.armor==46 and d.shield==12.5 and d.safe_ticks==37 and d.charge==41,"hull, delay and charge carried over")
 	check(lab.ship.fuel==11.5 and is_equal_approx(lab.ship.energy/r.p.heat,0.13) and lab.ship.fire_cd==7,"no refuel, heat reset or fire reset")
 	check(lab.fx.cooldown.get(93)==130 and lab.fx.flight.cooldown.get(119)==327,"no free cooldown on refit")
+	var flight := lab.fx.flight
+	check(flight.deferred==0 and flight.owed==0 and flight.due==-1 and flight.receipts==0,"ignore old refit debts")
 	lab.tick = 5
-	lab.fx.flight.begin()
-	check(d.shield==8.5 and r.ledger.extra_taken==4 and r.ledger.taken==13.25,"deferred payment survives loadout transition")
+	flight.begin()
+	flight.unspool()
+	check(d.shield==12.5 and r.ledger.extra_taken==0 and r.ledger.taken==9.25,"old damage stays in the campaign")
 	r.exchange(0,9)
 	r.sell(1)
 	r.refresh()
@@ -292,6 +342,7 @@ func endless() -> void:
 	check(r.slots==cargo and r.p.layers==layers and r.progress.is_empty(),"locked ship, locked layers")
 	check(not r.tick(93,3) and not r.tick(93,3) and r.tick(93,3),"combat counters still advance without stack awards")
 	lab.fx.cooldown.clear()
+	d.intro = 0
 	var first := d.units[0]
 	first.p = R*410
 	first.guard = 0
@@ -364,7 +415,7 @@ func endless() -> void:
 	d.hurt(2000,S.Kind.FIELD,R)
 	d.resolve(lab.ship,lab.ship.pos)
 	check(d.finished and d.armor==0 and f.exhausted() and not f.can_refit(),"destruction is final")
-	check(r.ledger.extra_taken==4+remaining and r.ledger.taken==13.25+remaining,"only actual damage after overkill")
+	check(r.ledger.extra_taken==remaining and r.ledger.taken==9.25+remaining,"only actual damage after overkill")
 	f.retry()
 	check(d==lab.sector and d.finished and not r.redeem() and not r.rescues,"no rescue from a key binding")
 	f._choose(0)
@@ -470,18 +521,15 @@ func _ready() -> void:
 	lab.set_process(false)
 	lab.fixed_view = true
 	key(KEY_U)
-	check(lab.flow.updates and lab.flow.notes_page==0 and not lab.flow.hero.visible,"title log starts at latest version")
-	key(KEY_LEFT)
-	check(lab.flow.updates and lab.flow.notes_page==1,"previous release remains readable")
-	key(KEY_RIGHT)
-	check(lab.flow.updates and lab.flow.notes_page==0,"back to current release")
+	check(lab.flow.notes.visible and not lab.flow.hero.visible,"title log opens over the menu")
 	pressure_rules()
 	key(KEY_ESCAPE)
-	check(not lab.flow.updates and lab.flow.hero.visible,"close log")
+	check(not lab.flow.notes.visible and lab.flow.hero.visible,"close log")
 	drafts()
 	award_ui()
 	all_ports()
 	await endless()
+	endless_debt()
 	lab.queue_free()
 	await get_tree().process_frame
 	print("Endurance checks: ",count," failures: ",failures)

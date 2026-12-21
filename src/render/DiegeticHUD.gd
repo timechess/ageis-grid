@@ -23,6 +23,13 @@ var wing := Vector2.ZERO
 var sweep := 0.0
 var reduced := false
 
+func reactor(tick: int) -> float:
+	if overload_at<=0.0: return 0.0
+	var power := Model.Pacts.heat_power(heat_ratio,overload_at)
+	var burn := 0.24*power+0.76*smoothstep(overload_at,1,heat_ratio)
+	if locked: burn = 0.24*heat_ratio
+	return burn*(0.62 if reduced else 0.89+0.11*cos(tick*0.067))
+
 func read_ship(ship: Model,shield: float,tick: int,steady: bool) -> void:
 	shield_ratio = clampf(shield/ship.pacts.shield,0,1)
 	heat_ratio = clampf(ship.heat/ship.pacts.heat,0,1)
@@ -35,11 +42,10 @@ func read_ship(ship: Model,shield: float,tick: int,steady: bool) -> void:
 	armor_drain = 0.0
 	heat_window = -1.0
 	if ship.full_heat():
-		if ship.pacts.advanced(Model.Pacts.HEAT):
-			heat_window = 1.0-ship.heat_idle/float(Model.Pacts.HEAT_RELEASE)
-		else:
-			heat_window = 1.0-ship.heat_elapsed/float(Model.Pacts.HEAT_WINDOW)
+		heat_window = 1.0
 		if shield<=0: armor_drain = 1.0 if steady else 0.78+0.22*cos(tick*0.19)
+	elif locked and (overload_at>0 or ship.lock_steps!=Model.LOCK_STEPS):
+		heat_window = 1.0-clampf(ship.quiet/float(ship.lock_steps),0,1)
 	can_dash = ship.sustaining or ship.can_ignite()
 	# A short ignition cooldown is not a fuel failure.
 	var low := ship.fuel_debt>0 or ship.fuel<Model.IGNITION*ship.fuel_cost()-Model.RESERVE
@@ -49,22 +55,6 @@ func read_ship(ship: Model,shield: float,tick: int,steady: bool) -> void:
 	alert = 0.0
 	if low and not steady and elapsed>=0 and elapsed<21:
 		alert = (1.0-elapsed/21.0)*(0.6+0.4*cos(elapsed*0.48))
-	queue_redraw()
-
-func mirror(gauge: Node2D) -> void:
-	shield_ratio = gauge.shield_ratio
-	heat_ratio = gauge.heat_ratio
-	overload_at = gauge.overload_at
-	fuel_ratio = gauge.fuel_ratio
-	can_dash = gauge.can_dash
-	locked = gauge.locked
-	wing = gauge.wing
-	sweep = gauge.sweep
-	reduced = gauge.reduced
-	fuel_low = gauge.fuel_low
-	alert = gauge.alert
-	armor_drain = gauge.armor_drain
-	heat_window = gauge.heat_window
 	queue_redraw()
 
 func _rail(start: float,span: float,ratio: float,tint: Color) -> void:
@@ -95,7 +85,7 @@ func _fuel() -> void:
 			draw_circle(at+Vector2(0,8),0.59*w,ink,true,-1,true)
 
 # Faceted vanes follow the actual turn. They clear the hit circle and
-# the gun axis, and are clipped by the same edge copies as the hull.
+# the gun axis.
 func _laurels() -> void:
 	var t := 1.0-sweep
 	var unfold := 0.67 if reduced else smoothstep(0,0.22,t)*(1.0-0.39*smoothstep(0.41,1.0,t))
@@ -161,12 +151,12 @@ func _draw() -> void:
 	if overload_at>0:
 		var gate := Vector2.from_angle(PI-HALF+2*HALF*overload_at)
 		draw_line(gate*(R_OUTER-5),gate*(R_OUTER+4),BASE,6.0,true)
-		var active := heat_ratio+0.000001>=overload_at
+		var active := not locked and Model.Pacts.heat_power(heat_ratio,overload_at)>=1.0
 		draw_line(gate*(R_OUTER-4),gate*(R_OUTER+3),Color("fff3c2" if active else "ff8b49"),2.9,true)
-		if active and not locked:
+		if active and heat_ratio>overload_at:
 			draw_arc(Vector2.ZERO,R_OUTER,PI-HALF+2*HALF*overload_at,PI-HALF+2*HALF*heat_ratio,28,Color("ff6638"),3.7,true)
 	if heat_window>=0:
-		# The second, segmented rim empties toward gun lock or release.
+		# The outer rim empties as the locked cannon cools.
 		for i in 5:
 			var start := PI-HALF+i*(2*HALF/5)
 			var fill := clampf(heat_window*5-i,0,1)

@@ -53,6 +53,7 @@ func enter(d: Sector, ship: Model, s: Dictionary) -> void:
 	d.ram_unit = null
 	d.mirror = false
 	d.batch_id += 1
+	d.battle = 0
 	d.defeated.clear()
 	d.wave = 0
 	d.waves = PackedStringArray([""])
@@ -63,6 +64,14 @@ func enter(d: Sector, ship: Model, s: Dictionary) -> void:
 func _restore(d: Sector, u: Unit, a: Array) -> void:
 	u.hp = clampi(a[0],1,u.cap)
 	u.cd = clampi(a[5],25,600)
+	# A new field has no aim locks, warning zones or temporary attachments.
+	# Clocks count down before steering. Re-arm only an unfired attack.
+	if u.k in Sector.Wing.TYPES:
+		u.cd = maxi(75,u.cd) if a[5]>0 else maxi(-47,a[5])
+	elif u.k=="E": u.cd = maxi(105,u.cd) # weave
+	elif u.k=="N": u.cd = maxi(Sector.Shell.LOAD+1,u.cd)
+	elif u.k=="L": u.cd = maxi(111,u.cd) # laser orb
+	elif u.k=="V": u.cd = maxi(49,u.cd) # intercept
 	u.age = clampi(a[6],0,7200)
 	for part in d.units:
 		if part.parent==u:

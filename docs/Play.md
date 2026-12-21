@@ -1,4 +1,4 @@
-# Aegis Grid · Flight manual 0.9.1
+# Aegis Grid · Flight manual 0.9.2
 
 Use a keyboard and mouse. Extract the whole desktop archive before launching.
 
@@ -8,16 +8,52 @@ Use a keyboard and mouse. Extract the whole desktop archive before launching.
 
 ## First flight
 
-The first time you start a solo or LAN voyage, the game suggests Flight School. You can skip it and return from the title screen.
+The game offers Flight School before your first manual flight. You can skip it and return from the title screen.
 
 In solo play, click a difficulty or use the arrow keys or **1–3** and press **Enter**. The score multipliers are ×0.64 on Easy, ×0.81 on Normal and ×1.00 on Hard. The first choice defaults to Normal. Later voyages remember your selection. Continuing a save keeps its difficulty, with Hard for older saves.
 
-**Flight School** covers basic flight, perfect drifts, trail bursts and chain rams. During a demo, click a lesson number or press **1–7** to jump straight to it. Watch the key display during a demonstration. Press **Enter** to skip it or **V** to watch it again during practice.
+**Flight School** has seven lessons. During a demo, click a lesson number or press **1–7** to jump straight to it. Press **Enter** to skip the demo or **V** to replay it during practice.
+
+In lesson 2, land five overdrive shots on the moving target. In lesson 3, block three practice rounds with your trail across as many volleys as you need. Try Comet in lessons 4 and 5. Three pieces turn drifts into fire trails. With six, even a dash from a standstill can trigger a burst.
 
 - Retry with **R** and move between lessons with **Page Up / Page Down**. In lessons 4–7, **G** toggles half speed.
 - In lesson four, **T** switches between twin trails and Comet flames. It replays a demonstration or restarts your attempt with the new trail. **R** keeps your selection.
 - In **Practice**, click a faction or press **Space** to change its rank. Move up or down to choose a faction and left or right to adjust its count. Type a stack count from 0 to 999 and press **Enter** to confirm or **Esc** to cancel. The mouse wheel adjusts stacks in tens. Hold **Shift** for single steps. Honor and Solo do not stack. Press **Enter** to fly. Use **T** for the loadout, **C** to clear statistics and **R** to restart.
-- Choose **Start Run** for a 15-wave voyage. Press **U** on the title screen for patch notes and switch versions with the arrow keys.
+- Choose **Start Run** for a 15-wave voyage. Press **U** on the title screen for patch notes.
+
+## Special Routes
+
+Open **Special Routes** on the title screen. All three routes support solo play in the browser. Choose with the arrows and **Enter**, click a route or press **1–3**.
+
+### Deep Space
+
+Fly solo without docking. After each wave, take one of three supplies and fly straight into the next fight.
+
+- All three cards come from one pool. You can draw three of the same kind. The first wave offers major factions and combat modules. Each stack reward names one random active faction and shows the gain.
+- Stacks and promotions appear in separate drops. Minor promotions unlock after wave **4**, major promotions after wave **8**. Later drops grant more stacks, and bosses award higher-tier combat modules.
+- **Esc** opens your loadout. Press it again to return to the same three cards. With all eight slots full, use **1–8** to choose a replacement, **Esc** to cancel the swap, or skip the drop.
+- The **Expedition log** shows your best wave on each difficulty and the modules, factions and stacks from each run.
+- You have two rescues. After wave 15, end the expedition or stay out and face a boss every fourth wave.
+
+### Autopilot
+
+You handle the pool, shop, fittings and Ordeals. In flight, the ship adapts to its gear and looks for chances to build stacks when the fight allows.
+
+Solo pilots have unlimited time in port. Regular waves last two minutes. Boss waves allow three minutes, including the guards. Esc pauses the fight and the clock.
+
+Start with **30 Defense**. If your ship falls or time runs out, lose one point per surviving enemy, including reserves, or ten for a boss wave. On wave 15, each point buys one extra second after the countdown. If your ship falls and you still have Defense after the loss, return to port for another attempt.
+
+Solo clears unlock Endless for that run and appear in the Autopilot **Run Log**. For a LAN crew of 2–4 on desktop, everyone enters through Autopilot.
+
+### Ace Trials
+
+Take a stock ship through seven bosses in random order. Each appears once per round. Armor never regenerates. Shields recover as usual. Fuel, heat, overdrive and cooldowns carry over between fights.
+
+After each victory, face the next boss or save and return to the title. You can also press **Esc** to save during a fight. You resume at the start of that fight with your streak and the ship you brought into it.
+
+Open the **Trial log** to review the bosses you fought each round and the armor lost in each fight.
+
+Each new round adds 5% of the original boss damage. Your ship stays the same. After a loss, use **Practice this boss** to retry that opponent at the same round. Practice stays off your record.
 
 ## Settings
 
@@ -38,9 +74,13 @@ Play with friends on a trusted LAN. Lobbies have no password. Anyone who can rea
 1. Use matching desktop builds on the same LAN. In **Co-op voyage**, enter your callsign and select **Open to LAN**. Leave the host port blank to let the game pick one, or enter a free port from 1024 to 65535.
 2. Friends can select **Join** beside the host's callsign under **LAN games**. If the game doesn't appear, ask the host to select **Copy IP and port**. Paste the address (e.g. `192.168.1.20:51620`) in the IP field and select **Join by IP**. The captain starts once everyone is ready. Co-op always uses Hard with its own balance.
 3. Ports last 90 seconds. Ready up to fly early. Clear your lane in 120 seconds. A downed or timed-out pilot watches the crew take on the remaining ships, including future groups. Cleared pilots take turns in finish order, sharing another 120 seconds. Up to five ships fight at once. They heal only on entering joint defense.
-4. Each pilot starts with 30 rescue points. Each remaining ship costs its original owner one point, up to ten per wave. At zero, watch or leave. Esc opens the leave prompt during flight while time keeps running. Leaving is final and withdraws your unfinished formations and bounties. The next active pilot takes command if the captain leaves.
-5. Waves 4, 8, 14 and 15 share boss health. The 180 seconds include your guards. Attack as soon as your lane opens. The team health bar updates roughly every quarter second. After each boss, the standings show the share of its starting health each pilot removed. Equal damage earns the same rank. Lose an early boss to skip its reward and spend ten points each. Wave 15 decides the run. Co-op has no score, Ordeals or Endless mode and keeps your solo save separate.
+4. Each pilot starts with 30 Defense. Each ship left after joint defense costs its original pilot one point, up to ten per wave. At zero, watch or leave. **Esc** opens your ship loadout while the clock runs. Confirming **Leave room** forfeits your unfinished lane and bounty. You cannot rejoin that voyage. If the captain leaves, command passes to the next active pilot in join order.
+5. Waves 4, 8, 14 and 15 share boss health. The three-minute timer includes the guards. Attack as soon as your lane opens. Standings show how much of the boss’s starting health each pilot removed. Equal damage earns the same rank. Losing an early boss costs ten points per pilot and skips its reward. The crew pools its remaining Defense for the final fight. Each point buys one extra second once the timer runs out. In Autopilot, pilots with Defense left after a wipe can regroup for another attempt.
 6. Draft one of six modules after each of the first three boss victories. Waves 4 and 8 also offer six bounty groups. Each round rolls a fresh order. Click or press 1–6 before the automatic pick at ten seconds. Your bounty joins the next wave’s second group. The last kill earns the whole reward at port 6 or 10.
+
+**Crew comms** are available from the lobby through the final standings, including while spectating. Tap **T** and click a sticker or use the arrow keys and **Enter**. You can also hold **T**, point and release to send. **Esc** cancels.
+
+Co-op leaves solo saves intact. Scoring, Ordeals and Endless are solo features.
 
 Joint defense switches to a live view of the defender, rendered on your device. The upper right shows your remaining ships. If eliminated, choose Spectate and select a portrait to switch pilots. The list updates when the captain changes. For direct joins, use the new captain’s address. Once underway, the crew can pause for up to 30 seconds to reconnect. Restarting the game ends your connection to the run.
 
@@ -48,12 +88,14 @@ Direct joins also work on networks that block multicast. If the host has multipl
 
 ## Solo saves and reference
 
-The game saves your pool, dock decisions, launch, results and Ordeals. You can save and return to the title from pause or close the window. Choose **Continue** next time. Leaving a fight restarts that wave with its original formation, loadout, rescues and previous score. If you lost, you still have to decide on a rescue. Starting a new run asks before replacing the active one.
+Solo voyages, Deep Space and solo Autopilot save separately. The game saves your dock decisions, launch and results. Leaving a fight restarts the wave with the same formation and loadout. If you lost, any pending rescue choice carries over. Starting a new run asks before replacing your save on that route.
+
+Leaving a supply drop preserves the same three cards. Ace Trials keeps a separate checkpoint for the current boss. Encounters count toward the same enemy archive across routes.
 
 - **Run Log** records the bosses, gear, cargo, stacks, Ordeals and wave scores at your first clear of wave 15 in each run. **Tab** switches to Endless results when available. Use the arrows and Page Up / Page Down to browse.
 - **Modules** lists 129 modules and 18 factions. **Tab** switches lists. Filter by faction and page through results with the wheel or arrows. New Colors shows 13 possible badges before the exclusions for your current run.
 - **Enemies** shows silhouettes until you meet each ship. You do not have to win. Use **1**, **2**, **3** or **Tab** for standard ships, elites and bosses. Use the arrows or wheel to browse. **Space** switches between maneuver diagrams and class comparisons, or between skill pages for a boss. Cyan arrows mark flight paths. Gold reticles mark targets. Select a bar in the comparison to view that ship.
-- With no 0.9.1 save, the game looks for 0.9.0, 0.8.0, 0.7.1 and 0.7.0 in that order. It saves new progress separately. To back up a desktop save, close the game and copy settings.cfg and the voyage- files from your save directory.
+- With no 0.9.2 save, the game looks for 0.9.1, 0.9.0, 0.8.0, 0.7.1 and 0.7.0 in that order. It saves new progress separately. To back up a desktop save, close the game and copy `settings.cfg` and all files starting with `voyage-`, `survival-`, `auto-` and `rush-` from your save directory.
 
 - Windows — %APPDATA%\Godot\app_userdata\星轨协议 · 试玩版
 - Linux — ~/.local/share/godot/app_userdata/星轨协议 · 试玩版 by default. A custom XDG_DATA_HOME replaces ~/.local/share.
@@ -63,18 +105,23 @@ The game saves your pool, dock decisions, launch, results and Ordeals. You can s
 
 The blue ring marks the 52-pixel hit radius even when shields are down. Shielded dash rams with Vanguard active retain their 58-pixel reach.
 
-- Move the **mouse** to turn the ship. Hold **W** for thrust. Release it to coast while aiming in another direction. The green arrow shows your velocity. The round reticle follows the gun. Crossing a wrap edge locks your heading until half the ship emerges on the opposite side. Stopping or reversing releases it. Inward gold arrows mark a bouncing edge.
+- Move the **mouse** to turn the ship. Hold **W** for thrust. Release it to coast while aiming in another direction. The green arrow shows your velocity. The round reticle follows the gun. Fly outward near a wrap edge to emerge on the opposite side. Blue arcs mark the crossing. Inward gold arrows mark a bouncing edge.
 - Hold the **left mouse button** to fire. Aim at the cyan lead marker for moving targets. The left arc and gun vents turn red as heat rises. Two red muzzle marks mean the gun is cooling. The cyan arc tracks shield. Red wingtips and four ticks mark an unshielded ship.
-- The screen edge flashes blue on shield hits and red on armor hits. Armor hits shake harder. Hit shakes are spaced at least 0.7 seconds apart. Redline overload adds a dim red glow at the sides. Press **Esc** for a pause and enemy tips. Switching windows pauses combat.
+- The screen edge flashes blue on shield hits and red on armor hits. Armor hits shake harder. Hit shakes are spaced at least 0.7 seconds apart. With Redline, the edges glow red as heat builds. Press **Esc** to inspect modules and faction stacks. Each stacking module shows its trigger count and limit. Select it to see how many stacks it has earned. Solo combat pauses. Ace Trials has a pause menu only.
 - Press **Shift** to dash or hold it to boost. The five bars on the right show fuel. A red warning means you need more. At 300 speed, turn sharply and ignite to drift. A regular drift leaves a cool arc.
 - For a **Perfect Drift**, enter at 400 speed or more, turn your aim by at least 70 degrees in 0.2 seconds and change your actual course by at least 24 degrees. Gold wings open. You recover 8 fuel and your next shot or ram within 1.5 seconds deals 25% more damage.
 - Graze bullets above 260 speed for fuel and energy. A trail spends durability to intercept ordinary bullets. Beams, blast zones and wave rings pass through.
-- **Space** triggers overdrive. Hits, drifts and grazes refill energy. Ordinary overheat lockout prevents activation.
-- With Rangefinder or Far Lens, two muzzle ticks mark 610 pixels. A green reticle arc predicts long range and a gold flash confirms it. Range uses straight-line distance from launch to impact. Chime Pair draws a circle 220 pixels beyond the target. The near arc turns green when the mark is ready, shield is below maximum and speed reaches 300. Half Moon checks shield at impact. Moonwell checks after paying for a shot. Empty shield preserves progress.
+- You can fire as enemies arrive. Rounds still in flight can hit once entry protection ends. In regular solo campaign waves, destroying the last ship in a group while alive clears enemy fire.
+- **Space** triggers overdrive. Hits, drifts and grazes refill energy. Overheating prevents activation, even if you can still fire.
+- **Rangefinder** grants Focus stacks every 3 consecutive gun hits on the same ship. A miss or a hit on another ship resets the count. **Far Lens** lets each shot curve toward one ship ahead. Neither requires a minimum range.
+- **Chime Pair** checks distance when a main shot hits a hull. If the module is ready and your shields are below maximum, it restores shields within 220 pixels of the hull edge, measured from your ship's center. No mark or minimum speed is required.
+- **Half Moon** counts gun hits while you still have shields at impact. At zero shields the count pauses and you keep your progress. Once Prism is active, **Moonwell** boosts Prism damage even at zero shields.
 
 ### Build around a maneuver
 
-**Redline** builds 5% of heat capacity per shot before Overload, then a flat 4 per shot. Cold Fuse lowers the threshold from 75% to 30% (15% elite). With 160 capacity and a standard fuse, six shots add 8 each. The seventh adds 4. Overdrive and heat-free shots skip heat buildup. At full heat you can keep firing for 5 seconds before lockout. Pay 5 shield per second, then armor down to 1. At the higher rank you can sustain fire. Release the trigger to halve the cost. Cooling starts after 3 seconds without firing. A new shot resets that timer. Payments restart the 3-second shield recovery delay. If you cannot pay, the gun locks. Overdrive does not waive the cost.
+**Redline** raises gun damage and fire rate as heat builds. Each shot adds 4 heat, except during overdrive or when a shot is heat-free. Gold wing edges mark peak power at 75% heat. Cold Fuse lowers that threshold to 50% or 30% at elite rank. Overdrive holds the current heat level, so you can stay in Overload.
+
+At full heat the gun locks for 3.1 seconds. **Frost Clip** shortens that cooldown by 30% or 50% at elite rank. With advanced Redline, keep holding fire to spend 5 shield per second, then armor down to 1. Firing through overheat resets shield recovery and blocks overdrive. Release the trigger to stop paying and start the cooldown.
 
 **Chronos** earns 3 energy per gun hit outside overdrive. Full energy gives 8 seconds. At the higher rank, start at 25 energy or more for a proportional duration. Press **Space** again to bank the rest. After depletion, spend 10 shield or armor per second for up to 3 more seconds. Shield pays first. You keep at least 1 armor. Each extension pauses shield recovery for 1 second.
 
@@ -105,10 +152,11 @@ Press **Tab** on the opening pool screen to see exclusions and **Enter** to dock
 - Click a faction on the left to view the current run's pool by tier. Dim rows require higher shop tiers. Gold stars mark owned models. Click an entry to inspect, and press **Esc** to back out one level.
 - Distinct models count toward factions. Majors activate at 3 and advance at 6. Fitted Honor modules add one to every major's count, once per ship. Only real badges, including transferred ones, determine membership, partner conditions and stack targets.
 - Named rewards can bank stacks before activation. Effects that specify active factions check them when triggered. Removing a badge preserves stacks. Fortune, Dividend and Research also count in cargo.
+- If a single module would grant stacks to Focus, Volley and Chronos at once, Chronos skips that award. Other factions and other modules still grant or receive stacks as usual.
 - Only one copy of a passive works. Fitted copies take priority, then elite grade, then earlier slots. Instant items resolve individually. Pickups trigger on each acquisition. A triple triggers the elite pickup once. Moving gear and refitting do not trigger pickups.
 - Fit Echo Plate alongside Star Gauge to repeat the pickup at each arrival. Duet repeats a partner’s launch effect. Each extra deposit still costs 2. Shunt raises a partner’s combat stack limit. You still have to perform the action.
 - Each additional stack gives the same base gain. Probabilities, extra shots and trigger counts retain their own caps. Each faction can hold 999 stacks. Click Etch for damage at the current mark limit. Last Lens raises the cap from 10 to 14 (16 elite) and increases damage taken per mark.
-- You get **two rescues** per voyage. After defeat, retry with **R** or return to the previous dock for a refit. Either choice spends one rescue. Returning restores the shop, credits and enemy formation from before launch. Defeat does not pay out.
+- A regular solo voyage gives you **two rescues**. After defeat, retry with **R** or return to the previous dock for a refit. Either choice spends one rescue. Returning restores the shop, credits and enemy formation from before launch. Defeat does not pay out.
 
 ### Special orders
 
@@ -127,7 +175,7 @@ Instant effects resolve on purchase. Cargo modules work straight from the hold. 
 
 - **Moonwell** uses maximum shields. Its full bonus applies even if the shield is empty.
 - **Everflame** keeps a spent Comet jet burning. The thin flame can still damage ships and trigger bursts. Shots pass straight through it.
-- **Star Lance** fires a piercing laser every five main gun shots. Active Focus and Volley stacks both power the beam. Side shots do not count.
+- **Star Lance** fires a piercing laser every five main gun shots. Active Focus and Volley stacks both power the beam. Side shots do not count. A beam fired during entry protection misses.
 - **Blackout** clears hostile rounds and stuns enemies on a shield break caused by an enemy. It has a 30s cooldown and leaves area hazards in place.
 - **Sun Arrow** sends a piercing reflection along the original path 0.4s after a shot fired with shields connects.
 - **Fifth Line** pierces on the second direct hit against the same hull within 3 seconds. For 3.5 seconds each shot can also hit the first ship behind its target. Missing or switching targets does not erase the first hit.

@@ -25,7 +25,22 @@ func _init(host: Node2D,run: Run) -> void:
 	r = run
 
 func enabled(n: int) -> bool:
-	return not r.endless and r.has(n) and r.uses.get(n,0)<r.trigger_limit(n)
+	return r.flight_growth(n)
+
+# Potential from the current loadout only. Read the same owners, recipients
+# and per-wave counters as earn(), including a partner's extra charges.
+func opportunities() -> Dictionary:
+	var result := {}
+	if r.endless: return result
+	for n: int in r.owners:
+		if not enabled(n): continue
+		if n==45 and (sample_at>=0 or now<sample_ready): continue
+		if n==80 and (not r.p.active(P.HEAT) or not lab.fx.ready(80)): continue
+		for t: int in r.stack_targets(n):
+			if r.p.space_for(t)>0:
+				result[n] = true
+				break
+	return result
 
 func earn(n: int,pos := Vector2.INF,axis := Vector2.ZERO) -> bool:
 	if not enabled(n): return false
@@ -52,8 +67,7 @@ func damaged() -> void:
 
 func fire_clock(hot: bool,firing: bool) -> void:
 	if not enabled(46): return
-	if not hot: hot_ticks = 0
-	elif firing:
+	if hot and firing:
 		hot_ticks += 1
 		if hot_ticks>=120:
 			earn(46)

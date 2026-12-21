@@ -17,6 +17,36 @@ func check(ok: bool, what: String) -> void:
 		errors += 1
 		push_error(what)
 
+func slow_crossing() -> void:
+	for wrapped: bool in [false,true]:
+		lab.flow._start(1,false)
+		var center := lab.get_viewport_rect().size*0.5
+		var edge := lab.duel.arena_size.x*0.5
+		var cursor := center+R*(edge-2)*lab.camera.current_zoom
+		lab.ship.pos = R*(edge-16)
+		lab.ship.vel = R*30
+		lab._mouse_aim(cursor)
+		if wrapped:
+			lab.ship.pos = R*(edge+1)
+			lab._wrap_player(true)
+		var moved := center+Vector2.UP*240
+		for i in 20:
+			var look := lab._mouse_aim(cursor+R*2 if i<18 else moved)
+			if i==17: check(look==R,"a still pointer stays steady at low speed")
+			if i>=18:
+				var point := (moved-center)/lab.camera.current_zoom
+				check(look.is_equal_approx(lab.ship.pos.direction_to(point)),"a long seam cannot veto new aim")
+			lab.advance(Z,look,false,Z)
+		check(not lab.ship.drift_count,"releasing the heading lock is not a drift")
+	lab.flow._start(1,false)
+	lab.ship.pos = R*(lab.duel.arena_size.x*0.5-16)
+	lab.ship.vel = R*30
+	lab.last_cursor = lab.get_viewport_rect().size*Vector2(0.99,0.5)
+	var inward := lab.get_viewport_rect().size*0.5
+	check(lab._mouse_aim(inward)==R,"first sample still protects the nose")
+	lab.tick += 20
+	check(lab._mouse_aim(inward)==-R,"a command on the first locked step is not forgotten")
+
 func _ready() -> void:
 	add_child(lab)
 	lab.set_physics_process(false)
@@ -105,14 +135,14 @@ func _ready() -> void:
 		lab.ship.aim = dir
 		lab.ship.heading = dir
 		lab.ship.vel = dir*700
-		lab.ship.pos = dir.sign()*(lab.duel.arena_size*0.5+Vector2.ONE)
+		lab.ship.pos = dir.sign()*(lab.duel.arena_size*0.5-Vector2.ONE*(lab.Tuning.ENTRY-1))
 		lab._wrap_player(true)
 		var mouse := lab.aim_anchor
 		check(mouse.is_finite() and lab._mouse_aim(mouse+R*3).is_equal_approx(dir),"stationary mouse retains entry aim")
 		var moved := mouse+Vector2.DOWN*250+R*97
 		check(lab._mouse_aim(moved)==dir and lab.transit!=Z,"ignore deliberate mouse sweep during transit")
-		lab.ship.pos += dir.sign()*(lab.NOSE-2)
-		check(lab._mouse_aim(moved)==dir,"hold until half a ship clears the seam")
+		lab.ship.pos = dir.sign()*(-lab.duel.arena_size*0.5+Vector2.ONE*(lab.Tuning.EXIT+lab.NOSE-1))
+		check(lab._mouse_aim(moved)==dir,"hold until the nose clears the landing")
 		lab.ship.pos += dir.sign()*2
 		var expected := (lab.camera.center+(moved-lab.get_viewport_rect().size*0.5)/lab.camera.current_zoom-lab.ship.pos).normalized()
 		check(lab._mouse_aim(moved).is_equal_approx(expected) and not lab.aim_anchor.is_finite() and lab.last_cursor==moved,"current pointer resumes without counting a drift")
@@ -136,6 +166,7 @@ func _ready() -> void:
 	lab.ship.pos = -near_edge
 	lab.transit = R
 	check(lab._mouse_aim(inside+Vector2.DOWN*200).y>0 and lab.transit==Z,"stall after wrapping cannot lock out steering")
+	slow_crossing()
 	# Drive the real yaw integrator across a seam with a slightly off-axis pointer.
 	for axis: Vector2 in [R,-R,Vector2.UP,Vector2.DOWN,Vector2.ONE.normalized()]:
 		for miss: float in [20.0,65.0]:
@@ -212,7 +243,7 @@ func _ready() -> void:
 		lab.advance(Z,old_heading,true,R if j%36==0 else Z)
 		lab.flow.check_goal()
 	check(lab.flow.complete and lab.flow.victory_hold<=260,"continued flight cannot postpone graduation")
-	lab.flow._start(4,false)
+	lab.flow._start(4,false,lab.flow.DriftDemo.WINGS)
 	check(not lab.duel.ignition(lab.duel.scorch,Z,R) and lab.duel.scorch.times.is_empty(),"no heat without Comet")
 	var basic := P.new()
 	check(basic.ram(50)==0,"starter collision has no attack")

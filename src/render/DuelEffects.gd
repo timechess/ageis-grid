@@ -55,8 +55,6 @@ func _draw() -> void:
 				if not u.scorch.times.is_empty(): _heat_marks(u.p,u.radius,u.scorch,d.style.now)
 		elif lab.lesson!=5: _heat_marks(d.sentry,Duel.BODY,d.scorch,d.style.now)
 	_player_fx(d,player)
-	for offset: Vector2 in lab.copies:
-		_player_fx(d,player+offset)
 
 # Do not call HeatLoad.level from the renderer. It retires old hits.
 static func active_marks(load_state: Duel.HeatLoad,now: int) -> int:
@@ -98,7 +96,7 @@ func _player_fx(d: Duel, player: Vector2) -> void:
 			var dir := rear.rotated((i-2)*0.19)
 			var tip := player+dir*(29+f*42)
 			draw_line(tip-dir*7,tip,Color(ROSE,1.0-f),2,true)
-	if d.armor>0 and (d.charge==100 or d.pulse>0):
+	if d.armor>0 and (d.pulse>0 or (d.charge==100 and lab.ship.can_overdrive())):
 		var k := 0.5+0.5*sin(lab.tick*0.18)
 		draw_circle(player,12+4*k,Color(VIOLET,0.26))
 		draw_circle(player,6+2*k,WHITE)

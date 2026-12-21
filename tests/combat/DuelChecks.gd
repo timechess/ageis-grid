@@ -275,15 +275,20 @@ func check_interception() -> void:
 func check_arena() -> void:
 	var half := lab.duel.arena_size*0.5
 	check(lab.fixed and lab.camera.center==Z and half.y==630,"fixed arena default")
+	lab.ship.pos = R*(half.x-lab.Tuning.ENTRY+2)
+	lab.ship.vel = Vector2(2,480)
+	lab.duel.spawn(Duel.Kind.ROW,R*(-half.x+12),Z,8,16,10)
+	play(1)
+	check(lab.crossings==0 and lab.ship.pos.x>0 and lab.duel.taken==0,"no phantom hit on a grazing pass")
 	for dir: Vector2 in [R,-R,Vector2.UP,Vector2.DOWN,Vector2.ONE,-Vector2.ONE,Vector2(1,-1),Vector2(-1,1)]:
 		lab.restart()
-		lab.ship.pos = (half-Vector2.ONE*4)*dir
+		lab.ship.pos = (half-Vector2.ONE*(lab.Tuning.ENTRY+3))*dir
 		lab.ship.vel = dir*880
 		lab.duel.spawn(Duel.Kind.DIRECT,Z,Z,8,20,10)
 		play(1)
 		var end := lab.ship.pos
 		lab._display(0.5)
-		check(end.dot(dir)<0 and lab.ship.vel.dot(dir)>860 and lab.camera.position==Z and lab.duel.taken==0 and lab.hull.position.distance_to(end)<12 and lab.copies.size()==(3 if dir.length()>1 else 1),"continuous wrap "+str(dir))
+		check(end.dot(dir)<0 and lab.ship.vel.dot(dir)>860 and lab.camera.position==Z and lab.duel.taken==0 and lab.hull.position.distance_to(end)<12 and lab.crossings==1,"continuous wrap "+str(dir))
 	lab.restart()
 	lab.ship.pos = R*(half.x-6)
 	lab.ship.vel = R*650

@@ -208,7 +208,7 @@ func linear_layers() -> void:
 		model.layers[P.AIM] = level
 		model.layers[P.VOLLEY] = level
 		model.compile_stats()
-		var values := PackedFloat64Array([model.attached,model.tick_damage(),model.fire_rate(true,true),model.shot(true,true),model.trail,model.bonus,model.rate,model.shield])
+		var values := PackedFloat64Array([model.attached,model.tick_damage(),model.fire_rate(true,1.0),model.shot(true,1.0),model.trail,model.bonus,model.rate,model.shield])
 		if prior.size():
 			for j in values.size():
 				var gain := values[j]-prior[j]
@@ -220,21 +220,21 @@ const Frame := preload("res://src/coop/ViewFrame.gd")
 
 func heat_bands(rank: int) -> void:
 	equip([1,19,85,31,128 if rank else 0,80],rank==2)
-	# Two coolant badges make the ceiling 160, so 5% and 4 are distinct.
+	# Use a larger magazine to exercise each exact cap at four heat per shot.
 	p.layers[P.COOL] = 65
 	p.compile_stats()
 	check(is_equal_approx(p.heat,160.0) and is_zero_approx(p.no_heat),"fixed coolant fixture")
-	var rounds: int = [15,6,3][rank]
-	var gate := rounds*0.05
+	var gate: float = [0.75,0.50,0.30][rank]
+	var rounds := ceili(p.heat*gate/4.0)
+	var consistent := true
 	var shots := 0
-	for tick in 240:
+	for tick in 400:
 		var before := s.heat
 		s.step(Z,R,true,Z)
 		if not s.shot: continue
-		var hot := shots>=rounds
-		check(is_equal_approx(s.heat-before,4.0 if hot else 8.0),"heat rate changes on shot %d at rank %d"%[shots+1,rank])
-		check(s.salvo.size()==1 and is_equal_approx(s.salvo[0],p.shot(false,hot)),"shot power uses same gate as heat")
-		check(s.overloaded()==(shots+1>=rounds),"crossing shot completes preheat")
+		var power := minf(1.0,before/(p.heat*gate))
+		consistent = consistent and is_equal_approx(s.heat-before,4.0) and s.overloaded()==(shots+1>=rounds)
+		consistent = consistent and s.salvo.size()==1 and is_equal_approx(s.salvo[0],p.shot(false,power))
 		shots += 1
 		if shots==rounds:
 			check(is_equal_approx(s.heat/p.heat,gate),"overload at configured percentage")
@@ -247,17 +247,18 @@ func heat_bands(rank: int) -> void:
 			var snap := Frame.new()
 			check(snap.decode(Frame.Wire.unpack(Frame.capture(lab,390,3000),true),390) and (snap.options>>Frame.FUSE_SHIFT)&3==rank,"spectator heat marker")
 		if shots>=rounds+3: break
-	check(shots==rounds+3,"fired beyond the boundary")
+	check(consistent and shots==rounds+3,"four heat and linear damage before and after cap at rank %d"%rank)
 	var copy := Save.restore_pacts(Save.pack_pacts(p))
-	check(copy.fuse_rank==rank and is_equal_approx(copy.overload_energy(),p.overload_energy()),"fuse survives retry")
+	check(copy.fuse_rank==rank and is_equal_approx(copy.redline(0.30),p.redline(0.30)),"fuse survives retry")
 	# Crossing inside a multi-shot tick must not stamp the whole salvo hot.
-	s.energy = p.overload_energy()+8
+	var remaining := p.heat*(1.0-gate)
+	s.energy = remaining+4
 	s.fire_cd = 0
 	s.interval_error = 0.0
 	p.rate = 12.0
 	s.step(Z,R,true,Z)
-	check(s.salvo.size()==2 and s.hot_start==1 and is_equal_approx(s.energy,p.overload_energy()-4),"mixed hot/cold salvo")
-	check(s.salvo[0]<s.salvo[1],"only the second round benefits from overload")
+	check(s.salvo.size()==2 and s.hot_start==1 and is_equal_approx(s.energy,remaining-4),"mixed hot/cold salvo")
+	check(s.salvo[0]<s.salvo[1],"only the second round reaches peak power")
 
 func ember(rank: int) -> void:
 	equip([35,11,105,129 if rank else 0],rank==2)

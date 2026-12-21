@@ -93,7 +93,7 @@ func stop_fire(layers: int, full: bool, lens: int, transfer: bool, small := 0) -
 	var start := lab.ship.pos
 	var dir := start.direction_to(body.p)
 	for i in p.etch_limit():
-		var info := lab.fx.fire(start,dir,false,full,false,p.shot(false,false))
+		var info := lab.fx.fire(start,dir,false,full,false,p.shot(false))
 		verify(d.hit_unit(body,body.p-dir*body.radius,-dir,false,info.main),"priming shot")
 		lab.fx.hit(body,body.etch.stacks,body.p,info)
 	verify(body.etch.stacks==p.etch_limit() and body.etch.remaining==600,"fully primed")

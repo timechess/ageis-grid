@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "可留空，自动读取工程版本。重新打包可用 v0.9.1+1 格式"
+        description: "可留空，自动读取工程版本。重新打包可用 v0.9.2+1 格式"
         type: string
         required: false
       publish:

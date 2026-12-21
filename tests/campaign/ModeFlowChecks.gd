@@ -1,0 +1,357 @@
+extends Node
+
+# Exercise real transitions including an on-disk reload. Speed up only the
+# final kill of each group; the campaign and presentation loops still own
+# the next fight, all awards and each checkpoint.
+const Lab := preload("res://src/app/Game.gd")
+const Session := preload("res://src/app/CampaignSession.gd")
+const Mode := Lab.Run.Mode
+const S := Lab.Run.Survival
+const V := Lab.Run.Voyage
+const Z := Vector2.ZERO
+const X := Vector2.RIGHT
+var lab := Lab.new()
+var flow: Lab.Flow
+var folder := ""
+var checks := 0
+var failures := 0
+
+func check(value: bool,why: String) -> void:
+	checks += 1
+	if value: return
+	if failures<8: push_error(why)
+	failures += 1
+
+func reopen() -> void:
+	flow.title()
+	flow.session = Session.new()
+	flow.session.flow = flow
+	flow.session.open(folder)
+	check(flow.session.warning().is_empty(),"all four profiles load")
+
+func key(code: Key) -> void:
+	var e := InputEventKey.new()
+	e.pressed = true
+	e.keycode = code
+	lab._input(e)
+
+func group() -> void:
+	var d := lab.sector
+	d.intro = 0
+	if d.boss: d.boss.phase = d.boss.thresholds.size()+1
+	for u: Lab.Sector.Unit in d.units.duplicate():
+		if d._main(u) and u.hp>0: d.kill(u)
+	lab.advance(Z,X,false,Z)
+
+func debrief() -> void:
+	for j in 181:
+		if lab.menu or not lab.duel.finished: return
+		lab._process(1.0/60)
+
+func sink() -> void:
+	var d := lab.sector
+	d.intro = 0
+	d.protected_ticks = 0
+	d.hurt(5000,d.Kind.FIELD,X)
+	lab.advance(Z,X,false,Z)
+
+func routes() -> void:
+	var menu := flow.modes
+	var pointer := InputEventMouseButton.new()
+	pointer.button_index = MOUSE_BUTTON_LEFT
+	pointer.position = flow._button_rect(11).get_center()
+	pointer.pressed = true
+	lab._input(pointer)
+	pointer.pressed = false
+	lab._input(pointer)
+	check(menu.visible and menu.page==menu.HUB and menu.selected==0,"a release in the new screen must not pick another route")
+	key(KEY_3)
+	check(menu.page==menu.OPTIONS and menu.actions==[&"new",&"log"] and not lab.campaign,"first visit to trials waits for a choice")
+	key(KEY_ENTER)
+	check(flow.session.prompt=="lesson" and not menu.visible,"first manual challenge can start in flight school")
+	key(KEY_ESCAPE)
+	check(menu.visible and menu.page==menu.OPTIONS and menu.kind==Mode.RUSH and not lab.preferences.tutorial_seen,"cancel returns to trial options")
+	key(KEY_ESCAPE)
+	key(KEY_2)
+	menu.choose(menu.actions.find(&"log"))
+	check(flow.records.visible and flow.records.mode==Mode.AUTO,"independent autopilot run log")
+	key(KEY_ESCAPE)
+	check(menu.visible and menu.actions[menu.selected]==&"log","leave log with the same command selected")
+	key(KEY_1)
+	key(KEY_3)
+	check(menu.page==menu.LEVELS and flow.session.selection==V.HARD and not lab.campaign,"number keys only highlight a difficulty")
+	key(KEY_ESCAPE)
+	check(menu.visible and menu.page==menu.OPTIONS and flow.session.prompt.is_empty(),"cancel new voyage")
+	key(KEY_ESCAPE)
+	check(menu.page==menu.HUB and menu.selected==1,"back to autopilot")
+	key(KEY_ESCAPE)
+	check(lab.menu and flow.selected==11 and not menu.visible,"return to the title")
+
+func voyage() -> void:
+	var normal := Lab.Run.new()
+	normal.roll_bans()
+	normal.wave = 13
+	normal.enter()
+	normal.run_id = "fourteenth"
+	check(flow.session.archive.remember(normal,"dock"),"seed manual campaign")
+	flow._choose(11)
+	key(KEY_2)
+	flow.modes.choose(0)
+	check(flow.session.prompt=="difficulty","AUTO skips the flight lesson")
+	key(KEY_ENTER)
+	check(lab.campaign.mode==Mode.AUTO and flow.bans.visible and not lab.preferences.tutorial_seen,"same shop, independent onboarding")
+	key(KEY_ENTER)
+	flow.dock.arrival.finish()
+	check(flow.dock.visible and not lab.pilot,"human port")
+	flow.dock.execute("launch")
+	check(lab.pilot!=null and lab.current_plan.mode==Mode.AUTO,"autopilot at launch")
+	var start := lab.campaign.run_id
+	check(lab.campaign.defense==30 and lab.campaign.rescues==0,"start with a full defense line")
+	lab.campaign.pilot_ticks = 659
+	lab.pilot.rhythm.sample(659)
+	var since := lab.pilot.rhythm.start
+	lab.campaign.pilot_since = since
+	sink()
+	check(lab.campaign.defense==27 and not flow.can_refit() and not lab.campaign.redeem(),"lose the first hull plus both reserves")
+	reopen()
+	flow._choose(11)
+	key(KEY_2)
+	key(KEY_ENTER)
+	check(flow.dock.visible and lab.campaign.run_id==start and lab.campaign.pilot_ticks==659 and lab.campaign.pilot_since==since and lab.campaign.defense==27 and lab.campaign.wave==2,"return to the next dock once")
+	flow.dock.arrival.finish()
+	flow.dock.execute("launch")
+	reopen()
+	flow.session.resume(Mode.AUTO)
+	check(lab.pilot!=null and lab.campaign.defense==27 and lab.tick==0,"reopen the flight without another penalty")
+	group()
+	group()
+	check(lab.duel.finished and lab.campaign.ledger.awards.size()==1,"AUTO scores a wave")
+	flow.post_battle()
+	check(flow.dock.visible and not lab.pilot and lab.campaign.wave==3 and lab.campaign.defense==27,"clear for no cost")
+	flow.dock.execute("launch")
+	group()
+	lab.sector.kill(lab.sector.units[0])
+	lab.tick = lab.campaign.clock_origin+120*60-1
+	lab.advance(Z,X,false,Z)
+	check(lab.campaign.timed_out and lab.duel.finished,"timed out in the last group")
+	lab.feedback.finish_delay = 0
+	key(KEY_ENTER)
+	check(flow.dock.visible and lab.campaign.wave==4 and lab.campaign.defense==25,"only two active hulls remain")
+	flow.dock.execute("launch")
+	check(not lab.campaign.timed_out and lab.campaign.clock_left(0)==180000,"boss clock starts with escorts")
+	sink()
+	lab.feedback.finish_delay = 0
+	key(KEY_ENTER)
+	check(lab.campaign.defense==15 and lab.campaign.wave==5 and not flow.dock.drafting and lab.campaign.ledger.awards.size()==1,"boss wave costs ten even in the escort phase, without loot")
+	reopen()
+
+func survival() -> void:
+	flow._choose(11)
+	key(KEY_1)
+	key(KEY_ENTER)
+	key(KEY_ENTER)
+	var r := lab.campaign
+	r.stock_rng.seed = 0 # Three open factions for the first pick.
+	check(r.survival!=null and not lab.pilot and not flow.dock.visible,"no dock on first wave")
+	group()
+	check(not lab.duel.finished and r.survival.choices.is_empty(),"no pick on batch change")
+	group()
+	debrief()
+	var cards := r.survival.choices.duplicate(true)
+	check(flow.modes.visible and cards.size()==3 and r.ledger.awards.is_empty(),"one reward per wave, no campaign score")
+	var stock := r.stock_rng.state
+	key(KEY_RIGHT)
+	key(KEY_ESCAPE)
+	check(flow.builds.visible and flow.builds.factions.is_empty(),"inspect the empty starting ship")
+	key(KEY_ESCAPE)
+	check(flow.modes.page==flow.modes.REWARD and flow.modes.selected==1 and r.stock_rng.state==stock and r.survival.choices==cards,"leave inspection without spending or rerolling")
+	key(KEY_ESCAPE)
+	key(KEY_RIGHT)
+	key(KEY_ENTER)
+	check(not flow.modes.visible and lab.menu,"save and return from the roster")
+	reopen()
+	flow._choose(11)
+	key(KEY_1)
+	key(KEY_ENTER)
+	r = lab.campaign
+	check(flow.modes.visible and r.survival.choices==cards and r.stock_rng.state==stock,"restore the same three choices")
+	key(KEY_1)
+	check(r.p.active(cards[0].id) and S.wave(r)==2 and not lab.tap,"a single action launches the new ship")
+	key(KEY_ESCAPE)
+	check(lab.halted and flow.builds.visible and flow.builds.factions==[cards[0].id] and r.p.layers[cards[0].id]==0,"pause shows zero-stack pacts")
+	key(KEY_ESCAPE)
+	check(not lab.halted and r.stock_rng.state==stock,"resume from the roster without changing the draw")
+	sink()
+	debrief()
+	check(flow.modes.visible and r.rescues==2,"no automatic rescue")
+	key(KEY_ENTER)
+	check(r.rescues==1 and S.wave(r)==2 and not lab.duel.finished and r.p.active(cards[0].id),"retry keeps the pick")
+	for wave in range(2,20):
+		var sector := lab.sector
+		if wave<=10: r.stock_rng.seed = 6 # Exercise the full rack using combat modules.
+		check(S.wave(r)==wave and not lab.pilot and not flow.dock.visible,"continued flight %d"%wave)
+		for i in sector.waves.size(): group()
+		debrief()
+		check(flow.modes.visible and r.survival.choices.size()==3 and r.survival.cleared(r)==wave,"stop at every reward %d"%wave)
+		if wave==19:
+			check(r.survival.bosses(r)==5,"first post-campaign boss")
+			flow.modes.choose(flow.modes.actions.find(&"retire"))
+			break
+		if wave<=9:
+			var pick := r.survival.choices[2]
+			key(KEY_3)
+			check(r.has(pick.id),"auto fit a combat module")
+		elif wave==10:
+			var gear := r.slots.duplicate(true)
+			key(KEY_3)
+			check(flow.modes.page==flow.modes.SWAP and r.slots==gear,"full rack requires a choice")
+			key(KEY_ESCAPE)
+			check(r.slots==gear and flow.modes.page==flow.modes.REWARD,"back does not spend the card")
+			var id: int = r.survival.choices[2].id
+			key(KEY_3)
+			key(KEY_8)
+			check(r.has(id) and S.wave(r)==11,"eighth slot can be traded")
+		else: flow.modes.choose(flow.modes.actions.find(&"skip"))
+	reopen()
+	var saved := flow.session.profile(Mode.SURVIVAL)
+	check(saved.progress.is_empty() and saved.records.size()==1 and saved.records[0].cleared==19,"bank a survival run")
+	flow._choose(11)
+	key(KEY_1)
+	key(KEY_2)
+	key(KEY_RIGHT)
+	key(KEY_TAB)
+	check(flow.records.visible and flow.records.mode==Mode.SURVIVAL and flow.records.section==1 and flow.records.current().build.slots==r.slots.slice(0,8),"inspect the final loadout without a campaign score tab")
+	key(KEY_ESCAPE)
+	key(KEY_ESCAPE)
+	key(KEY_ESCAPE)
+
+func rush() -> void:
+	flow._choose(11)
+	key(KEY_3)
+	key(KEY_ENTER)
+	var first := lab.campaign.rush.order.duplicate()
+	key(KEY_ESCAPE)
+	key(KEY_RIGHT)
+	key(KEY_ENTER)
+	check(lab.menu and not lab.campaign and flow.session.profile(Mode.RUSH).records.is_empty(),"save the opener without scoring a loss")
+	reopen()
+	flow._choose(11)
+	key(KEY_3)
+	key(KEY_2)
+	key(KEY_ESCAPE)
+	key(KEY_ENTER)
+	var run := lab.campaign
+	check(run.rush.order==first and run.voyage.boss_key==first[0],"cancel overwrite and resume the same opener")
+	var visited := []
+	var armor := 100.0
+	for i in 8:
+		var d := lab.sector
+		var boss := d.boss
+		check(d.units.size()>=1 and d.waves.size()==1 and run.p.pieces.count(0)==18 and run.owners.is_empty(),"stock ship and one boss")
+		if i<7:
+			check(boss.core.k not in visited,"unique boss in a circuit")
+			visited.append(boss.core.k)
+		else: check(run.rush.circuit()==2 and is_equal_approx(d.voyage.hit_scale,1.05),"second circuit")
+		check(d.armor==armor and d.intro==72,"no armor refill")
+		var state := [d.shield,d.charge,d.pulse,d.protected_ticks,d.safe_ticks,lab.ship.fuel,lab.ship.energy,lab.ship.boost_cd,lab.ship.fire_cd]
+		for tick in 72: lab.advance(Vector2.UP,Vector2.DOWN,true,X,true)
+		check(lab.tick==0 and d.intro==0 and state==[d.shield,d.charge,d.pulse,d.protected_ticks,d.safe_ticks,lab.ship.fuel,lab.ship.energy,lab.ship.boost_cd,lab.ship.fire_cd],"presentation freezes combat time")
+		if i==7: break
+		d.armor = 16.685
+		d.shield = 6
+		d.safe_ticks = 0
+		boss.interrupt(d,25,boss.core.p)
+		check(is_equal_approx(d.shield,17) and d.armor==16.685,"stagger recovers shield, never armor")
+		lab.ship.fuel = 26.5
+		lab.ship.energy = 39
+		lab.ship.fire_cd = 8
+		lab.ship.boost_cd = 6
+		d.pulse = 141
+		group()
+		armor = d.armor
+		debrief()
+		var modes := flow.modes
+		var saved := flow.session.profile(Mode.RUSH)
+		check(modes.visible and modes.page==modes.INTERVAL and run.rush.cleared==i+1 and saved.progress.get("stop")=="interval","a decision after each kill")
+		if i in [0,6]:
+			var order := run.rush.order.duplicate()
+			var resources := run.transition.duplicate(true)
+			var next := run.voyage.boss_key
+			var stream := run.fleet_rng.state
+			key(KEY_2)
+			reopen()
+			flow._choose(11)
+			key(KEY_3)
+			if modes.page!=modes.OPTIONS:
+				check(false,"missing break on disk")
+				return
+			key(KEY_ENTER)
+			run = lab.campaign
+			check(run and run.rush.order==order and run.voyage.boss_key==next and run.fleet_rng.state==stream and run.transition==resources,"resume exactly the same opponent and resources")
+		else: key(KEY_ENTER)
+		check(not modes.visible and flow.session.profile(Mode.RUSH).progress.cleared==i+1,"retain the latest win during combat")
+		if i==6:
+			lab.duel.armor = 2
+			reopen()
+			flow.session.resume(Mode.RUSH)
+			run = lab.campaign
+			check(run.rush.circuit()==2 and flow.session.profile(Mode.RUSH).records.size()==1,"mid-fight reload keeps the streak on a single row")
+		check(lab.ship.energy==run.transition.energy*100 and lab.duel.pulse==140 and lab.ship.fire_cd==7 and lab.ship.boost_cd==5 and lab.duel.protected_ticks==17,"precise handover")
+		check(lab.duel.armor==16.685 and lab.ship.fuel==run.transition.fuel and lab.duel.shield==run.transition.shield,"no resource top-up")
+	var final_boss := run.voyage.boss_key
+	sink()
+	debrief()
+	var score := flow.session.profile(Mode.RUSH).records.duplicate(true)
+	check(flow.modes.visible and score[0].cleared==7 and score[0].previous[0].order==visited,"seven wins survive the next shuffle")
+	key(KEY_2)
+	check(lab.campaign.rush.practice and lab.campaign.voyage.boss_key==final_boss and lab.campaign.rush.circuit()==2,"practice the lost fight on the same round")
+	group()
+	debrief()
+	check(flow.modes.visible and flow.modes.victory,"one practice fight")
+	reopen()
+	check(flow.session.profile(Mode.RUSH).records==score and flow.session.profile(Mode.RUSH).progress.is_empty(),"practice excluded")
+	flow.begin_rush()
+	sink()
+	debrief()
+	reopen()
+	flow._choose(11)
+	key(KEY_3)
+	key(KEY_2)
+	key(KEY_DOWN)
+	key(KEY_TAB)
+	key(KEY_PAGEUP)
+	key(KEY_PAGEDOWN)
+	var reports := flow.records.list()
+	check(flow.records.visible and reports.size()==2 and flow.records.current().cleared==7 and flow.records.page==1 and reports[0].best[V.NORMAL]==7,"a new loss leaves the previous streak accessible")
+	key(KEY_ESCAPE)
+	key(KEY_ESCAPE)
+	key(KEY_ESCAPE)
+
+func _ready() -> void:
+	folder = "user://modes-test-"+Crypto.new().generate_random_bytes(10).hex_encode()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
+	add_child(lab)
+	lab.audio.muted = true
+	lab.set_process(false)
+	lab.set_physics_process(false)
+	flow = lab.flow
+	lab.preferences.tutorial_seen = false
+	flow.session.open(folder)
+	routes()
+	voyage()
+	survival()
+	rush()
+	check(flow.session.profile(Mode.AUTO).progress.wave==5 and flow.session.profile(Mode.STANDARD).progress.wave==14,"separate manual, auto and survival checkpoints")
+	flow._choose(0)
+	check(flow.dock.visible and lab.campaign.run_id=="fourteenth" and not lab.pilot,"resume manual wave fourteen")
+	flow.title()
+	var names := PackedStringArray()
+	for kind: int in Mode.values():
+		for i in 2: names.append(flow.session.profile(kind).path(i))
+	lab.queue_free()
+	await get_tree().process_frame
+	for path in names:
+		if FileAccess.file_exists(path): DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(folder))
+	print("ModeFlow checks: ",checks," failures: ",failures)
+	get_tree().quit(failures)

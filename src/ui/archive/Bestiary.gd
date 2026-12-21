@@ -60,7 +60,7 @@ func open() -> void:
 	browse(0,0)
 
 func known(key: String) -> bool:
-	return flow.session.archive.seen.has(key)
+	return flow.session.known(key)
 
 func tile(i: int) -> Rect2:
 	return Rect2(43,221+i*96,361,95)
@@ -139,7 +139,7 @@ func _draw() -> void:
 		display.position = offset+Vector2(1213,773)
 		display.queue_redraw()
 	var accent: Color = COLORS[chapter] if known_now else DIM
-	background("敌人图鉴",L.t("已遭遇    %02d / %02d")%[flow.session.archive.seen.size(),Stats.ROWS.size()],scanner)
+	background("敌人图鉴",L.t("已遭遇    %02d / %02d")%[flow.session.encounters().size(),Stats.ROWS.size()],scanner)
 	# One mark per contact. The gaps separate normal, elite and flagship lists.
 	var x := 598
 	for i in 3:

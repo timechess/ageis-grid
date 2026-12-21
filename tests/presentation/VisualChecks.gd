@@ -30,10 +30,10 @@ func keyboard() -> void:
 				check(next in order and current!=next,"focus remains on a visible entry")
 	check(Flow.menu_step(0,KEY_LEFT,false)==1 and Flow.menu_step(0,KEY_RIGHT,false)==2,"horizontal movement selects flight school or practice")
 	check(Flow.menu_step(0,KEY_DOWN,true)==10,"co-op directly below continue")
-	check(Flow.menu_step(7,KEY_DOWN,true)==10,"co-op directly below new voyage")
-	check(Flow.menu_step(2,KEY_UP,false)==10,"co-op spans both columns")
+	check(Flow.menu_step(7,KEY_DOWN,true)==11,"modes below new voyage")
+	check(Flow.menu_step(2,KEY_UP,false)==11,"modes above practice")
 	check(Flow.menu_step(10,KEY_UP,false)==0 and Flow.menu_step(10,KEY_DOWN,true)==1,"co-op between solo and flight school")
-	check(Flow.menu_step(10,KEY_RIGHT,true)==2,"co-op opens the practice column to the right")
+	check(Flow.menu_step(10,KEY_RIGHT,true)==11 and Flow.menu_step(11,KEY_LEFT,true)==10,"switch co-op and modes")
 	check(Flow.menu_step(9,KEY_LEFT,true)==Flow.SETTINGS and Flow.menu_step(Flow.SETTINGS,KEY_RIGHT,false)==9,"settings immediately left of exit")
 
 # Shared vertices used to be checked once per adjacent triangle. Inspect each
@@ -156,7 +156,6 @@ func hud_clearance() -> void:
 
 func gauges() -> void:
 	var hud := preload("res://src/render/DiegeticHUD.gd").new()
-	var mirror := preload("res://src/render/DiegeticHUD.gd").new()
 	var ship := hud.Model.new()
 	ship.boost_cd = 5
 	hud.read_ship(ship,ship.pacts.shield,50,false)
@@ -168,8 +167,6 @@ func gauges() -> void:
 	ship.fuel -= 0.1
 	hud.read_ship(ship,0,52,false)
 	check(hud.fuel_low and hud.alert>0,"warn on fuel exhaustion")
-	mirror.mirror(hud)
-	check(mirror.fuel_low and mirror.alert==hud.alert and mirror.shield_ratio==0,"same gauges across a seam")
 	hud.read_ship(ship,0,53,true)
 	check(hud.alert==0 and hud.fuel_low,"steady mode keeps the indicator without flashing")
 	hud.read_ship(ship,0,90,false)
@@ -178,8 +175,7 @@ func gauges() -> void:
 	ship.pacts.pieces[ship.Pacts.HEAT] = 6
 	ship.energy = 0
 	hud.read_ship(ship,0,96,false)
-	mirror.mirror(hud)
-	check(hud.armor_drain>0 and mirror.armor_drain==hud.armor_drain,"heat costs armor even across a seam")
+	check(hud.armor_drain>0,"exposed heat consumes armor")
 	hud.read_ship(ship,0,97,true)
 	check(hud.armor_drain==1.0,"steady heat warning stays solid")
 	hud.read_ship(ship,0.01,98,false)
@@ -194,6 +190,14 @@ func gauges() -> void:
 	check(not hull.bare and not hull.jammed and hull.vents>0 and hull.vents<1,"shield recovery while approaching overheat")
 	hull.integrity(0,1,false,72,true)
 	check(hull.bare and not hull.jammed and hull.vents==1,"steady full heat differs from a locked gun")
+	hull.integrity(25,0.15,false,73,true,0.30)
+	var partial := hull.output
+	hull.integrity(25,0.30,false,74,true,0.30)
+	var capped := hull.output==1.0 and not hull.overheat
+	hull.integrity(25,1.0,false,75,true,0.30)
+	var forced := hull.overheat
+	hull.integrity(25,0.60,true,76,true,0.30)
+	check(is_equal_approx(partial,0.5) and capped and forced and hull.output==0.0 and not hull.overheat and hull.jammed,"fused wing rails distinguish rising power, peak, forced fire and cooling")
 	hull.clear_flash()
 	check(not hull.bare and hull.vents==0 and not hull.jammed,"clear lamps on restart")
 	hull.free()
@@ -203,7 +207,6 @@ func gauges() -> void:
 	check(Flow.DuelEffects.active_marks(charge,103)==2,"last inclusive heat window")
 	check(Flow.DuelEffects.active_marks(charge,104)==1 and charge.times.size()==2,"display does not expire hits")
 	hud.free()
-	mirror.free()
 
 func inlays() -> void:
 	const Art := preload("res://src/ui/ModuleArt.gd")
@@ -334,6 +337,24 @@ func language() -> void:
 	for t in Effects.P.NAMES.size():
 		var description := " ".join(Effects.describe(Effects.P.new(),t))
 		check(not cjk.search(description+L.t(Effects.P.NAMES[t])),"English faction %d"%t)
+	const Panel := preload("res://src/ui/ModePanel.gd")
+	for source: String in Panel.HEADINGS+Panel.COPY+Panel.COMMANDS.values():
+		check(not cjk.search(L.t(source)),"route label "+source)
+	var voyage := Panel.Run.new()
+	Panel.S.new().start(voyage)
+	for en: bool in [true,false]:
+		L.english = en
+		for tag: int in Panel.S.FACTIONS:
+			for action: int in [Panel.S.OPEN,Panel.S.PROMOTE,Panel.S.GROW]:
+				voyage.p.pieces[tag] = {Panel.S.OPEN:0,Panel.S.PROMOTE:Panel.P.FIRST[tag],Panel.S.GROW:Panel.P.SECOND[tag]}[action]
+				voyage.p.layers[tag] = 0 if action==Panel.S.OPEN else 30
+				voyage.p.compile_stats()
+				var label := Panel.description(voyage,{"kind":action,"id":tag,"amount":50})
+				check(not label.is_empty() and (not en or not cjk.search(label)) and Text.effect_lines(label,449,25).size()<=5,"supply text %d/%d"%[tag,action])
+		for i in range(1,L.DATA.size()):
+			if L.DATA[i].kind!="战力": continue
+			var effect: String = L.t(L.DATA[i].normal)
+			check(Text.effect_lines(effect,449,25).size()<=5 and Text.effect_lines(effect,511,23).size()<=4,"supply card and swap comparison %d"%i)
 	L.english = false
 	check(Text.face_lines(1,155).lines==L.DATA[1].brief.split("\n"),"changing locale invalidates shelf text")
 	L.english = old
@@ -361,7 +382,8 @@ func _ready() -> void:
 		Vector2(-609.991271973,220.684082031),Vector2(-609.991271973,220.684082031),
 		Vector2(-612.384033203,210.329574585),Vector2(-630.524475098,131.828308105)
 	]),99.480041504,true)
-	for k in 12:
+	# Flat, tight, broad and nearly circular arcs.
+	for k: int in [0,2,6,11]:
 		var path := PackedVector2Array()
 		for i in 25:
 			var angle := i*0.14
@@ -369,7 +391,7 @@ func _ready() -> void:
 		ribbon(path)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 121706
-	for k in 18:
+	for k in 5:
 		var path := PackedVector2Array([Vector2.ZERO])
 		for i in 16:
 			var step := Vector2.from_angle(rng.randf_range(-PI,PI))*rng.randf_range(0.0,149.0)

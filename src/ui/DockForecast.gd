@@ -152,7 +152,7 @@ static func economy(r: Run,n: int) -> String:
 		return L.t("再实付 %d 资金可返 %d")%[6-int(r.progress.get("ledger",0)),r.quality(40)] if r.eligible_economy(40) else L.t("本港返还次数已满")
 	if n==50:
 		return L.t("已省 %d 点    还可优惠 %d 次")%[r.progress.get("50:saved",0),maxi(0,2-int(r.uses.get(50,0)))]
-	if n in [14,26]: return L.t("本港剩余 %d 次")%maxi(0,r.trigger_limit(n)-int(r.uses.get(n,0)))
+	if n in [14,26]: return L.t("本港剩余 %d 次")%r.triggers_left(n)
 	return ""
 
 static func target_name(r: Run,n: int) -> String:
@@ -228,9 +228,9 @@ static func mode(r: Run,n: int) -> String:
 		return L.fmt("%s    次数上限 %d → %d",[D[id].name,D[id].cap,r.trigger_limit(id)])
 	match n:
 		12:
-			return L.t("绕侧 35° 后夹射 3 秒" if r.where(12,0) else "需装入武器槽")
+			return L.t("绕侧 35° 后夹射 3 秒" if r.effect_enabled(12) else "需装入武器槽")
 		41:
-			return L.t("漂移后每炮多发 %d 枚副弹")%(r.quality(41)+1) if r.where(41,1) else L.t("装入引擎位")
+			return L.t("漂移后每炮多发 %d 枚副弹")%(r.quality(41)+1) if r.effect_enabled(41) else L.t("装入引擎位")
 		51:
 			if not r.p.active(P.FOLD): return L.t("需要激活折盾工坊")
 			return L.t("含盈月井，每炮附伤 %.2f 点，零盾有效")%(r.p.attached*(1.0+FX.Guns.well_bonus(r)))
@@ -240,7 +240,7 @@ static func mode(r: Run,n: int) -> String:
 			return spark_preview(r,elite)
 		128:
 			if not r.p.active(P.HEAT): return L.t("需要激活赤线重工")
-			return L.t("当前热量上限 %.1f 点，过载前每发积热 %.2f 点")%[r.p.heat,r.p.heat*0.05]
+			return L.t("当前热量上限 %.1f 点，%.1f 点时达到峰值")%[r.p.heat,r.p.heat*P.heat_threshold(2 if elite else 1)]
 		129:
 			if not r.p.active(P.FLAME): return L.t("需要激活彗尾航社")
 			return L.t("耐久归零后仍能引发聚爆")

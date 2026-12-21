@@ -22,12 +22,6 @@ var bank := 0.0
 var gain := 1.0
 var length_ticks := 36.0
 var age := 0
-var repeat_size := Vector2.ZERO:
-	set(value):
-		repeat_size = value
-		# While a nozzle is still on the previous side the local mesh can
-		# be entirely off-screen, even though a repeated tile is visible.
-		RenderingServer.canvas_item_set_custom_rect(get_canvas_item(),value!=Vector2.ZERO,Rect2(-value*0.5,value))
 var mesh := ArrayMesh.new()
 var vertices := PackedVector2Array()
 var uv := PackedVector2Array()
@@ -171,6 +165,11 @@ func _ribbon(lane: int, thermal := false) -> void:
 		var t := minf(1,k/span)
 		var p := nozzle if k==0 else path[j]
 		var next := path[posmod(j-1,MAX_POINTS)] if k+1<n else p
+		# Leave each exhaust trail where it was made. A jump breaks
+		# the strip, without duplicating the live engines across the rim.
+		var link := k>0 and p.distance_squared_to(prev)<256.0*256.0
+		if not link: prev = p
+		if p.distance_squared_to(next)>=256.0*256.0: next = p
 		var tangent := prev-next
 		if tangent.length_squared()>0.0001:
 			var side := tangent.orthogonal().normalized()
@@ -185,7 +184,7 @@ func _ribbon(lane: int, thermal := false) -> void:
 			var bend := maxf(absf(normal.dot(before.normalized())),absf(normal.dot(after.normalized())))
 			if bend>0.001: radius = 0.46*minf(before.length(),after.length())/bend
 		if thermal:
-			_pair(p,normal*minf(radius,10.0-7.0*t),t,Color(vents[j]*0.95,0,0,0),k>0)
+			_pair(p,normal*minf(radius,10.0-7.0*t),t,Color(vents[j]*0.95,0,0,0),link)
 			prev = p
 			continue
 		var h := heat[j]
@@ -193,7 +192,7 @@ func _ribbon(lane: int, thermal := false) -> void:
 		if lane>=2:
 			width *= 0.34
 			h *= (0.33+flash[j]*0.26)*(1.0-t)
-		_pair(p,normal*minf(radius,width),t,Color(minf(1,h),flash[j],0,1),k>0)
+		_pair(p,normal*minf(radius,width),t,Color(minf(1,h),flash[j],0,1),link)
 		prev = p
 
 func _jet(origin: Vector2, dir: Vector2, reach: float, radius: float, brightness: float) -> void:
@@ -246,14 +245,3 @@ func _draw() -> void:
 	data[Mesh.ARRAY_INDEX] = indices
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
 	draw_mesh(mesh,null)
-	if repeat_size==Vector2.ZERO: return
-	# Repeat only the tiles reached by the continuous ribbon, including corners.
-	var bounds := mesh.get_aabb()
-	var lo := Vector2(bounds.position.x,bounds.position.y)
-	var hi := Vector2(bounds.end.x,bounds.end.y)
-	var first := ((lo+repeat_size*0.5)/repeat_size).floor()
-	var last := ((hi+repeat_size*0.5)/repeat_size).floor()
-	for x in range(int(first.x),int(last.x)+1):
-		for y in range(int(first.y),int(last.y)+1):
-			if x==0 and y==0: continue
-			draw_mesh(mesh,null,Transform2D(0.0,-Vector2(x,y)*repeat_size))

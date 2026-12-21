@@ -32,8 +32,8 @@ static func draw(c: Node2D,h: Heat) -> void:
 			var a := TAU*i/8+now*0.012
 			c.draw_arc(p,83,a+0.06,a+0.67,10,Color(EDGE,0.66),4,true)
 			Mark.gem(c,p+Vector2.from_angle(a)*83,Vector2.from_angle(a),WHITE,5)
-	if now<h.vents+24:
-		var f := (now-h.vents)/24.0
+	if ship.locked and h.r.has(92) and ship.quiet<24:
+		var f := ship.quiet/24.0
 		for i in 4:
 			var axis := v.rotated((i-1.5)*(0.38+f*1.5))
 			var edge := p+axis*(38+f*(20 if h.red else 52))

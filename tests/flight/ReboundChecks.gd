@@ -156,11 +156,12 @@ func transfer() -> void:
 func boundaries() -> void:
 	contact()
 	d.arena_size = Vector2(2240,1260)
-	ship.pos.x = -1116
+	ship.pos.x = -d.arena_size.x*0.5+lab.Tuning.ENTRY+1
 	var crossed := lab.crossings
 	lab.advance(Z,-R,false,-R)
 	if not lab.fixed: lab._wrap_player(true)
-	check(lab.crossings==crossed+1 and ship.pos.x>1090,"a collision can rebound across a seam")
+	var exit_edge := d.arena_size.x*0.5-lab.Tuning.EXIT
+	check(lab.crossings==crossed+1 and ship.pos.x<=exit_edge and ship.pos.x>exit_edge-24,"a collision can rebound across a seam")
 	for i in 7: lab.advance(Z,-R,false,Z)
 	check(d.style.redirected and ship.vel.is_equal_approx(-R*ship.tune.boost_speed),"buffered aim survives seam crossing")
 	var clock := Lab.Sector.new()

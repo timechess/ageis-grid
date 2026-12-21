@@ -161,7 +161,9 @@ static func receipt(c: Node2D,g: Growth,item: Dictionary,p: Vector2) -> void:
 			c.draw_arc(at,23-7*rise,-2.32,0.74,24,icy,2.7,true)
 		117:
 			var collected := int(g.r.uses.get(117,0))
-			for j in collected: gem(c,p+Vector2((j-1.5)*11,77),U,[gold,icy,etch,pale][j],5)
+			var colors := [gold,icy,etch,pale,hot]
+			var center := (g.r.trigger_limit(117)-1)*0.5
+			for j in collected: gem(c,p+Vector2((j-center)*11,77),U,colors[j],5)
 
 static func draw(c: Node2D,fx: Variant) -> void:
 	var g: Growth = fx.growth

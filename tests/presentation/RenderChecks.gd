@@ -43,19 +43,18 @@ func measure(label: String, combat: bool, lock_position := false) -> void:
 	check(lab.hull.position.is_finite() and lab.camera.zoom.is_finite(),"finite viewport "+label)
 
 func check_hud_opening() -> void:
-	# Only the rendered pose moves here. Test a corner wrap while the
-	# upper status display, the hull and all three copies share a frame.
+	# Only the rendered pose moves here, including at a corner.
 	var before := lab.hull.position
 	var flight := lab.ship.pos
 	lab.hull.position = -lab.duel.arena_size*0.5+Vector2(12,15)
-	lab._display_edges()
 	await RenderingServer.frame_post_draw
 	var panel := lab.instruments
-	check(lab.copies.size()==3 and panel.cutout.get_shader_parameter("count")==4,"corner wrap clears all four onscreen gauges")
-	check(panel.pilots[0].is_equal_approx(panel.size/2+lab.camera.relative(lab.hull.position)),"HUD opening follows the rendered hull")
+	var body_count := 0
+	for node in lab.get_children():
+		if node is Lab.FlightHull: body_count += 1
+	check(body_count==1 and panel.cutout.get_shader_parameter("pilot").is_equal_approx(panel.size/2+lab.camera.relative(lab.hull.position)),"one hull and one local HUD opening")
 	check(panel.material==panel.cutout and lab.ship.pos==flight,"display-only opening")
 	lab.hull.position = before
-	lab._display_edges()
 
 func check_shard_angles() -> void:
 	# Exercise the exact quarter turns and the last subpixel frame.
@@ -134,6 +133,22 @@ func rebound() -> void:
 	check(d.style.redirected and d.style.dash_echo>d.style.now,"new heading and launch afterimages")
 	lab.flow.title()
 
+func routes() -> void:
+	var panel := lab.flow.modes
+	panel.open()
+	for i in 3:
+		panel._focus(i)
+		await measure("route-%d"%(i+1),false)
+		check(panel.scene.hero.is_visible_in_tree() and not lab.flow.hero.visible,"one preview hull")
+		check(panel.scene.mode==i+1,"route illustration follows focus")
+	var run := Lab.Run.new()
+	Lab.Run.Survival.new().start(run)
+	run.survival.offer(run)
+	panel.reward(run)
+	await measure("supplies",false)
+	check(not panel.scene.is_visible_in_tree(),"route scene hidden behind supplies")
+	lab.flow.title()
+
 func _ready() -> void:
 	if DisplayServer.get_name()=="headless":
 		push_error("RenderChecks requires a graphical display")
@@ -145,6 +160,7 @@ func _ready() -> void:
 	lab.audio.muted = true
 	lab.flow.title()
 	await measure("title",false)
+	await routes()
 	await handbook()
 	await rebound()
 	lab.flow.show_enemies()

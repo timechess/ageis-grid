@@ -7,21 +7,21 @@ const RAM_GATE := 196.0
 const NEXT_DISTANCE := 400.0
 const GOALS := ["完美漂移","尾迹聚爆","精准冲撞","定向弹射"]
 const TIPS := [
-	"鼠标朝右，按住 {move_up} 加速至 400。迅速向上转，转向时按 {dash}。",
-	"橙靶在左。鼠标朝右，轻点一次 {dash}，让舰尾的焰流连续命中。",
-	"破阵舰团已激活。瞄准橙靶，按住 {move_up} 接近，舰心进入金圈时轻点 {dash}。",
-	"先精准撞中右靶。松开 {dash}，瞄准左侧新靶，在 0.6 秒内再按一次 {dash}。"
+	"急转时点火，完美漂移能回补燃料。",
+	"焰流从舰尾喷出。",
+	"舰心进金圈时点火。",
+	"撞中后松开 {dash}，0.6 秒内再次点火。"
 ]
 const NOTES := [
-	"0.2 秒内瞄准方向转过至少 70°，航向改变至少 24°。完美漂移会回复燃料。",
-	"同一目标在 1.6 秒内被焰流击中 4 次，聚爆额外造成 2.4 倍尾迹伤害。",
-	"点火后 0.15 秒内撞中即为精准冲撞。先激活破阵舰团，并保留护盾。",
-	"第二次撞击计入连段。同一个目标也能连撞，最多计 5 段。"
+	"0.2 秒内，瞄准转过 70°，航向改变 24°。",
+	"聚爆追加 2.4 倍尾迹伤害。",
+	"点火后 0.15 秒内撞中，回盾更多。",
+	"同一艘也能连撞，最多 5 段。"
 ]
 var moved := false
 var finish := -1
 
-func setup(l: Variant) -> void:
+func setup(l: Variant, comet := false) -> void:
 	var d: D = l.duel
 	d.dummy = true
 	d.sentry = Vector2(390,185)
@@ -30,11 +30,14 @@ func setup(l: Variant) -> void:
 	match l.lesson:
 		4:
 			d.single_hull = false
-			d.sentry = Vector2(0,-5000)
+			if comet:
+				p.pieces[P.FLAME] = P.FIRST[P.FLAME]
+				d.sentry = Vector2(135,260)
+			else: d.sentry = Vector2(0,-5000)
 		5:
 			p.pieces[P.FLAME] = P.SECOND[P.FLAME]
 			l.ship.pos = R*35
-			d.sentry = -R*325
+			d.sentry = -R*325 if l.demo else Vector2(-235,225)
 		6,7:
 			p.pieces[P.RAM] = P.SECOND[P.RAM]
 			d.sentry = R*115
@@ -82,6 +85,7 @@ func play(l: Variant) -> void:
 				drive = Z
 		5:
 			drive = Z
+			pointer = l.duel.sentry.direction_to(l.ship.pos)
 			push = f==0
 		6,7:
 			var dist: float = l.ship.pos.distance_to(l.duel.sentry)

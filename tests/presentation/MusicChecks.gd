@@ -18,6 +18,35 @@ func key(code: Key) -> void:
 	event.pressed = true
 	lab._input(event)
 
+func pickup_timing() -> void:
+	var music := lab.audio.music
+	var stream := music.active.stream
+	var coop := lab.flow.coop
+	coop.show()
+	lab.waiting = true
+	coop.reconnecting = true
+	lab._process(0.25)
+	check(music.active.stream_paused and lab.audio.foreground_db==0,"reconnect holds the phase pickup")
+	coop.reconnecting = false
+	lab._process(0.25)
+	check(not music.active.stream_paused and music.active.stream==stream,"waiting alone does not freeze the score")
+	lab.waiting = false
+	coop.hide()
+
+	# The same physical steps must reach the downbeat even if overdrive
+	# requests a stop and slow motion immediately before or during the pickup.
+	var field := lab.sector.boss.phase_field
+	var pending := field.windup-field.age
+	lab.set_steady(false)
+	lab.slow_frames = 12
+	lab.feedback.stop_until = Time.get_ticks_usec()+90000
+	lab.duel.charge = 100
+	for i in pending:
+		if i==35: lab.activate = true
+		lab._physics_process(1.0/60.0)
+	check(lab.duel.pulse>0 and field.age==field.windup and lab.duel.cues.has("cast"),
+		"overdrive stays active and the field strikes on the scheduled physical step")
+
 func clock_sections() -> void:
 	var fixture := preload("res://tests/fixtures/BuildFixture.gd")
 	var music := lab.audio.music
@@ -58,6 +87,7 @@ func clock_sections() -> void:
 			lab._process(0.25)
 			check(is_equal_approx(AudioServer.get_bus_volume_db(bus),linear_to_db(0.25)),"muted music keeps chosen effects volume")
 			lab.audio.set_levels([100,100,100])
+			if phase==2: pickup_timing()
 			boss.transition = 0
 		lab._process(1.0)
 		check(music.active.stream==group and lab.audio.foreground_db==3,"same arrangement in combat")

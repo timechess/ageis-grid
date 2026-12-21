@@ -85,23 +85,33 @@ func next_skill(d: Variant) -> void:
 			cast(move,"日冕落羽","从两束羽扇之间贴近",56,169)
 			finish = inside(core.p-lane*330+lane.orthogonal()*turn*245,165)
 
+# The gate can outlive the dive while the next skill is delayed.
+func check_counter(d: Variant, ship: Model) -> void:
+	if gate_ticks<=0: return
+	gate_ticks -= 1
+	if ship.pos.distance_to(gate)<115 and ship.vel.length()>260:
+		ship.refuel(24)
+		d.power(12)
+		interrupt(d,118,gate)
+
+func position_at(cast_tick: int) -> Vector2:
+	var t := cast_tick-windup
+	if action=="dive": return start_pos.lerp(finish,clampf(t/float(dash_time),0,1))
+	if action=="bank": return origin.bezier_interpolate(apex,apex,finish,clampf(t/108.0,0,1))
+	return Vector2.INF
+
 func execute(d: Variant, ship: Model) -> void:
 	var t := skill_tick-windup
 	var diving := action=="dive" and t>=-24 and t<dash_time
 	wing = lerpf(wing,1.0 if diving else 0.0,0.185)
-	if gate_ticks>0:
-		gate_ticks -= 1
-		if ship.pos.distance_to(gate)<115 and ship.vel.length()>260:
-			ship.refuel(24)
-			d.power(12)
-			interrupt(d,118,gate)
-			return
+	check_counter(d,ship)
+	if stun: return
 	match action:
 		"dive":
 			if t<=0:
 				turn_to(lane)
 			elif t<=dash_time:
-				core.p = start_pos.lerp(finish,t/float(dash_time))
+				core.p = position_at(skill_tick)
 				if t==roundi(dash_time*0.55):
 					gate_ticks = 122
 					signal_fx(d,"slipgate",gate,lane)
@@ -117,8 +127,7 @@ func execute(d: Variant, ship: Model) -> void:
 		"bank":
 			if t<0: turn_to(axis(core.p,apex))
 			else:
-				var q := clampf(t/108.0,0,1)
-				core.p = origin.bezier_interpolate(apex,apex,finish,q)
+				core.p = position_at(skill_tick)
 				if core.p!=core.prev: turn_to(axis(core.prev,core.p),0.14)
 				if t in [0,38,76]:
 					var v := axis(core.p,predict(0.26))

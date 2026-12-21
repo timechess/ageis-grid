@@ -67,7 +67,7 @@ func tier(n: int,normal: float,elite: float) -> float:
 
 func drift() -> void:
 	if r.has(35): comet_end = now+240
-	if not r.where(41,1): return
+	if not r.effect_enabled(41): return
 	echo_end = now+180
 	echo_power = r.quality(41)+1
 
@@ -80,7 +80,7 @@ func wrap(landing: Vector2) -> void:
 	if subject and now<aim_end: previous = subject.p.direction_to(landing)
 
 func _acquire(u: Unit) -> void:
-	if not r.where(12,0) or not fx.ready(12) or not fx.valid(u): return
+	if not r.effect_enabled(12) or not fx.ready(12) or not fx.valid(u): return
 	if subject and now<aim_end and fx.valid(subject): return
 	subject = u
 	origin = u.p.direction_to(ship.pos)
@@ -150,7 +150,7 @@ func _wing(trigger: bool,active: bool) -> void:
 		if loose<12: return
 		wing_start = now
 		wing_end = now+stars*60
-		wing_value = p.shot(lab.duel.pulse>0,ship.overloaded())*fx.magnitude(r,74)/100.0
+		wing_value = p.shot(lab.duel.pulse>0,ship.redline())*fx.magnitude(r,74)/100.0
 		stars = 0
 		loose = 0
 	if (now-wing_start)%15==0: lab.star_pair(wing_value,wings())
@@ -168,7 +168,7 @@ func _trio(trigger: bool,active: bool) -> void:
 	voices.append(ship.gun)
 	if voices.size()<36: return
 	var a: Vector2 = ship.pos+ship.gun*lab.MUZZLE_OFFSET
-	var value: float = p.shot(true,ship.overloaded())*fx.magnitude(r,99)*0.01
+	var value: float = p.shot(true,ship.redline())*fx.magnitude(r,99)*0.01
 	for i: int in [11,23,35]:
 		var v: Vector2 = voices[i]
 		fx.beam(a,fx.edge(a,v),value,"c1b0ec",true,null,3.0,99)
@@ -197,7 +197,7 @@ func _guide(info: Dictionary) -> void:
 	var best := cos(limit)
 	var nearest := INF
 	for u: Unit in lab.sector.units:
-		if not fx.valid(u) or not lab.sector._main(u): continue
+		if not fx.can_track(u) or not lab.sector._main(u): continue
 		var delta := u.p-origin_
 		var alignment := heading.dot(delta.normalized())
 		if alignment<best or (alignment==best and delta.length_squared()>=nearest): continue
@@ -208,7 +208,7 @@ func _guide(info: Dictionary) -> void:
 
 func steer(info: Dictionary, pos: Vector2, velocity: Vector2) -> Vector2:
 	var u: Unit = info.guide
-	if not fx.valid(u) or info.budget<=0.0: return velocity
+	if not fx.can_track(u) or info.budget<=0.0: return velocity
 	var delta := u.p-pos
 	if delta.dot(velocity)<=0.0:
 		info.budget = 0.0

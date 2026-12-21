@@ -6,6 +6,9 @@ const Radio := preload("Radio.gd")
 const HEARTBEAT := 650
 const LOST := 4000
 const GRACE := 30000
+const EMOTE_COUNT := 18
+const EMOTE_MS := 2950
+const EMOTE_GAP := 520
 var room := Room.new()
 var radio := Radio.new()
 var self_id := 0
@@ -21,6 +24,7 @@ var paused := 0
 var missing := 0
 var rejoin_left := 0
 var viewers := {}
+var emotes := {}
 var watching := 0
 var last_watch := -1
 var pending := {}
@@ -29,8 +33,11 @@ var closed := false
 var now := 0
 var handshake := 0
 var problem := ""
+var automatic := false
 
-func open(label: String, invite := "", online := false, listen_port := Radio.AUTO_PORT) -> void:
+func open(label: String, invite := "", online := false, listen_port := Radio.AUTO_PORT,auto_flight := false) -> void:
+	automatic = auto_flight
+	radio.protocol = Room.Rules.AUTO_PROTOCOL if automatic else Room.Rules.PROTOCOL
 	now = Time.get_ticks_msec()
 	handshake = now+Radio.SIGNAL_MS
 	radio.open(label,invite,online,now,listen_port)
@@ -124,7 +131,7 @@ func _resend() -> void:
 func _state(k: int, msg: Array) -> void:
 	if msg.size()!=5 or not msg[1] is Dictionary or not msg[2] is int or not msg[3] is int or not msg[4] is int: return
 	var next: Dictionary = msg[1]
-	if not Room.readable(next,self_id): return
+	if not Room.readable(next,self_id) or next.get("auto",false)!=automatic: return
 	var handoff := false
 	if room.s.is_empty():
 		if k!=radio.captain or k!=next.host or next.stage!="lobby": return
@@ -138,7 +145,7 @@ func _state(k: int, msg: Array) -> void:
 			if member not in next.order:
 				radio.retired[member] = true
 				viewers.erase(member)
-	room.restore(next,clampi(msg[2],0,200000),now)
+	room.restore(next,clampi(msg[2],0,Room.LONGEST_MS),now)
 	if room.s.stage!="lobby": radio.locked = true
 	missing = msg[3]
 	rejoin_left = msg[4]
@@ -152,9 +159,30 @@ func _state(k: int, msg: Array) -> void:
 	for n: int in pending.keys():
 		if n<=next.pilots[self_id].ack or pending[n][3]!=next.seq: pending.erase(n)
 
+# Reactions travel directly between seats. They never take a command
+# number, advance a stage, or get replayed with a captain's snapshot.
+func _emote(id: int, frame: int) -> bool:
+	if not joined() or closing or closed or problem!="" or not room.s.pilots.has(id): return false
+	if frame<0 or frame>=EMOTE_COUNT: return false
+	# A late packet can arrive just ahead of the next allowed send.
+	var gap := EMOTE_GAP if id==self_id else EMOTE_GAP/2
+	if emotes.has(id) and now-emotes[id].at<gap: return false
+	emotes[id] = {"frame":frame,"at":now}
+	return true
+
+func emote(frame: int) -> bool:
+	if not _emote(self_id,frame): return false
+	var packet := Wire.pack(["emote",room.s.id,frame])
+	for k: int in room.s.order:
+		if k!=self_id: radio.send(k,packet)
+	return true
+
 func _message(k: int, msg: Array) -> void:
 	if msg.is_empty(): return
 	match msg[0]:
+		"emote":
+			if msg.size()==3 and k!=self_id and msg[1] is String and msg[2] is int and joined() and msg[1]==room.s.id:
+				_emote(k,msg[2])
 		"watch":
 			if msg.size()==2 and msg[1] is int: viewers[k] = msg[1]
 		"state": _state(k,msg)
@@ -254,7 +282,7 @@ func pump(at: int) -> void:
 	if self_id==0 and radio.id:
 		self_id = radio.id
 		if radio.creating:
-			room.create(Crypto.new().generate_random_bytes(8).hex_encode(),self_id,radio.label,randi())
+			room.create(Crypto.new().generate_random_bytes(8).hex_encode(),self_id,radio.label,randi(),automatic)
 	room.now = now
 	for item in radio.events:
 		_message(item[0],Wire.unpack(item[1]))
@@ -273,6 +301,9 @@ func pump(at: int) -> void:
 		_connection()
 		if not frozen and paused and room.due: room.due += elapsed
 		if captain() and not paused: room.step(now)
+	if emotes:
+		for id: int in emotes.keys():
+			if not room.s.pilots.has(id) or now-emotes[id].at>=EMOTE_MS: emotes.erase(id)
 	if captain(): _broadcast()
 	_pulse()
 
@@ -289,5 +320,6 @@ func leave() -> void:
 	else: _send(room.s.host,["leave"])
 
 func close() -> void:
+	emotes.clear()
 	radio.close()
 	closed = true

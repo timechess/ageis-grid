@@ -46,6 +46,13 @@ func next_skill(d: Variant) -> void:
 	if sequence==0: path = ["twin","swap","sickle"][phase-1]
 	if core.p.length()<235:
 		origin = inside(seam*357)
+		# Reserve the solid endpoint against the pilot's current drift,
+		# even when the last targeting sample is several ticks old.
+		var ship: Model = d.craft
+		if ship and Duel.contact(ship.pos-origin,ship.vel*Model.DT,radius+Duel.HIT_RADIUS)<=1:
+			seam = -seam
+			origin = -origin
+			bearing = axis(origin,predict(0.45))
 		core.p = origin
 		core.prev = core.p
 	finish = -origin
@@ -79,6 +86,10 @@ func flare(d: Variant, at: Vector2, direction: Vector2, side: int, audible := tr
 	# including the two simultaneous flashes when the twins swap.
 	if audible and skill_tick!=windup: d.cue_at("mirror_wake",at)
 
+func position_at(cast_tick: int) -> Vector2:
+	if action=="swap": return origin.lerp(finish,smoothstep(0,27,cast_tick-windup))
+	return Vector2.INF
+
 func execute(d: Variant, _ship: Model) -> void:
 	var f := skill_tick
 	if f<windup: fold = maxf(fold,smoothstep(0,windup,f))
@@ -93,7 +104,7 @@ func execute(d: Variant, _ship: Model) -> void:
 		"swap":
 			if f>=windup and f<=windup+27:
 				fold = 1.0
-				core.p = origin.lerp(finish,smoothstep(0,27,f-windup))
+				core.p = position_at(f)
 				if f%3==0: trails.append(core.p)
 				if twin: twin.p = -core.p
 			if f==windup+28:

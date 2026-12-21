@@ -4,6 +4,7 @@ const L := preload("res://src/ui/FlightText.gd")
 
 const Chart := preload("StarChart.gd")
 const Sortie := preload("SortieArt.gd")
+const Dial := preload("DefenseDial.gd")
 const Model := preload("res://src/flight/FlightModel.gd")
 const Duel := preload("res://src/combat/Duel.gd")
 const Unit := preload("res://src/enemies/FleetUnit.gd")
@@ -19,35 +20,27 @@ const SOFT := Color("95b5d0")
 const INK := Color("0a1526")
 var lab: Node2D
 var cutout := ShaderMaterial.new()
-var pilots := PackedVector2Array()
 var seal := preload("res://src/render/bosses/Heraldry.gd").new()
 
 func _ready() -> void:
 	font.base_font = preload("res://assets/fonts/Dock.otf")
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cutout.shader = preload("res://assets/shaders/HudClearance.gdshader")
-	pilots.resize(4)
 
-# Follow the interpolated hull and any wrap copies after the camera moves.
+# Follow the single interpolated hull after the camera moves.
 # A local opening preserves the other end of the boss bar and the callout.
 func _process(_delta: float) -> void:
 	if not lab or not lab.duel_mode or lab.menu or lab.halted or lab.duel.finished or not lab.hull.visible:
 		if material: material = null
 		return
 	if material!=cutout: material = cutout
-	pilots[0] = size/2+lab.camera.relative(lab.hull.position)
-	var n: int = lab.copies.size()
-	for i in n:
-		pilots[i+1] = size/2+lab.camera.relative(lab.hull.position+lab.copies[i])
-	cutout.set_shader_parameter("pilot",pilots)
-	cutout.set_shader_parameter("count",n+1)
+	cutout.set_shader_parameter("pilot",size/2+lab.camera.relative(lab.hull.position))
 	cutout.set_shader_parameter("radius",(Duel.HIT_RADIUS+9.0)*lab.camera.zoom.x)
 
 func _text(p: Vector2, caption: String, font_size: int, color: Color, w := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
 	L.draw(self,font,p,caption,align,w,font_size,color)
 
-# The pilot can cross the bottom HUD at full speed, including a wrapped
-# copy at the opposite seam. Leave the UI in place so it never chases them.
+# Leave the HUD in place so it never chases the pilot.
 static func clearance(center: Vector2, radius: float, band: Rect2) -> float:
 	var nearest := center.clamp(band.position,band.end)
 	return lerpf(0.21,1.0,smoothstep(radius,radius+72,center.distance_to(nearest)))
@@ -56,9 +49,6 @@ func visibility_for(rect: Rect2,include_enemies:=false) -> float:
 	var center: Vector2 = size/2+lab.camera.relative(lab.hull.position)
 	var radius: float = (Duel.HIT_RADIUS+10)*lab.camera.zoom.x
 	var fade := clearance(center,radius,rect)
-	for offset: Vector2 in lab.copies:
-		var echo: Vector2 = size/2+lab.camera.relative(lab.hull.position+offset)
-		fade = minf(fade,clearance(echo,radius,rect))
 	if include_enemies and lab.sector:
 		for unit: Unit in lab.sector.units:
 			if unit.hp<=0: continue
@@ -68,10 +58,19 @@ func visibility_for(rect: Rect2,include_enemies:=false) -> float:
 
 func _draw() -> void:
 	if not lab.is_node_ready(): return
+	if lab.threat_clip.clip_contents:
+		# Mask the margins outside the fitted arena, below the HUD.
+		var margin: Vector2 = (size-lab.duel.arena_size*lab.camera.current_zoom)/2
+		if margin.x>0.5:
+			for x: float in [0.0,size.x-margin.x]:
+				draw_rect(Rect2(x,0,margin.x,size.y),Color("040b16"))
+		if margin.y>0.5:
+			for y: float in [0.0,size.y-margin.y]:
+				draw_rect(Rect2(0,y,size.x,margin.y),Color("040b16"))
 	var s: Model = lab.ship
-	if lab.menu or lab.demo or lab.lesson>=4 or lab.halted: return
+	if lab.menu or lab.demo or lab.lesson>=3 or lab.halted: return
 	if lab.duel_mode and lab.duel.finished:
-		if lab.campaign and lab.campaign.cooperative: return
+		if lab.campaign and (lab.campaign.cooperative or lab.campaign.survival or lab.campaign.rush): return
 		if lab.feedback.finish_delay<=0: _debrief(lab.duel)
 		return
 	if lab.sector and lab.sector.boss and lab.sector.boss.transition>0 and lab.sector.boss.phase_field:
@@ -161,7 +160,11 @@ func _boss(d: Duel) -> void:
 	var phase := ["Ⅰ","Ⅱ","Ⅲ"][boss.phase-1] as String
 	var mode := L.t("第 %d 波")%lab.stage_id
 	var plan: DuelSector.Voyage = lab.sector.voyage
-	if plan.endless: mode = L.t("无尽 %02d")%plan.endless
+	if lab.campaign and lab.campaign.rush:
+		var rush: Variant = lab.campaign.rush
+		mode = L.t("单练") if rush.practice else L.t("第 %d 轮")%rush.circuit()+"  %d/7"%(rush.position()+1)
+	elif lab.campaign and lab.campaign.survival: mode = L.t("远征  %02d")%(plan.id+plan.endless)
+	elif plan.endless: mode = L.t("无尽 %02d")%plan.endless
 	elif plan.enhanced: mode = "终焉"
 	# Keep labels at one fixed baseline. Only dim the hardware when the
 	# boss flies behind it, without moving the playfield or the reticle.
@@ -290,7 +293,7 @@ const DuelSector := preload("res://src/combat/Sector.gd")
 # Keep the verdict, grade and boss advice on one layer. The choice buttons
 # live on the input overlay, starting 109 pixels below the screen centre.
 func _debrief(d: Duel) -> void:
-	if lab.campaign and lab.campaign.endless:
+	if lab.campaign and lab.campaign.endless and (not lab.campaign.uses_defense() or not lab.campaign.defense):
 		_scoreboard(lab.campaign.ledger)
 		return
 	var status := L.t("命中 %d 次      受击 %d 次")%[lab.hits,d.taken]
@@ -305,9 +308,15 @@ func _debrief(d: Duel) -> void:
 	var title := "靶舰击破"
 	if lab.sector: title = "星域肃清"
 	if lab.campaign and lab.stage_id==15: title = "航程完成"
-	if not won: title = "救援耗尽" if lab.campaign and not lab.campaign.rescues else "舰体损毁"
+	var defending: bool = lab.campaign!=null and lab.campaign.uses_defense()
+	if not won:
+		title = "救援耗尽" if lab.campaign and not lab.campaign.rescues else "舰体损毁"
+		if defending:
+			title = "战斗超时" if lab.campaign.timed_out else "舰体损毁"
+			if not lab.campaign.defense: title = "防线失守"
 	var mission := "单舰对练"
 	if lab.sector: mission = L.fmt("第 %d 波    /    %s",[lab.stage_id,lab.sector.voyage.title()])
+	if lab.campaign and lab.campaign.endless: mission = L.t("无尽模式    /    第 %02d 波")%lab.sector.voyage.endless
 	if b: mission += L.fmt("     ·     第 %d 相   %s",[b.phase,b.title()])
 	var summary := L.t("本波用时   %.2f 秒")%(lab.tick/60.0)
 	if b: summary = L.t("首领战   %.2f 秒")%(b.time/60.0)
@@ -328,13 +337,17 @@ func _debrief(d: Duel) -> void:
 	_text(Vector2(x,cy+1),detail,22,SOFT,974,HORIZONTAL_ALIGNMENT_RIGHT)
 	var message := ""
 	if not won:
-		if b and not b.call.is_empty(): message = L.t(b.call)+"    /    "+L.t(b.hint())
+		if defending and lab.campaign.last_loss==0:
+			message = lab.campaign.reserve_text()
+		elif defending:
+			message = L.t("防线强度  %d   −%d   →   %d")%[lab.campaign.defense+lab.campaign.last_loss,lab.campaign.last_loss,lab.campaign.defense]
+		elif b and not b.call.is_empty(): message = L.t(b.call)+"    /    "+L.t(b.hint())
 		elif lab.sector: message = lab.sector.hint()
 		else: message = "点火配合急转方向，让尾迹拦截来袭弹幕"
 	elif lab.campaign:
-		if lab.stage_id==15: message = "已通过全部 15 波。可最后整备一次，带着剩余护甲与护盾进入无尽。"
+		if lab.stage_id==15: message = "无尽模式    /    保留当前护甲与护盾"
 		elif lab.campaign.burden.required(lab.stage_id):
-			message = L.t("苦难奖励    /    领取 %d 阶插件和资金，后续波次计分提高，敌人变强。")%lab.campaign.burden.TIER[lab.stage_id]
+			message = L.t("苦难奖励    /    %d 阶插件与资金")%lab.campaign.burden.TIER[lab.stage_id]
 		else: message = L.t("下一波    /    ")+L.t(lab.campaign.stage_name(lab.stage_id+1))
 	else: message = L.t("剩余护甲  %d      剩余护盾  %d")%[ceilf(d.armor),ceilf(d.shield)]
 	var pt := 23
@@ -364,14 +377,7 @@ func _status(d: Duel) -> void:
 			label = "贯穿"
 	if lab.training and not label and lab.ship.full_heat():
 		tint = ROSE
-		if not d.pacts.advanced(Duel.Pacts.HEAT):
-			wait = (Duel.Pacts.HEAT_WINDOW-lab.ship.heat_elapsed)/60.0
-			label = "距锁定"
-		elif lab.ship.heat_idle>0:
-			wait = (Duel.Pacts.HEAT_RELEASE-lab.ship.heat_idle)/60.0
-			label = "距散热"
-		else:
-			label = L.fmt("%s  -%d / 秒",["护盾" if d.shield>0 else "护甲",Duel.Pacts.HEAT_DRAIN])
+		label = L.fmt("%s  -%d / 秒",["护盾" if d.shield>0 else "护甲",Duel.Pacts.HEAT_DRAIN])
 	if label.is_empty(): return
 	var fade := visibility_for(Rect2(42,58,244,37),true)
 	if wait>0: label = L.t(label)+"   %.1f s"%(ceilf(wait*10)/10.0)
@@ -393,6 +399,10 @@ func _duel(d: Duel) -> void:
 	var cx := size.x*0.5
 	_gauge(48,"护甲  %d",d.armor,d.pacts.armor,ROSE if d.armor<35 else WHITE,10)
 	_gauge(302 if L.english else 280,"护盾  %d",d.shield,d.pacts.shield,ROSE if d.shield<=0 else AQUA,5)
+	if lab.pilot and lab.campaign and not lab.campaign.cooperative:
+		var x := 302.0 if L.english else 280.0
+		var alpha := visibility_for(Rect2(x,58,226,40),true)
+		Dial.draw(self,Vector2(x,85),lab.campaign.clock_left(lab.tick),lab.campaign.final_reserve,alpha,lab.campaign.defense)
 	if not d.finished: _status(d)
 	if lab.training:
 		var m := d.meter
@@ -409,9 +419,11 @@ func _duel(d: Duel) -> void:
 	elif lab.sector:
 		var title := L.fmt("%02d    %s",[lab.stage_id,lab.sector.voyage.title()])
 		var n: int = lab.sector.voyage.endless
-		if n>0: title = L.t("无尽    %02d")%n
-		_engraved(Vector2(cx-204,39),title,22,WHITE)
+		if lab.campaign and lab.campaign.survival: title = L.t("远征  %02d")%(lab.stage_id+n)
+		elif n>0: title = L.t("无尽    %02d")%n
+		if lab.pilot: title = L.t("自律")+"   /   "+title
 		var batches: int = lab.sector.waves.size()
+		_engraved(Vector2(cx-204,39),title,22,WHITE,390-batches*21)
 		for j in batches:
 			var point := Vector2(cx+194-(batches-1-j)*21,31)
 			Chart.flare(self,point,7,GOLD if j==lab.sector.wave else (AQUA if j<lab.sector.wave else SOFT.darkened(0.48)))
@@ -431,14 +443,19 @@ func _duel(d: Duel) -> void:
 	if d.enabled:
 		var active := d.pulse>0
 		var label := L.t("超频    %d / 100")%d.charge
-		if d.charge==100: label = "冷却" if lab.ship.locked else "{overdrive}    超频"
+		var available: bool = lab.ship.can_overdrive()
+		if d.charge==100:
+			if available: label = "超频就绪" if lab.pilot else "{overdrive}    超频"
+			elif lab.ship.locked: label = "冷却"
 		if active: label = L.t("超频    %.1f 秒")%(d.pulse/60.0)
 		if d.pacts.advanced(Duel.Pacts.TIME):
-			if active: label = (L.t("续时    %.1f 秒")%((Duel.Pacts.TIME_LIMIT-d.borrowed_ticks)/60.0) if d.sustaining_time else label)+L.t("    {overdrive}")
-			elif d.charge>=Duel.Pacts.TIME_MIN and not lab.ship.locked: label = L.t("{overdrive}超频    %.1f / 100")%d.charge
+			if active:
+				if d.sustaining_time: label = L.t("续时    %.1f 秒")%((Duel.Pacts.TIME_LIMIT-d.borrowed_ticks)/60.0)
+				if not lab.pilot: label += L.t("    {overdrive}")
+			elif not lab.pilot and d.charge>=Duel.Pacts.TIME_MIN and available: label = L.t("{overdrive}超频    %.1f / 100")%d.charge
 		if active and lab.fx and lab.fx.flight.deferred>0:
 			label += L.t("   ·   待结算伤害 %.1f")%lab.fx.flight.balance_due()
-		_engraved(Vector2(0,clock_y-14),label,24,Color(VIOLET if active or d.charge==100 else WHITE,power_alpha),size.x,HORIZONTAL_ALIGNMENT_CENTER)
+		_engraved(Vector2(0,clock_y-14),label,24,Color(VIOLET if active or (available and d.charge==100) else WHITE,power_alpha),size.x,HORIZONTAL_ALIGNMENT_CENTER)
 		var remaining := d.pulse/float(d.pulse_duration) if active else d.charge/100.0
 		if d.sustaining_time: remaining = 1.0-d.borrowed_ticks/float(Duel.Pacts.TIME_LIMIT)
 		_meter(Vector2(cx-156,clock_y),312,remaining,Color(ROSE if d.sustaining_time else VIOLET,power_alpha),20)

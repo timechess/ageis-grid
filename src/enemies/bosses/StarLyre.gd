@@ -74,6 +74,7 @@ func next_skill(d: Variant) -> void:
 				peg.guard = 23
 				pegs.append(peg)
 				var z: Zone = d.zone("string",peg,Zone.Shape.RAIL,pos-perp*2500,pos+perp*2500,19,windup+i*26,19)
+				z.rail_cue = NOTES[key][i]
 				z.visible_from = maxi(0,z.windup-83)
 				z.hurt_scale = 1.12
 		"coda":
@@ -92,13 +93,15 @@ func next_skill(d: Variant) -> void:
 				var rank := [0,2,4,3,1,-1]
 				var pos := anchor+axis_note*(int(rank[i])-1.5)*201
 				var z: Zone = d.zone("string",core,Zone.Shape.RAIL,pos-axis_note.orthogonal()*2900,pos+axis_note.orthogonal()*2900,26,65+i*19,14)
+				z.rail_cue = NOTES[key][i]
 				z.visible_from = i*16
 				key_points.append(pos)
 
 func play(d: Variant, p: Vector2, accent: int) -> void:
 	melody = accent
 	pluck = 1.0
-	d.cue_at(NOTES[action][accent],p)
+	# Rails sound on contact. The flash still accompanies the projectile fan.
+	if action not in ["line","invert"]: d.cue_at(NOTES[action][accent],p)
 	d.style.visual.emit("crack",p,axis(p,focus))
 
 func execute(d: Variant, _ship: Model) -> void:

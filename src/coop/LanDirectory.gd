@@ -11,6 +11,8 @@ const PERIOD := 1500
 const STALE := 5500
 const LIMIT := 32
 const PREFIX := "AegisLAN1|"+Rules.PROTOCOL+"|"
+const AUTO_PREFIX := "AegisLAN1|"+Rules.AUTO_PROTOCOL+"|"
+var prefix := PREFIX
 var listener: PacketPeerUDP
 var rooms := {}
 var senders: Array[PacketPeerUDP] = []
@@ -47,12 +49,12 @@ func poll(now: int) -> void:
 		receive(packet,listener.get_packet_ip(),now)
 
 func receive(packet: PackedByteArray,source: String,now: int) -> void:
-	if packet.size()>112 or packet.size()<PREFIX.length()+24 or packet.has(0): return
+	if packet.size()>112 or packet.size()<prefix.length()+24 or packet.has(0): return
 	var text := packet.get_string_from_utf8()
-	if not text.begins_with(PREFIX) or not Radio.valid_host(source): return
+	if not text.begins_with(prefix) or not Radio.valid_host(source): return
 	# The endpoint always uses the actual source IP. No URL, IP address,
 	# room code or reconnect ticket is accepted from an announcement.
-	var fields := text.substr(PREFIX.length()).split("|",true,4)
+	var fields := text.substr(prefix.length()).split("|",true,4)
 	if fields.size()!=5: return
 	var key := fields[0]
 	if key.length()!=16 or not key.is_valid_hex_number(false): return
@@ -99,7 +101,7 @@ func advertise(state: Dictionary,host_port: int,now: int) -> void:
 	_publish(count)
 
 func _publish(seats: int) -> void:
-	var data := (PREFIX+"%s|%d|%d|%d|%s"%[tag,term,port,seats,name]).to_utf8_buffer()
+	var data := (prefix+"%s|%d|%d|%d|%s"%[tag,term,port,seats,name]).to_utf8_buffer()
 	for sender in senders:
 		for offset in Rules.CAPACITY:
 			if sender.set_dest_address(GROUP,FIRST_PORT+offset)==OK: sender.put_packet(data)

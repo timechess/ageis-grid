@@ -18,7 +18,7 @@ const SIGNAL := Color("ffb552")
 const STEEL := Color("aac1c9")
 const ONYX := Color("0d171e")
 static var yard := preload("OrbitalYard.gd").new()
-const LABELS := ["开始航程","飞行教程","训练场","插件图鉴","敌人图鉴","设置","更新日志","新航程","通关记录","退出游戏","联机航程"]
+const LABELS := ["开始航程","飞行教程","训练场","插件图鉴","敌人图鉴","设置","更新日志","新航程","通关记录","退出游戏","联机航程","特别航线"]
 
 static func offset(size: Vector2) -> Vector2:
 	return (size-Vector2(1920,1080))*0.5
@@ -27,13 +27,19 @@ static func button(size: Vector2,i: int,row: int,saved: bool) -> Rect2:
 	var p := offset(size)+ORIGIN
 	if i==0: return Rect2(p,Vector2(410 if saved else FULL,94))
 	if i==7: return Rect2(p+Vector2(424,0),Vector2(186,94))
-	if i==10: return Rect2(p+Vector2(0,108),Vector2(FULL,82))
-	var top := 128 if OS.has_feature("web") else 234
+	if i==10: return Rect2(p+Vector2(0,108),Vector2(298,82))
+	if i==11: return Rect2(p+Vector2(312,108),Vector2(298,82))
+	var top := 234
 	return Rect2(p+Vector2((row%2)*320,top+(row/2-1)*85),Vector2(290,72))
 
 static func icon(c: CanvasItem,p: Vector2,i: int,col: Color) -> void:
 	c.draw_set_transform(p)
 	match i:
+		11:
+			c.draw_arc(Vector2.ZERO,14,-0.53,4.43,36,col,1.9,true)
+			c.draw_line(Vector2(-18,10),Vector2(18,-10),col,2.1,true)
+			UI.flare(c,Vector2(8,-10),8,col)
+			c.draw_circle(Vector2(-8,5),3.6,col)
 		10:
 			for side: int in [-1,1]:
 				var v := Vector2(9*side,5*side)
@@ -102,7 +108,7 @@ static func navigation(c: Control,b: Rect2,i: int,active: bool,clock: float,prog
 	var p := b.position
 	var y := b.size.y*0.5
 	var line := p+D*b.size.y
-	var main := i in [0,10]
+	var main := i in [0,10,11]
 	var saved := not progress.is_empty()
 	var ink := ONYX if active else (STEEL if i==9 else TEXT)
 	if active:
@@ -121,10 +127,9 @@ static func navigation(c: Control,b: Rect2,i: int,active: bool,clock: float,prog
 		elif not active:
 			UI.chevron(c,b.end-Vector2(68,y),13,SIGNAL,3.8)
 		return
-	if i==10:
-		icon(c,p+Vector2(48,y),10,ONYX if active else ICE)
-		UI.label(c,p+Vector2(93,y+12),LABELS[i],30,ink,260)
-		UI.label(c,p+Vector2(355,y+9),"好友组队    2 – 4 人",21,ink if active else STEEL,199,HORIZONTAL_ALIGNMENT_RIGHT)
+	if i in [10,11]:
+		icon(c,p+Vector2(40,y),i,ONYX if active else ICE)
+		UI.label(c,p+Vector2(78,y+11),LABELS[i],29,ink,b.size.x-102)
 		return
 	var special := i==7
 	icon(c,p+Vector2(29 if special else 46,y),i,ink if active else Color("84acba"))
@@ -145,7 +150,7 @@ static func brand(c: Control) -> void:
 	UI.label(c,Vector2(p.x+70,y),"星  轨  协  议" if L.english else "A E G I S     /     G R I D",22,STEEL)
 	c.draw_line(Vector2(p.x+(236 if L.english else 318),y-8),Vector2(p.x+463,y-8),Color("48626e"),1.6,true)
 	UI.label(c,Vector2(p.x+480,y),L.t("试玩版   ")+str(ProjectSettings.get_setting("application/config/version")),21,STEEL,145,HORIZONTAL_ALIGNMENT_RIGHT)
-	var a := offset(c.size)+ORIGIN+Vector2(0,213 if not OS.has_feature("web") else 106)
+	var a := offset(c.size)+ORIGIN+Vector2(0,213)
 	c.draw_line(a,a+R*FULL,Color("49616c"),1.6,true)
 	c.draw_line(a,a+R*92,STEEL,2.8,true)
 

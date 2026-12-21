@@ -5,6 +5,7 @@ extends RefCounted
 enum Shape { RAIL, DISK, RIPPLE, SHUTTER, LANE, BAND, SHELTERS }
 var shape: int
 var tag: String
+var rail_cue := ""
 var a: Vector2
 var b: Vector2
 var width: float

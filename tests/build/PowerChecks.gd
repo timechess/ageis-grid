@@ -10,14 +10,14 @@ func neutral() -> void:
 	r.p.layers[P.HEAT] = 100
 	r.p.layers[P.FLAME] = 140
 	r.rebuild()
-	var expected := [r.p.shot(false,true),r.p.trail,r.p.armor,r.p.shield]
+	var expected := [r.p.shot(false,1.0),r.p.trail,r.p.armor,r.p.shield]
 	for a in 8:
 		for b in range(a+1,8):
 			r.exchange(a,b)
-			check(expected==[r.p.shot(false,true),r.p.trail,r.p.armor,r.p.shield],"no implicit effects for adjacent kinds or part labels")
+			check(expected==[r.p.shot(false,1.0),r.p.trail,r.p.armor,r.p.shield],"no implicit effects for adjacent kinds or part labels")
 	r.p.layers[P.FLAME] = 999
 	r.p.compile_stats()
-	check(is_equal_approx(r.p.shot(false,true),expected[0]),"no global conversion from other layers")
+	check(is_equal_approx(r.p.shot(false,1.0),expected[0]),"no global conversion from other layers")
 
 func neutral_hull() -> void:
 	# Six-star and elite cards with unrelated badges must not pad basic stats.
@@ -145,9 +145,9 @@ func fire_windows() -> void:
 	hit(a)
 	check(far.hp==2986 and not fx.ready(89),"89 finds an unprotected second choice at range 360")
 
-func heat_step(fire: bool, rapid := false) -> void:
-	d._timers(s,false)
-	s.step(Z,R,fire,Z,false,rapid)
+func heat_step(fire: bool, activate := false) -> void:
+	d._timers(s,activate)
+	s.step(Z,R,fire,Z,false,d.pulse>0)
 	d.fire_cost(s)
 
 func full_heat_combo() -> void:
@@ -160,23 +160,25 @@ func full_heat_combo() -> void:
 		if s.full_heat(): break
 	check(p.advanced(P.HEAT) and s.full_heat() and fx.hot_peak and fx.cooling,"advanced heat reaches both trigger bands")
 	var reserve := d.armor+d.shield
-	for i in P.HEAT_RELEASE:
-		heat_step(false)
+	heat_step(false)
+	fx.recovery()
+	check(s.locked and s.spent==0 and is_equal_approx(reserve,d.armor+d.shield),"release locks the gun without a final payment")
+	for i in s.lock_steps-1:
+		heat_step(true)
 		fx.recovery()
-	check(not s.full_heat() and not s.locked and is_equal_approx(reserve-d.armor-d.shield,7.5),"manual release pays the reduced amount and avoids forced lock")
-	check(not run.gains.has(68) and fx.heat.anneal_end<0,"releasing the meter alone cannot trigger either module")
+	check(not s.locked and s.energy==p.heat and run.gains.get(68,0)==8 and fx.heat.anneal_end<0,"locked cooling pays 68 once but never primes annealing")
+	# Stop short of overheat on the second magazine, then cool naturally.
 	for i in 600:
-		heat_step(false)
+		heat_step(true)
 		fx.recovery()
-		if s.heat<=p.heat*0.50: break
-	check(s.heat>p.heat*0.45 and run.gains.get(68,0)==8 and fx.heat.anneal_end<0,"natural cooling crosses 50 percent first")
+		if s.heat>=p.heat*0.75: break
 	for i in 600:
 		heat_step(false)
 		fx.recovery()
 		if s.heat<=p.heat*0.45: break
-	check(fx.heat.anneal_end>lab.tick and run.gains.get(68,0)==8,"45 percent primes the next shot without a second stack grant")
+	check(fx.heat.anneal_end>lab.tick and run.gains.get(68,0)==8,"natural 75 to 45 primes the next shot without a second peak grant")
 	fx.fire(Z,R,false,true,false,10)
-	check(a.hp<3000 and b.hp<3000 and fx.heat.anneal_end<0,"101 pierces after a complete advanced cooling cycle")
+	check(a.hp<3000 and b.hp<3000 and fx.heat.anneal_end<0,"101 pierces after a natural cooling cycle")
 	var cuts := PackedVector2Array()
 	for ray: Dictionary in fx.rays:
 		if ray.kind==101: cuts = ray.contacts
@@ -184,33 +186,47 @@ func full_heat_combo() -> void:
 
 func costs() -> void:
 	equip([1,19,68])
-	s.energy = 0
-	d.shield = 38
-	d.safe_ticks = 230
-	for i in P.HEAT_WINDOW:
-		heat_step(i<210,i>=120)
-		check(is_equal_approx(s.spent,5.0/60) and s.energy==0 and d.safe_ticks==0,"no passive vent or regen during full heat "+str(i))
-		check(s.locked==(i==299),"three-piece heat lasts exactly 300 ticks "+str(i))
-	check(is_equal_approx(d.shield,13) and d.armor==p.armor,"five seconds cost 25, independent of cadence, idle and pulse")
-	for i in 180: heat_step(true)
-	check(s.locked and is_equal_approx(d.shield,13),"normal lock and hit recovery delay")
-	for i in 6: heat_step(true)
-	check(not s.locked and d.shield>13 and s.energy==p.heat,"resume normal cooling")
+	p.no_heat = 0.0
+	var rounds := 0
+	for i in 600:
+		heat_step(true)
+		rounds += s.salvo.size()
+		if s.locked: break
+	check(not p.advanced(P.HEAT) and s.locked and s.lock_steps==186 and rounds==floori(p.heat/4.0),"base Redline fires a normal magazine and locks")
+	for i in s.lock_steps:
+		heat_step(true,i<30)
+		rounds += s.salvo.size()
+	check(not s.locked and rounds==floori(p.heat/4.0) and d.shield==p.shield and d.armor==p.armor,"base overheat costs nothing and cannot fire during recovery")
+	s.energy = 27
+	d.heat_hit = true
+	check(d.thermal(s,true) and s.locked and s.energy==0,"thermal ammunition uses the same incomplete magazine rule")
 	equip([1,85,19,46,68,80])
-	s.energy = 0
+	s.energy = 25
+	d.heat_hit = true
+	var firing := not d.thermal(s,true) and s.full_heat()
+	d.heat_hit = true
+	check(firing and d.thermal(s,false) and s.locked and s.spent==0,"advanced heat only remains live with the trigger held")
+	s.equip(p)
+	s.energy = 4
+	p.no_heat = 0.0
 	d.shield = 50
-	for i in 420: heat_step(true)
-	check(not s.locked and s.energy==0 and is_equal_approx(d.shield,15),"sustained fire after five seconds")
-	for i in 179: heat_step(false)
-	check(s.full_heat() and s.heat_idle==179 and is_equal_approx(d.shield,15-179*2.5/60),"advanced full heat pays half during idle and does not cool early")
-	d.pulse = 1
 	heat_step(true)
-	check(s.full_heat() and s.heat_idle==0 and d.pulse==0,"resumption resets the idle clock even on pulse exit")
-	check(is_equal_approx(s.spent,5.0/60.0),"resuming pays full rate immediately")
-	d.shield = 5
-	for i in 180: heat_step(false)
-	check(not s.locked and s.energy>0 and d.shield==0 and is_equal_approx(d.armor,p.armor-2.5),"three seconds of release costs 7.5 across shield/armor, then vents")
-	check(d.safe_ticks==0 and s.heat_idle==0 and s.heat_elapsed==0,"release starts the recovery delay on the last paid tick")
+	check(s.full_heat() and s.shot and s.spent==0 and d.shield==50,"the shot reaching full heat is still free")
+	d.charge = 100
+	lab._press(lab.PilotKey.PULSE)
+	check(not lab.activate and not lab.pulse_buffer,"overheat does not queue an overdrive key")
+	for i in 420: heat_step(true,i>=360)
+	check(s.full_heat() and not d.pulse and d.charge==100 and is_equal_approx(d.shield,15) and d.safe_ticks==0,"paid fire rejects overdrive without spending charge")
+	var left := d.shield
+	heat_step(false)
+	check(s.locked and s.quiet==1 and d.shield==left and s.spent==0,"first release immediately stops the drain")
+	var protected := true
+	for i in s.lock_steps-1:
+		heat_step(true)
+		protected = protected and not s.shot and s.spent==0
+	check(protected and not s.locked and s.energy==p.heat and d.shield>=left,"repressing cannot skip cooling or restart payments")
+	heat_step(true)
+	check(s.shot and s.heat==4,"a cooled gun fires normally")
 	s.energy = 0
 	d.shield = 0.025
 	d.armor = 1.01
@@ -228,37 +244,53 @@ func costs() -> void:
 	d.armor = 0
 	d.pay(2)
 	check(d.armor==0,"a delayed debit cannot revive a destroyed ship")
+	# Hold the hot band across a target switch, a dash and a thermal hit.
+	equip([1,19,46,23,68,80,85])
+	d.charge = 100
+	s.energy = p.heat*0.25
+	var held := s.heat
+	heat_step(true,true)
+	d.heat_hit = true
+	s.fuel = 20
+	fx.ignite()
+	d.thermal(s,true)
+	for i in 60: heat_step(false)
+	heat_step(true)
+	check(d.pulse>0 and s.shot and s.hot_start==0 and s.heat==held and s.fuel>=30 and d.shield==p.shield,"Redline holds peak while turning, dodging and resuming fire")
+	p.pieces[P.TIME] = 6
+	d.pulse = 0
+	d.charge = P.TIME_MIN
+	s.energy = 0
+	heat_step(true,true)
+	check(not d.pulse and d.charge==P.TIME_MIN and s.spent>0,"partial Chronos activation cannot bypass full heat")
 	# The two sources of shield loss share a bar, but the furnace is
 	# time-based and must never count as Fold ammunition.
 	equip([1,85,96,67,51,12])
+	p.promoted = P.HEAT
 	s.energy = 0
 	d.shield = 35
 	a.cd = 600
 	b.cd = 600
 	d.protected_ticks = 600
-	for i in 120: lab.advance(Z,R,false,Z)
-	check(is_equal_approx(d.shield,25) and s.full_heat() and not run.uses.has(67) and not d.taken,"real idle drain is not an enemy hit or Blue Flame fire")
 	for i in 8:
 		s.fire_cd = 0
 		lab.advance(Z,R,true,Z)
-	check(run.uses.get(67,0)==1 and is_equal_approx(d.shield,17-8*P.HEAT_DRAIN/60),"separate eight Fold payments and eight reactor ticks")
+	check(run.uses.get(67,0)==1 and is_equal_approx(d.shield,27-8*P.HEAT_DRAIN/60) and not d.taken,"separate eight Fold payments and eight reactor ticks")
 	equip([1,19,92,107])
 	s.energy = 4
 	d.shield = 18
-	# Test both outcomes of the active three-piece coolant perk explicitly.
 	p.no_heat = 1.0
 	s.step(Z,R,true,Z)
 	fx.check_peak()
-	check(s.energy==4 and fx.ready(92) and not run.gains.has(19),"a heat-free round cannot cause a vent")
+	check(s.energy==4 and not run.gains.has(19),"a heat-free round cannot cause a peak")
 	p.no_heat = 0.0
 	s.fire_cd = 0
 	s.step(Z,R,true,Z)
-	var packet: Dictionary = fx.fire(Z,R,false,true,true,p.shot(false,true))
+	var packet: Dictionary = fx.fire(Z,R,false,true,true,p.shot(false,1.0))
 	fx.check_peak()
-	check(packet.hot and not run.progress.has("107:") and p.layers[P.HEAT]==3,"19 resolves before vent, 107 requires a hit")
-	check(not s.full_heat() and not s.locked and is_equal_approx(s.energy,p.heat*0.2) and not fx.ready(92),"92 releases a full reactor")
+	check(packet.hot and not run.progress.has("107:") and p.layers[P.HEAT]==3,"19 counts the peak, 107 requires a hit")
 	fx.check_peak()
-	check(d.shield==18 and p.layers[P.HEAT]==3,"92 does not change shield or duplicate peak grants")
+	check(s.locked and s.lock_steps==130 and d.shield==18 and p.layers[P.HEAT]==3,"92 makes cooling faster without duplicating peak grants")
 	equip([3,33,52,88,99,64])
 	d.charge = 24
 	d._timers(s,true)

@@ -1,5 +1,6 @@
 extends Node
 
+const Pacts := preload("res://src/build/Pacts.gd")
 const RATE := 22050
 var music := preload("FlightMusic.gd").new()
 var variation := RandomNumberGenerator.new()
@@ -32,6 +33,8 @@ const SIGNALS := {
 	"fit":[18,-17,60,0],"cursor":[18,-24,75,0],"buy":[18,-17,50,0],
 	"upgrade":[19,-14,100,90],"gain":[20,-22,580,0],"ping":[20,-19,165,0],
 	"storm":[16,-13,375,220],
+	# Blackout borrows an idle dock voice. Drift and heat still share voice 12.
+	"vent":[19,-16,0,0],
 	# Separate the chart, its mechanisms and the small adjustment key.
 	# None of these can cut off an incoming attack or a phase warning.
 	"ui_detent":[20,-24,86,0],"ui_page":[18,-21,84,0],"ui_clasp":[18,-20,60,0],
@@ -295,7 +298,7 @@ func trick(id: String, chain: int) -> void:
 		v.play()
 		return
 	if id=="nova": v = voices[0]
-	var clips := {"slam":"burst","dash_hit":"hit2","parry":"hit1","warp":"reverse","turn":"laurel","nova":"nova"}
+	var clips := {"slam":"burst","dash_hit":"hit2","parry":"hit1","warp":"reverse","emerge":"reverse","turn":"laurel","nova":"nova"}
 	if not clips.has(id): return
 	v.stream = cues[clips[id]]
 	v.pitch_scale = 0.94+0.095*chain if id in ["slam","dash_hit"] else (1.0 if id=="turn" else 1.22)
@@ -312,7 +315,7 @@ func _fire_level(now: int, rapid: bool) -> float:
 	var depth := 3.4 if rapid or gap<112000 else 2.4
 	return bed-depth*smoothstep(0,6,burst_count)
 
-func cue(id: String, energy := 100.0, rapid := false) -> void:
+func cue(id: String, energy := 100.0, rapid := false, cap := 0.0) -> void:
 	if muted or DisplayServer.get_name()=="headless": return
 	if id in ["storm","slipgate"]:
 		notify(id)
@@ -427,7 +430,8 @@ func cue(id: String, energy := 100.0, rapid := false) -> void:
 		v.pitch_scale = variation.randf_range(0.966,1.034)
 		if id=="gun":
 			var heat := 1.0-energy/100.0
-			v.pitch_scale *= 1.07 if rapid else 0.97+0.18*smoothstep(0.60,1.0,heat)
+			var rise := Pacts.heat_power(heat,cap) if cap>0 else smoothstep(0.60,1.0,heat)
+			v.pitch_scale *= 1.07 if rapid else 0.97+0.18*rise
 	v.play()
 
 func _mix(index: int, level: float, pitch: float, duck: float) -> void:

@@ -15,6 +15,7 @@ var count := 0
 var failures := 0
 var folder := ""
 var part := "all"
+var exit_result := 0
 
 func check(ok: bool, description: String) -> void:
 	count += 1
@@ -42,6 +43,56 @@ func restart_at(stop: String) -> void:
 	check(profile.revision>=version and profile.progress.get("stop")==stop,"restart at "+stop)
 	check(f.menu_order().has(7),"show separate new run button")
 	f._choose(0)
+
+func ask_exit() -> void:
+	exit_result = 0
+	var allowed := await lab.flow.session.confirm_exit()
+	exit_result = 1 if allowed else -1
+
+func pending_exit() -> ConfirmationDialog:
+	ask_exit()
+	# The desktop close broadcast continues into the game's children.
+	lab.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	await get_tree().process_frame
+	return lab.flow.get_child(-1) as ConfirmationDialog
+
+func close_checks() -> void:
+	var prefix := profile.prefix
+	var revision := profile.revision
+	# A real file cannot be the parent directory of another generation.
+	profile.prefix = profile.path(profile.revision%2).path_join("blocked")
+	profile.dirty = true
+	var tick := lab.tick
+	var modal := await pending_exit()
+	if not modal:
+		check(false,"failed shutdown save needs an explicit choice")
+		profile.prefix = prefix
+		return
+	lab.advance(Z,X,false,Z)
+	check(modal.visible and modal.exclusive and not lab.is_processing_input() and lab.tick==tick,"save error blocks flight and game input")
+	modal.confirmed.emit()
+	check(exit_result==0 and modal.visible and profile.dirty,"repeated write failure leaves one prompt and pending progress")
+	modal.canceled.emit()
+	check(exit_result==-1 and not lab.halted and lab.is_processing_input() and profile.dirty,"cancel restores the live battle")
+	lab.set_halt(true)
+	modal = await pending_exit()
+	modal.canceled.emit()
+	check(exit_result==-1 and lab.halted and lab.is_processing_input(),"cancel preserves an existing pause")
+	modal = await pending_exit()
+	modal.custom_action.emit(&"discard")
+	check(exit_result==1 and profile.dirty,"explicit discard allows quitting even with a persistent failure")
+	lab.set_process_input(true)
+	lab.set_halt(false)
+	modal = await pending_exit()
+	profile.prefix = prefix
+	modal.confirmed.emit()
+	var disk := Archive.new()
+	disk.open(folder)
+	check(exit_result==1 and not profile.dirty and disk.revision==revision+1 and disk.progress==profile.progress,"explicit retry bypasses any background cooldown and writes the checkpoint")
+	lab.set_process_input(true)
+	lab.set_halt(false)
+	ask_exit()
+	check(exit_result==1 and not lab.halted,"a successful save never waits for a confirmation")
 
 func open_run() -> void:
 	var f := lab.flow
@@ -75,8 +126,16 @@ func open_run() -> void:
 	var group := stage.voyage.groups[0]
 	check(profile.progress.stop=="battle" and profile.progress.wave==1,"launch saved")
 	stage.intro = 0
+	var prefix := profile.prefix
+	var revision := profile.revision
+	profile.prefix = profile.path(revision%2).path_join("blocked")
 	lab.advance(Z,X,false,Z)
+	profile.prefix = prefix
 	check(lab.tick>0 and profile.seen.size()>0,"an actual deployment unlocks at least one enemy")
+	for i in 59: lab.advance(Z,X,false,Z)
+	check(profile.dirty and profile.warning!="" and profile.revision==revision,"a failed discovery write is not retried every step")
+	lab.advance(Z,X,false,Z)
+	check(not profile.dirty and profile.warning=="" and profile.revision==revision+1,"background retry saves sightings after one second of simulation")
 	for name: String in group: check(profile.seen.has(name),"visible hull unlocked")
 	for name: String in V.Stats.BOSSES: check(not profile.seen.has(name),"boss draw is not a sighting")
 	stage.armor = 1
@@ -84,6 +143,7 @@ func open_run() -> void:
 	run.ledger.damage(24680,false)
 	run.p.layers[0] = 777
 	stage.kill(stage.units[0])
+	await close_checks()
 	f.session.before_exit()
 	check(profile.progress.ledger.dealt==0 and profile.progress.p.layers[0]!=777,"exit never commits unfinished combat")
 
@@ -94,11 +154,23 @@ func fail_wave(refit: bool) -> void:
 	var points := run.ledger.score
 	var shelf := run.offers.duplicate()
 	var groups := run.voyage.groups.duplicate()
+	var prefix := profile.prefix
+	profile.prefix = profile.path(profile.revision%2).path_join("blocked")
+	profile.dirty = true
+	profile.battle_step()
+	profile.prefix = prefix
 	d.intro = 0
 	d.protected_ticks = 0
 	d.hurt(5000,S.Kind.FIELD,X)
 	lab.advance(Z,X,false,Z)
 	check(d.finished and d.armor<=0,"defeat")
+	check(not profile.dirty and profile.progress.stop=="rescue","a defeat saves immediately even during the discovery cooldown")
+	check(lab.feedback.finish_delay>0,"the defeat animation is still running")
+	lab._lost_focus()
+	key(KEY_R)
+	key(KEY_ENTER)
+	key(KEY_ESCAPE)
+	check(lab.sector==d and profile.progress.stop=="rescue" and run.rescues==lives,"a pause on the fatal tick cannot spend a rescue")
 	restart_at("rescue")
 	check(lab.flow.session.prompt=="rescue" and not lab.campaign,"resume at rescue decision")
 	key(KEY_ESCAPE)
@@ -241,6 +313,11 @@ func resume_and_finish() -> void:
 	final_duel.hurt(5000,S.Kind.FIELD,X)
 	lab.advance(Z,X,false,Z)
 	check(f.exhausted() and profile.progress.is_empty(),"no revive after endless defeat")
+	key(KEY_ESCAPE)
+	check(lab.sector==final_duel and not lab.menu,"a defeat with no rescues keeps its result until the delay expires")
+	lab.feedback.finish_delay = 0
+	key(KEY_ESCAPE)
+	check(lab.menu,"Escape still returns to the title when defeated without rescues")
 	f.title()
 	load_profile()
 	f._choose(8)
@@ -268,7 +345,7 @@ func _ready() -> void:
 	lab.set_process(false)
 	lab.set_physics_process(false)
 	load_profile()
-	if part!="load": open_run()
+	if part!="load": await open_run()
 	if part!="save":
 		if part=="all": lab.flow.title()
 		load_profile()

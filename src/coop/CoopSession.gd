@@ -12,6 +12,7 @@ const Art := preload("SquadArt.gd")
 const Directory := preload("LanDirectory.gd")
 const PAGE_SIZE := 4
 var directory := Directory.new()
+var automatic := false
 var room_page := 0
 var art := Art.new()
 var flow: Variant
@@ -94,7 +95,10 @@ func _submitted(_text: String) -> void:
 	elif input_ip.has_focus() and not Party.Radio.parse_port(join_port.text): join_port.grab_focus()
 	else: execute("join")
 
-func open() -> void:
+func open(auto_flight := false) -> void:
+	automatic = auto_flight
+	directory.close()
+	directory.prefix = Directory.AUTO_PREFIX if automatic else Directory.PREFIX
 	lab = flow.lab
 	flow.hero.hide()
 	flow.gate.finish()
@@ -176,7 +180,7 @@ func connect_party(hosting := true) -> void:
 	directory.close()
 	_fields(false)
 	party = Party.new()
-	party.open(input_name.text,endpoint,false,port)
+	party.open(input_name.text,endpoint,false,port,automatic)
 	since = clock
 	focus = ""
 	toast = ""
@@ -193,6 +197,7 @@ func leave() -> void:
 	_return_title()
 
 func _return_title() -> void:
+	flow.comms.finish()
 	directory.close()
 	if party: party.close()
 	party = null
@@ -209,7 +214,7 @@ func _return_title() -> void:
 	lab.campaign = null
 	lab.waiting = false
 	flow.title()
-	flow.selected = 10
+	flow.selected = 11 if automatic else 10
 
 func _exit_tree() -> void:
 	directory.close()
@@ -228,15 +233,18 @@ func _port() -> void:
 	if not lab.campaign:
 		lab.campaign = Run.new()
 		lab.campaign.cooperative = true
+		lab.campaign.mode = Run.Mode.AUTO if automatic else Run.Mode.STANDARD
 		lab.campaign.set_bans(state.bans)
 		lab.campaign.schedule = state.bosses.duplicate()
 		lab.campaign.stock_rng.randomize()
 	var run: Run = lab.campaign
-	if run.wave==state.wave: return
+	run.defense = state.pilots[me].life
+	if run.wave==state.wave:
+		if run.regroup(): flow.show_ordeal(run)
+		return
 	run.lane = state.lanes[me]
 	run.bounty = state.pilots[me].pay
 	var delivery: int = state.gifts.get(me,0)
-	run.rescues = state.pilots[me].life
 	flow.rest()
 	if delivery: run.reward(delivery,false)
 	flow.dock.queue_redraw()
@@ -249,7 +257,7 @@ func _launch() -> void:
 	flow.dock.hide()
 	run.finish_orders()
 	run.lane = state.lanes[me]
-	run.voyage = Run.Voyage.new(state.wave,run.fleet_rng,party.room.head(),null,0,0,run.lane)
+	run.voyage = Run.Voyage.new(state.wave,run.fleet_rng,party.room.head(),null,0,0,run.lane,Run.Voyage.HARD,run.mode)
 	run.leave()
 	front = Front.new()
 	local_done = false
@@ -258,6 +266,7 @@ func _launch() -> void:
 
 func _resume() -> void:
 	front.enter(lab.sector,lab.ship,state)
+	if automatic: lab.begin_auto_flight()
 	lab.feedback.clear()
 	lab.threat_layer.layer = 2
 	lab.clear_rounds()
@@ -311,6 +320,7 @@ func _finish_defeat() -> void:
 	distant.hide()
 
 func _transition() -> void:
+	flow.builds.close()
 	_clear_input()
 	_finish_defeat()
 	# A combat receipt may arrive before the pilot's final visual packet.
@@ -361,12 +371,8 @@ func _transition() -> void:
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 func _clear_input() -> void:
-	lab.fire_buffer = 0
-	lab.pulse_buffer = 0
-	lab.tap = false
-	lab.pending = Vector2.ZERO
-	lab.activate = false
-	lab.block_click = Input.is_action_pressed("fire")
+	if lab.pilot: lab.pilot.release()
+	lab.clear_flight_input()
 
 # Called at the end of a real physics tick, even when that tick ended the
 # local battle. Every main hull and every effective boss hit has one origin.
@@ -455,8 +461,15 @@ func _process(dt: float) -> void:
 	if party.closed:
 		_return_title()
 		return
-	if party.problem!="" or party.closing or not party.joined(): return
+	if party.problem!="" or party.closing or not party.joined():
+		flow.builds.close()
+		flow.approach.finish()
+		return
 	if serial!=state.seq: _transition()
+	if party.paused:
+		flow.builds.close()
+		flow.approach.finish()
+	else: flow.approach.follow(party.room)
 	if defeating:
 		if (clock-since)*1000>=Room.BREAK_MS: _finish_defeat()
 		elif distant.visible:
@@ -500,7 +513,9 @@ func execute(key: String) -> void:
 				party = null
 				serial = -1
 				_browse()
-			else: _return_title()
+			else:
+				_return_title()
+				if automatic: flow.modes.options(Run.Mode.AUTO,&"crew")
 		"copy":
 			DisplayServer.clipboard_set(party.radio.invite)
 			_note(art.tr_("已复制 IP 和端口","IP and port copied"))
@@ -511,17 +526,29 @@ func execute(key: String) -> void:
 		"switch":
 			chosen_camera = index
 		"exit": leave()
-		"confirm": confirm_leave = true
-		"cancel": confirm_leave = false
+		"confirm","cancel":
+			confirm_leave = key=="confirm"
+			cover_flight(confirm_leave)
 	queue_redraw()
+
+func hands_off() -> bool:
+	return confirm_leave or flow.builds.visible
+
+func cover_flight(covered: bool) -> void:
+	if not party or not party.joined() or not party.room.playing(me) or local_done: return
+	if not automatic: _clear_input()
+	lab.threat_layer.layer = 0 if covered else 2
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW if automatic or covered else Input.CURSOR_CROSS)
 
 func _escape() -> void:
 	if not party or party.problem!="" or not party.joined():
 		execute("back")
 	elif state.stage in ["lobby","end"]: leave()
+	elif lab.campaign and not confirm_leave and not party.paused:
+		flow.builds.open()
 	else:
 		confirm_leave = not confirm_leave
-		Input.set_default_cursor_shape(Input.CURSOR_ARROW if confirm_leave or not party.room.playing(me) else Input.CURSOR_CROSS)
+		cover_flight(confirm_leave)
 
 func handle(event: InputEvent) -> bool:
 	var key := KEY_NONE

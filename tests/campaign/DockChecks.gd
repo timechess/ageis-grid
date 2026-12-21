@@ -89,9 +89,13 @@ func check_bans() -> void:
 	example.rebuild()
 	example.award(49)
 	check(example.p.pieces[1]==0 and example.p.advanced(6) and example.p.layers[6]==3,"restricted minor counts, promotes, gains its printed layers")
-	for trial in 50:
+	# MarketChecks covers all 9,900 ban sets. Exercise one live roll and
+	# representative thin, broad and mixed shelves across the six ranks.
+	for bans: Array in [[],[2,4,5,7,8,10,11],[0,1,2,6,8,13,15],[3,4,5,7,11,12,14],[2,3,4,8,9,16,17]]:
 		var run := Run.new()
-		run.roll_bans()
+		run.stock_rng.seed = 739
+		if bans.is_empty(): run.roll_bans()
+		else: run.set_bans(bans)
 		var initial := run.bans.duplicate()
 		check(initial.size()==7 and initial[2]<6 and initial[3]>=6 and run.excluded.size()==7,"ban counts")
 		var invalid := 0
@@ -226,6 +230,10 @@ func _ready() -> void:
 	ui.queue_redraw()
 	var missing := ""
 	var chs := "全部收起未激活当前效果再次点击购买拖动货舱插件装入舰体首档效果"
+	# Baseline clearance depends only on font size, not card, locale or count.
+	for sz in range(16,26):
+		check(ui.choice_baseline(sz)-ui.FONT.get_ascent(sz)>=ui.CHOICE_BADGE_Y+ui.CHOICE_BADGE_SIZE+20,"badge gap at %d pt"%sz)
+	check(ui.choice_hit(0,1).size==ui.choice_hit(0,2).size and ui.choice_inset(1)==ui.choice_inset(2),"single and paired choices share a width")
 	for id in range(1,Run.DATA.size()):
 		var d: Dictionary = Run.DATA[id]
 		chs += d.brief+d.normal+d.elite+EffectText.rule_text(d)+EffectText.limits(d)
@@ -261,13 +269,12 @@ func _ready() -> void:
 			var body: String = d.elite if elite else d.normal
 			check(EffectText.effect_lines(body,680,23).size()<=3 and EffectText.effect_lines(body,815,22).size()<=3,"handbook and inventory %d"%id)
 			check(ui.effect_text(0,0,970,d,elite,23,true)<=200,"archive %d"%id)
-		for cols in range(1,6):
+		for cols in range(2,6):
 			var span_x := ui.choice_hit(0,cols).size.x-2*ui.choice_inset(cols)
 			for english: bool in [false,true]:
 				Lab.L.english = english
 				var sz := ui.choice_size(cols,d)
 				var baseline := ui.choice_baseline(sz)
-				check(baseline-ui.FONT.get_ascent(sz)>=ui.CHOICE_BADGE_Y+ui.CHOICE_BADGE_SIZE+20,"badge gap")
 				var end := ui.effect_text(0,baseline,span_x,d,false,sz,true)
 				check(end-sz-17+ui.FONT.get_descent(sz)<=684,"choice %d columns %d EN %s"%[id,cols,english])
 			Lab.L.english = false
@@ -281,7 +288,7 @@ func _ready() -> void:
 		var text := ui.Effects.describe(demo,t)
 		chs += text[0]+text[1]
 		check("{" not in text[0]+text[1] and not text[0].is_empty() and bool(Run.P.SECOND[t])==(not text[1].is_empty()),"effect tiers %d"%t)
-		if t==0: check("42%" in text[0] and "240%" in text[0] and "5 秒" in text[0] and "停火 3 秒" in text[1] and "2.5 点" in text[1],"heat tiers")
+		if t==0: check("111.2%" in text[0] and "308.2%" in text[0] and "75%" in text[0] and "5 点" in text[1] and "冷却" in text[1],"heat tiers")
 		if t==3: check("13.2" in text[0] and "17.16" in text[1],"etch tiers")
 		if t==16: check("4 层" in text[0],"share gift")
 	for ch in chs:

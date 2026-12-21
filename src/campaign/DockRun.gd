@@ -22,6 +22,15 @@ var p := P.new()
 var wave := 0
 var run_id := ""
 var cooperative := false
+const Mode := Voyage.Mode
+const Survival := preload("Survival.gd")
+const BossRush := preload("BossRush.gd")
+var mode: int = Mode.STANDARD:
+	set(value):
+		mode = value
+		if value==Mode.AUTO: rescues = 0
+var survival: Survival
+var rush: BossRush
 var difficulty := Voyage.HARD
 var lane := {}
 var bounty := 0
@@ -40,6 +49,58 @@ func locked_port() -> bool:
 # Shared by restarting from launch and refitting. Intentionally outside both snapshots.
 const RESCUES := 2
 var rescues := RESCUES
+const Rules := preload("res://src/coop/Routes.gd")
+var defense := Rules.RESCUE
+var last_loss := -1
+var final_reserve := 0
+var clock_origin := 0
+var timed_out := false
+var pilot_ticks := 0
+var pilot_since := 0
+
+func start_clock(tick: int, entry: int) -> void:
+	clock_origin = tick+entry
+	timed_out = false
+	final_reserve = defense if wave==15 and not endless else 0
+
+func clock_left(tick: int) -> int:
+	var duration := Rules.BOSS_MS if voyage.boss_key!="" else Rules.BATTLE_MS
+	var elapsed := maxi(0,tick-clock_origin)
+	return maxi(0,duration+final_reserve*1000-floori(elapsed*1000.0/60))
+
+func clock_step(tick: int, field: Variant) -> void:
+	# Resolve a last-frame kill before charging the defense line.
+	if field.finished and field.armor>0: return
+	var left := clock_left(tick)
+	if final_reserve: defense = Rules.strength(left,final_reserve)
+	if left==0 and not field.finished:
+		timed_out = true
+		field.armor = 0
+		field.finished = true
+		field.cues.append("loss")
+
+func uses_defense() -> bool:
+	return cooperative or mode==Mode.AUTO
+
+func reserve_text() -> String:
+	if uses_defense(): return L.t("防线强度 %d")%defense
+	return L.t("剩余救援 %d 次")%rescues
+
+func breach(field: Variant) -> void:
+	if cooperative or mode!=Mode.AUTO or last_loss>=0: return
+	var cost: int = Rules.LOSS_CAP if field.voyage.boss_key!="" else field.outstanding()
+	last_loss = mini(defense,cost)
+	defense -= last_loss
+
+func replace_hull() -> void:
+	# An endless breach forfeits the wave, including any boss reward.
+	# The sealed loadout survives. The lost ship's timers do not.
+	transition.clear()
+	progress.clear()
+	gains.clear()
+	uses.clear()
+	voyage = Voyage.new(15,fleet_rng,"",burden,voyage.endless+1,ledger.extra_bosses,{},difficulty,mode)
+
 const Voyage := preload("Voyage.gd")
 var voyage: Voyage
 var fleet_rng := RandomNumberGenerator.new()
@@ -153,6 +214,14 @@ func quality(n: int) -> int:
 func has(n: int) -> bool:
 	return owners.has(n)
 
+# The owner is the single copy chosen by rebuild. A misplaced component
+# can still supply its badges but cannot fire its socket-specific effect.
+func owns_slot(i: int) -> bool:
+	return owners.get(at(i),-1)==i and i>=0
+
+func effect_enabled(n: int) -> bool:
+	return where(n,EFFECT_SLOT[n]) if EFFECT_SLOT.has(n) else has(n)
+
 func full(part: int) -> bool:
 	return at(part*2)>0 and at(part*2+1)>0
 
@@ -166,6 +235,7 @@ func printed(i: int) -> Array:
 	return available_tags(at(i)) if at(i) else []
 
 func tags(i: int) -> Array:
+	if mode==Mode.SURVIVAL: return []
 	var all := printed(i).duplicate()
 	if all.is_empty(): return []
 	for t: int in slots[i].get("added",[]):
@@ -179,7 +249,7 @@ func belongs(i: int,t: int) -> bool:
 func partner(n: int) -> int:
 	if not has(n) or owners[n]>=8: return -1
 	var other: int = owners[n]^1
-	return other if at(other) and owners.get(at(other),-1)==other else -1
+	return other if owns_slot(other) else -1
 
 func _single_target(n: int) -> int:
 	var t: int = DATA[n].get("target",-99)
@@ -245,7 +315,7 @@ func subset(a: Array, big: bool) -> Array:
 func group(part: int, big := false) -> Array:
 	var a := []
 	for i in range(part*2,part*2+2):
-		if owners.get(at(i),-1)!=i: continue
+		if not owns_slot(i): continue
 		for t: int in tags(i):
 			if (t<6)==big and t not in a: a.append(t)
 	return a
@@ -258,7 +328,8 @@ func active_minor(a: Array) -> Array:
 
 func rebuild() -> void:
 	owners.clear()
-	p.pieces.fill(0)
+	# In survival, pieces are awarded directly and never come from badges.
+	if mode!=Mode.SURVIVAL: p.pieces.fill(0)
 	p.honor_mask = 0x3f
 	p.promoted = -1
 	var counted := {}
@@ -301,6 +372,21 @@ func trigger_limit(n: int) -> int:
 	if DATA[n].has("elite_cap") and quality(n)==2: return DATA[n].elite_cap
 	return DATA[n].cap+bonus_triggers(n)
 
+# Relays change their partner's limit. Obtaining a module has no ceiling.
+func counts_growth(n: int) -> bool:
+	return not endless and not fitting and effect_enabled(n) and DATA[n].has("target")
+
+func trigger_status(n: int) -> String:
+	if DATA[n].get("when","")=="obtain":
+		return L.t("已触发 %d 次     合计 %d 层")%[uses.get(n,0),gains.get(n,0)]
+	return L.t("已触发 %d / %d 次     合计 %d 层")%[uses.get(n,0),trigger_limit(n),gains.get(n,0)]
+
+func triggers_left(n: int) -> int:
+	return maxi(0,trigger_limit(n)-int(uses.get(n,0)))
+
+func flight_growth(n: int) -> bool:
+	return counts_growth(n) and not DATA[n].has("when") and triggers_left(n)>0
+
 func _grant(n: int, targets: Array, value: int) -> void:
 	var gift := p.gift_layers() if p.active(P.SHARE) else 0
 	for t: int in targets:
@@ -314,7 +400,7 @@ func _grant(n: int, targets: Array, value: int) -> void:
 
 func award(n: int, times := 1) -> void:
 	if endless or fitting or not has(n) or times<=0 or not DATA[n].has("target"): return
-	var count := mini(times,trigger_limit(n)-int(uses.get(n,0)))
+	var count := mini(times,triggers_left(n))
 	if count<=0: return
 	var targets := stack_targets(n)
 	if targets.is_empty(): return
@@ -389,6 +475,9 @@ func settle() -> void:
 	yard_layers = int(gains.get(118,0))-previous
 	# Dividends earned during settlement belong to the next port.
 	p.funds -= balance
+	cache_launch(start_layers)
+
+func cache_launch(start_layers: PackedInt32Array) -> void:
 	before = {"shared":shared.duplicate(),"start_layers":start_layers,"p":p.snapshot(),"uses":uses.duplicate(),"gains":gains.duplicate(),"funds":p.funds,"pay":p.pay_this_wave}
 
 func reset_battle() -> void:
@@ -602,7 +691,7 @@ func base_pay() -> int:
 	return mini(10,3+wave)
 
 func eligible_economy(n: int) -> bool:
-	return has(n) and (n in [28,42] or int(uses.get(n,0))<trigger_limit(n))
+	return has(n) and (n in [28,42] or triggers_left(n)>0)
 
 func cash(n: int, amount: int) -> void:
 	uses[n] = int(uses.get(n,0))+1
@@ -629,7 +718,7 @@ func enter() -> void:
 	if schedule.is_empty(): schedule = Voyage.draw_bosses(fleet_rng)
 	var head := str(schedule[Voyage.BOSS.find(wave)]) if wave in Voyage.BOSS else ""
 	if cooperative: difficulty = Voyage.HARD
-	voyage = Voyage.new(wave,fleet_rng,head,burden,0,0,lane,difficulty)
+	voyage = Voyage.new(wave,fleet_rng,head,burden,0,0,lane,difficulty,mode)
 	uses.clear()
 	shared.clear()
 	progress.clear()
@@ -936,16 +1025,32 @@ func back_from_trade() -> bool:
 	pending.pop_front()
 	return true
 
+# A multi-pick discovery can take the last copy after the next one was drawn.
+# Keep valid offers in order. Draw only if the remaining picks cannot be paid.
+func refresh_discovery() -> void:
+	while not pending.is_empty() and pending[0].type==0:
+		var task: Dictionary = pending.front()
+		task.choices = task.choices.filter(func(n: int) -> bool: return pool.get(n,0)>0)
+		if task.choices.size()<task.left:
+			var count: int = 3 if task.choices.is_empty() else task.left-task.choices.size()
+			task.choices.append_array(sample_cards(count,mini(6,tier+1),[],task.choices))
+		if not task.choices.is_empty():
+			task.left = mini(task.left,task.choices.size())
+			return
+		pending.pop_front()
+
 func choose(j: int) -> void:
 	if pending.is_empty() or j<0 or j>=pending[0].choices.size(): return
 	var task: Dictionary = pending.front()
 	var n: int = task.choices[j]
+	if task.type==0 and pool.get(n,0)<=0:
+		refresh_discovery()
+		return
 	task.choices.remove_at(j)
 	task.left -= 1
 	if not task.left or task.choices.is_empty(): pending.pop_front()
 	match int(task.type):
 		0:
-			if pool[n]<=0: return
 			reward(n)
 		4:
 			var index: int = task.get("slot",-1)
@@ -966,6 +1071,7 @@ func choose(j: int) -> void:
 			pool[n] -= 1
 			slots[k] = {}
 			acquire(n,0,k)
+	refresh_discovery()
 
 func replace_offer(j: int, n: int) -> void:
 	if n in blocked or pool[n]<=0: return
@@ -1040,13 +1146,24 @@ func leave() -> void:
 	settle()
 
 func redeem() -> bool:
-	if locked_port(): return false
+	if uses_defense() or locked_port(): return false
 	if rescues<=0 or before.is_empty(): return false
 	rescues -= 1
 	return true
 
 func refit() -> bool:
 	if berth.is_empty() or not redeem(): return false
+	_restore_berth()
+	note = "返港调整    本波资金、货架与敌舰编队不变，已撤回战斗收益"
+	return true
+
+func regroup() -> bool:
+	if mode!=Mode.AUTO or defense<=0 or wave!=15 or endless or berth.is_empty(): return false
+	_restore_berth()
+	note = ""
+	return true
+
+func _restore_berth() -> void:
 	p = berth.p
 	p.funds = berth.funds
 	p.free = berth.free
@@ -1061,8 +1178,6 @@ func refit() -> bool:
 	berth.clear()
 	before.clear()
 	rebuild()
-	note = "返港调整    本波资金、货架与敌舰编队不变，已撤回战斗收益"
-	return true
 
 # Called exactly once from the fifteenth victory screen. Refit is a holding
 # state with no arrival, funding, draft, extra wave awards or vendor actions.
@@ -1094,7 +1209,7 @@ const TRIGGERS := ["actions","owed","due","receipts",
 func capture_resources(ship: Variant, duel: Variant) -> void:
 	transition = {"armor":duel.armor,"shield":duel.shield,"fuel":ship.fuel,
 		"energy":ship.energy/ship.pacts.heat,"locked":ship.locked,"quiet":ship.quiet,
-		"heat_elapsed":ship.heat_elapsed,"heat_idle":ship.heat_idle,"charge":duel.charge,
+		"charge":duel.charge,
 		"base_ticks":duel.base_ticks,"bridge_ticks":duel.bridge_ticks,
 		"pulse":duel.pulse,"duration":duel.pulse_duration,"borrowed":duel.borrowed_ticks,
 		"sustaining":duel.sustaining_time,"safe":duel.safe_ticks,"draw":duel.draw_ticks,
@@ -1109,7 +1224,7 @@ func capture_resources(ship: Variant, duel: Variant) -> void:
 			transition.heat = Fields.capture(duel.mods.heat,duel.mods.heat.SAVE)
 			transition.hull = Fields.capture(duel.mods.hull,duel.mods.hull.SAVE)
 			transition.flight = Fields.capture(duel.mods.flight,TRIGGERS)
-	elif duel.mods:
+	elif duel.mods and not rush:
 		transition.effects = duel.mods.carry_over()
 
 func seal() -> bool:
@@ -1122,10 +1237,10 @@ func seal() -> bool:
 	progress.clear()
 	gains.clear()
 	uses.clear()
-	voyage = Voyage.new(15,fleet_rng,"",burden,1,0,{},difficulty)
+	voyage = Voyage.new(15,fleet_rng,"",burden,1,0,{},difficulty,mode)
 	return true
 
 func next_challenge(index: int) -> bool:
 	if not endless or transition.is_empty() or not burden.accept_endless(self,index): return false
-	voyage = Voyage.new(15,fleet_rng,"",burden,voyage.endless+1,ledger.extra_bosses,{},difficulty)
+	voyage = Voyage.new(15,fleet_rng,"",burden,voyage.endless+1,ledger.extra_bosses,{},difficulty,mode)
 	return true

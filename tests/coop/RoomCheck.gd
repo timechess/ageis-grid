@@ -33,6 +33,7 @@ func battle(w: int) -> void:
 	if room.s.wave!=w:
 		room.s.wave = w-1
 		room._port()
+	if room.approach_left(): room.step(room.due-R.PORT_MS)
 	for id: int in room.active(): send(id,"ready",[true])
 	check(room.s.stage in ["battle","boss"],"launch")
 
@@ -52,7 +53,10 @@ func voyage() -> void:
 	start()
 	var rounds := 0
 	for w in range(1,16):
-		check(room.s.wave==w and room.remaining()==90000,"port %d"%w)
+		if w==15:
+			check(room.approach_left()==R.APPROACH_MS and not room.apply(1,room.s.seq,999,"ready",[true]),"reveal before final port")
+			room.step(room.now+R.APPROACH_MS)
+		check(room.s.wave==w and room.remaining()==R.PORT_MS,"port %d"%w)
 		if w==1: timeout()
 		else: battle(w)
 		if w not in R.WAVE:
@@ -85,6 +89,50 @@ func voyage() -> void:
 			check(room.current_pick()==0,"auto pick")
 			timeout()
 	check(rounds==5 and room.s.stage=="end" and room.s.win,"15 waves, five drafts, no endless")
+
+func relay_attacks() -> void:
+	const Front := preload("res://src/coop/Front.gd")
+	var front := Front.new()
+	var d := Front.Sector.new()
+	var ship := Front.Model.new()
+	var p := Run.P.new()
+	d.equip(p)
+	ship.equip(p)
+	ship.pos = Vector2(-388,130)
+	d.arena_size = Vector2(1920,1080)
+	d.setup(Run.Voyage.new(9,RandomNumberGenerator.new()))
+	var state := {"seq":1,"field":[110],"ships":{110:{"k":"v","prize":0}},"wounds":{}}
+	var windups := {"v":74,"p":74,"s":74,"c":74,"r":74,"E":104,"N":117,"L":110,"V":48}
+	var zones := {"v":1,"p":2,"s":3,"c":2,"r":1,"E":4}
+	for k: String in windups:
+		var lead: int = windups[k]
+		state.ships[110].k = k
+		for cd: int in [lead+1,lead,10]:
+			state.wounds[110] = [32,0,0,330,-60,cd,120]
+			front.enter(d,ship,state)
+			var u := d.units[0]
+			var label := k+" handoff at "+str(cd)
+			check(u.hp==32 and u.age==120 and u.cd==lead+1,label+" retains wounds and can rebuild the windup")
+			d.begin(ship,1,false)
+			if k in zones: check(d.zones.size()==zones[k],label+" shows the warning to the new pilot")
+			if k=="N": check(d.live("mote").size()==3,label+" loads its empty chambers")
+			if k=="L": check(u.link!=null and u.link.k=="orb",label+" can still be interrupted")
+			if k=="V": check(u.face.is_equal_approx(u.p.direction_to(ship.pos)),label+" aims at the new pilot")
+			if k!="v": continue
+			for step in lead:
+				d.protected_ticks = 90
+				d.resolve(ship,ship.pos)
+				d.begin(ship,step+2,false)
+			check(d.active.size()==9 and d.active.all(func(b: Variant) -> bool: return not b.velocity.is_zero_approx()),label+" launches moving rounds")
+	# At zero the salvo was already fired. A new pilot must not trigger it again.
+	state.ships[110].k = "v"
+	for cd: int in [0,-1,-47]:
+		state.wounds[110] = [32,0,0,330,-60,cd,120]
+		front.enter(d,ship,state)
+		for step in 48:
+			d.begin(ship,step+1,false)
+			d.resolve(ship,ship.pos)
+		check(d.active.is_empty() and d.zones.is_empty() and d.units[0].cd>74,"handoff during recovery does not replay a salvo")
 
 func relay() -> void:
 	start()
@@ -142,6 +190,27 @@ func bounty() -> void:
 	check(room.s.pilots[1].life==20,"boss cost")
 	timeout()
 	check(room.s.stage=="dock" and room.s.wave==5 and room.s.gifts.is_empty(),"skip")
+	start()
+	room.s.auto = true
+	room.s.pilots[2].life = 10
+	battle(15)
+	var escort: Array = room.s.lanes[1].groups
+	var twin := preload("res://src/coop/Party.gd").new()
+	twin.self_id = 2
+	twin.automatic = true
+	twin.room.restore(room.s.duplicate(true),0,0)
+	var packet := twin.Wire.pack(["state",room.s,room.remaining(),0,0])
+	twin._state(1,twin.Wire.unpack(packet))
+	check(twin.room.reserve()==40 and twin.room.remaining()==Room.START_MS+R.BOSS_MS+40000,"combined reserve survives transport")
+	room.step(room.due-37001)
+	hit(1,[],true)
+	hit(2,[],true)
+	check(room.s.report.strength==38 and room.s.pilots[1].life==18,"two full overtime seconds, then ship losses")
+	timeout()
+	check(room.s.stage=="dock" and room.s.wave==15 and room.active()==[1] and room.s.lanes[1].groups==escort and not room.approach_left(),"same fleet, no duplicate reveal")
+	timeout()
+	timeout()
+	check(room.s.stage=="end" and not room.s.win and room.active().is_empty() and twin.Wire.plain(room.s),"timeout reaches both seats without a retry")
 
 func four() -> void:
 	start(4)
@@ -299,7 +368,8 @@ func abandoned() -> void:
 
 func rewards() -> void:
 	var rng := RandomNumberGenerator.new()
-	for seed_value in 64:
+	# Every restricted faction, ship class and bounty size in each position.
+	for seed_value: int in [0,9,10,12,52,59]:
 		rng.seed = seed_value
 		var bans := R.restrictions(rng)
 		check(bans.size()==7,"restricted factions")
@@ -439,6 +509,7 @@ func boss_batches() -> void:
 func _initialize() -> void:
 	boss_batches()
 	voyage()
+	relay_attacks()
 	relay()
 	bounty()
 	four()

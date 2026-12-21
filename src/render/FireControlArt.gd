@@ -25,7 +25,7 @@ static func plate(c: Node2D,a: Vector2,b: Vector2,w: float,ink: Color,elite := f
 	if elite: c.draw_line(a,h-n*0.58,Color(GOLD,ink.a),2.0,true)
 
 static func cross(c: Node2D,g: Gun) -> void:
-	if not g.r.where(12,0): return
+	if not g.r.effect_enabled(12): return
 	var p: Vector2 = g.lab.hull.position
 	var v := g.ship.gun
 	if g.now<g.mirror_end:

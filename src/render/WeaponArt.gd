@@ -43,6 +43,15 @@ func bolt(p: Vector2,v: Vector2,tone: Color,factor: float) -> void:
 
 func casing(p: Vector2,v: Vector2,info: Dictionary) -> void:
 	var n := v.orthogonal()
+	if info.get("hot",false):
+		# A paired copper wake belongs to the shot, even if the ship has
+		# since entered cooldown. Its silhouette stays behind the nose.
+		var gold := Color("ffda85")
+		var tail := Color("ff642c",0)
+		for sign_: int in [-1,1]:
+			var flank := n*sign_
+			var fin := p-v*12+flank*6
+			tri(fin+v*9,fin+flank*5-v*5,fin-v*58+flank*4,gold,Color("ff8b43"),tail)
 	if info.has("rail"): edge(p-v*40,p+v*17,WHITE,3.8)
 	for side: int in [-1,1]:
 		var w := n*side

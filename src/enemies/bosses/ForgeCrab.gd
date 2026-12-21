@@ -78,6 +78,10 @@ func observe(_d: Variant, _ship: Model) -> void:
 	exhaust = move_toward(exhaust,0.0,0.018)
 	grip = move_toward(grip,0.0,0.033)
 
+func position_at(cast_tick: int) -> Vector2:
+	if action=="charge": return origin.lerp(heart,smoothstep(0,32,cast_tick-windup))
+	return Vector2.INF
+
 func execute(d: Variant, _ship: Model) -> void:
 	var f := skill_tick
 	turn_to(aim if f<=windup else axis(core.p,focus),0.049)
@@ -116,7 +120,7 @@ func execute(d: Variant, _ship: Model) -> void:
 			if f>=windup and f<=windup+32:
 				grip = 1
 				exhaust = 1
-				core.p = origin.lerp(heart,smoothstep(0,32,f-windup))
+				core.p = position_at(f)
 				if f%7==0:
 					for side: int in [-1,1]:
 						d.round_at(core.p,aim.orthogonal()*side,307,d.Path.BLOOM,0.41*side)

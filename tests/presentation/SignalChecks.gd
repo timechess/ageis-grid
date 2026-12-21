@@ -31,6 +31,27 @@ func consume() -> void:
 		energy += frame.length_squared()
 		frames += 1
 
+func stunned_strings() -> void:
+	var recorder := Moves.new()
+	for interruption: int in [57,201]:
+		recorder.setup("R",1,true)
+		var echo := interruption==201
+		var strikes := []
+		var notes := []
+		for i in (370 if echo else 240):
+			recorder.step()
+			var d := recorder.d
+			if recorder.tick==interruption: d.blackout(recorder.ship.pos,90)
+			for z in d.zones:
+				if z.tag!=("crown" if echo else "string") or z.age!=z.windup: continue
+				strikes.append(recorder.tick)
+			for cue in d.cues:
+				if cue.begins_with("echo_pluck_" if echo else "pluck_"): notes.append(recorder.tick)
+			if not echo and recorder.tick==86: check(d.active.is_empty(),"stun still holds back the fan")
+			if not echo and recorder.tick==176: check(not d.active.is_empty(),"fan fires after recovery")
+		check(strikes==([215,236,257,278] if echo else [86,112,138]),"deployed strings keep running during blackout")
+		check(notes==strikes,"strings sound once at contact, never on delayed recovery "+str(interruption))
+
 func skill_sounds() -> void:
 	var recorder := Moves.new()
 	var traces := recorder.all()
@@ -123,6 +144,8 @@ func skill_sounds() -> void:
 func _ready() -> void:
 	add_child(sound)
 	skill_sounds()
+	stunned_strings()
+	check(Audio.SIGNALS.has("vent") and sound.cues.has("vent"),"blackout vent is available to notify")
 	check(sound.voices.size()==21 and sound.motors.size()==3 and sound.alerts.size()==12,"voice reservations")
 	var resources := {}
 	for id: String in sound.cues:
@@ -156,6 +179,10 @@ func _ready() -> void:
 
 func priorities() -> void:
 	sound.music_enabled = false
+	sound.cue("hot")
+	sound.notify("vent",0.81)
+	check(sound.voices[12].stream==sound.cues.hot and sound.voices[19].stream==sound.cues.vent
+		and is_equal_approx(sound.voices[19].pitch_scale,0.81),"blackout has its own pitch without cutting off heat")
 	var base := Audio.ALERTS.size()
 	sound.source_pos = Vector2(380,255)
 	sound.cue("pluck_e3")

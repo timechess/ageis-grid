@@ -5,7 +5,7 @@ extends RefCounted
 const Model := preload("res://src/flight/FlightModel.gd")
 const HISTORY := 12
 const STRIDE := 13
-const CASING := ["rail","pressure","glass","ember","moon","guide"]
+const CASING := ["rail","pressure","glass","ember","moon","guide","hot"]
 var controls := PackedByteArray()
 var flying := []
 var expired := []
@@ -68,7 +68,7 @@ func steer(i: int,tick: int,pos: Vector2) -> void:
 static func mask(info: Dictionary) -> int:
 	var flags := 0
 	for i in CASING.size():
-		if info.has(CASING[i]): flags |= 1<<i
+		if info.get(CASING[i],false): flags |= 1<<i
 	return flags
 
 func retire(i: int, tick: int, info: Dictionary) -> void:

@@ -155,5 +155,4 @@ func destroyed(d: Variant, u: Unit) -> void:
 	if u.k not in ["shade","pearl"]: return
 	counter += 1
 	var recoil := 0.065 if u.k=="shade" else 0.032
-	receive(d,core,d.adjusted(core,ceili(part_basis*recoil)))
-	sever_part(d,u,axis(u.p,core.p),106 if counter>=2 else 0)
+	sever_feedback(d,u,axis(u.p,core.p),recoil,106 if counter>=2 else 0)

@@ -279,10 +279,10 @@ func docking() -> void:
 	r.award(1,9)
 	check(r.p.layers[P.HEAT]==4 and r.gains[1]==4,"no partner multiplier")
 	r = build({0:1,1:85,2:5,3:105,4:86,5:18,6:19,7:92})
-	var stats := [r.p.armor,r.p.shield,r.p.trail,r.p.shot(false,false),r.p.duration]
+	var stats := [r.p.armor,r.p.shield,r.p.trail,r.p.shot(false),r.p.duration]
 	for a in 8:
 		r.exchange(a,a^2)
-		check(stats==[r.p.armor,r.p.shield,r.p.trail,r.p.shot(false,false),r.p.duration],"neutral positions "+str(a))
+		check(stats==[r.p.armor,r.p.shield,r.p.trail,r.p.shot(false),r.p.duration],"neutral positions "+str(a))
 	for elite: bool in [false,true]:
 		var q := 2 if elite else 1
 		r = build({6:70,7:85,8:7,9:55},elite)

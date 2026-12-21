@@ -161,7 +161,7 @@ func advance(ship: Model, duel: Duel, tick: int) -> void:
 		c.center = ship.pos-ship.heading*30+ship.exhaust_dir*12
 		c.previous = c.center
 		c.velocity = ship.exhaust_dir*clampf(360+ship.vel.length()*0.22,420,740)
-		if flame: c.velocity = ship.exhaust_dir*980.0
+		if flame: c.velocity = ship.exhaust_dir*Rules.JET_SPEED
 		c.phase = tick*0.37
 		c.segment = segments.back()
 		c.radius *= c.segment.width
@@ -267,6 +267,6 @@ func damage(d: Duel) -> void:
 	var normal := d.sentry.direction_to(c.center)
 	d.queue_strike(0.0,d.sentry+normal*Duel.BODY,normal,true,d.pacts.trail*stacked(found),Duel.Source.TRAIL)
 	if d.ignition(d.scorch,d.sentry,normal):
-		d.queue_strike(0.0,d.sentry,normal,true,d.pacts.trail*Rules.NOVA,Duel.Source.TRAIL)
+		d.queue_strike(0.0,d.sentry,normal,true,d.pacts.trail*Rules.NOVA,Duel.Source.TRAIL,true)
 	for cloud in found: on_damage(cloud)
 	cooldown = Rules.HIT_INTERVAL

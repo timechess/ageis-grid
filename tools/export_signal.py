@@ -52,7 +52,7 @@ def build(editor, output, work):
             shutil.copyfile(ROOT / "docs/licenses" / name, folder / name)
         shutil.copyfile(ROOT / "LICENSE", folder / "LICENSE.txt")
         (folder / "Readme.txt").write_text(
-            "星轨协议 0.9.1  ·  私有信令工具  /  Private signaling\n\n"
+            "星轨协议 0.9.2  ·  私有信令工具  /  Private signaling\n\n"
             f"  ./{binary} --headless -- 9076\n\n"
             "只在服务机运行。局域网开房和普通玩家都不需要安装此工具。\n"
             "仅监听 127.0.0.1。跨网请将自己的 WSS 地址反向代理到此端口，支持 WebSocket 升级。\n"

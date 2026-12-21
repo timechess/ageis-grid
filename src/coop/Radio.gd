@@ -12,6 +12,7 @@ const RETRY_MS := 5000
 const MAX_EVENT := 49152
 const MAX_VIEW := 24576
 var service: Beacon
+var protocol := Routes.PROTOCOL
 var socket: WebSocketPeer
 var links := {}
 var names := {}
@@ -112,9 +113,9 @@ static func lan_url(endpoint: String) -> String:
 
 func _listen(requested: int,migrating := false) -> bool:
 	service = Beacon.new()
-	if service.listen(requested,Routes.PROTOCOL,Routes.CAPACITY,token,"0.0.0.0")!=OK:
+	if service.listen(requested,protocol,Routes.CAPACITY,token,"0.0.0.0")!=OK:
 		# The outgoing captain may still hold this port on a shared PC.
-		if not migrating or service.listen(AUTO_PORT,Routes.PROTOCOL,Routes.CAPACITY,token,"0.0.0.0")!=OK:
+		if not migrating or service.listen(AUTO_PORT,protocol,Routes.CAPACITY,token,"0.0.0.0")!=OK:
 			error = "listen"
 			return false
 	port = service.server.get_local_port()
@@ -348,7 +349,7 @@ func poll(now: int) -> void:
 		if socket.get_ready_state()==WebSocketPeer.STATE_OPEN:
 			if not announced:
 				announced = true
-				_signal(["hello",Routes.PROTOCOL,token,creating and id==0,label,nonce])
+			_signal(["hello",protocol,token,creating and id==0,label,nonce])
 			for i in mini(64,socket.get_available_packet_count()):
 				var msg: Variant = JSON.parse_string(socket.get_packet().get_string_from_utf8())
 				if msg is Array: _read(msg,now)

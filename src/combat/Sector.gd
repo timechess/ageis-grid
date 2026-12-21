@@ -15,6 +15,14 @@ var fleet_rng := RandomNumberGenerator.new()
 var reinforcement := 0
 const REINFORCE_TICKS := 510
 const ADD_CAP := 5
+const MINE_ARM := 72
+const MINE_DRAG := 0.969
+const MINE_RADIUS := 30.0
+const WELL_RANGE := 310.0
+const WELL_PULL := 15.0
+const BEAM_LOCK := 110
+const BEAM_REACH := 4200.0
+const BEAM_RADIUS := 8.0
 var incoming := ""
 var incoming_at: Array[Vector2] = []
 var batch_id := 0
@@ -199,7 +207,7 @@ func _next() -> void:
 # Each endless wave is a fresh composition in the same running duel. Never
 # reset player resources, timers, cooldowns or the accumulated combat record.
 func next_endless() -> void:
-	var next := Voyage.new(15,fleet_rng,"",null,voyage.endless+1,ledger.extra_bosses,{},voyage.difficulty)
+	var next := Voyage.new(15,fleet_rng,"",null,voyage.endless+1,ledger.extra_bosses,{},voyage.difficulty,voyage.mode)
 	next.bonus_hull = voyage.bonus_hull
 	next.bonus_damage = voyage.bonus_damage
 	next.received = voyage.received
@@ -209,6 +217,13 @@ func next_endless() -> void:
 	voyage = next
 	if mods: mods.r.voyage = voyage
 	_install_wave()
+
+# Wave groups contain the actual ship roster, not detachable parts or
+# summoned hazards. Include squads that have not yet entered the field.
+func outstanding() -> int:
+	var n := escorts()
+	for j in range(wave+1,waves.size()): n += waves[j].length()
+	return n
 
 func escorts() -> int:
 	var count := 0
@@ -284,6 +299,10 @@ func blackout(origin: Vector2, ticks: int) -> void:
 			mods.glow(u.p,u.p,"9befe5",u.radius, ticks,127)
 			mods.rays.back().target = u
 
+func entrance_step() -> void:
+	intro -= 1
+	if boss and intro==54: style.effect.emit("arrival_"+boss.core.k,boss.core.p,Vector2.LEFT)
+
 func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _half := Vector2.ZERO) -> void:
 	_timers(ship,activate)
 	time = tick
@@ -292,8 +311,7 @@ func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _hal
 	for f in explosions: f.life -= 1
 	explosions = explosions.filter(func(f: Dictionary) -> bool: return f.life>0)
 	if intro>0:
-		intro -= 1
-		if boss and intro==54: style.effect.emit("arrival_"+boss.core.k,boss.core.p,Vector2.LEFT)
+		entrance_step()
 		return
 	battle += 1
 	if audit: audit.step(boss)
@@ -323,11 +341,12 @@ func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _hal
 		u.exposed = maxi(0,u.exposed-1)
 		u.disruption = maxi(0,u.disruption-1)
 		u.recoil *= 0.78
+		var boss_unit := boss!=null and (u==boss.core or u.owner==boss.core)
 		if u.stunned_until>=time:
-			if not boss or not boss.transition: continue
+			if not boss_unit or not boss.transition: continue
 			u.stunned_until = -1
 		u.age += 1
-		if boss and (u==boss.core or u.owner==boss.core):
+		if boss_unit:
 			salvo_motif = Stats.BOSSES.find(boss.core.k)+1
 			if u==boss.core: boss.step(self,ship)
 			else: boss.part(self,u,ship)
@@ -341,9 +360,16 @@ func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _hal
 			if not u.owner or u.owner.hp<=0 or u.age>=157: u.hp = 0
 		else: hazard(u,ship)
 	if boss: shot = boss.core.attack
+	advance_zones()
+
+func advance_zones() -> void:
 	# Lock age before collision so the renderer sees the same width, pose
 	# and activation tick as the ship. A newly cast skill starts at tick 1.
-	for z in zones: z.age += 1
+	for z in zones:
+		z.age += 1
+		# A deployed string keeps its beat even while its caster is stunned.
+		if z.age==z.windup and not z.rail_cue.is_empty() and not z.expired():
+			cue_at(z.rail_cue,(z.a+z.b)*0.5)
 
 func move(u: Unit, goal: Vector2, speed: float) -> void:
 	var edge := (half_size-Vector2.ONE*(u.radius+35)).max(Vector2.ONE*50)
@@ -387,7 +413,7 @@ func pilot(u: Unit, ship: Model) -> void:
 	u.cd -= 1
 	if k=="B":
 		u.face = u.face.rotated(clampf(u.face.angle_to(dir),-0.013,0.013)) if u.cd>=LOCK else u.face
-	elif u.cd>=LOCK and not (k=="L" and u.cd<110) and not (k=="V" and (u.cd<=48 or u.ray>0)): u.face = dir
+	elif u.cd>=LOCK and not (k=="L" and u.cd<BEAM_LOCK) and not (k=="V" and (u.cd<=48 or u.ray>0)): u.face = dir
 	if k=="H":
 		if u.disruption>0:
 			u.link = null
@@ -513,7 +539,7 @@ func pilot(u: Unit, ship: Model) -> void:
 				style.effect.emit("warp",u.p,-u.face)
 			elif u.jump==0: disrupt(u,111)
 	elif u.cd>54: move(u,u.home+Vector2(cos(t),sin(t))*145,130)
-	if k=="L" and u.cd==110:
+	if k=="L" and u.cd==BEAM_LOCK:
 		var orb := attachment("orb",u.p+u.face*82,u,false)
 		orb.v = u.face*164
 		u.link = orb
@@ -532,7 +558,9 @@ func pilot(u: Unit, ship: Model) -> void:
 		u.cd = cycle(k)
 
 func disrupt(u: Unit, ticks: int) -> void:
-	if mods and not secondary_break and u.disruption<=0: mods.flight.break_skill()
+	if mods and u.disruption<=0:
+		mods.growth.decode(u)
+		if not secondary_break: mods.flight.break_skill()
 	if voyage and u.disruption<=0:
 		shield = minf(pacts.shield,shield+8)
 	u.load = 0
@@ -562,25 +590,29 @@ func weave(u: Unit, ship: Model, dir: Vector2) -> void:
 
 # Only update the next velocity. Duel still sweeps the actual segment against
 # both shield and trail, including the frame in which a projectile accelerates.
+# Pure trajectory step for live shots and short-range flight forecasts.
+static func steered(b: Threat,age: int,speed: Vector2) -> Vector2:
+	match b.pattern:
+		Path.ARC,Path.SPIRAL:
+			if age<75: return speed.rotated(b.curve)
+		Path.RETURN:
+			if age>22 and age<91: return speed.rotated(b.curve)
+		Path.HOUR:
+			if age==48: return Vector2.ZERO
+			if age==94: return -b.departure*1.12
+		Path.WEAVE:
+			return speed.rotated(b.curve*cos(age*0.114))
+		Path.IGNITE:
+			if age>=42 and age<66: return speed.normalized()*(205+(age-41)*38)
+		Path.BLOOM:
+			if age==40: return speed.rotated(b.curve)*1.65
+	return speed
+
 func steer_rounds() -> void:
 	for b in active:
 		if b.pattern==Path.STRAIGHT: continue
 		b.age += 1
-		match b.pattern:
-			Path.ARC,Path.SPIRAL:
-				if b.age<75: b.velocity = b.velocity.rotated(b.curve)
-			Path.RETURN:
-				if b.age>22 and b.age<91: b.velocity = b.velocity.rotated(b.curve)
-			Path.HOUR:
-				if b.age==48: b.velocity = Vector2.ZERO
-				elif b.age==94: b.velocity = -b.departure*1.12
-			Path.WEAVE:
-				b.velocity = b.velocity.rotated(b.curve*cos(b.age*0.114))
-			Path.IGNITE:
-				if b.age>=42 and b.age<66: b.velocity = b.velocity.normalized()*(205+(b.age-41)*38)
-			Path.BLOOM:
-				if b.age==40:
-					b.velocity = b.velocity.rotated(b.curve)*1.65
+		b.velocity = steered(b,b.age,b.velocity)
 
 func round_at(p: Vector2, dir: Vector2, speed: float, path: int, turn:=0.0) -> void:
 	if not inside_arena(p,0): return
@@ -659,8 +691,8 @@ func fire(u: Unit, ship: Model) -> void:
 				u.flank *= -1
 		"T": spawn(Kind.DIRECT,pos,u.face*415,35,shot*0.22,450,true)
 		"L":
-			var b := spawn(Kind.FIELD,u.p,Vector2.ZERO,8,shot,75,true)
-			b.end = u.p+u.face*4200
+			var b := spawn(Kind.FIELD,u.p,Vector2.ZERO,BEAM_RADIUS,shot,75,true)
+			b.end = u.p+u.face*BEAM_REACH
 			if u.link and u.link.hp>0:
 				for i in 4:
 					for j: int in [-1,0,1]: bullet(u.link.p,u.face.rotated(i*PI/2+j*0.16),685)
@@ -676,7 +708,7 @@ func zone(key: String, caster: Unit, shape: int, a: Vector2, b: Vector2, width: 
 	zones.append(z)
 	return z
 
-func resolve_zones(ship: Model) -> void:
+func resolve_zones(ship: Model, start := ship.pos) -> void:
 	for i in range(zones.size()-1,-1,-1):
 		var z := zones[i]
 		if z.expired():
@@ -689,7 +721,7 @@ func resolve_zones(ship: Model) -> void:
 			z.spent = true
 			hurt(attack(z.owner)*z.hurt_scale,Kind.FIELD,z.closest(ship.pos)-ship.pos)
 			if bare and taken>prior: audit.field(boss!=null and z==boss.phase_field,edge)
-	if boss and boss.core.hp>0 and boss.core.stunned_until<time: boss.collide(self,ship)
+	if boss and boss.core.hp>0 and boss.core.stunned_until<time: boss.collide(self,ship,start)
 
 func hazard(u: Unit, ship: Model) -> void:
 	if Tactics.deploy(u): return
@@ -700,14 +732,14 @@ func hazard(u: Unit, ship: Model) -> void:
 	if u.k=="orb":
 		if u.age>115: u.hp = 0
 		return
-	u.v *= 0.969
+	u.v *= MINE_DRAG
 	if u.age>540:
 		u.hp = 0
 		return
-	if u.age<72: return
+	if u.age<MINE_ARM: return
 	var delta := u.p-ship.pos
-	if u.k=="well" and delta.length()<310: ship.vel += delta.normalized()*15
-	if delta.length()<HIT_RADIUS+30:
+	if u.k=="well" and delta.length()<WELL_RANGE: ship.vel += delta.normalized()*WELL_PULL
+	if delta.length()<HIT_RADIUS+MINE_RADIUS:
 		hurt(attack(u)*1.2,Kind.RUSH,delta)
 		kill(u,true)
 
@@ -810,7 +842,7 @@ func _destroy(u: Unit,derived: bool) -> void:
 		# Snapshot the living joints before endless withdrawal clears them.
 		style.effect.emit("collapse",u.p,u.face)
 		if voyage and voyage.endless:
-			ledger.award(voyage)
+			if voyage.mode!=Voyage.Mode.SURVIVAL: ledger.award(voyage)
 			# Escorts withdraw. No kills, damage credit or death triggers.
 			for escort in units:
 				if escort!=u:
@@ -858,14 +890,23 @@ func apply_damage(u: Unit, amount: int, derived := false, source := -1) -> void:
 		dealt[source] += actual
 		if audit and source==Source.TRAIL and boss and u==boss.core: audit.trail_contact(actual,derived)
 
-func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := 10.0, kind := Source.MAIN, derived := false, extra := 0.0, imprint := false) -> bool:
+func shield_side(u: Unit, point: Vector2, muzzle: Vector2) -> Vector2:
+	# A straight shot may be inside a stationary cruiser when entry ends.
+	# Recover the first crossing for the shield only, keeping the actual hit.
+	if battle==0 and u.age==0 and u.prev==u.p and muzzle.is_finite():
+		var at := contact(muzzle-u.p,point-muzzle,u.radius+3)
+		if at>0 and at<=1: point = muzzle.lerp(point,at)
+	return u.p.direction_to(point)
+
+func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := 10.0, kind := Source.MAIN,
+		derived := false, extra := 0.0, imprint := false, muzzle := Vector2.INF) -> bool:
 	if u.hp<=0 or not u.vulnerable: return false
 	var side := u.p.direction_to(point)
 	var factor := 1.0
 	if u.guard>0: factor = 0.0
 	elif boss and (u==boss.core or u.owner==boss.core):
 		factor = boss.resistance(u,kind,side,derived)
-	if factor>0 and u.k=="B" and u.exposed==0 and side.dot(u.face)>0.28:
+	if factor>0 and u.k=="B" and u.exposed==0 and shield_side(u,point,muzzle).dot(u.face)>0.28:
 		factor *= 0.11
 		u.load += 1
 	if u.exposed>0: factor *= 1.42
@@ -896,7 +937,7 @@ func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := 10.
 
 func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 	if intro==0:
-		resolve_zones(ship)
+		resolve_zones(ship,start)
 		var total := left
 		for u in units:
 			if u.hp<=0 or u.entry_delay>0 or (not _main(u) and not u.parent and not u.owner): continue
@@ -932,18 +973,22 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 				if u.hp>0 and (_main(u) or u.parent): total += u.hp
 		health = total
 		units = units.filter(func(u: Unit) -> bool: return u.hp>0)
-		if total==left and not finished and not relay:
-			if voyage and mods and armor>0 and left>0:
+		if total==left and armor>0 and not finished and not relay:
+			if voyage and mods and left>0:
 				var confrontation := waves[wave+1] in BOSSES
 				shield = minf(pacts.shield,shield+pacts.shield*(0.50 if confrontation else 0.30))
 				if confrontation: armor = minf(pacts.armor,armor+pacts.armor*0.08)
 				ship.refuel(18)
 			if left>0: _next()
-			elif voyage and voyage.endless and not boss and armor>0: next_endless()
+			elif voyage and not boss:
+				if voyage.endless and voyage.mode!=Voyage.Mode.SURVIVAL: next_endless()
+				# A living solo pilot cancels fire on the last batch just as on transfer.
+				elif not voyage.cooperative: active.clear()
 	# Parent resolves projectiles, shields and final result. Fleet hulls are handled above.
 	if audit: audit.start = start
 	super.resolve(ship,start,trail_contact)
-	if voyage and not voyage.cooperative and not voyage.endless and finished and armor>0: ledger.award(voyage)
+	if voyage and not voyage.cooperative and not voyage.endless and finished and armor>0 and voyage.mode in [Voyage.Mode.STANDARD,Voyage.Mode.AUTO]:
+		ledger.award(voyage)
 
 func _apply_contact(amount: float, source: int, normal: Vector2, victim: Threat) -> void:
 	var before := taken
@@ -954,18 +999,12 @@ func _apply_contact(amount: float, source: int, normal: Vector2, victim: Threat)
 	if victim and victim.radius==35 and taken>before: heat_hit = true
 
 var heat_hit := false
-var thermal_lock := false
-func thermal(ship: Model) -> void:
-	thermal_lock = false
-	if not heat_hit: return
+func thermal(ship: Model,firing: bool) -> bool:
+	if not heat_hit: return false
 	heat_hit = false
-	if ship.locked or pulse>0: return
-	ship.energy = maxf(0,ship.energy-25)
-	ship.quiet = 0
-	if ship.energy<4 and not pacts.active(Pacts.HEAT):
-		ship.energy = 0
-		ship.locked = true
-		thermal_lock = true
+	if ship.locked or pulse>0: return false
+	ship.add_heat(25.0,firing)
+	return ship.locked
 
 func objective_ratio() -> float:
 	if finished and armor>0: return 0

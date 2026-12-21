@@ -47,11 +47,9 @@ const TIME_DRAIN := 10.0
 const TIME_MIN := 25.0
 const TIME_LIMIT := 3*60
 const HEAT_DRAIN := 5.0
-const HEAT_WINDOW := 5*60
-const HEAT_RELEASE := 3*60
-const HEAT_IDLE_DRAIN := HEAT_DRAIN*0.5
 const BASE_HZ := 6.0
 const PULSE_RATE_BONUS := 4.0/BASE_HZ
+const REDLINE_PEAK := 1.30
 var duration := BASE_PULSE
 var funds := 0
 var free := 0
@@ -163,13 +161,17 @@ func refresh_chance() -> float:
 func gift_layers() -> int:
 	return 1+mini(3,floori(layers[SHARE]/10.0))
 
-# Overload is a firing state. Heat checks printed on other modules
-# and charge loss on leaving Overdrive still use the actual meter.
+# Overload means the Redline bonuses have reached their ceiling. The
+# heat meter itself always runs to 100%, regardless of the fuse.
 static func heat_threshold(rank: int) -> float:
-	return 0.15 if rank==2 else (0.30 if rank==1 else 0.75)
+	return 0.30 if rank==2 else (0.50 if rank==1 else 0.75)
 
-func overload_energy() -> float:
-	return heat*(1.0-heat_threshold(fuse_rank))
+static func heat_power(fraction: float,cap: float) -> float:
+	if cap<=0.0: return 0.0
+	return 1.0 if fraction+0.000001>=cap else maxf(0.0,fraction/cap)
+
+func redline(fraction: float) -> float:
+	return heat_power(fraction,heat_threshold(fuse_rank)) if active(HEAT) else 0.0
 
 func bridge_stacks() -> int:
 	return active_layers(COOL)+active_layers(FUEL) if bridge_rank else 0
@@ -180,25 +182,30 @@ func bridge_power() -> float:
 func bridge_rate() -> float:
 	return bridge_stacks()*(0.008 if bridge_rank==2 else 0.005)
 
-func fire_rate(rapid: bool, hot: bool) -> float:
-	# All rate bonuses use the same six shots per second baseline.
+func time_rate_bonus(pact := TIME) -> float:
+	return 0.12+0.0013*layers[pact]
+
+func _time_damage_bonus(pact: int) -> float:
+	return 0.32+1.82*major_scale(pact)
+
+func fire_rate(rapid: bool, power := 0.0) -> float:
 	var value := rate
 	if rapid:
 		value += PULSE_RATE_BONUS+bridge_rate()
 		if active(TIME): value += time_rate_bonus()
-	if hot and active(HEAT): value += 0.12+0.0012*layers[HEAT]
+	# Peak fire matches an equal-stack Chronos burst, including its base +4 Hz.
+	if power>0 and active(HEAT): value += power*(PULSE_RATE_BONUS+time_rate_bonus(HEAT))
 	return value
 
-func time_rate_bonus() -> float:
-	return 0.12+0.0013*layers[TIME]
-
-func shot(rapid: bool, hot: bool) -> float:
+func shot(rapid: bool, power := 0.0) -> float:
 	var value := 1+bonus
-	# Temporary firing windows must pay off even without Volley in the pool.
-	# Keep the two states additive.
-	if rapid: value += bridge_power()
-	if rapid and active(TIME): value += 0.32+1.82*major_scale(TIME)
-	if hot and active(HEAT): value += 0.35+2.05*major_scale(HEAT)
+	if rapid:
+		value += bridge_power()
+		if active(TIME): value += _time_damage_bonus(TIME)
+	# Scale only the neutral cannon and the matching faction bonus. Other
+	# sources (including an actual overdrive) continue to add independently.
+	if power>0 and active(HEAT):
+		value += power*((1+_time_damage_bonus(HEAT))*REDLINE_PEAK-1)
 	return base*value
 
 const RAM_REPAIR := 0.03
@@ -229,11 +236,15 @@ func refresh() -> void:
 	free = maxi(0,free-1)
 	if active(LUCK) and roll(refresh_chance()): free += 1
 
+func space_for(i: int) -> int:
+	if lock_layers or i in [SEAT,SOLO]: return 0
+	var left := 999-layers[i]
+	return mini(left,40-pay_this_wave) if i==PAY else left
+
 func grant(i: int, count: int, allow_inactive := false) -> void:
-	if lock_layers or i in [SEAT,SOLO] or count<=0 or (not allow_inactive and not active(i)): return
+	if count<=0 or (not allow_inactive and not active(i)): return
 	var before := layers[i]
-	if i==PAY: count = mini(count,40-pay_this_wave)
-	layers[i] = mini(999,before+count)
+	layers[i] += maxi(0,mini(count,space_for(i)))
 	var gained := layers[i]-before
 	if gained<=0: return
 	if i==PAY:

@@ -8,7 +8,8 @@ const Voyage := preload("res://src/campaign/Voyage.gd")
 const BATTLES := ["battle","boss","relay"]
 const PICKS := ["module","bounty"]
 const STAGES := ["lobby","dock","battle","boss","relay_intro","relay","report","module","bounty","end"]
-const START_MS := 1200 # Sector's first 72 ticks of formation
+const START_MS := Rules.FORMATION_TICKS*1000/60
+const LONGEST_MS := START_MS+Rules.BOSS_MS+1000*Rules.CAPACITY*Rules.RESCUE
 const INTRO_MS := 1100
 const REPORT_MS := 1900
 const BREAK_MS := 1400 # Full 1.18 s boss collapse followed by a short fade.
@@ -21,9 +22,9 @@ var s := {}
 var now := 0
 var due := 0
 
-func create(id: String, captain: int, callsign: String, seed_value: int) -> void:
+func create(id: String, captain: int, callsign: String, seed_value: int,automatic := false) -> void:
 	rng.seed = seed_value
-	s = {"id":id,"host":captain,"term":1,"rev":0,"seq":0,"stage":"lobby","wave":0,
+	s = {"id":id,"host":captain,"term":1,"rev":0,"seq":0,"stage":"lobby","wave":0,"auto":automatic,
 		"pilots":{},"order":[],"bans":[],"bosses":[],"lanes":{},"ships":{},"core":{},
 		"queue":[],"pilot":0,"field":[],"wounds":{},"draft":{},"gifts":{},"contracts":{},
 		"report":{},"paid":[],"win":false,"crew":0,"rng":rng.state}
@@ -53,9 +54,19 @@ func ready() -> bool:
 func remaining() -> int:
 	return maxi(0,due-now)
 
+func approach_left() -> int:
+	if s.stage!="dock" or s.wave!=15: return 0
+	return maxi(0,remaining()-Rules.PORT_MS)
+
+func reserve() -> int:
+	var total := 0
+	for n: int in s.core.get("reserve",{}).values(): total += n
+	return total
+
 # Check the shape and roster before replacing the last good state. In
 # particular a partial lobby or a stale captain cannot take over a voyage.
 static func readable(state: Dictionary, me: int) -> bool:
+	if state.get("auto",false) is not bool: return false
 	if not state.get("id") is String or state.get("stage") not in STAGES or not state.get("win") is bool: return false
 	for key: String in ["host","term","rev","seq","wave","pilot","crew","rng"]:
 		if not state.get(key) is int: return false
@@ -81,12 +92,16 @@ static func readable(state: Dictionary, me: int) -> bool:
 		if not state.core.has_all(["key","cap","hp","phase","damage","names"]) or state.core.key not in Stats.BOSSES: return false
 		if not state.core.cap is int or state.core.cap<=0 or not state.core.hp is int or not state.core.damage is Dictionary: return false
 		var core: Dictionary = state.core
+		var final := int(state.wave)==15
+		if final and (not core.get("reserve") is Dictionary or core.reserve.size()!=state.crew): return false
+		if not final and core.has("reserve"): return false
 		if not core.names is Dictionary or core.names.size()!=state.crew or core.damage.size()!=state.crew: return false
 		if core.hp<0 or core.hp>core.cap or not core.phase is int or core.phase<1 or core.phase>Stats.PHASES[core.key].size()+1: return false
 		var total: int = core.hp
 		for id: Variant in core.damage:
 			if not id is int or id<1 or id>Rules.CAPACITY or not core.names.get(id) is String: return false
 			if not core.damage[id] is int or core.damage[id]<0 or core.damage[id]>core.cap: return false
+			if final and (not core.reserve.get(id) is int or core.reserve[id]<=0 or core.reserve[id]>Rules.RESCUE): return false
 			total += core.damage[id]
 		if total!=core.cap: return false
 	return true
@@ -127,14 +142,17 @@ func head() -> String:
 # Allocate the last displayed digit by remainder, including the confirmed
 # hits of pilots who have left. An escaped boss keeps its missing share.
 func shares(scale: int) -> Dictionary:
+	if s.core.is_empty(): return {}
+	var shown: int = scale if s.core.hp==0 else mini(scale-1,roundi(scale*(1.0-s.core.hp/float(s.core.cap))))
+	return _split(s.core.damage,s.core.cap,scale,shown)
+
+static func _split(weights: Dictionary, total: int, scale: int, missing: int) -> Dictionary:
 	var result := {}
-	if s.core.is_empty(): return result
 	var remainder := {}
-	var missing: int = scale if s.core.hp==0 else mini(scale-1,roundi(scale*(1.0-s.core.hp/float(s.core.cap))))
-	for id: int in s.core.damage:
-		var amount: int = s.core.damage[id]*scale
-		result[id] = floori(amount/float(s.core.cap))
-		remainder[id] = amount%s.core.cap
+	for id: int in weights:
+		var amount: int = weights[id]*scale
+		result[id] = floori(amount/float(total))
+		remainder[id] = amount%total
 		missing -= result[id]
 	while missing>0 and not remainder.is_empty():
 		var best: int = remainder.keys()[0]
@@ -174,6 +192,7 @@ func apply(id: int, seq: int, serial: int, kind: String, data: Array = []) -> bo
 	match kind:
 		"ready":
 			if s.stage not in ["lobby","dock"] or data.size()!=1 or not data[0] is bool: return false
+			if approach_left()>0: return false
 			p.ready = data[0]
 			if s.stage=="dock" and ready(): _launch()
 		"start":
@@ -194,7 +213,9 @@ func apply(id: int, seq: int, serial: int, kind: String, data: Array = []) -> bo
 	return true
 
 func _port() -> void:
-	s.wave += 1
+	var repeat_final: bool = s.auto and s.wave==15 and s.report.get("result")=="boss_lost"
+	var prior: Dictionary = s.lanes.duplicate() if repeat_final else {}
+	if not repeat_final: s.wave += 1
 	s.report.clear()
 	s.ships.clear()
 	s.core.clear()
@@ -214,7 +235,7 @@ func _port() -> void:
 		p.damage = 0
 		var task: Dictionary = s.contracts.get(id,{})
 		var extra: String = task.get("ships","")
-		var groups := Rules.route(s.wave,head(),extra,rng)
+		var groups: Array = prior[id].groups if repeat_final else Rules.route(s.wave,head(),extra,rng)
 		s.lanes[id] = {"seat":id,"groups":groups,"hull":Rules.HULL[s.wave],"hit":Rules.HIT[s.wave],
 			"basis":0,"cap":0,"bounty":task.get("amount",0),"extra":extra.length()}
 		for batch: int in Rules.GROUPS[s.wave].size():
@@ -223,7 +244,8 @@ func _port() -> void:
 				var uid := number(id,batch,j)
 				var prize: int = task.amount if batch==1 and j>=row.length()-extra.length() else 0
 				s.ships[uid] = {"owner":id,"k":row[j],"batch":batch,"prize":prize}
-	_stage("dock",Rules.PORT_MS)
+	var approach := Rules.APPROACH_MS if s.wave==15 and not repeat_final else 0
+	_stage("dock",Rules.PORT_MS+approach)
 
 static func number(id: int, batch: int, index: int) -> int:
 	return id*100+batch*10+index
@@ -241,12 +263,14 @@ func _launch() -> void:
 		return
 	var hp := Rules.boss_hp(head(),s.wave,s.crew)
 	s.core = {"key":head(),"cap":hp,"hp":hp,"phase":1,"damage":{},"names":{}}
+	if s.wave==15: s.core["reserve"] = {}
 	for id: int in crew:
+		if s.wave==15: s.core.reserve[id] = s.pilots[id].life
 		s.core.names[id] = s.pilots[id].name
 		s.core.damage[id] = 0
 		s.lanes[id].cap = hp
 		s.lanes[id].basis = Rules.boss_hp(head(),s.wave,1)
-	_stage("boss",Rules.BOSS_MS+START_MS)
+	_stage("boss",Rules.BOSS_MS+START_MS+reserve()*1000)
 
 # The same atomic report can include the last kills, a shell hit and the
 # pilot's death. Never let the loss beat a killing hit in that report.
@@ -369,17 +393,26 @@ func _next_pilot() -> void:
 func _resolve(result: String) -> void:
 	var report := {"wave":s.wave,"result":result,"loss":{},"remaining":{},"earned":{}}
 	s.report = report
+	# Keep every ship eligible until the fight ends. Only then split the
+	# seconds spent by launch contribution, including a departed pilot's share.
+	var spent := {}
+	var pool := reserve()
+	if pool>0:
+		var cost := pool-Rules.strength(remaining(),pool)
+		spent = _split(s.core.reserve,pool,cost,cost)
+		report["strength"] = pool-cost
 	for id: int in active():
 		var p: Dictionary = s.pilots[id]
 		var left := count(id) if result=="breach" else 0
 		var loss := mini(Rules.LOSS_CAP,left)
-		if result=="boss_lost" and s.wave<15: loss = Rules.LOSS_CAP
+		if result=="boss_lost" and (s.wave<15 or s.auto): loss = Rules.LOSS_CAP
+		loss += int(spent.get(id,0))
 		report.loss[id] = mini(p.life,loss)
 		report.remaining[id] = left
 		report.earned[id] = p.earned
 		p.life = maxi(0,p.life-loss)
 		if p.life==0: p.status = "out"
-	if s.wave==15 or active().is_empty():
+	if active().is_empty() or (s.wave==15 and (not s.auto or result=="boss_won")):
 		s.win = result=="boss_won"
 		_stage("end")
 	elif result in ["boss_won","boss_lost"]: _stage("report",RANK_MS+(BREAK_MS if result=="boss_won" else 0))

@@ -142,6 +142,9 @@ func receive(kind: String, origin: Vector2, axis: Vector2, tick: int, tuning: Di
 			tint = Color("65faff")
 			force = 4.5 if kind=="slam" else 2.8
 			if kind=="slam" and tuning.hitstop: _stop(50,2)
+		"depart","emerge":
+			duration = 0.19 if kind=="depart" else 0.27
+			tint = Color("4cdafa") if kind=="depart" else Color("5affdc")
 		"turn","warp","parry":
 			duration = 0.30
 			tint = Color("ffca52") if kind=="turn" else Color("a3fffa")
@@ -349,6 +352,39 @@ func _sparks(fx: Flash,t: float,heavy: bool) -> void:
 		draw_polygon(PackedVector2Array([tail,tip-edge,tip+axis*6,tip+edge]),PackedColorArray([Color(fx.tint,0.0),base,tip_ink,base]))
 		draw_line(tip-axis*13*a,tip,tip_ink,1.3+1.3*a,true)
 
+# Two thin, edge-on flares. The departing slit contracts, the landing
+# opens in the direction of travel. Leave the hull centre unobstructed.
+func _seam(fx: Flash, t: float) -> void:
+	var arriving := fx.kind=="emerge"
+	var a := 1.0-t
+	var side := fx.axis.orthogonal()
+	var base := fx.origin+fx.axis*5.0
+	var arc := (1.0-a*a) if arriving else a*a
+	var width := 65.0 if fx.reduced else 56.0+60.0*arc
+	var depth := 11.0 if fx.reduced else 12.0+13.0*arc
+	var ink := fx.tint
+	var fade := Color(ink,0)
+	var rim := PackedVector2Array()
+	for j in 29:
+		var phi := PI*(j/28.0-0.5)
+		rim.append(base+side*width*sin(phi)+fx.axis*depth*cos(phi))
+	var strength := 0.7 if fx.reduced else 1.0
+	draw_colored_polygon(rim,Color(ink,0.24*a*strength))
+	for glow in 3:
+		draw_polyline(rim,Color(ink,(0.05+glow*0.065)*a*strength),float(25-10*glow),true)
+	draw_polyline(rim,Color(BRIGHT,a*strength),2.3,true)
+	if fx.reduced: return
+	for sign_side: int in [-1,1]:
+		var wing := side*sign_side
+		var spoke := base+wing*(35+24*arc)
+		var peak := spoke+fx.axis*(54.0+49.0*arc)
+		draw_polygon(PackedVector2Array([base+wing*11,peak,base+wing*width]),PackedColorArray([Color(ink,0.48*a),fade,fade]))
+		for j in 4:
+			var tail := spoke+wing*j*10
+			var head := tail+fx.axis*(26+(106-18*j)*arc)
+			draw_polygon(PackedVector2Array([tail-wing*3*a,head,tail+wing*3*a]),PackedColorArray([Color(ink,0.9*a),fade,Color(BRIGHT,a)]))
+			draw_circle(head,1.9*a,Color(BRIGHT,a))
+
 func _draw() -> void:
 	var count := 0
 	# Give the most recent kill full geometry. Older blasts retain their
@@ -454,6 +490,7 @@ func _draw() -> void:
 					if length<0.3: continue
 					draw_colored_polygon(PackedVector2Array([base-axis.orthogonal()*6,base+axis*length,base+axis.orthogonal()*6]),Color(c,0.78*a))
 					draw_line(base,base+axis*length*0.75,Color(BRIGHT,a),3.8*a,true)
+			"depart","emerge": _seam(fx,t)
 			"warp","parry":
 				for i in 3:
 					var r := 33+spread*(96 if fx.kind!="parry" else 24)-i*8

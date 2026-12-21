@@ -4,16 +4,59 @@ const L := preload("res://src/ui/FlightText.gd")
 
 # Campaign checkpoints are tied to committed actions, never to a render frame.
 const Run := preload("res://src/campaign/DockRun.gd")
-var archive := preload("res://src/persistence/VoyageArchive.gd").new()
+const Archive := preload("res://src/persistence/VoyageArchive.gd")
+const Mode := Run.Mode
+var archive := Archive.new()
+var alternatives: Dictionary[int,Archive] = {}
+var requested: int = Mode.STANDARD
 var flow: Control
 var prompt := ""
 var selection := 0
 var wants_coop := false
+signal exit_decided(choice: StringName)
+
+func profile(kind: int) -> Archive:
+	if kind==Mode.STANDARD: return archive
+	if not alternatives.has(kind):
+		var saved := Archive.new()
+		saved.mode = kind
+		alternatives[kind] = saved
+	return alternatives[kind]
+
+func open(directory := "user://") -> void:
+	for kind: int in Mode.values(): profile(kind).open(directory,kind)
+
+func known(key: String) -> bool:
+	if archive.seen.has(key): return true
+	for saved: Archive in alternatives.values():
+		if saved.seen.has(key): return true
+	return false
+
+func encounters() -> Dictionary:
+	var combined := archive.seen.duplicate()
+	for saved: Archive in alternatives.values(): combined.merge(saved.seen)
+	return combined
+
+func warning() -> String:
+	if archive.warning!="": return archive.warning
+	for saved: Archive in alternatives.values():
+		if saved.warning!="": return saved.warning
+	return ""
+
+func flush() -> bool:
+	var ok := archive.flush()
+	for saved: Archive in alternatives.values():
+		if not saved.flush(): ok = false
+	return ok
 
 func start(run: Run) -> void:
 	run.run_id = Crypto.new().generate_random_bytes(12).hex_encode()
+	if run.rush:
+		if not run.rush.practice: profile(run.mode).remember(run,"battle")
+		return
+	if run.survival: return
 	attach_meter(run)
-	archive.remember(run,"opening")
+	profile(run.mode).remember(run,"opening")
 
 func attach_meter(run: Run) -> void:
 	if "--flight-audit" in OS.get_cmdline_user_args():
@@ -26,52 +69,119 @@ func dock_changed() -> void:
 	if run.fitting: stop = "fitting"
 	elif run.endless: stop = "overtime"
 	elif flow.dock.drafting: stop = "draft"
-	archive.remember(run,stop)
+	profile(run.mode).remember(run,stop)
 
 func depart() -> void:
-	if flow.lab.campaign and not flow.lab.campaign.cooperative: archive.remember(flow.lab.campaign,"battle")
+	var run: Run = flow.lab.campaign
+	if not run or run.cooperative: return
+	# A confirmed kill commits the next opponent. Keep that checkpoint
+	# through the fight, including repeated exits and resumes.
+	if run.rush: return
+	run.last_loss = -1
+	profile(run.mode).remember(run,"battle")
 
 func finish(run: Run, duel: Variant, ship: Variant) -> void:
 	if run.cooperative: return
+	var saved := profile(run.mode)
+	if run.rush:
+		run.rush.finish(run,ship,duel)
+		saved.record_attempt(run)
+		if run.rush.practice: saved.flush()
+		elif duel.armor>0: saved.remember(run,"interval")
+		else: saved.retire(run)
+		return
+	if run.survival:
+		if duel.armor>0: run.survival.offer(run)
+		saved.record_attempt(run)
+		if duel.armor>0:
+			saved.remember(run,"reward")
+			return
 	if duel.armor<=0:
-		if run.endless or run.rescues<=0: archive.retire(run)
-		else: archive.remember(run,"rescue")
+		if run.mode==Mode.AUTO:
+			run.breach(duel)
+			if run.defense>0: saved.remember(run,"breach")
+			else: saved.retire(run)
+			return
+		if run.endless or run.rescues<=0: saved.retire(run)
+		else: saved.remember(run,"rescue")
 		return
 	if run.endless:
 		if not run.burden.offer_endless(run): return
 		run.capture_resources(ship,duel)
 		# Commit now so quitting during the finale resumes at the choices.
 		# Game opens them when the boss animation has actually finished.
-		archive.remember(run,"overtime")
+		saved.remember(run,"overtime")
 		return
 	if run.wave==15:
 		run.capture_resources(ship,duel)
-		archive.record_clear(run)
-	archive.remember(run,"won")
+		saved.record_clear(run)
+	saved.remember(run,"won")
 
-func before_exit() -> void:
+func before_exit() -> bool:
 	# Never replace an in-flight checkpoint with halfway-mutated combat state.
 	dock_changed()
-	archive.flush()
+	return flush()
 
-func resume() -> void:
-	var run := archive.resume()
+func confirm_exit() -> bool:
+	if before_exit(): return true
+	# A save can fail above any screen, including an existing rescue prompt.
+	var flying: bool = not flow.lab.menu and not flow.lab.halted and not flow.lab.duel.finished and not flow.complete
+	var input: bool = flow.lab.is_processing_input()
+	if flying: flow.lab.set_halt(true)
+	flow.lab.set_process_input(false)
+	# An embedded dialog added during the close broadcast would receive that
+	# same notification and cancel itself immediately.
+	await flow.get_tree().process_frame
+	var dialog := ConfirmationDialog.new()
+	dialog.theme = Theme.new()
+	dialog.theme.default_font = flow.font
+	dialog.title = L.t("进度未保存")
+	dialog.dialog_text = L.t(warning())+"\n"+L.t("直接退出后，未保存的进度将无法恢复。")
+	dialog.ok_button_text = L.t("重试保存并退出")
+	dialog.cancel_button_text = L.t("取消关闭")
+	dialog.dialog_hide_on_ok = false
+	dialog.add_button(L.t("不保存并退出"),true,&"discard")
+	dialog.confirmed.connect(exit_decided.emit.bind(&"retry"))
+	dialog.canceled.connect(exit_decided.emit.bind(&"cancel"))
+	dialog.custom_action.connect(exit_decided.emit)
+	flow.add_child(dialog)
+	dialog.popup_centered()
+	var choice: StringName = await exit_decided
+	while choice==&"retry" and not flush():
+		choice = await exit_decided
+	dialog.hide()
+	dialog.queue_free()
+	if choice in [&"retry",&"discard"]: return true
+	flow.lab.set_process_input(input)
+	if flying: flow.lab.set_halt(false)
+	return false
+
+func resume(kind: int = Mode.STANDARD) -> void:
+	requested = kind
+	var saved := profile(kind)
+	var run := saved.resume()
 	if not run:
-		archive.warning = "当前存档无法恢复"
+		saved.warning = "当前存档无法恢复"
 		return
-	if archive.progress.stop=="rescue":
+	if saved.progress.stop=="rescue" and kind==Mode.AUTO:
+		# Older checkpoints did not record a surviving fleet. Replay this wave once.
+		restore(run,"battle")
+		return
+	if saved.progress.stop=="rescue":
 		prompt = "rescue"
 		selection = 0
 		return
-	restore(run,archive.progress.stop)
+	restore(run,saved.progress.stop)
 
 func restore(run: Run, stop: String) -> void:
 	flow.lab.campaign = run
-	attach_meter(run)
+	if not run.survival and not run.rush: attach_meter(run)
 	flow.hero.hide()
 	match stop:
 		"opening": flow.bans.open(run)
-		"battle": flow.launch(run.voyage)
+		"battle","interval": flow.launch(run.voyage)
+		"reward": flow.modes.reward(run)
+		"breach": flow.after_breach()
 		"won":
 			if run.wave==15:
 				run.fitting = true
@@ -87,26 +197,30 @@ func restore(run: Run, stop: String) -> void:
 func decide(index: int) -> void:
 	if prompt=="new":
 		prompt = ""
-		if index==1: ask_sortie()
+		if index==1: ask_sortie(false,requested)
+		elif requested!=Mode.STANDARD: flow.modes.options(requested)
 		return
 	if prompt=="lesson":
 		prompt = ""
 		acknowledge_lesson()
 		if index==0: flow._start(1,true)
-		else: ask_sortie(wants_coop)
+		else: ask_sortie(wants_coop,requested)
 		return
 	if prompt=="difficulty":
 		prompt = ""
-		flow.lab.preferences.difficulty = index
-		flow.lab.preferences.save()
-		flow.begin_voyage()
+		if requested==Mode.STANDARD:
+			flow.lab.preferences.difficulty = index
+			flow.lab.preferences.save()
+		if requested==Mode.SURVIVAL: flow.begin_survival(index)
+		else: flow.begin_voyage(requested,index)
 		return
 	if prompt!="rescue": return
-	var run := archive.resume()
+	var run := profile(requested).resume()
 	if not run: return
 	prompt = ""
 	if index==0:
 		if run.redeem(): restore(run,"battle")
+	elif run.survival: flow.title()
 	elif run.refit(): restore(run,"dock")
 
 func acknowledge_lesson() -> void:
@@ -114,42 +228,48 @@ func acknowledge_lesson() -> void:
 	flow.lab.preferences.tutorial_seen = true
 	flow.lab.preferences.save()
 
-func ask_sortie(coop := false) -> void:
+func ask_sortie(coop := false,kind: int = Mode.STANDARD) -> void:
+	requested = kind
 	wants_coop = coop
 	var fresh := archive.progress.is_empty() and archive.records.is_empty() and archive.seen.is_empty()
-	if fresh and not flow.lab.preferences.tutorial_seen:
+	if kind!=Mode.AUTO and fresh and not flow.lab.preferences.tutorial_seen:
 		prompt = "lesson"
 		selection = 0
 	elif coop:
-		flow.coop.open()
+		flow.coop.open(kind==Mode.AUTO)
+	elif kind==Mode.RUSH:
+		flow.begin_rush()
+		return
 	else:
 		prompt = "difficulty"
-		selection = flow.lab.preferences.difficulty
+		selection = flow.lab.preferences.difficulty if kind==Mode.STANDARD else Run.Voyage.NORMAL
+		flow.modes.levels(kind,selection)
 	flow.hero.hide()
 	flow.queue_redraw()
 
-func ask_new() -> void:
-	if archive.progress.is_empty():
-		ask_sortie()
+func ask_new(kind: int = Mode.STANDARD) -> void:
+	requested = kind
+	if profile(kind).progress.is_empty():
+		ask_sortie(false,kind)
 	else:
 		prompt = "new"
 		selection = 0
 
 func button(i: int) -> Rect2:
-	if prompt=="difficulty": return Rect2(flow.size/2+Vector2(-384,-120+126*i),Vector2(768,106))
 	return Rect2(flow.size/2+Vector2(-325+336*i,71),Vector2(314,67))
 
 func handle(event: InputEvent) -> void:
-	var count := 3 if prompt=="difficulty" else 2
+	var count := 2
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_ESCAPE: prompt = ""
+			KEY_ESCAPE:
+				prompt = ""
+				if requested!=Mode.STANDARD: flow.modes.return_to_route(requested)
 			KEY_LEFT,KEY_UP: selection = posmod(selection-1,count)
 			KEY_RIGHT,KEY_DOWN: selection = posmod(selection+1,count)
-			KEY_1,KEY_2,KEY_3:
-				if count==3: selection = int(event.keycode)-KEY_1
 			KEY_ENTER,KEY_KP_ENTER,KEY_SPACE: decide(selection)
 	elif event is InputEventMouse:
+		if event is InputEventMouseButton and not event.pressed: return
 		for i in count:
 			if not button(i).has_point(event.position): continue
 			selection = i
@@ -159,36 +279,7 @@ func handle(event: InputEvent) -> void:
 
 const Chart := preload("res://src/ui/StarChart.gd")
 
-func draw_difficulty() -> void:
-	const TONES := [Color("7cdac9"),Color("c3d8ee"),Color("f5af72")]
-	var o := flow.size*0.5
-	var accent: Color = TONES[selection]
-	var rect := Rect2(o-Vector2(440,320),Vector2(880,640))
-	Chart.sky(flow,flow.size)
-	Chart.console(flow,rect,125,accent)
-	flow._label(o+Vector2(-384,-239),"选择航程难度",42,Color.WHITE)
-	flow._label(o+Vector2(134,-244),"单人航程",23,accent,250,HORIZONTAL_ALIGNMENT_RIGHT)
-	flow._label(o+Vector2(-372,-156),"威胁等级",22,Chart.DIM)
-	flow._label(o+Vector2(98,-156),"分数倍率",22,Chart.DIM,250,HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in 3:
-		var box := button(i)
-		var ink: Color = TONES[i]
-		var active := i==selection
-		Chart.row(flow,box,ink,active,active)
-		var start := box.position
-		for k in 3:
-			var tip := start+Vector2(39+k*16,53)
-			var tone := ink if k<=i else Color(ink,0.14)
-			flow.draw_polyline(PackedVector2Array([tip-Vector2(9,16),tip,tip+Vector2(-9,16)]),tone,5.3,true)
-		flow._label(start+Vector2(109,66),Run.Voyage.LEVELS[i],32,ink)
-		var multiplier := Run.Voyage.score_multiplier(i)
-		flow._label(start+Vector2(482,66),"×%.2f"%multiplier,34,ink,250,HORIZONTAL_ALIGNMENT_RIGHT)
-	flow._label(o+Vector2(-381,281),"↑ ↓  选择    /    Enter  确认    /    Esc  返回",21,Chart.DIM,760)
-
 func draw_prompt() -> void:
-	if prompt=="difficulty":
-		draw_difficulty()
-		return
 	var origin := flow.size/2
 	var rescue := prompt=="rescue"
 	var blue := Color("87d5dd")
@@ -198,14 +289,18 @@ func draw_prompt() -> void:
 	Chart.console(flow,rect,0.0,blue if rescue else Chart.GOLD)
 	if prompt=="lesson":
 		slots = ["进入飞行教程","继续联机" if wants_coop else "继续航程"]
-		flow._center(origin.y-93,"首次出击",42,Color.WHITE)
-		flow._center(origin.y-34,"建议先完成飞行教程，熟悉操纵、漂移和冲撞。",24,blue)
-		flow._center(origin.y+18,"联机航程固定为困难难度。" if wants_coop else "也可以稍后从标题画面进入教程。",21,Color("a2bed6"))
+		flow._center(origin.y-45,"首次出击",42,Color.WHITE)
 	else:
-		flow._center(origin.y-93,"等待救援" if rescue else "开始新航程？",42,Color.WHITE)
-		var body := L.t("第 %d 波战败    ·    剩余 %d 次救援")%[archive.progress.wave,archive.progress.rescues] if rescue else "这会覆盖尚未结束的航程。"
-		flow._center(origin.y-34,body,25,blue if rescue else Chart.GOLD)
-		flow._center(origin.y+18,"重试与返港均消耗 1 次救援，Esc 稍后决定。" if rescue else "通关记录与敌人图鉴会保留。",22,Color("a2bed6"))
+		flow._center(origin.y-80,"等待救援" if rescue else "覆盖当前进度？",42,Color.WHITE)
+		var stored := profile(requested).progress
+		var survival := requested==Mode.SURVIVAL
+		if survival and rescue: slots[1] = "返回标题"
+		var body: String
+		if rescue:
+			body = L.t("第 %d 波战败    ·    剩余 %d 次救援")%[stored.wave+stored.plan.endless,stored.rescues]
+		else:
+			body = L.t(Run.Voyage.ROUTES[requested])+"    ·    "+flow.modes.progress(stored)
+		flow._center(origin.y-8,body,25,blue if rescue else Chart.GOLD)
 	for i in 2:
 		var selected := i==selection
 		var b := button(i)

@@ -5,7 +5,7 @@ const L := preload("res://src/ui/FlightText.gd")
 const P := preload("res://src/build/Pacts.gd")
 # Displayed values are calculated from the current pact definitions.
 const TEXT := [
-	["每发积热 5%。达到 {4}% 时进入过载，每发积热 4 点，射速 +{0}%，主炮伤害 +{1}%。满热后可继续射击 {2} 秒，每秒消耗 {3} 点护盾并暂停回盾，盾尽消耗护甲，保留最后 1 点。", "满热时可持续开火。停火时每秒消耗降至 {1} 点，连续停火 {0} 秒后开始散热。"],
+	["热量越高，主炮越强。{2}% 时过载，伤害 +{1}%，射速 +{0}%。超频锁定热量。", "过热后可持续开火，每秒消耗 {0} 点护盾，盾尽改扣护甲。松开扳机，停止消耗并冷却。"],
 	["带盾撞击造成（护盾上限 40% + 当前护盾 60%）× {0}% 伤害，自身撞伤降低 {1}%。冲刺撞击免受撞伤，回盾 {2}%，精准冲撞回盾 {3}%，冷却 0.8 秒。弹开后 0.6 秒内再按 {dash} 定向弹射，最多 5 连撞。", "护盾上限增加 {0} 点，相当于护甲上限的 25%。"],
 	["主炮命中积累 3 点超频能量。满能量超频持续 8 秒，射速额外提高 {0}%，主炮伤害提高 {1}%。", "25 点能量即可启动，提前结束返还剩余能量。能量耗尽后每秒消耗 10 点护盾续时，最多 3 秒。盾尽消耗护甲，保留最后 1 点。每次消耗暂停回盾 1 秒。"],
 	["主炮命中叠加 1 层刻痕，上限 {1} 层。每层每 0.5 秒造成 {0} 点伤害，再次命中刷新 10 秒持续时间。", "尾迹命中也能叠加刻痕。刻痕伤害提高 30%，每层每 0.5 秒造成 {0} 点伤害。"],
@@ -49,13 +49,13 @@ static func describe(build: P,t: int) -> Array[String]:
 	var second := []
 	match t:
 		P.HEAT:
-			first = [pct(p.fire_rate(false,true)-1),pct(p.shot(false,true)/p.base-1),P.HEAT_WINDOW/60,int(P.HEAT_DRAIN),pct(P.heat_threshold(build.fuse_rank))]
-			second = [P.HEAT_RELEASE/60,points(P.HEAT_IDLE_DRAIN)]
+			first = [pct(p.fire_rate(false,1.0)-1),pct(p.shot(false,1.0)/p.base-1),pct(P.heat_threshold(build.fuse_rank))]
+			second = [int(P.HEAT_DRAIN)]
 		P.RAM:
 			first = [pct(p.ram(p.shield)/p.shield),pct(p.ram_resistance()),pct(P.RAM_REPAIR),pct(P.PRECISE_REPAIR)]
 			second = [points(build.armor*0.25)]
 		P.TIME:
-			first = [pct(p.time_rate_bonus()),pct(p.shot(true,false)/p.base-1)]
+			first = [pct(p.time_rate_bonus()),pct(p.shot(true)/p.base-1)]
 		P.ETCH:
 			p.base = build.base
 			first = [points(p.tick_damage()),build.etch_limit()]

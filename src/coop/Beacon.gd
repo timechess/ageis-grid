@@ -2,7 +2,7 @@ extends RefCounted
 
 # A small rendezvous service, embedded for LAN rooms or run behind a WSS
 # reverse proxy. It never sees inputs, play states or spectator packets.
-const PROTOCOL := "ag09-3"
+const PROTOCOL := "ag09-4"
 const CAPACITY := 4
 const MAX_CONNECTIONS := 128
 const MAX_SIGNAL := 16384

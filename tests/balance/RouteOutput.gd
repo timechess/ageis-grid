@@ -26,32 +26,32 @@ static func chain_time(r: Run) -> float:
 static func drive(r: Run) -> Dictionary:
 	var p := r.p
 	var red := p.active(P.HEAT)
-	var cold_hz := Budget.rate(p,false,false)
+	var capacity := floori(p.heat/Ship.SHOT_HEAT)
+	var cap := P.heat_threshold(p.fuse_rank)*p.heat/Ship.SHOT_HEAT
+	var warmup := mini(capacity,ceili(cap)) if red else capacity
+	# Shot power is linear. Average the actual pre-shot heat samples,
+	# then estimate phase length from the mean cadence.
+	var power := (warmup-1)*0.5/cap if red else 0.0
+	var cold_hz := P.BASE_HZ*p.fire_rate(false,power)
 	var hot_hz := Budget.rate(p,false,red)
-	var ramp := (roundf(P.heat_threshold(p.fuse_rank)*20.0) if red else floorf(p.heat/4.0))/(1.0-p.no_heat)/cold_hz
-	var hot := ceili(p.overload_energy()/4.0)/(1.0-p.no_heat)/hot_hz if red else 0.0
-	var down := Ship.LOCK_STEPS/60.0
+	var ramp := warmup/(1.0-p.no_heat)/cold_hz
+	var hot := (capacity-warmup)/(1.0-p.no_heat)/hot_hz
+	var down := FX.lock_duration(r)/60.0
 	var peak := 1.0
 	var condensed := 0.0
-	if red:
-		# Once the six-piece window opens, the ship may remain hot only
-		# for the paid duration, including the opening ramp in the budget.
+	var sustain := 0.0
+	if p.advanced(P.HEAT):
 		var budget := p.armor-1.0+(0.0 if p.active(P.FOLD) else p.shield)
-		if p.advanced(P.HEAT):
-			var sustain := minf(maxf(0,HORIZON-ramp-hot),budget/P.HEAT_DRAIN)
-			hot += sustain
-			down = minf(down,maxf(0,HORIZON-ramp-hot))
-		else:
-			hot += minf(P.HEAT_WINDOW/60.0,budget/P.HEAT_DRAIN)
-	elif r.has(101):
+		sustain = minf(maxf(0,HORIZON-ramp-hot),maxf(0,budget)/P.HEAT_DRAIN)
+		hot += sustain
+		down = minf(down,maxf(0,HORIZON-ramp-hot))
+	elif not red and r.has(101):
 		# Deliberately stop at 75%, resume at 45%. A locked cooldown
 		# cannot charge this beam and full-heat effects no longer proc.
-		ramp = (p.heat*0.30/4.0)/(1.0-p.no_heat)/cold_hz
+		ramp = (p.heat*0.30/Ship.SHOT_HEAT)/(1.0-p.no_heat)/cold_hz
 		down = Ship.COOL_WAIT/60.0+p.heat*0.30/Ship.COOL_RATE
 		peak = 0.0
 		condensed = 1.0
-	elif r.has(92):
-		ramp += p.heat*FX.magnitude(r,92)/400.0/(1.0-p.no_heat)/cold_hz
 	var cycle := ramp+hot+down
 	var hot_fraction := hot/(ramp+hot)
 	var off_hz := (ramp*cold_hz+hot*hot_hz)/cycle
@@ -66,11 +66,11 @@ static func drive(r: Run) -> Dictionary:
 	var pulse := p.duration/60.0
 	if p.advanced(P.TIME):
 		var available := p.shield+p.armor-1.0
-		if red: available -= minf(HORIZON,hot)*P.HEAT_DRAIN
+		available -= sustain*P.HEAT_DRAIN
 		pulse += clampf(available/P.TIME_DRAIN,0.0,P.TIME_LIMIT/60.0)
 	var period := charge/gain+pulse
 	var duty := pulse/period
-	return {"hot":hot_fraction,"on":duty,"firing":(1.0-duty)*(ramp+hot)/cycle,
+	return {"power":power,"hot":hot_fraction,"on":duty,"firing":(1.0-duty)*(ramp+hot)/cycle,
 		"pulse":pulse,"period":period,"peak":(1.0-duty)*peak/cycle,"vent":(1-duty)*condensed/cycle}
 
 # One target receives each packet once. Secondary-target effects belong
@@ -84,8 +84,9 @@ static func guns(r: Run, state: Dictionary) -> Array:
 		for hot: bool in [false,true]:
 			var share: float = (state.on if rapid else state.firing)*(state.hot if hot else 1.0-state.hot)
 			if share<=0: continue
-			var hz := Budget.rate(p,rapid,hot)
-			var shot := p.shot(rapid,hot)
+			var power: float = 1.0 if hot else state.power
+			var hz := P.BASE_HZ*p.fire_rate(rapid,power)
+			var shot := p.shot(rapid,power)
 			var mult := 1.0+p.crit+0.4*p.extra+p.sparks(hot)*p.spark_ratio()
 			if r.has(85):
 				var duty := 3.5/6.0
@@ -104,7 +105,7 @@ static func guns(r: Run, state: Dictionary) -> Array:
 			hits += hz*share
 	if r.has(52):
 		direct += FX.discharge_damage(r)*FX.discharge_count(r,roundi(state.pulse*60.0))/state.period
-	if r.has(101): direct += p.shot(false,true)*level(r,101,0.8,1.2)*minf(12*state.vent,4.0)
+	if r.has(101): direct += p.shot(false,1.0)*level(r,101,0.8,1.2)*minf(12*state.vent,4.0)
 	if r.has(104): other += 2*p.base*level(r,104,2.0,2.8)*minf(1/cd(104),hits/10.0)
 	return [direct,other,hits]
 

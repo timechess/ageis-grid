@@ -33,7 +33,7 @@ var guns: Guns
 # Raw quantities only. The target applies resistance once.
 const POWER := {
 	35:[75,75], 74:[35,50], 85:[100,150], 86:[1.2,2.0], 87:[6,9], 88:[8,12], 89:[140,220],
-	91:[130,195], 92:[20,25], 93:[500,800], 94:[20,30],
+	91:[130,195], 92:[30,50], 93:[500,800], 94:[20,30],
 	96:[160,240], 99:[70,105], 100:[500,800]}
 const GROWTH := {
 	35:[P.ASH,1.0,2.0], 74:[P.VOLLEY,1.0,2.0], 87:[P.FUEL,0.1,0.15], 88:[P.VOLLEY,0.6,0.9],
@@ -109,11 +109,15 @@ func track_gain(t: int, amount: int) -> void:
 		amount += int(previous_gain.amount)
 	gains[t] = {"amount":amount,"tick":now}
 
+static func lock_duration(run: Run) -> int:
+	return roundi(Ship.LOCK_STEPS*(1.0-magnitude(run,92)/100.0)) if run.has(92) else Ship.LOCK_STEPS
+
 func _init(host: Node2D, run: Run) -> void:
 	lab = host
 	r = run
 	p = r.p
 	ship = host.ship
+	ship.lock_steps = lock_duration(r)
 	exhaust = Exhaust.new(host,run)
 	hull = Hull.new(host,run)
 	heat = Heat.new(host,run)
@@ -126,11 +130,10 @@ func _init(host: Node2D, run: Run) -> void:
 	for t in p.layers.size():
 		if p.layers[t]>start[t]: track_gain(t,p.layers[t]-start[t])
 
-# The final refit may change cards. Keep remaining real cooldowns and any
-# outstanding debt, but never transfer enemy references into the new field.
+# The campaign ends at the final refit. Carry timers, never unpaid damage.
+# Checkpoints within endless restore the full flight state separately.
 func carry_over() -> Dictionary:
-	var keeps := {"cool":{},"flight":{},"age":pulse_age,
-		"deferred":flight.deferred,"owed":flight.owed,"due":maxi(0,flight.due-now),"paid":flight.receipts}
+	var keeps := {"cool":{},"flight":{},"age":pulse_age}
 	for n: int in cooldown:
 		if cooldown[n]>now: keeps.cool[n] = cooldown[n]-now
 	for n: int in flight.cooldown:
@@ -141,10 +144,6 @@ func resume_effects(keeps: Dictionary) -> void:
 	cooldown = keeps.cool.duplicate()
 	flight.cooldown = keeps.flight.duplicate()
 	pulse_age = keeps.age
-	flight.deferred = keeps.get("deferred",0.0)
-	flight.owed = keeps.owed
-	flight.due = keeps.due
-	flight.receipts = keeps.paid
 
 func ready(n: int) -> bool:
 	return r.has(n) and now>=int(cooldown.get(n,0))
@@ -156,10 +155,14 @@ func use(n: int) -> float:
 func glow(a: Vector2, b: Vector2, color: String, radius := 0.0, life := 16, kind := 0, damage := 0.0) -> void:
 	rays.append({"a":a,"b":b,"color":Color(color),"radius":radius,"end":now+life,"life":life,"kind":kind,"damage":damage,"seen":{}})
 
-func valid(u: DuelUnit) -> bool:
+# Pre-fired shots can acquire and follow a hull before it can take a hit.
+func can_track(u: DuelUnit) -> bool:
 	if not u or u.hp<=0 or not u.vulnerable or u.guard>0 or u.entry_delay>0: return false
 	var boss: Variant = lab.sector.boss
 	return not boss or (u!=boss.core and u.owner!=boss.core) or (not boss.transition and boss.time>0)
+
+func valid(u: DuelUnit) -> bool:
+	return lab.sector.intro==0 and can_track(u)
 
 func hull_of(u: DuelUnit) -> DuelUnit:
 	if u.parent: return u.parent
@@ -408,7 +411,7 @@ func return_shot(point: Vector2, info: Dictionary) -> void:
 		glow(point,info.start,"ffe094",Hull.ARROW_RADIUS,Hull.RETURN_WAIT,100,float(info.get("main",p.base))*use(100)/100)
 
 func drift_rounds() -> int:
-	return guns.echo_power if now<guns.echo_end and r.where(41,1) else 0
+	return guns.echo_power if now<guns.echo_end and r.effect_enabled(41) else 0
 
 func ignite(origin := Vector2.INF) -> void:
 	hull.ignition(origin if origin.is_finite() else ship.pos)
@@ -419,11 +422,11 @@ func ignite(origin := Vector2.INF) -> void:
 		glow(ship.pos,ship.pos-ship.heading*114,"d0c2f0",0,13,27)
 	if lab.sector.intro==0:
 		growth.ignite(lab.duel.shield>0)
-		if lab.duel.shield>0 and r.where(2,2): growth.earn(2)
+		if lab.duel.shield>0: growth.earn(2)
 		if ready(23):
 			var amount := 20.0 if r.quality(23)==2 else 10.0
 			ship.refuel(amount)
-			ship.vent(amount)
+			if not ship.holds_heat(lab.duel.pulse>0): ship.vent(amount)
 			wheel_at = now
 			cooldown[23] = now+Run.DATA[23].cd
 			lab.audio.notify("ping",1.05)
@@ -522,10 +525,8 @@ func check_peak() -> void:
 		return
 	if at_limit: return
 	at_limit = true
-	# First resolve full-heat triggers, then vent. A vent never raises heat.
 	hot_peak = true
 	growth.earn(19)
-	heat.peak()
 
 func recovery() -> void:
 	check_peak()

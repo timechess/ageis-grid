@@ -20,6 +20,27 @@ const BASE := {
 	"kick":true, "hitstop":true
 }
 
+# The centre enters half a nose before the boundary. A deeper landing
+# keeps a small correction from immediately sending the pilot back.
+const ENTRY := 24.0
+const EXIT := 40.0
+
+static func flight_span(arena: Vector2) -> Vector2:
+	return arena-Vector2.ONE*(ENTRY+EXIT)
+
+static func crossing(at: Vector2, velocity: Vector2, arena: Vector2) -> Vector2:
+	var jump := Vector2.ZERO
+	for axis in 2:
+		var gap := arena[axis]*0.5-absf(at[axis])
+		if gap>ENTRY: continue
+		var side := signf(at[axis])
+		# Near-tangent flight can skim the rim. Never fold a retreating
+		# ship just because a turn or an impact left it inside this band.
+		var outward := velocity[axis]*side
+		if gap<=0 or outward>maxf(gap*float(BASE.linear),velocity.length()*0.06):
+			jump[axis] = side*(arena[axis]-ENTRY-EXIT)
+	return jump
+
 static func profile(index: int) -> Dictionary:
 	var settings := BASE.duplicate()
 	if index==1:

@@ -74,7 +74,7 @@ func background(title: String, sub: String,scope: RefCounted = null) -> void:
 	Chart.header(self,Rect2(-offset,size),Vector2(45,80),118)
 	text(105,78,title,42,WHITE,218)
 	text(347,76,sub,23,DIM)
-	tab(BACK,"back","返回标题   Esc")
+	tab(BACK,"back","返回  Esc")
 
 func paragraph(x: float,y: float,w: float,body: String,sz := 22,ink := WHITE) -> float:
 	var lines: PackedStringArray = EffectText.effect_lines(body,w,sz)

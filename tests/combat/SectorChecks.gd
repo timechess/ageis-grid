@@ -60,11 +60,28 @@ func test_pack(id: int, group: String) -> Sector:
 	d.setup(plan)
 	return d
 
+func last_salvo() -> void:
+	for outcome: String in ["first","last","still fighting","already lost","cooperative"]:
+		var d := test_pack(2,"S")
+		if outcome!="first": d._next()
+		d.intro = 0
+		d.armor = 0 if outcome=="already lost" else 1
+		d.shield = 0
+		d.voyage.cooperative = outcome=="cooperative"
+		d.spawn(Sector.Kind.DIRECT,lab.ship.pos+R*65,-R*780,10,4,30)
+		if outcome!="still fighting": d.kill(d.units[0])
+		d.resolve(lab.ship,lab.ship.pos)
+		match outcome:
+			"first": check(d.armor==1 and not d.finished and d.wave==1 and d.active.is_empty(),"clear fire on transfer")
+			"last": check(d.armor==1 and d.finished and d.active.is_empty() and d.cues.has("win"),"a living pilot clears the final salvo")
+			_: check(d.armor==0 and d.finished and d.cues.has("loss"),"no last-shot reprieve when "+outcome)
+
 func _ready() -> void:
 	survival_checks()
 	add_child(lab)
 	lab.set_physics_process(false)
 	lab.audio.muted = true
+	last_salvo()
 	for id in range(1,16):
 		lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(id))
 		var d := lab.sector
@@ -141,6 +158,20 @@ func _ready() -> void:
 	for u: Sector.Unit in test.units.duplicate(): test.kill(u)
 	fly(1)
 	check(test.wave==1 and test.intro==72,"the last hull triggers the next batch")
+	for armor in 2:
+		lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(4,false))
+		test = lab.sector
+		var seen: Array[String] = []
+		test.encountered.connect(func(k: String) -> void: seen.append(k))
+		test.intro = 0
+		test.armor = armor
+		for u in test.units:
+			if test._main(u): test.kill(u)
+		test.resolve(lab.ship,lab.ship.pos)
+		if armor==0:
+			check(test.finished and test.wave==0 and not test.boss and seen.is_empty(),"a posthumous kill never deploys or records the boss")
+		else:
+			check(not test.finished and test.boss and seen==[test.voyage.boss_key],"a living pilot meets the boss normally")
 	test = test_pack(6,"TS")
 	fly(72)
 	lab.ship.energy = 23

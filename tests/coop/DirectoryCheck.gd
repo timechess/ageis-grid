@@ -18,8 +18,11 @@ var observer := LocalList.new()
 var step := -1
 var started := 0
 var tag := ""
+var automatic := false
+var other_mode := Session.Party.new()
 
 func _initialize() -> void:
+	automatic = "auto" in OS.get_cmdline_user_args()
 	setup.call_deferred()
 
 func browser(callsign: String) -> Session:
@@ -27,17 +30,18 @@ func browser(callsign: String) -> Session:
 	game.steady = true
 	root.add_child(game)
 	game.set_physics_process(false)
-	game.manual = false
+	game.manual = automatic
 	game.audio.muted = true
 	var ui := game.flow.coop
 	ui.directory = LocalList.new()
-	ui.open()
+	ui.open(automatic)
 	ui.input_name.text = callsign
 	return ui
 
 func setup() -> void:
 	a = browser("Vega")
 	b = browser("星轨")
+	observer.prefix = a.directory.prefix
 	observer.browse()
 	if not a.directory.listener or not b.directory.listener or not observer.listener:
 		return finish("no loopback multicast listener")
@@ -51,9 +55,12 @@ func setup() -> void:
 	b.execute("join")
 	if b.party: return finish("no implicit join port")
 	var key := "0123456789abcdef"
-	var row := LocalList.PREFIX+key+"|1|51620|4|Vega"
+	var row := a.directory.prefix+key+"|1|51620|4|Vega"
+	var other := LocalList.PREFIX if automatic else LocalList.AUTO_PREFIX
+	b.directory.receive(row.replace(a.directory.prefix,other).to_utf8_buffer(),"127.0.0.1",Time.get_ticks_msec())
+	if not b.directory.rooms.is_empty(): return finish("cross-mode announcement")
 	var at := Time.get_ticks_msec()
-	for invalid: String in [row.replace(LocalList.PREFIX,"old|"),row.replace("51620","0"),row.replace("|4|","|5|"),row+"\nX",row.repeat(5)]:
+	for invalid: String in [row.replace(a.directory.prefix,"old|"),row.replace("51620","0"),row.replace("|4|","|5|"),row+"\nX",row.repeat(5)]:
 		b.directory.receive(invalid.to_utf8_buffer(),"127.0.0.1",at)
 	if not b.directory.rooms.is_empty(): return finish("invalid announcement")
 	b.directory.receive(row.to_utf8_buffer(),"127.0.0.1",at)
@@ -64,14 +71,18 @@ func setup() -> void:
 	a.host_port.clear()
 	a.execute("host")
 	if not a.party or a.party.radio.port<1024 or a.directory.listener: return finish("auto port")
+	if automatic:
+		local_peer(other_mode.radio)
+		other_mode.open("Manual","127.0.0.1:%d"%a.party.radio.port)
 	started = Time.get_ticks_msec()
 	step = 0
 
 func finish(issue := "") -> void:
-	if issue.is_empty(): print("PASS LAN discovery, join, lobby handoff, direct IP and launch withdrawal")
+	if issue.is_empty(): print("PASS LAN discovery, join, lobby handoff, direct IP and launch withdrawal. Auto = ",automatic)
 	else: printerr("LAN directory step ",step,": ",issue)
 	step = -1
 	observer.close()
+	if automatic: other_mode.close()
 	for ui: Session in [a,b]:
 		if ui: ui._return_title()
 	quit(0 if issue.is_empty() else 1)
@@ -79,6 +90,7 @@ func finish(issue := "") -> void:
 func _process(_dt: float) -> bool:
 	if step<0: return false
 	var now := Time.get_ticks_msec()
+	if automatic and other_mode.problem=="": other_mode.pump(now)
 	observer.poll(now)
 	for ui: Session in [a,b]:
 		if ui.party and ui.party.radio.ice.is_empty(): local_peer(ui.party.radio)
@@ -108,7 +120,7 @@ func _process(_dt: float) -> bool:
 				if next.name!="星轨" or next.count!=1 or next.port!=b.party.radio.port or observer.rooms.size()!=1:
 					finish("stale host")
 					return false
-				a.open()
+				a.open(automatic)
 				a.input_ip.text = "%s:%d"%[next.ip,next.port]
 				a.execute("join")
 				step += 1
@@ -124,6 +136,29 @@ func _process(_dt: float) -> bool:
 				step += 1
 		5:
 			if a.state.stage=="dock" and b.state.stage=="dock" and observer.rooms.is_empty():
-				finish("" if b.directory.senders.is_empty() and b.party.radio.locked else "open after launch")
+				if not b.directory.senders.is_empty() or not b.party.radio.locked: return fail("open after launch")
+				for ui: Session in [a,b]:
+					if ui.state.auto!=automatic or (ui.lab.campaign.mode==Session.Run.Mode.AUTO)!=automatic: return fail("changed room mode")
+				if not automatic:
+					finish()
+					return false
+				if other_mode.problem!="version" or other_mode.joined(): return fail("manual address admitted")
+				a.execute("ready")
+				b.execute("ready")
+				step += 1
 			elif now-started>=LocalList.STALE/2: finish("missing withdrawal")
+		6:
+			if a.state.stage!="battle" or b.state.stage!="battle": return false
+			for ui: Session in [a,b]:
+				if not ui.lab.pilot or ui.lab.current_plan.mode!=Session.Run.Mode.AUTO: return fail("missing pilot")
+				# The only launch inputs here are the two players' ready votes.
+				for j in 320:
+					ui.lab.pilot.observe(ui.lab.sector,ui.lab.ship,ui.lab.tick)
+					ui.lab._physics_process(1.0/60)
+				if not ui.lab.hits or not ui.lab.flow.session.profile(Session.Run.Mode.AUTO).progress.is_empty(): return fail("no hits or solo save")
+			finish()
+	return false
+
+func fail(issue: String) -> bool:
+	finish(issue)
 	return false

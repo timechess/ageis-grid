@@ -77,7 +77,7 @@ func thermal() -> void:
 	s.energy = p.heat*0.60
 	s.quiet = s.COOL_WAIT+1
 	fx.recovery()
-	check(not s.locked and not run.uses.has(31) and fx.heat.anneal_end<0,"92 releases a locked gun without restoring annealing")
+	check(s.locked and not run.uses.has(31) and fx.heat.anneal_end<0,"92 accelerates a lock without granting natural cooling triggers")
 	equip([101,107,113])
 	s.energy = p.heat*0.20
 	fx.recovery()
@@ -115,29 +115,20 @@ func thermal() -> void:
 		check(a.hp==(2865 if elite else 2910) and b.hp==a.hp,"107 counts a direct part hit and blasts both hulls")
 		check(run.progress["107:"]<0.01 and run.uses[1]==1,"107 blast cannot proc itself or count as a gun hit")
 	for elite: bool in [false,true]:
-		equip([1,0,113,0,0,0,92],elite)
-		fx.ignite()
-		check(s.energy==p.heat and not s.locked,"92 ignition never adds heat")
-		s.energy = 0
-		s.locked = true
-		fx.recovery()
-		check(is_equal_approx(s.heat,p.heat*(0.75 if elite else 0.80)) and not s.locked,"92 vent preserves the hot window")
-		var before := s.energy/p.heat
-		fx.wrap(Z)
-		check(is_equal_approx(s.energy/p.heat,before) and p.layers[P.COOL]==(5 if elite else 3),"113 awards without losing overdrive")
-		s.energy = 0
-		s.locked = true
-		fx.recovery()
-		check(s.locked and s.energy==0,"92 cooldown")
-		jump(300)
-		fx.recovery()
-		check(s.locked,"waiting at the same peak cannot retrigger 92")
-		s.energy = p.heat
-		s.locked = false
-		fx.recovery()
-		s.energy = 0
-		fx.recovery()
-		check(s.energy>0,"fresh peak can vent again")
+		equip([113,0,92],elite)
+		var duration := 93 if elite else 130
+		s.energy = 4
+		s.step(Z,R,true,Z)
+		check(s.locked and s.lock_steps==duration and s.quiet==0,"92 shortens overheat without Redline")
+		for i in duration-1: s.step(Z,R,true,Z)
+		check(s.locked and not s.shot and s.energy<p.heat,"92 still locks the gun through the penultimate tick")
+		s.step(Z,R,true,Z)
+		check(not s.locked and s.energy==p.heat,"92 completes recovery on time")
+		s.step(Z,R,true,Z)
+		check(s.shot and is_equal_approx(s.heat,4),"92 next shot uses normal heat")
+		s.restore_heat(0.5,true,99)
+		s.step(Z,R,false,Z)
+		check(s.locked and s.energy>p.heat*0.50 and s.energy<p.heat*0.53,"92 refit preserves the cooled fraction of a longer lock")
 	for elite: bool in [false,true]:
 		equip([88],elite)
 		fx.pulse(false)
@@ -180,23 +171,23 @@ func thermal() -> void:
 		fx.pulse(false)
 		check(d.bridge_ticks==0 and not s.bridge_active,"56 never extends a pulse")
 		equip([56,23],elite)
-		var base_shot := p.shot(true,false)
-		var base_rate := p.fire_rate(true,false)
+		var base_shot := p.shot(true)
+		var base_rate := p.fire_rate(true)
 		p.layers[P.COOL] = 8
 		p.layers[P.FUEL] = 12
 		p.compile_stats()
 		d.pulse = 120
 		fx.pulse(false)
-		check(s.bridge_active and is_equal_approx(p.fire_rate(true,false)-base_rate,20*(0.008 if elite else 0.005)),"56 active Coolant and Longburn increase fire rate")
-		check(is_equal_approx(p.shot(true,false)-base_shot,p.base*20*(0.012 if elite else 0.008)),"56 gun damage grows only while pulsing")
+		check(s.bridge_active and is_equal_approx(p.fire_rate(true)-base_rate,20*(0.008 if elite else 0.005)),"56 active Coolant and Longburn increase fire rate")
+		check(is_equal_approx(p.shot(true)-base_shot,p.base*20*(0.012 if elite else 0.008)),"56 gun damage grows only while pulsing")
 		d.pulse = 0
 		fx.pulse(false)
-		check(not s.bridge_active and is_equal_approx(p.shot(false,false),p.base*(1+p.bonus)),"56 stops with overdrive")
+		check(not s.bridge_active and is_equal_approx(p.shot(false),p.base*(1+p.bonus)),"56 stops with overdrive")
 	equip([107,1,19,46,68,72])
 	s.energy = 0
 	fx.recovery()
 	check(p.advanced(P.HEAT) and not s.locked,"full heat is payable with advanced Redline")
-	check(run.uses[19]==1,"19 full heat is counted before venting")
+	check(run.uses[19]==1,"19 full heat is counted on contact")
 	jump(60)
 	fx.recovery()
 	check(run.uses[19]==1,"19 no second award for staying at max heat")
@@ -1098,21 +1089,69 @@ func growth_windows() -> void:
 	for i in 119: fx.growth.fire_clock(true,true)
 	fx.growth.fire_clock(false,false)
 	fx.growth.fire_clock(true,true)
-	check(run.uses[46]==1,"46 separate overloads have separate clocks")
+	check(run.uses[46]==2,"46 adds firing time across separate overloads in one wave")
 	equip([43,65,34])
 	for i in 12: d.hit_unit(a,a.p,R,false,1,P.Source.MAIN)
 	a.etch.stacks = 5
 	for i in 5: d.hit_unit(a,a.p,R,false,1,P.Source.MAIN)
 	check(run.uses.get(43)==2,"43 awards at six and ten, once per hull and threshold")
-	fx.growth.decode(a)
+	d.disrupt(b,95)
+	check(not run.uses.has(65),"65 ignores an unmarked interruption")
+	d.disrupt(a,95)
+	check(run.uses.get(65)==1,"65 pays on interruption before the marked hull dies")
+	d.disrupt(a,95)
 	d.kill(a)
 	check(run.uses.get(65)==1,"65 interrupted ship and its death share credit")
+
+func entry_lance() -> void:
+	equip([126,106])
+	var cruiser := d.deploy("B",R*220,0)
+	cruiser.face = -R
+	d.intro = 2
+	for i in 4: fx.fire(Z,R,false,true,false,10)
+	lab.advance(Z,R,true,Z)
+	check(d.intro==1 and lab.details[0].get("guide")==cruiser and lab.bullets.size()==1,
+		"pre-fire still launches and locks onto the closest hull")
+	check(fx.rays.back().kind==126 and fx.rays.back().contacts.is_empty() and is_zero_approx(run.progress["126:"]),
+		"the early fifth shot spends its beam without marking a contact")
+	check(cruiser.hp==cruiser.cap and cruiser.load==0 and a.hp==3000 and b.hp==3000,
+		"entry protects the shield and every hull in the beam")
+	lab.advance(Z,R,false,Z)
+	for i in 4: fx.fire(Z,R,false,true,false,10)
+	check(d.intro==0 and cruiser.load==0 and a.hp==3000 and b.hp==3000,"no deferred beam on entry")
+	fx.fire(Z,R,false,true,false,10)
+	check(cruiser.load==1 and a.hp==2994 and b.hp==2994 and fx.rays.back().contacts.size()==3,
+		"the next fifth shot penetrates immediately on the first vulnerable tick")
+
+func entry_shield() -> void:
+	for stamped: bool in [true,false]:
+		for dir: Vector2 in [R,-R]:
+			equip([])
+			if not stamped:
+				lab.campaign = null
+				lab.flow.launch(run.voyage)
+				lab.waiting = false
+				d = lab.sector
+			var cruiser := d.deploy("B",Vector2(0,300),0)
+			var muzzle := cruiser.p-dir*95
+			d.intro = 5
+			var info: Dictionary = fx.fire(muzzle,dir,false,false,false,10) if stamped else {}
+			lab.emit_shot(muzzle,dir*1500,Lab.Round.BASIC,10,info)
+			for frame in 4: lab.advance(Z,R,false,Z,false)
+			var point := cruiser.p+dir*5
+			check(cruiser.hp==cruiser.cap and lab.bullets[0].is_equal_approx(point),
+				"pre-fired round passes the center without hitting during entry")
+			lab.advance(Z,R,false,Z,false)
+			check(cruiser.load==int(dir==R) and cruiser.cap-cruiser.hp==(1 if dir==R else 10)
+				and d.impacts[0].point.is_equal_approx(point),"shield uses entry side and keeps impact "+str(dir))
 
 func _ready() -> void:
 	add_child(lab)
 	lab.audio.muted = true
 	lab.manual = false
 	lab.set_physics_process(false)
+	entry_lance()
+	entry_shield()
 	limited_ash()
 	growth_windows()
 	slot_effects()

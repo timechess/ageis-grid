@@ -116,9 +116,13 @@ func move(ship: Variant, drift: bool) -> void:
 			ship.refuel(8)
 			effect.emit("turn",ship.pos,ship.vel.normalized())
 
-func wrap(at: Vector2, delta: Vector2) -> void:
-	effect.emit("warp",at,delta.normalized())
-	effect.emit("warp",at-delta,delta.normalized())
+func wrap(at: Vector2, delta: Vector2, half: Vector2) -> void:
+	var rim := at
+	for axis in 2:
+		if delta[axis]!=0: rim[axis] = signf(delta[axis])*half[axis]
+	var inward := -delta.sign().normalized()
+	visual.emit("depart",rim,inward)
+	effect.emit("emerge",rim-delta.sign()*half*2,-inward)
 
 func spend() -> float:
 	var mult := 1.0

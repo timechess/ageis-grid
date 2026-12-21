@@ -144,6 +144,7 @@ class Strike:
 	var point: Vector2
 	var normal: Vector2
 	var rapid: bool
+	var derived := false
 	var amount := 10.0
 	var source := Source.MAIN
 
@@ -234,10 +235,10 @@ func power(points: float) -> void:
 	if charge==100:
 		cues.append("ready")
 
-func strike_target(_pos: Vector2, rapid := false, base := 10.0, kind := Source.MAIN) -> void:
+func strike_target(_pos: Vector2, rapid := false, base := 10.0, kind := Source.MAIN, derived := false) -> void:
 	if health<=0: return
 	damage_target(base,kind)
-	if (kind==Source.MAIN and pacts.active(Pacts.ETCH)) or (kind==Source.TRAIL and pacts.advanced(Pacts.ETCH)):
+	if (kind==Source.MAIN and pacts.active(Pacts.ETCH)) or (kind==Source.TRAIL and not derived and pacts.advanced(Pacts.ETCH)):
 		etch.apply(sentry.direction_to(_pos),pacts.etch_limit())
 	if kind==Source.SIDE: return
 	strike_fx = 8
@@ -284,7 +285,7 @@ func _timers(ship: Model, activate: bool) -> void:
 			sustaining_time = false
 			if not ship.full_heat() and not ship.locked: ship.energy = maxf(pacts.heat*0.25,ship.energy)
 			cues.append("cool")
-	if activate and not ship.locked and enabled and (charge==100 or (charge>=Pacts.TIME_MIN and pacts.advanced(Pacts.TIME))) and pulse==0:
+	if activate and ship.can_overdrive() and enabled and (charge==100 or (charge>=Pacts.TIME_MIN and pacts.advanced(Pacts.TIME))) and pulse==0:
 		borrowed_ticks = 0
 		pulse_duration = pacts.duration
 		pulse = roundi(charge*0.01*pulse_duration)
@@ -297,7 +298,10 @@ func _timers(ship: Model, activate: bool) -> void:
 		ship.locked = false
 		cues.append("pulse")
 	if pulse>0: pulse_ticks += 1
-	ship.budget = shield+maxf(0.0,armor-1.0)
+	ship.budget = heat_budget()
+
+func heat_budget() -> float:
+	return shield+maxf(0.0,armor-1.0)
 
 func lanes() -> PackedInt32Array:
 	var list := PackedInt32Array()
@@ -455,12 +459,13 @@ func hurt(amount: float, kind: int, direction: Vector2) -> bool:
 	return true
 
 # Store t and world coordinates in arrival order. Equal times retain shot order.
-func queue_strike(t: float, at: Vector2, normal := Vector2.LEFT, rapid := false, base := 10.0, kind := Source.MAIN) -> void:
+func queue_strike(t: float, at: Vector2, normal := Vector2.LEFT, rapid := false, base := 10.0, kind := Source.MAIN, derived := false) -> void:
 	var info := Strike.new()
 	info.time = t
 	info.point = at
 	info.normal = normal
 	info.rapid = rapid
+	info.derived = derived
 	info.amount = amount_for(base,kind)
 	info.source = kind
 	var index := strikes.size()
@@ -495,6 +500,10 @@ func _sweep(b: Threat, start: Vector2, motion: Vector2, offset: float, duration:
 
 func inside_arena(p: Vector2, radius: float) -> bool:
 	return absf(p.x)<=arena_size.x*0.5+radius and absf(p.y)<=arena_size.y*0.5+radius
+
+func crossing(ship: Model) -> Vector2:
+	if mirror or arena_size==Vector2.ZERO: return Vector2.ZERO
+	return Model.Tuning.crossing(ship.pos,ship.vel,arena_size)
 
 func rushing(ship: Model) -> bool:
 	# A tap remains live through the parry window while moving into the dash.
@@ -543,6 +552,10 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 	var near: Threat
 	var graze_pos := Vector2.ZERO
 	var graze_gap := 31.0
+	# A real landing is a second point at the end of this tick. A pilot
+	# grazing the edge has no body or graze zone on the far side.
+	var jump := crossing(ship)
+	var landing := ship.pos-jump
 	var can_graze := mods!=null and protected_ticks==0 and style.now-style.last_graze>=22 and ship.vel.length_squared()>260.0*260
 	for b in active:
 		if b.remaining<=0:
@@ -555,10 +568,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 		b.remaining -= 1
 		if b.remaining==0: expired = true
 		var projectile := b.kind==Kind.DIRECT or b.kind==Kind.ROW
-		var image := Vector2.ZERO
 		if projectile and arena_size!=Vector2.ZERO:
-			# The continuous segment is short even when the hull crosses a seam.
-			if not mirror: image = (b.previous-start).snapped(arena_size)
 			if not inside_arena(b.pos,b.radius):
 				b.remaining = 0
 				expired = true
@@ -571,7 +581,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 		# Use the closest approach on this one real segment. A co-moving shot
 		# must actually pass the ship. Never award a hit, parry or trail block.
 		if can_graze and b.trail_blockable and not b.grazed and block_time>1 and b.remaining>0:
-			var rel := b.previous-start-image
+			var rel := b.previous-start
 			var delta := b.pos-b.previous-motion
 			if delta.length_squared()>0.0001 and rel.dot(delta)<0:
 				var eta := -rel.dot(delta)/delta.length_squared()
@@ -581,17 +591,21 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 						graze_gap = gap_left
 						near = b
 						graze_pos = b.previous.lerp(b.pos,eta)
-		if b.kind!=Kind.FIELD and block_time>1:
-			var pad := HIT_RADIUS+b.radius
-			if minf(b.pos.x,b.previous.x)>hi.x+image.x+pad or maxf(b.pos.x,b.previous.x)<lo.x+image.x-pad: continue
-			if minf(b.pos.y,b.previous.y)>hi.y+image.y+pad or maxf(b.pos.y,b.previous.y)<lo.y+image.y-pad: continue
-		var local := _sweep(b,start+image,before,0,split)
+		var pad := HIT_RADIUS+b.radius
+		var arrives := projectile and jump!=Vector2.ZERO and b.pos.distance_squared_to(landing)<=pad*pad
+		if b.kind!=Kind.FIELD and block_time>1 and not arrives:
+			if minf(b.pos.x,b.previous.x)>hi.x+pad or maxf(b.pos.x,b.previous.x)<lo.x-pad: continue
+			if minf(b.pos.y,b.previous.y)>hi.y+pad or maxf(b.pos.y,b.previous.y)<lo.y-pad: continue
+		var local := _sweep(b,start,before,0,split)
 		var time := local*split if local<=1 else INF
-		var point := start+image+before*local if local<=1 else start
+		var point := start+before*local if local<=1 else start
 		if time>1 and split<1:
-			local = _sweep(b,pivot+image,tail,split,1.0-split)
+			local = _sweep(b,pivot,tail,split,1.0-split)
 			time = split+local*(1.0-split)
-			if local<=1: point = pivot+image+tail*local
+			if local<=1: point = pivot+tail*local
+		if arrives and time>1:
+			time = 1.0
+			point = landing
 		if projectile and arena_size!=Vector2.ZERO and time<=1 and not inside_arena(b.previous.lerp(b.pos,time),b.radius):
 			time = INF
 		if block_time<=1 and block_time<=time:
@@ -632,7 +646,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 			damage_pending = false
 		if health>0:
 			if strike_event.source!=Source.SIDE: impacts.append(strike_event)
-			strike_target(strike_event.point,strike_event.rapid,strike_event.amount,strike_event.source)
+			strike_target(strike_event.point,strike_event.rapid,strike_event.amount,strike_event.source,strike_event.derived)
 	strikes.clear()
 	if damage_pending: _apply_contact(damage,source,normal,victim)
 	if near and first>1 and protected_ticks==0 and armor>0 and health>0:

@@ -99,7 +99,7 @@ func open(run: Run, returning := false) -> void:
 	ship.set_process(not drafting and animate)
 	lights.begin(animate,r.frozen)
 	show()
-	if returning: arrival.finish()
+	if returning or (r.uses_defense() and r.wave==15): arrival.finish()
 	else: arrival.begin(r,animate)
 	checkpoint()
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
@@ -452,7 +452,7 @@ func fittings() -> void:
 	label(1070,137,L.t("护甲 %d     护盾 %d     燃料 %d")%[r.p.armor,r.p.shield,r.p.fuel],20,AQUA,387,HORIZONTAL_ALIGNMENT_RIGHT)
 	var dragging := r.at(drag_from)
 	var part_hint := placement()
-	if part_hint>=0: label(508,137,L.t("装入")+L.t(Run.PART[part_hint])+L.t("位生效"),19,YELLOW,237)
+	if part_hint>=0: label(508,137,L.fmt("装入%s位生效",[Run.PART[part_hint]]),19,YELLOW,237)
 	ship.position = offset+PortFX.CENTER+Vector2(0,8)
 	ship.visible = not modal_open()
 	var fitted := PackedByteArray()
@@ -536,8 +536,8 @@ func fittings() -> void:
 			art.paint(self,offset,n,Vector2(x+39,y+44),65,tags)
 			mid(x+72,y+39,w-76,d.name,L.fitted(FONT,L.t(d.name),w-76,21),TEXT)
 			strip(n,x+71,y+50,w-79,28,tags)
-			if r.owners.get(n,-1)!=i: label(x+24,y+86,"重复",15,DIM)
-		if n in [73,82] and r.owners.get(n,-1)==i and r.config.has(n) and not r.fitting:
+			if not r.owns_slot(i): label(x+24,y+86,"重复",15,DIM)
+		if n in [73,82] and r.owns_slot(i) and r.config.has(n) and not r.fitting:
 			var t: int = r.config[n]
 			var medallion := Vector2(x+16,y+13)
 			var ready := r.eligible_economy(n) and r.p.active(t)
@@ -575,8 +575,7 @@ func fittings() -> void:
 		return
 	if not hint: hint = r.note
 	if hint: label(365,1026,hint,20,AQUA,1080)
-	elif r.frozen and not r.fitting: label(365,1026,"货架已冻结，下次进港保留未购商品。按 {freeze} 解冻。",20,AQUA,1080)
-	elif not r.fitting: label(365,1026,"单击查看，再次单击购买    /    右键查阅档案    /    从货舱拖至装配位",19,DIM,1080)
+	elif r.frozen and not r.fitting: label(365,1026,"货架已冻结    ·    {freeze} 解冻",20,AQUA,1080)
 
 # Show receivers for this exact card, with the current partner and any
 # added badges. Use the same snapshot as award(), never a separate rule.
@@ -618,15 +617,15 @@ func inspector() -> void:
 	if not n:
 		var contact := false
 		if not r.fitting and not modal_open():
-			contact = radar.plot(self,r,flow.session.archive.seen if flow else {},pointer)
+			contact = radar.plot(self,r,flow.session.encounters() if flow else {},pointer)
 		if not contact:
 			label(x,148,"舰体属性",25,TEXT)
 			hangar.rule(x+125,141,220,hangar.RIM)
 			hangar.flush()
 			var stats := [
 				["已装配","%d / 8"%(8-r.slots.slice(0,8).count({}))],
-				["主炮单发","%.1f"%(r.p.shot(false,false))],
-				["主炮射速",L.t("%.1f 发 / 秒")%(P.BASE_HZ*r.p.fire_rate(false,false))],
+				["主炮单发","%.1f"%(r.p.shot(false))],
+				["主炮射速",L.t("%.1f 发 / 秒")%(P.BASE_HZ*r.p.fire_rate(false))],
 				["暴击率","%.1f%%"%(100*r.p.crit)],
 				["尾迹伤害","%.1f"%r.p.trail],
 				["护盾回复",L.t("%.1f / 秒")%r.p.shield_regen],
@@ -704,7 +703,7 @@ func _slot_status(x: float,slot: int,n: int,d: Dictionary) -> void:
 	if r.fitting and d.kind in ["经济","叠层","调度"]:
 		label(x,717,"保留阵营羁绊",19,DIM)
 	elif d.get("when","")=="obtain":
-		label(x,717,L.t("已触发 %d 次     合计 %d 层")%[r.uses.get(n,0),r.gains.get(n,0)],19,TEXT,352)
+		label(x,717,r.trigger_status(n),19,TEXT,352)
 	elif owner>=0 and owner!=slot:
 		label(x,717,L.fmt("同款生效位置    %s",[berth(owner)]),19,AQUA,352)
 	elif n in DIRECTED and drag_from<0:
@@ -730,7 +729,7 @@ func _slot_status(x: float,slot: int,n: int,d: Dictionary) -> void:
 		elif n not in [13,50]: label(x,706,L.t("获得 %d 资金")%profit,19,TEXT,352)
 		label(x,706 if n in [13,50] else 743,Forecast.economy(r,n),18,AQUA,352)
 	elif d.has("target") and owner==slot:
-		label(x,702,L.t("已触发 %d / %d 次     合计 %d 层")%[r.uses.get(n,0),r.trigger_limit(n),r.gains.get(n,0)],19,TEXT,352)
+		label(x,702,r.trigger_status(n),19,TEXT,352)
 		var targets := L.t("结算对象    ")+receivers(n)
 		if n==118: targets = Forecast.yard(r,Forecast.departure(r))
 		var lines := EffectText.effect_lines(targets,352,17)
@@ -772,7 +771,7 @@ func select_transfer(j: int) -> void:
 		var id := r.at(i)
 		var text := berth(i)+"    "+L.t(D[id].name)
 		if r.slots[i].elite: text += "    ·    "+L.t("精锐")
-		if r.owners.get(id,-1)!=i: text += L.t("  ·  重复")
+		if not r.owns_slot(i): text += L.t("  ·  重复")
 		option(text,"transfer %d"%i,id)
 
 func select_recast(j: int) -> void:
@@ -1215,7 +1214,7 @@ func _draw() -> void:
 		btn(1484,19,218,54,"调度协议","dispatch",AQUA)
 	if r.cooperative:
 		var left: int = ceili(flow.coop.party.room.remaining()/1000.0)
-		label(963,57,L.t("防线强度 %d")%r.rescues,23,AQUA,250,HORIZONTAL_ALIGNMENT_RIGHT)
+		label(963,57,r.reserve_text(),23,AQUA,250,HORIZONTAL_ALIGNMENT_RIGHT)
 		label(1220,61,"%02d:%02d"%[left/60,left%60],35,Color("ff9d89") if left<=10 else YELLOW,232,HORIZONTAL_ALIGNMENT_RIGHT)
 	else:
 		label(1120,57,Run.Voyage.LEVELS[r.difficulty],21,DIM,145,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -1231,7 +1230,7 @@ func _draw() -> void:
 		mid(1484,1018,406,L.t("出击将放弃 %d 件奖励")%r.waiting.size(),20,Color("ff8272"))
 	elif not r.fitting and key_at(pointer)=="launch":
 		var loss := r.p.funds-2*r.deposits()
-		var summary := L.t("防线强度 %d" if r.cooperative else "剩余救援 %d 次")%r.rescues
+		var summary := r.reserve_text()
 		if loss>0: summary += L.t("    ·    离港扣除余款 %d")%loss
 		mid(1484,1018,406,summary,19,DIM)
 	elif r.cooperative:
@@ -1241,7 +1240,7 @@ func _draw() -> void:
 			if flow.coop.state.pilots[member].ready: ready_count += 1
 		mid(1484,1017,406,L.t("队伍就绪    %d / %d")%[ready_count,crew.size()],20,AQUA)
 	elif not r.fitting:
-		mid(1484,1018,406,L.t("剩余救援 %d 次")%r.rescues,20,DIM)
+		mid(1484,1018,406,r.reserve_text(),20,AQUA if r.uses_defense() else DIM)
 	if modal=="阵营羁绊": faction_popup()
 	elif modal=="退出航程": exit_popup()
 	elif modal_open(): popup()
@@ -1330,7 +1329,7 @@ func exit_popup() -> void:
 	stroke_at(center,[-7,2,-20,15,-7,28],AQUA,3)
 	label(769,436,"离开房间？" if r.cooperative else "返回标题？",37)
 	label(769,481,r.voyage.title() if r.endless else L.fmt("第 %02d 波    /    %s",[r.wave,r.voyage.title()]),22,AQUA)
-	label(646,560,"离开后无法返回本局，队友将继续航行。" if r.cooperative else "当前进度会保存在本机，可从标题页继续航程。",24,TEXT)
+	if r.cooperative: label(646,560,"离开后无法重返本局。",24,TEXT)
 	draw_line(Vector2(646,596),Vector2(1274,596),LINE)
 	btn(646,625,288,65,"离开房间" if r.cooperative else "保存并返回标题","title",AQUA)
 	btn(953,625,321,65,"返回    Esc" if drafting or r.fitting else "继续休整    Esc","close",AQUA,true)
@@ -1355,6 +1354,9 @@ func handle(event: InputEvent) -> void:
 		arrival.handle(event)
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode==KEY_ESCAPE and pressed=="" and not modal_open():
+			flow.builds.open()
+			return
 		if not r.pending.is_empty() and pressed=="":
 			var count: int = r.pending.front().choices.size()
 			if count and event.keycode in [KEY_LEFT,KEY_RIGHT]:
@@ -1381,7 +1383,6 @@ func handle(event: InputEvent) -> void:
 				flow.lab.audio.notify("ui_detent")
 				queue_redraw()
 			elif event.keycode in [KEY_ENTER,KEY_KP_ENTER]: execute("claim %d"%active_station())
-			elif event.keycode==KEY_ESCAPE: execute("exit")
 			return
 		if modal=="退出航程" and event.keycode in [KEY_ENTER,KEY_SPACE,KEY_KP_ENTER]:
 			execute("close")
@@ -1392,7 +1393,7 @@ func handle(event: InputEvent) -> void:
 			queue_redraw()
 			return
 		if event.keycode==KEY_ESCAPE and not r.pending.is_empty() and r.pending.front().type==59: execute("reselect")
-		elif event.keycode==KEY_ESCAPE and not r.pending.size(): execute("close" if modal_open() else "exit")
+		elif event.keycode==KEY_ESCAPE and not r.pending.size(): execute("close")
 		elif pressed=="" and not modal_open() and flow:
 			if flow.lab.preferences.matches("roll",event): execute("roll")
 			elif flow.lab.preferences.matches("freeze",event): execute("lock")
@@ -1786,8 +1787,8 @@ func staging() -> void:
 	draw_rect(Rect2(365,627,1092,370),PANEL)
 	label(405,689,"无尽模式",37,AQUA)
 	label(405,743,"最后一次调整装配",26,TEXT)
-	label(405,785,"出击后锁定装配，连续作战至星舰被击毁。",22,DIM)
-	label(405,825,"每四波迎战首领。击破后获得积分、选择苦难，为已激活的阵营叠层。",22,DIM)
+	label(405,785,"出击后锁定装配。",22,DIM)
+	label(405,825,"每四波一位首领，击破后选择苦难。",22,DIM)
 	draw_line(Vector2(405,863),Vector2(1416,863),LINE)
 	var armor := minf(r.p.armor,r.transition.armor)
 	var shield := minf(r.p.shield,r.transition.shield)

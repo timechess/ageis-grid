@@ -19,7 +19,6 @@ var red: bool:
 	get: return p.active(P.HEAT)
 
 var arc := -1
-var vents := -1000
 var rail_wait := 0
 var last_round := {}
 var anneal_blocked := false
@@ -63,21 +62,9 @@ func loss(broken: bool) -> void:
 	thunder_at = now
 	lab.audio.notify("ping",0.83)
 
-func peak() -> void:
-	if not fx.ready(92): return
-	ship.energy = p.heat*fx.use(92)/100.0
-	ship.locked = false
-	ship.quiet = 0
-	ship.heat_elapsed = 0
-	ship.heat_idle = 0
-	fx.at_limit = false
-	vents = now
-	lab.audio.cue("vent")
-
 func temperature(fraction: float) -> void:
-	# A same-step frost vent releases the gun but the lock already
-	# interrupted this cool-down. Require a new crossing afterwards.
-	if lab.duel.pulse or ship.locked or (not red and vents==now):
+	# Only a natural cool-down can prime annealing.
+	if lab.duel.pulse or ship.locked:
 		anneal_end = -1
 		anneal_blocked = true
 	elif fraction<0.75:
@@ -106,7 +93,7 @@ func sweep() -> void:
 	beam_at = now+15
 	beam_count += 1
 	var start: Vector2 = ship.pos+ship.gun*lab.MUZZLE_OFFSET
-	var value := p.shot(false,red)*tier(101,0.8,1.2)
+	var value := p.shot(false,1.0)*tier(101,0.8,1.2)
 	fx.beam(start,fx.edge(start,ship.gun),value,"9fdef1",false,null,3,101)
 	if beam_count%4==1: lab.audio.notify("ping",1.21)
 

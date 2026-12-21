@@ -16,6 +16,8 @@ var second_hand: Zone
 var heart: Zone
 var hand_origin := 0.0
 var hand_sign := 1
+const ECHO_FRAMES := 130
+const ECHO_RADIUS := 39.0
 const CATCH_ARC := 1.82
 const CATCH_START := 48
 const CATCH_SPAN := 46
@@ -165,6 +167,17 @@ func catch_turn(d: Variant, t: int) -> void:
 	second_hand.a = core.p+dir*388
 	second_hand.b = core.p+dir*2950
 
+# Yesterday's Route is fixed at cast time. A seam breaks the line,
+# so its echo never sweeps the whole arena in a single tick.
+func echo_pose(t: int) -> Transform2D:
+	var p := (echo.size()-1)*t/float(ECHO_FRAMES)
+	var idx := floori(p)
+	var a := echo[idx]
+	var b := echo[mini(idx+1,echo.size()-1)]
+	var span := a.distance_to(b)
+	var facing := axis(a,b) if a!=b and span<320 else ghost_dir
+	return Transform2D(facing,facing.orthogonal(),a if span>320 else a.lerp(b,p-idx))
+
 func execute(d: Variant, _ship: Model) -> void:
 	var t := skill_tick-windup
 	turn_to(rim,0.045)
@@ -193,14 +206,11 @@ func execute(d: Variant, _ship: Model) -> void:
 					d.round_at(core.p+v*122,v,386,d.Path.ARC,0.009*turn)
 		"echo":
 			slide(destination,275,630)
-			if t>=0 and t<130 and not echo.is_empty():
+			if t>=0 and t<ECHO_FRAMES and not echo.is_empty():
 				ghost_active = true
-				var p := (echo.size()-1)*t/130.0
-				var idx := floori(p)
-				var a := echo[idx]
-				var b := echo[mini(idx+1,echo.size()-1)]
-				ghost = a if b.distance_to(a)>320 else a.lerp(b,p-idx)
-				if a!=b and b.distance_to(a)<320: ghost_dir = axis(a,b)
+				var pose := echo_pose(t)
+				ghost = pose.origin
+				ghost_dir = pose.x
 				if t%22==0:
 					d.zone("echo",core,Zone.Shape.DISK,ghost,Z,111,49,21)
 			else: ghost_active = false
@@ -226,11 +236,12 @@ func can_reverse() -> bool:
 func reverse_stars(d: Variant, ship: Model) -> void:
 	if not can_reverse(): return
 	if not ship.sustaining and not ship.boosted and d.style.now-d.style.ignition>=9: return
+	var landing: Vector2 = ship.pos-d.crossing(ship)
 	var best := 82.0*82
 	var caught: Duel.Threat
 	for star: Duel.Threat in d.active:
-		if star.remaining<=0 or star.pattern!=d.Path.HOUR or star.age<48 or star.age>=94: continue
-		var distance := ship.pos.distance_squared_to(star.pos)
+		if star.remaining<=0 or star.pattern!=d.Path.HOUR or star.age<CATCH_START or star.age>=CATCH_START+CATCH_SPAN: continue
+		var distance := minf(ship.pos.distance_squared_to(star.pos),landing.distance_squared_to(star.pos))
 		if distance<=best:
 			best = distance
 			caught = star
@@ -257,9 +268,9 @@ func reverse_stars(d: Variant, ship: Model) -> void:
 		d.cues[beat] = "toll_12"
 		d.alerts[beat] = caught.pos
 
-func collide(d: Variant, ship: Model) -> void:
+func collide(d: Variant, ship: Model, _start := ship.pos) -> void:
 	if action=="return": reverse_stars(d,ship)
-	if ghost_active and not ghost_spent and ghost.distance_to(ship.pos)<Duel.HIT_RADIUS+39:
+	if ghost_active and not ghost_spent and ghost.distance_to(ship.pos)<Duel.HIT_RADIUS+ECHO_RADIUS:
 		ghost_spent = true
 		d.hurt(d.attack(core),Duel.Kind.FIELD,ghost-ship.pos)
 
@@ -287,10 +298,12 @@ func destroyed(d: Variant, u: Unit) -> void:
 	# Turning the clock against itself gives a route through the sealed
 	# phase even to a close-range ship. The reward requires a part kill.
 	if d.voyage and d.armor>0: d.shield = minf(d.pacts.shield,d.shield+d.pacts.shield*0.22)
-	super.receive(d,core,d.adjusted(core,ceili(part_basis*(0.025 if u.k=="bell" else 0.032))))
+	if u.k=="pendulum":
+		sever_feedback(d,u,axis(u.p,core.p),0.032,109)
+		return
+	super.receive(d,core,d.adjusted(core,ceili(part_basis*0.025)))
 	pending = clampi(pending,0,maxi(0,core.hp))
-	var disarmed: bool = u.k=="pendulum" or d.live("bell").is_empty()
-	sever_part(d,u,axis(u.p,core.p),109 if disarmed else 0)
+	sever_part(d,u,axis(u.p,core.p),109 if d.live("bell").is_empty() else 0)
 
 func hint() -> String:
 	if stun or transition: return super.hint()
@@ -301,6 +314,6 @@ func hint() -> String:
 		return "星弹停住时秒针会反扫，切进青色内圈"
 	if mirror_in>0: return L.t("边界即将反弹    ·    ")+L.t(advice)
 	if sealed and pending>=core.hp: return "破塔结清伤害，或撑到最后一响"
-	if action=="midnight" and not sealed: return "钟芯暴露，留意最后一道回波"
+	if action=="midnight" and not sealed: return "钟芯解封，当心回波"
 	if chime>0 and toll>0: return L.t("第 %02d 响    ·    ")%toll+L.t(advice)
 	return super.hint()

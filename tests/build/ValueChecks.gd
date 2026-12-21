@@ -30,6 +30,77 @@ func inventory(r: Run) -> bool:
 		if r.pool[n]<0 or want!=r.pool[n]+int(used.get(n,0)): return false
 	return true
 
+func chained_discovery() -> void:
+	const Save := preload("res://src/persistence/Checkpoint.gd")
+	var r := Run.new()
+	r.set_bans([1,3,4,8,9,14,16])
+	r.wave = 12
+	r.tier = 6
+	r.schedule = Run.Voyage.draw_bosses(r.fleet_rng)
+	r.voyage = Run.Voyage.new(r.wave,r.fleet_rng)
+	r.p.funds = 10
+	var held := {0:1,8:1,9:42,10:56,11:56,12:38,13:38}
+	for i: int in held:
+		r.slots[i] = r.card(held[i],false)
+		r.pool[held[i]] -= 1
+	r.rebuild()
+	r.offers.resize(6)
+	var shelf := [1,85,103,23,106,13]
+	for i in shelf.size(): list_offer(r,i,shelf[i])
+	r.stock_rng.seed = 243
+	var upgraded := Save.restore(Save.capture(r,"dock"))
+	r.buy(0)
+	r.choose(0)
+	check(r.pending[1].choices==[117,38,56] and r.pool[38]==1 and inventory(r),"nested discovery initially shares the last copy")
+	r.choose(1)
+	check(r.pending[0].choices==[117,56] and r.pending[0].left==1 and inventory(r),"the previous claim removed only the exhausted model")
+	var old := Save.capture(r,"dock")
+	old.pending[0].choices = [117,38,56]
+	var loaded := Save.restore(old)
+	check(loaded.pending[0].choices==[117,56] and loaded.stock_rng.state==r.stock_rng.state,"restoring an old discovery keeps valid choices without rerolling")
+	loaded.choose(1)
+	check(loaded.normals(56).size()==1 and loaded.pending.size()==1 and inventory(loaded),"second visible claim grants the selected model")
+	r.choose(0)
+	check(r.normals(117).size()==1 and r.pending[0].choices==[80,84,73] and inventory(r),"later discoveries keep their original order")
+	old.pending[0].choices = [38]
+	loaded = Save.restore(old)
+	check(loaded.pending.size()==2 and loaded.pending[0].choices.size()==3 and 38 not in loaded.pending[0].choices,"an entirely sold-out discovery gets a new same-tier selection")
+	# Two successive triples can each spend an elite Second Discovery.
+	upgraded.slots[9] = upgraded.card(42,true)
+	upgraded.slots[14] = upgraded.card(42,true)
+	upgraded.pool[42] -= 5
+	upgraded.rebuild()
+	upgraded.buy(0)
+	upgraded.choose(0)
+	upgraded.choose(1)
+	check(upgraded.pending[1].left==3 and not upgraded.pool[38] and inventory(upgraded),"second elite discovery owes three picks after the last copy is taken")
+	upgraded.choose(0)
+	var next: Dictionary = upgraded.pending[0]
+	check(next.left==3 and next.choices.size()==3 and next.choices.slice(0,2)==[117,56] and 38 not in next.choices,"replace only the missing pick without discarding the two valid ones")
+	if next.left==3:
+		var replacement: int = next.choices[2]
+		check(replacement not in [117,56] and upgraded.DATA[replacement].tier==6,"replacement is a different model at the same tier")
+		for i in 3: upgraded.choose(0)
+		check(upgraded.pending[0].choices==[80,84,73] and inventory(upgraded),"all three picks delivered before the following discovery")
+
+func relay_opening(elite: bool) -> void:
+	var front := preload("res://src/coop/Front.gd").new()
+	var state := {"seq":1,"field":[110],"ships":{110:{"k":"S","prize":0}},"wounds":{}}
+	equip([103],elite)
+	d.battle = 600
+	front.enter(d,s,state)
+	flight.begin()
+	check(d.battle==0 and not flight.opening_hits,"relay resets both parts of the opening hit window")
+	for i in 5:
+		d.battle += 20 if not i else 10
+		hit(d.units[0])
+	check(d.charge==(40 if elite else 28),"103 grants only four hits in the new relay batch")
+	state.field.append(111)
+	state.ships[111] = {"k":"T","prize":0}
+	front.sync(d,s,state)
+	flight.begin()
+	check(d.battle==60 and flight.opening_hits==4,"reserve reinforcements do not restart the window")
+
 func market_items(elite: bool) -> void:
 	var q := 2 if elite else 1
 	var r := port_with({},1,false)
@@ -273,6 +344,20 @@ func triggers(elite: bool) -> void:
 	fx.step()
 	fx.step()
 	check(3000-a.hp==roundi(p.trail*(9 if elite else 6)) and b.hp==3000,"87 reacquires at range and pays once")
+	jump(121)
+	fx.drift(false)
+	s.pos = R*400
+	fx.step()
+	jump(121)
+	fx.drift(false)
+	s.pos = R*541
+	fx.step()
+	s.pos = R*540
+	fx.step()
+	check(fx.exhaust.rings.size()==1 and fx.exhaust.rings[0].pos==Z,"87 reentering a newer ring fires even with the old one outside")
+	s.pos = Z
+	fx.step()
+	check(fx.exhaust.rings.is_empty() and 3000-a.hp==3*roundi(p.trail*(9 if elite else 6)),"87 either ring can be collected first")
 	equip([101,107,103,106,100],elite)
 	var segment := d.make("scale",R*320,1000)
 	segment.owner = a
@@ -283,7 +368,7 @@ func triggers(elite: bool) -> void:
 	fx.heat.anneal_end = lab.tick+240
 	var shot: Dictionary = fx.fire(Z,R,false,true,false,10)
 	fx.part_hit(segment,0,point,shot)
-	var ray := roundi(p.shot(false,false)*(1.2 if elite else 0.8))
+	var ray := roundi(p.shot(false)*(1.2 if elite else 0.8))
 	check(a.hp==3000-ray and b.hp==3000-ray,"101 firing releases a single beam through both ships")
 	check(segment.hp==1000 and pod.hp==1000 and bell.hp==1000-ray,"101 no overlapping hull damage, free-standing objects still take damage")
 	p.pieces[P.HEAT] = 3
@@ -586,13 +671,21 @@ func _ready() -> void:
 	lab.manual = false
 	lab.set_physics_process(false)
 	dispatch_checks()
+	chained_discovery()
 	transfers()
 	live_guides()
 	audit_samples()
 	for elite: bool in [false,true]:
+		relay_opening(elite)
 		market_items(elite)
 		triggers(elite)
 	port_to_sector()
+	equip([0,0,0,0,117,125,102])
+	for action: String in ["drift","graze","block","wrap","ram"]: flight.log_action(action)
+	check(run.uses[117]==5 and run.gains[117]==20 and fx.growth.seals.size()==5,"117 with 125 earns and displays all five receipts")
+	lab.ordnance.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
 	lab.queue_free()
 	await get_tree().process_frame
 	print("Value checks: ",count," failures: ",failures)

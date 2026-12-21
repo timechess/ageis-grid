@@ -71,6 +71,7 @@ func finish(commit: bool) -> void:
 	flow.option_focus = -1
 	flow.lab.block_click = Input.is_action_pressed("fire")
 	flow.lab.audio.notify("ui_clasp",1.08 if commit else 0.94)
+	flow.builds.queue_redraw()
 	flow.queue_redraw()
 
 func pick(zh: String,en: String) -> String:

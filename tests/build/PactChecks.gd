@@ -43,10 +43,20 @@ func _ready() -> void:
 		mix.pieces[t] = 6
 		mix.layers[t] = 100
 	mix.compile_stats()
-	check(is_equal_approx(mix.fire_rate(true,false)*6,15.76),"volley plus overdrive rate")
-	check(is_equal_approx(mix.shot(true,false),30.08),"main, aim and time damage")
-	check(is_equal_approx(mix.fire_rate(true,true)*6,17.20) and is_equal_approx(mix.shot(true,true),41.78),"heat additive")
+	check(is_equal_approx(mix.fire_rate(true)*6,15.76),"volley plus overdrive rate")
+	check(is_equal_approx(mix.shot(true),30.08),"main, aim and time damage")
+	check(is_equal_approx(mix.fire_rate(true,1.0)*6,21.26) and is_equal_approx(mix.shot(true,1.0),46.704),"heat additive")
+	check(is_equal_approx(mix.fire_rate(true,0.5)*6,18.51) and is_equal_approx(mix.shot(true,0.5),38.392),"half heat bonus stacks additively with overdrive")
 	check(mix.duration==480 and P.new().duration==360,"8s and 6s")
+	var pair := P.new()
+	pair.pieces[P.HEAT] = P.FIRST[P.HEAT]
+	pair.pieces[P.TIME] = P.FIRST[P.TIME]
+	for count: int in [0,100,400,999]:
+		pair.layers[P.HEAT] = count
+		pair.layers[P.TIME] = count
+		pair.compile_stats()
+		check(is_equal_approx(pair.fire_rate(false,1.0),pair.fire_rate(true)) and
+			is_equal_approx(pair.shot(false,1.0),1.30*pair.shot(true)),"redline peak vs chronos at %d stacks"%count)
 	for capacity: int in [100,315,613]:
 		var model := preload("res://src/flight/FlightModel.gd").new()
 		var build := P.new()
@@ -54,13 +64,14 @@ func _ready() -> void:
 		build.compile_stats()
 		build.heat = capacity
 		model.equip(build)
-		for i in 15:
+		var cap := ceili(capacity*0.75/4.0)
+		for i in cap:
 			while model.fire_cd>1: model.step(Z,R,true,Z)
 			model.step(Z,R,true,Z)
-		check(model.energy==capacity*0.25 and not model.locked,"heat threshold shot 15 at %d"%capacity)
+		check(model.heat==4*cap and model.overloaded() and not model.locked,"ordinary heat gain at capacity %d"%capacity)
 		while model.fire_cd>1: model.step(Z,R,true,Z)
 		model.step(Z,R,true,Z)
-		check(model.energy==capacity*0.25-4 and model.salvo[0]>10,"hot cost and boosted damage at %d"%capacity)
+		check(model.heat==4*(cap+1) and is_equal_approx(model.salvo[0],build.shot(false,1.0)),"full power after fractional crossing")
 	add_child(lab)
 	lab.set_physics_process(false)
 	var desk := lab.flow.desk
@@ -136,13 +147,13 @@ func _ready() -> void:
 	b.pieces[P.SEAT] = 2
 	key(KEY_R)
 	p = lab.duel.pacts
-	check(p.advanced(P.HEAT) and is_equal_approx(p.shot(false,true),46.3),"seat")
+	check(p.advanced(P.HEAT) and is_equal_approx(p.shot(false,1.0),55.016),"seat")
 	for i in 253: lab.advance(Z,R,true,Z)
 	check(lab.duel.shield<50 and not lab.ship.locked,"overheat payment")
 	check(lab.duel.safe_ticks==0 and lab.duel.draw_ticks>0,"redline costs reset shield recovery")
 	var paid_shield := lab.duel.shield
 	lab.advance(Z,R,false,Z)
-	check(is_equal_approx(lab.duel.shield,paid_shield-2.5/60),"idle still pays during overdraw")
+	check(lab.ship.locked and lab.duel.shield==paid_shield,"release starts free recovery")
 	lab.duel.hurt(5,lab.duel.Kind.DIRECT,R)
 	check(lab.duel.safe_ticks==0,"hostile damage still resets regeneration")
 	lab.duel.armor = 1
@@ -194,6 +205,19 @@ func _ready() -> void:
 	lab.advance(Z,R,true,Z)
 	for i in 660: lab.advance(Z,R,false,Z)
 	check(is_equal_approx(lab.duel.meter.sources[4],20*lab.duel.pacts.tick_damage()) and lab.duel.etch.stacks==0,"20 ticks")
+	# A single drift clips the target four times and triggers a nova.
+	# Only the direct contacts apply Etch, even though both count as trail damage.
+	b.layers[P.ETCH] = 0
+	b.pieces[P.FLAME] = 3
+	key(KEY_R)
+	lab.manual = false
+	for i in 14: lab.advance(Vector2.UP,R,false,Z)
+	var turn := R.rotated(deg_to_rad(165))
+	for i in 100: lab.advance(Z,turn,false,turn if i==0 else Z,i<8)
+	lab.manual = true
+	check(lab.trail.hits==4 and lab.duel.etch.stacks==4,"nova does not add a fifth mark")
+	check(lab.duel.style.counts.get("尾迹聚爆",0)==1 and is_equal_approx(lab.duel.meter.sources[P.Source.TRAIL],78.44),
+		"training preserves the explosion and its damage")
 	b.pieces[P.FLAME] = 6
 	b.pieces[P.ASH] = 3
 	b.layers[P.ASH] = 250

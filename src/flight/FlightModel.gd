@@ -16,6 +16,7 @@ const DRIFT_STEPS := 36
 const COOL_RATE := 45.0
 const COOL_WAIT := 12
 const LOCK_STEPS := 186
+const SHOT_HEAT := 4.0
 const REBOUND_STEPS := 21
 const BUFFER := 6
 const COOLDOWN := 8
@@ -27,8 +28,7 @@ func fuel_cost() -> float:
 	return pacts.cost
 var budget := 0.0
 var spent := 0.0
-var heat_elapsed := 0
-var heat_idle := 0
+var lock_steps := LOCK_STEPS
 var interval_error := 0.0
 var salvo: Array[float] = []
 var hot_start := -1
@@ -39,8 +39,7 @@ func equip(build: Pacts) -> void:
 	bridge_active = false
 	pacts.heat_resized.connect(_rescale_heat)
 	energy = build.heat
-	heat_elapsed = 0
-	heat_idle = 0
+	lock_steps = LOCK_STEPS
 	spent = 0
 	locked = false
 	quiet = 0
@@ -117,8 +116,6 @@ func _turn(look: Vector2) -> void:
 func cancel_input() -> void:
 	turns.clear()
 	powered_entries.clear()
-	drift_left = 0
-	drift_ready = false
 	buffered = Vector2.ZERO
 	buffer_left = 0
 	sustaining = false
@@ -134,6 +131,8 @@ func rebound_from_hull(inward: Vector2) -> void:
 	rebound_left = REBOUND_STEPS
 	vel = vel.slide(inward)+rebound
 	cancel_input()
+	drift_left = 0
+	drift_ready = false
 
 func _drive_axis(drive: Vector2) -> Vector2:
 	# Use one orthogonal frame when combining the bow and lateral jets.
@@ -241,59 +240,72 @@ func _drift(before: Vector2, turn: float) -> void:
 				break
 	drift_ready = drift_left>0
 
-# energy measures unused heat capacity. A full reactor is payable even
-# between shots, while the trigger is up, and during an overclock.
-func overloaded() -> bool:
-	return pacts.active(Pacts.HEAT) and energy<=pacts.overload_energy()+0.00001
+func redline() -> float:
+	return pacts.redline(heat/pacts.heat)
 
+func overloaded() -> bool:
+	return not locked and redline()>=1.0
+
+# Only advanced Redline may keep the trigger down through overheat.
 func full_heat() -> bool:
-	return energy<=0 and not locked and pacts.active(Pacts.HEAT)
+	return energy<=0 and not locked and pacts.advanced(Pacts.HEAT)
+
+func can_overdrive() -> bool:
+	return not locked and energy>0
+
+func holds_heat(rapid: bool) -> bool:
+	return rapid and pacts.active(Pacts.HEAT) and not locked
 
 func _heat_lock() -> void:
 	locked = true
 	quiet = 0
-	heat_idle = 0
-	heat_elapsed = 0
+
+# Gunfire and incoming thermal rounds share the last usable shot.
+func add_heat(amount: float,firing: bool) -> void:
+	quiet = 0
+	energy -= amount
+	if energy>=SHOT_HEAT: return
+	energy = 0.0
+	if not firing or not pacts.advanced(Pacts.HEAT): _heat_lock()
 
 func _meter_heat(trigger: bool) -> void:
-	if not full_heat():
-		heat_elapsed = 0
-		heat_idle = 0
-		return
-	var idle := not trigger and pacts.advanced(Pacts.HEAT)
-	var charge := (Pacts.HEAT_IDLE_DRAIN if idle else Pacts.HEAT_DRAIN)*DT
-	if budget+0.000001<charge:
+	if locked or energy>0: return
+	var charge := Pacts.HEAT_DRAIN*DT
+	if not trigger or not pacts.advanced(Pacts.HEAT) or budget+0.000001<charge:
 		_heat_lock()
 		return
 	spent = charge
-	heat_elapsed += 1
-	heat_idle = 0 if trigger else heat_idle+1
+
+func restore_heat(fraction: float,was_locked: bool,elapsed: int) -> void:
+	energy = clampf(fraction,0.0,1.0)*pacts.heat
+	locked = was_locked
+	quiet = elapsed
+	if locked and energy>0:
+		# An endless refit can add or remove a Frost Clip. Preserve cooling
+		# progress instead of applying the old tick count to the new clock.
+		quiet = COOL_WAIT+roundi(fraction*(lock_steps-COOL_WAIT))
+	elif not locked and energy<=0 and not pacts.advanced(Pacts.HEAT):
+		_heat_lock()
 
 func vent(amount: float) -> void:
 	energy = minf(pacts.heat,energy+amount)
 	# Locked cooling is a timeline. Advance it too so the next step cannot
 	# overwrite the vent or push the reactor back into a hotter state.
 	if locked:
-		quiet = maxi(quiet,COOL_WAIT+ceili(energy/pacts.heat*(LOCK_STEPS-COOL_WAIT)))
+		quiet = maxi(quiet,COOL_WAIT+ceili(energy/pacts.heat*(lock_steps-COOL_WAIT)))
 		if energy>=pacts.heat: locked = false
 
 func _cool(trigger: bool, rapid: bool) -> void:
 	quiet = 0 if shot else quiet+1
 	if locked: locked_ticks += 1
 	if fuel<IGNITION*fuel_cost()-RESERVE: dry_ticks += 1
-	if full_heat():
-		if pacts.advanced(Pacts.HEAT):
-			if heat_idle>=Pacts.HEAT_RELEASE:
-				# The hold already includes the normal cooling delay.
-				energy = minf(pacts.heat,COOL_RATE*DT)
-				heat_idle = 0
-				heat_elapsed = 0
-		elif heat_elapsed>=Pacts.HEAT_WINDOW:
-			_heat_lock()
+	if holds_heat(rapid):
+		quiet = 0
 		return
+	if full_heat(): return
 	if quiet<=COOL_WAIT or (trigger and not locked and not rapid): return
 	if locked:
-		energy = pacts.heat*(quiet-COOL_WAIT)/(LOCK_STEPS-COOL_WAIT)
+		energy = pacts.heat*(quiet-COOL_WAIT)/(lock_steps-COOL_WAIT)
 	else:
 		energy = minf(pacts.heat,energy+COOL_RATE*DT)
 	if energy>=pacts.heat-0.00001:
@@ -344,23 +356,17 @@ func step(drive: Vector2, look: Vector2, trigger: bool, impulse: Vector2, held :
 		shot_velocity = gun*(MUZZLE_SPEED+INHERIT*maxf(0.0,vel.dot(gun)))
 		# Keep fractional intervals, including multiple shots per tick at high stacks.
 		while interval_error<1.0 and not locked:
-			var hot := overloaded()
+			# A single salvo can span the cap. Price each round before it
+			# adds heat, including its share of the next firing interval.
+			var power := redline()
 			shot = true
-			if hot and hot_start<0: hot_start = salvo.size()
-			salvo.append(pacts.shot(rapid,hot))
+			if power>=1.0 and hot_start<0: hot_start = salvo.size()
+			salvo.append(pacts.shot(rapid,power))
 			if not rapid and not pacts.roll(pacts.no_heat):
-				# Heat-producing rounds add 5% until Overload. The remaining
-				# capacity then uses absolute units so coolant keeps its value.
-				if not hot and pacts.active(Pacts.HEAT):
-					var gate := pacts.overload_energy()
-					energy -= pacts.heat*0.05
-					if energy-gate<0.00001: energy = gate
-				else: energy = maxf(0,energy-4)
-				if not pacts.active(Pacts.HEAT) and energy<4.0:
-					locked = true
-					energy = 0
-			interval_error += 60.0/(Pacts.BASE_HZ*pacts.fire_rate(rapid,hot))
+				add_heat(SHOT_HEAT,true)
+			interval_error += 60.0/(Pacts.BASE_HZ*pacts.fire_rate(rapid,power))
 			if tune.recoil: vel -= gun*4.0
+			if interval_error<1.0 and full_heat() and spent==0: _meter_heat(true)
 		fire_cd = floori(interval_error)
 		interval_error -= fire_cd
 	pos += vel*DT

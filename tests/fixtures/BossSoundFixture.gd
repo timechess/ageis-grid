@@ -79,6 +79,7 @@ func crown(key: String, mode: int) -> Dictionary:
 		d.cues.clear()
 		d.alerts.clear()
 		crown_.step(d,boss,ship)
+		d.advance_zones()
 		for j in d.cues.size():
 			var p: Vector2 = d.alerts[j]
 			events.append([tick,d.cues[j],roundi(p.x),roundi(p.y),false])

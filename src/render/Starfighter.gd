@@ -140,8 +140,8 @@ func _draw_starship_body() -> void:
 	else:
 		_draw_closed_poly(_make_hex(heart,10,PI/6),PALE,1.22)
 		_draw_closed_poly(_make_hex(heart,7.5,PI/6),color,1.58)
-		ink.halo(heart,40,Color(lit,0.83))
-		ink.disc(heart,8.4,lit)
+		ink.halo(heart,40,Color(color,0.83))
+		ink.disc(heart,8.4,color)
 		ink.disc(heart,6.3,Color.WHITE)
 		ink.star(nose,4.8,lit,PI/2)
 	if showroom:

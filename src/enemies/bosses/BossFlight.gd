@@ -81,7 +81,10 @@ func execute(_d: Variant, _ship: Model) -> void:
 func observe(_d: Variant, _ship: Model) -> void:
 	pass
 
-func collide(_d: Variant, _ship: Model) -> void:
+func check_counter(_d: Variant, _ship: Model) -> void:
+	pass
+
+func collide(_d: Variant, _ship: Model, _start := _ship.pos) -> void:
 	pass
 
 func part(_d: Variant, _u: Unit, _ship: Model) -> void:
@@ -120,6 +123,11 @@ func axis(a: Vector2,b: Vector2) -> Vector2:
 func turn_to(direction: Vector2, speed := 0.085) -> void:
 	orientation = rotate_toward(orientation,direction.angle(),speed)
 	core.face = Vector2.from_angle(orientation)
+
+# An already committed manoeuvre has a fixed path. Returning infinity
+# means this flight still steers in response to its target.
+func position_at(_cast_tick: int) -> Vector2:
+	return Vector2.INF
 
 func slide(goal: Vector2, speed: float, acceleration := 1300.0) -> void:
 	var delta := goal-core.p
@@ -168,6 +176,18 @@ func sever_part(d: Variant, u: Unit, dir: Vector2, stun_ticks := 0) -> void:
 	else:
 		signal_fx(d,"sever",u.p,dir)
 
+func sever_feedback(d: Variant, u: Unit, dir: Vector2, portion: float, stun_ticks: int) -> void:
+	# Price the hit before exposure. Award a break on the outgoing shell
+	# before feedback can change phase and clear its marks and counters.
+	var amount: int = d.adjusted(core,ceili(part_basis*portion))
+	if stun_ticks>0 and phase<=thresholds.size():
+		sever_part(d,u,dir,stun_ticks)
+		receive(d,core,amount)
+	else:
+		# Lethal feedback on the final shell still owns the kill.
+		receive(d,core,amount)
+		sever_part(d,u,dir,stun_ticks)
+
 const Stats := preload("res://src/enemies/EnemyStats.gd")
 func summon(d: Variant, key: String, p: Vector2, portion := 0.0) -> Unit:
 	if portion==0.0: portion = Stats.PART_SHARE[key]
@@ -199,7 +219,7 @@ func interrupt(d: Variant, duration: int, at: Vector2) -> void:
 	deflect = 0
 	# Successful interventions buy room for riskier glass-cannon loadouts.
 	d.shield = minf(d.pacts.shield,d.shield+0.22*d.pacts.shield)
-	if d.voyage and d.armor>0:
+	if d.voyage and d.armor>0 and d.voyage.mode!=d.Voyage.Mode.RUSH:
 		d.armor = minf(d.pacts.armor,d.armor+minf(18,(d.pacts.armor-d.armor)*0.14))
 	d.protected_ticks = maxi(18,d.protected_ticks)
 	breaks += 1
@@ -309,6 +329,7 @@ func step(d: Variant, ship: Model) -> void:
 		if recovery>0:
 			recovery -= 1
 			open = lerpf(open,0.0,opening_speed)
+			check_counter(d,ship)
 			regalia.step(d,self,ship)
 			return
 		next_skill(d)

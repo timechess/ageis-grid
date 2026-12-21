@@ -17,17 +17,18 @@ const Music := preload("res://src/audio/FlightMusic.gd")
 var flow: Flow
 const Run := preload("res://src/campaign/DockRun.gd")
 var campaign: Run
+const AutoPilot := preload("res://src/flight/AutoPilot.gd")
+const PilotKey := AutoPilot.PilotKey
+var pilot: AutoPilot
 const ModuleFX := preload("res://src/build/ModuleFX.gd")
 const FlightLog := preload("res://src/coop/FlightLog.gd")
 var flight_log: FlightLog
 const MUZZLE_OFFSET := 32.0
+const SECTOR_SHOT_TICKS := 130
 var fx: ModuleFX
 var details: Array[Dictionary] = []
 var fixed: bool:
 	get: return menu or lesson>0 or (duel_mode and fixed_view)
-var edge_hulls: Array[FlightHull] = []
-var edge_rings: Array[Node2D] = []
-var copies := PackedVector2Array()
 const Sector := preload("res://src/combat/Sector.gd")
 var sector: Sector
 var current_plan: Run.Voyage
@@ -76,6 +77,7 @@ var moored := 0
 var mark_time := 0
 var tick := 0
 var hits := 0
+var pulse_hits := 0
 var hit := 0
 var target := Vector2.ZERO
 var pending := Vector2.ZERO
@@ -83,6 +85,7 @@ var bullets: Array[Vector2] = []
 var speeds: Array[Vector2] = []
 var ages: Array[int] = []
 var block_click := false
+var block_thrust := false
 var tap := false
 var fire_buffer := 0
 var pulse_buffer := 0
@@ -94,7 +97,9 @@ var last_cursor := Vector2.INF
 var aim_anchor := Vector2.INF
 # The flight sprite's nose is 46 world units in front of its pivot.
 const NOSE := 46.0
+const SEAM_HOLD := 15 # At most a quarter second of forced heading at 60 Hz.
 var transit := Vector2.ZERO
+var transit_until := -1
 var seam_aim := Vector2.RIGHT
 var approach_side := Vector2.ZERO
 var pip := false
@@ -111,6 +116,7 @@ var aligned := true
 var confirm := 0
 var origin := Vector2.ZERO
 var threat_layer := CanvasLayer.new()
+var threat_clip := Control.new()
 var exiting := false
 
 func _ready() -> void:
@@ -142,19 +148,6 @@ func _ready() -> void:
 	add_child(discharge)
 	add_child(hull)
 	add_child(rings)
-	# One simulated ship. Only the clipped fragments across a seam are repeated.
-	for i in 3:
-		var part := FlightHull.new()
-		part.material = hull.skin
-		part.hide()
-		add_child(part)
-		part.set_process(false)
-		edge_hulls.append(part)
-		var gauges := preload("res://src/render/DiegeticHUD.gd").new()
-		gauges.hide()
-		add_child(gauges)
-		gauges.set_process(false)
-		edge_rings.append(gauges)
 	effects.lab = self
 	add_child(effects)
 	add_child(feedback)
@@ -164,8 +157,10 @@ func _ready() -> void:
 	threat_layer.layer = 2
 	threat_layer.follow_viewport_enabled = true
 	add_child(threat_layer)
-	threat_layer.add_child(danger_art)
-	threat_layer.add_child(incoming)
+	threat_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	threat_layer.add_child(threat_clip)
+	threat_clip.add_child(danger_art)
+	threat_clip.add_child(incoming)
 	add_child(audio)
 	var hud := CanvasLayer.new()
 	add_child(hud)
@@ -181,7 +176,7 @@ func _ready() -> void:
 		overlay.add_child(flow)
 		flow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		if get_tree().current_scene==self:
-			flow.session.archive.open()
+			flow.session.open()
 			if DisplayServer.get_name()!="headless":
 				preferences.open()
 				apply_preferences(preferences,true)
@@ -228,28 +223,42 @@ func change_view(use_fixed: bool, height: int) -> void:
 	restart()
 	set_halt(true)
 
+func _clip_threats(span := Vector2.ZERO) -> void:
+	# Warnings draw above the HUD. Clip that layer to the same world bounds.
+	threat_clip.clip_contents = span!=Vector2.ZERO
+	threat_clip.size = span
+	threat_clip.position = -span*0.5
+	danger_art.position = span*0.5
+	incoming.position = span*0.5
+
 func _resize_arena() -> void:
-	if not fixed or get_viewport_rect().size.y<=0 or get_viewport_rect().size.x<=0: return
+	var size := get_viewport_rect().size
+	if not fixed or size.y<=0 or size.x<=0: return
+	if sector:
+		# The ship and every announced attack share the original world bounds.
+		var span := sector.arena_size
+		camera.frame_arena(maxf(span.y,span.x*size.y/size.x))
+		_clip_threats(Vector2.ZERO if (span*camera.current_zoom).is_equal_approx(size) else span)
+		_sync(true)
+		return
 	_frame_arena()
 	transit = Vector2.ZERO
+	transit_until = -1
 	aim_anchor = Vector2.INF
 	approach_side = Vector2.ZERO
 	_wrap_player()
 	_sync(true)
 
 func _frame_arena() -> void:
-	camera.frame_arena(maxf(850 if demo and lesson==2 else arena_height*float(Sector.ZOOM.get(stage_id,1)),900.0*get_viewport_rect().size.y/get_viewport_rect().size.x))
+	camera.frame_arena(maxf(arena_height*float(Sector.ZOOM.get(stage_id,1)),900.0*get_viewport_rect().size.y/get_viewport_rect().size.x))
 	duel.arena_size = get_viewport_rect().size/camera.current_zoom
-	wake.repeat_size = duel.arena_size
 
 func _wrap_player(travel := false) -> void:
-	if sector and sector.boss:
-		wake.repeat_size = Vector2.ZERO if sector.mirror else duel.arena_size
 	if sector and sector.mirror:
 		sector.reflect(ship)
 		return
 	var span := duel.arena_size
-	var delta := ((ship.pos+span*0.5)/span).floor()*span
+	var delta := duel.crossing(ship) if travel else ((ship.pos+span*0.5)/span).floor()*span
 	if delta==Vector2.ZERO: return
 	if travel:
 		crossings += 1
@@ -257,14 +266,15 @@ func _wrap_player(travel := false) -> void:
 			# A fast or sideways crossing can skip the approach sample.
 			for axis in 2:
 				if delta[axis]!=0: transit[axis] = signf(delta[axis])
-			_lock_heading(get_viewport().get_mouse_position())
-		if duel_mode: duel.style.wrap(ship.pos,delta)
+			_lock_heading(_pilot_cursor())
+		duel.style.wrap(ship.pos,delta,span*0.5)
 		if fx: fx.wrap(ship.pos-delta)
 	ship.pos -= delta
 	previous_pos -= delta
-	wake.rebase(delta)
 
 func restart() -> void:
+	pilot = null
+	_clip_threats()
 	slow_frames = 0
 	hit_confirm = 0
 	fx = null
@@ -281,6 +291,7 @@ func restart() -> void:
 	duel.style.visual.connect(_trick.bind(false))
 	last_cursor = Vector2.INF
 	transit = Vector2.ZERO
+	transit_until = -1
 	aim_anchor = Vector2.INF
 	approach_side = Vector2.ZERO
 	duel.enabled = enabled
@@ -303,17 +314,18 @@ func restart() -> void:
 		if sortie and sector:
 			if not sortie.endless: sortie.reset_battle()
 			duel.equip(sortie.p)
-			fx = ModuleFX.new(self, sortie)
-			duel.mods = fx
 		else: duel.equip(loadout.snapshot())
 		ship.equip(duel.pacts)
+		if sortie and sector:
+			fx = ModuleFX.new(self, sortie)
+			duel.mods = fx
 		if training:
 			ship.tune = ship.tune.duplicate()
 			ship.tune.recoil = false
 			ship.tune.hitstop = false
 	ship.pos = Vector2(-720,200) if course else Vector2.ZERO
 	if duel_mode: ship.pos = Vector2(-300,0)
-	if lesson==2: ship.pos = Vector2(-360,0)
+	if lesson==2: ship.pos = Vector2(-630,0)
 	if lesson==3: ship.pos = Vector2(-640,-40)
 	if menu: ship.pos = Vector2(480,0)
 	tick = 0
@@ -321,31 +333,42 @@ func restart() -> void:
 	crossings = 0
 	hit = 0
 	hits = 0
+	pulse_hits = 0
 	moored = 0
 	mark_time = 0
 	origin = Vector2.ZERO
 	target = duel.sentry if duel_mode else Vector2(-250,-300)
-	if lesson==2: target = Vector2(330,0)
+	if lesson==2: target = practice_target(0)
 	aligned = true
 	confirm = 0
 	trail.clear()
 	pending = Vector2.ZERO
 	pip = false
 	wake.clear()
-	wake.repeat_size = Vector2.ZERO
 	if fixed: _frame_arena()
 	if sector:
 		if sortie:
 			sector.ledger = sortie.ledger
 			sector.fleet_rng = sortie.fleet_rng
-			if sortie.endless: restore_endless(sortie.transition)
-		if flow and campaign and campaign.run_id!="": sector.encountered.connect(flow.session.archive.discover)
+			if sortie.endless and not sortie.transition.is_empty(): restore_endless(sortie.transition)
+			elif sortie.rush and not sortie.transition.is_empty():
+				restore_endless(sortie.transition)
+				duel.protected_ticks = sortie.transition.protection
+		if flow and campaign and campaign.run_id!="" and not campaign.cooperative:
+			sector.encountered.connect(flow.session.profile(campaign.mode).discover)
 		sector.setup(current_plan)
+		if sortie and sortie.mode==Run.Mode.AUTO: begin_auto_flight()
 		if campaign and not campaign.endless and sector.ledger.audit:
 			sector.audit = sector.ledger.audit
 			sector.audit.launch(campaign)
 	set_halt(false)
 	if not waiting: _sync(true)
+
+func begin_auto_flight() -> void:
+	if not campaign.cooperative: campaign.start_clock(tick,sector.intro)
+	var size := get_viewport_rect().size
+	var cursor := pilot.cursor if pilot else size*0.5+(ship.pos+ship.heading*240.0)*camera.current_zoom
+	pilot = AutoPilot.new(campaign,ship.tune,cursor.clamp(Vector2.ZERO,size-Vector2.ONE))
 
 func restore_endless(state: Dictionary) -> void:
 	# Preserve actual resources at the victory, not a free rest heal. Heat
@@ -353,23 +376,22 @@ func restore_endless(state: Dictionary) -> void:
 	duel.armor = minf(duel.pacts.armor,state.armor)
 	duel.shield = minf(duel.pacts.shield,state.shield)
 	ship.fuel = minf(duel.pacts.fuel,state.fuel)
-	ship.energy = state.energy*duel.pacts.heat
-	ship.locked = state.locked or (ship.energy<=0 and not ship.pacts.active(Pacts.HEAT))
-	ship.quiet = state.quiet
-	ship.heat_elapsed = state.heat_elapsed
-	ship.heat_idle = state.heat_idle
+	# Older endless saves could overlap paid fire with overdrive. Let
+	# the reactor cool without taking another payment on re-entry.
+	var conflict: bool = state.pulse>0 and (state.energy<=0 or state.locked)
+	ship.restore_heat(state.energy,state.locked or conflict,state.quiet)
 	ship.fire_cd = state.fire_cd
 	ship.boost_cd = state.boost_cd
 	ship.fuel_delay = state.fuel_delay
 	ship.fuel_debt = state.fuel_debt
 	if fx and state.has("effects"): fx.resume_effects(state.effects)
 	duel.charge = state.charge
-	duel.pulse = state.pulse
+	duel.pulse = 0 if conflict else state.pulse
 	duel.pulse_duration = state.duration
 	duel.base_ticks = state.base_ticks
 	duel.bridge_ticks = state.bridge_ticks
 	duel.borrowed_ticks = state.borrowed
-	duel.sustaining_time = state.sustaining
+	duel.sustaining_time = state.sustaining and not conflict
 	duel.safe_ticks = state.safe
 	duel.draw_ticks = state.draw
 	if state.has("motion"):
@@ -385,6 +407,15 @@ func restore_endless(state: Dictionary) -> void:
 			Run.Fields.restore(fx.hull,state.hull,fx.hull.SAVE)
 			tick = fx.now
 
+func clear_flight_input() -> void:
+	tap = false
+	fire_buffer = 0
+	pulse_buffer = 0
+	pending = Vector2.ZERO
+	activate = false
+	block_click = Input.is_action_pressed("fire")
+	last_cursor = Vector2.INF
+
 func set_halt(value: bool) -> void:
 	if duel_mode and duel.finished: return
 	halted = value
@@ -392,11 +423,9 @@ func set_halt(value: bool) -> void:
 		fx.live_fire = false
 		fx.heat.stop_fire()
 	threat_layer.layer = 0 if halted else 2
-	if manual: Input.set_default_cursor_shape(Input.CURSOR_ARROW if halted else Input.CURSOR_CROSS)
-	tap = false
-	fire_buffer = 0
-	pulse_buffer = 0
-	last_cursor = Vector2.INF
+	if manual: Input.set_default_cursor_shape(Input.CURSOR_ARROW if halted or pilot else Input.CURSOR_CROSS)
+	if value and pilot: pilot.release()
+	clear_flight_input()
 	if value:
 		if fx: fx.live_fire = false
 		_display(1.0)
@@ -406,10 +435,7 @@ func set_halt(value: bool) -> void:
 		feedback.reset_motion()
 		camera.motion(Vector2.ZERO,0,0)
 		_sky()
-	block_click = Input.is_action_pressed("fire")
-	pending = Vector2.ZERO
-	activate = false
-	if flow: flow.queue_redraw()
+	if flow: flow.halt_changed()
 	audio.silence()
 	if waiting and not value: _sync(true)
 	hull.set_process(not value)
@@ -417,7 +443,7 @@ func set_halt(value: bool) -> void:
 	instruments.queue_redraw()
 
 func _exit_tree() -> void:
-	if flow: flow.session.archive.flush()
+	if flow and not exiting: flow.session.flush()
 	if manual: Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 func _notification(what: int) -> void:
@@ -431,7 +457,9 @@ func _notification(what: int) -> void:
 			var deadline := Time.get_ticks_msec()+1250
 			while flow.coop.visible and Time.get_ticks_msec()<deadline:
 				await get_tree().process_frame
-		if flow: flow.session.before_exit()
+		if flow and not (await flow.session.confirm_exit()):
+			exiting = false
+			return
 		set_process_input(false)
 		set_process(false)
 		set_physics_process(false)
@@ -440,6 +468,7 @@ func _notification(what: int) -> void:
 
 func _lost_focus() -> void:
 	if flow and flow.coop.visible:
+		flow.comms.cancel()
 		tap = false
 		pending = Vector2.ZERO
 		return
@@ -470,7 +499,13 @@ func _exit_side(pointer: Vector2) -> Vector2:
 	return Vector2.ZERO
 
 func _lock_heading(cursor: Vector2) -> void:
-	_hold_course(cursor)
+	# One deadline and one cursor anchor for both sides of the crossing.
+	# A very slow glide may take seconds to clear the seam.
+	if transit_until<0:
+		transit_until = tick+SEAM_HOLD
+		# A mouse sweep on the first locked step is also a new command.
+		_hold_course(last_cursor if last_cursor.is_finite() else cursor)
+	if tick>=transit_until: return
 	# Capture the drawn nose, not a mouse target that the yaw motor is
 	# still tracking. Do not let residual yaw steer the emerging half.
 	seam_aim = ship.heading
@@ -496,21 +531,22 @@ func _in_transit(cursor: Vector2) -> bool:
 			var entered := side!=transit[axis]
 			# Clipping a corner may overlap two independent seams. Release
 			# each on emergence, stopping or reversal, even after a bounce.
-			var limit := NOSE if entered else NOSE*0.5
+			var limit := Tuning.EXIT+NOSE if entered else Tuning.ENTRY
 			var remaining := limit-gap if entered else gap
 			if gap>=limit or not _can_cross(axis,transit[axis],remaining): transit[axis] = 0
-		if transit[axis]==0 and projection>0 and gap<=NOSE*0.5*projection and _can_cross(axis,side,gap):
+		if transit[axis]==0 and projection>0 and gap<=Tuning.ENTRY*projection and _can_cross(axis,side,gap):
 			transit[axis] = side
 	if transit==Vector2.ZERO: return false
 	_lock_heading(cursor)
-	return true
+	return tick<transit_until
 
 func _mouse_aim(cursor: Vector2) -> Vector2:
 	var exiting := transit!=Vector2.ZERO
 	if _in_transit(cursor): return seam_aim
-	if exiting:
+	if exiting and transit==Vector2.ZERO:
 		# Resume on the current sample. Mouse travel during the crossing
 		# is not an intentional powered turn and must not award drift.
+		transit_until = -1
 		aim_anchor = Vector2.INF
 		last_cursor = cursor
 	var retained := aim_anchor!=Vector2.INF
@@ -518,6 +554,7 @@ func _mouse_aim(cursor: Vector2) -> Vector2:
 		var approaching := approach_side==Vector2.ZERO or ship.vel.dot(approach_side)>0
 		if fixed and not duel.mirror and approaching and cursor.distance_squared_to(aim_anchor)<100:
 			return seam_aim
+		if exiting: last_cursor = cursor
 		aim_anchor = Vector2.INF
 		approach_side = Vector2.ZERO
 	var pointer := camera.center+(cursor-get_viewport_rect().size*0.5)/camera.current_zoom
@@ -533,9 +570,14 @@ func _mouse_aim(cursor: Vector2) -> Vector2:
 		return seam_aim
 	return dir.normalized() if dir.length_squared()>0.001 else ship.aim
 
+func _pilot_cursor() -> Vector2:
+	if pilot: return pilot.cursor
+	if flow and flow.comms.frozen_cursor.is_finite(): return flow.comms.frozen_cursor
+	return get_viewport().get_mouse_position()
+
 func _look() -> Vector2:
 	# The camera's cosmetic offset is never part of the aiming transform.
-	return _mouse_aim(get_viewport().get_mouse_position())
+	return _mouse_aim(_pilot_cursor())
 
 func set_steady(value: bool) -> void:
 	steady = value
@@ -603,18 +645,31 @@ func _input(event: InputEvent) -> void:
 				preferences.save()
 				return
 	if preferences.matches("fire",event) and not event.is_pressed(): block_click = false
-	if flow.handle(event): return
+	var consumed := flow.handle(event)
+	if pilot: return
+	# A button used to resume may also be the pilot's held thrust control.
+	if not event.is_echo() and preferences.matches("move_up",event):
+		block_thrust = consumed and not halted and event.is_pressed()
+	if consumed:
+		if event.is_pressed() and preferences.matches("fire",event): block_click = true
+		return
+	if campaign and campaign.rush and sector and sector.intro>0: return
 	if halted or duel.finished or not event.is_pressed() or event.is_echo(): return
-	if preferences.matches("fire",event) and not block_click:
+	if preferences.matches("fire",event) and not block_click: _press(PilotKey.FIRE)
+	elif preferences.matches("dash",event): _press(PilotKey.DASH)
+	elif preferences.matches("overdrive",event) and (duel_mode or lesson==2): _press(PilotKey.PULSE)
+
+func _press(keys: int) -> void:
+	if keys & PilotKey.FIRE:
 		waiting = false
 		tap = true
 		if not ship.locked and ship.fire_cd<=5: fire_buffer = 5
-	elif preferences.matches("dash",event):
+	if keys & PilotKey.DASH:
 		waiting = false
 		pending = _look()
-	elif preferences.matches("overdrive",event) and (duel_mode or lesson==2):
+	if keys & PilotKey.PULSE:
 		if waiting: waiting = false
-		else:
+		elif not ship.full_heat():
 			activate = true
 			if duel.pulse==0 and duel.charge>=95: pulse_buffer = 12
 
@@ -624,6 +679,7 @@ func select_preset(which: int) -> void:
 	instruments.queue_redraw()
 
 func _drive() -> Vector2:
+	if block_thrust: return Vector2.ZERO
 	return Vector2.UP*Input.get_action_strength("move_up")
 
 func music_cue() -> int:
@@ -644,10 +700,15 @@ func _process(delta: float) -> void:
 		audio.music.intensity = (sector.phase-1.0)/sector.boss.thresholds.size() if sector and sector.boss else 0.0
 		var cue := music_cue()
 		var scored := cue>=Music.Cue.ARBITER and sector and sector.boss and sector.boss.core.k in Music.SCORES
+		# Waiting for another pilot is not a pause. Only a reconnect freezes a live pickup.
+		if scored and sector.boss.transition and flow.coop.visible and flow.coop.reconnecting and not flow.coop.local_done:
+			quiet = true
 		audio.score(cue,delta,duel.pulse>0 and not quiet,quiet,
 			sector.phase if scored else 0,sector.boss.transition if scored else 0,
 			sector.boss.core.k if scored else "")
 	if halted: return
+	if pilot and not waiting and not duel.finished:
+		pilot.observe(sector,ship,tick,_short_clock())
 	if manual and tick>0 and not waiting and not duel.finished and fraction<1.0:
 		var blend := Engine.get_physics_interpolation_fraction()
 		if demo:
@@ -656,6 +717,9 @@ func _process(delta: float) -> void:
 		_display(1.0 if feedback.stopped() else maxf(fraction,blend))
 	var ending := feedback.finish_delay>0
 	var displacement := feedback.advance_fx(delta,hull.position)
+	if manual and not menu and campaign and (campaign.survival or campaign.rush) and duel.finished and feedback.finish_delay<=0:
+		flow.after_challenge()
+		return
 	if ending and feedback.finish_delay<=0:
 		if campaign and campaign.endless and duel.finished and duel.armor>0 and not campaign.burden.choices.is_empty():
 			flow.show_ordeal(campaign)
@@ -673,11 +737,18 @@ func _process(delta: float) -> void:
 		camera.motion(Vector2.ZERO,0,0)
 	_sky()
 
+func _short_clock() -> bool:
+	if campaign.cooperative and flow.coop.party:
+		var room := flow.coop.party.room
+		return room.remaining()<=20000+room.reserve()*1000
+	return campaign.clock_left(tick)<=20000+campaign.final_reserve*1000
+
 func _sky() -> void:
 	if menu and flow:
 		if field.material != horizon: field.material = horizon
 		horizon.set_shader_parameter("canvas_size",get_viewport_rect().size)
 		horizon.set_shader_parameter("clock",flow.clock)
+		horizon.set_shader_parameter("route",flow.modes.backdrop() if flow.modes.visible else 0)
 		return
 	if field.material != sky: field.material = sky
 	sky.set_shader_parameter("sector_id",float(stage_id))
@@ -697,7 +768,6 @@ func _sky() -> void:
 	sky.set_shader_parameter("extent",get_viewport_rect().size/camera.zoom)
 	sky.set_shader_parameter("roll",camera.rotation)
 	sky.set_shader_parameter("pilot",hull.position)
-	sky.set_shader_parameter("wrapped",fixed and not duel.mirror)
 	sky.set_shader_parameter("drift",ship.vel)
 	sky.set_shader_parameter("wave_a",Vector4.ZERO if steady else feedback.waves[0])
 	sky.set_shader_parameter("wave_b",Vector4.ZERO if steady else feedback.waves[1])
@@ -708,34 +778,50 @@ func _sky() -> void:
 	if duel_mode and duel.hit_fx>0 and not duel.finished:
 		hurt = smoothstep(0,17,duel.hit_fx)*(-1.0 if duel.armor_struck else 1.0)
 		if steady: hurt *= 0.44
-	var burn := 0.0
-	if duel_mode and not duel.finished and ship.pacts.active(Pacts.HEAT):
-		var heat := ship.heat/ship.pacts.heat
-		if ship.locked: burn = 0.85*heat
-		elif ship.overloaded(): burn = 0.25+0.75*smoothstep(Pacts.heat_threshold(ship.pacts.fuse_rank),1,heat)
-		burn *= 0.62 if steady else 0.89+0.11*cos(tick*0.067)
+	var burn := rings.reactor(tick) if duel_mode and not duel.finished else 0.0
 	sky.set_shader_parameter("status",Vector3(hurt,feedback.surge,alarm))
 	sky.set_shader_parameter("reactor",burn)
 	hull.skin.set_shader_parameter("alarm",alarm)
 
 func _physics_process(_dt: float) -> void:
-	if halted or not manual or menu or waiting or duel.finished or feedback.stopped() or flow.complete: return
+	if halted or not manual or menu or waiting or duel.finished or flow.complete: return
 	if flow.coop.visible and (not flow.coop.party or flow.coop.local_done or flow.coop.party.paused): return
+	# Timed combat and phase pickups keep running through local hitstop.
+	if pilot or (current_plan and current_plan.cooperative) or (sector and sector.boss and sector.boss.field_live()):
+		feedback.stop_until = 0
+		slow_frames = 0
+	elif feedback.stopped(): return
 	if slow_frames>0:
 		slow_frames -= 1
 		if slow_frames%2: return
 	if demo:
 		flow.play_frame()
 		return
-	if lesson>=4 and tick==0 and _drive()==Vector2.ZERO and pending==Vector2.ZERO: return
+	if lesson>=3 and tick==0 and _drive()==Vector2.ZERO and pending==Vector2.ZERO: return
 	if lesson>=4 and flow.slow_lesson:
 		flow.half_step = not flow.half_step
 		if flow.half_step: return
-	var firing := tap or fire_buffer>0 or (not block_click and Input.is_action_pressed("fire"))
-	if pulse_buffer>0 and not ship.locked and duel.charge==100 and duel.pulse==0: activate = true
-	advance(_drive(),_look(),firing and (lesson in [0,2] or flow.victory_hold>0),pending,Input.is_action_pressed("dash"))
+	if pilot:
+		var viewport := get_viewport_rect().size
+		var center := viewport*0.5+(ship.pos-camera.center)*camera.current_zoom
+		pilot.step(tick,viewport,camera.current_zoom.x,center,campaign.pilot_ticks,sector)
+		if sector.intro==0:
+			campaign.pilot_since = pilot.rhythm.start
+			campaign.pilot_ticks += 1
+		_press(pilot.down)
+		_fly(Vector2.UP if pilot.held & PilotKey.MOVE else Vector2.ZERO,bool(pilot.held & PilotKey.FIRE),bool(pilot.held & PilotKey.DASH))
+	elif flow.coop.visible and flow.coop.hands_off():
+		last_cursor = Vector2.INF
+		advance(Vector2.ZERO,Vector2.ZERO,false,Vector2.ZERO)
+	else:
+		_fly(_drive(),not block_click and Input.is_action_pressed("fire"),Input.is_action_pressed("dash"))
+
+func _fly(drive: Vector2,shoot: bool,dash: bool) -> void:
+	var firing := shoot or (not ship.full_heat() and (tap or fire_buffer>0))
+	if pulse_buffer>0 and ship.can_overdrive() and duel.charge==100 and duel.pulse==0: activate = true
+	advance(drive,_look(),firing and (lesson in [0,2] or flow.victory_hold>0),pending,dash)
 	fire_buffer = 0 if ship.shot or ship.locked else maxi(0,fire_buffer-1)
-	pulse_buffer = 0 if duel.pulse>0 else maxi(0,pulse_buffer-1)
+	pulse_buffer = 0 if duel.pulse>0 or ship.full_heat() else maxi(0,pulse_buffer-1)
 	if lesson>0: flow.check_goal()
 	tap = false
 	pending = Vector2.ZERO
@@ -755,7 +841,7 @@ func _trick(kind: String, at: Vector2, axis: Vector2, with_sound := true) -> voi
 
 func _present(kind: String, origin: Vector2, axis: Vector2, rapid := false) -> void:
 	if kind=="pulse" and lesson==0 and not training and not steady: slow_frames = 12
-	audio.cue(kind,ship.energy*100/ship.pacts.heat,rapid)
+	audio.cue(kind,ship.energy*100/ship.pacts.heat,rapid,rings.overload_at)
 	feedback.receive(kind,origin,axis,tick,ship.tune,rapid,duel.armor_struck)
 	if kind=="win" and sector and sector.boss:
 		feedback.finish_delay = feedback.COLLAPSE_TIME
@@ -794,23 +880,29 @@ func clear_rounds() -> void:
 	shot_values.clear()
 	details.clear()
 
-func emit_shot(at: Vector2, velocity: Vector2, kind: int, amount: float) -> void:
+func emit_shot(at: Vector2, velocity: Vector2, kind: int, amount: float, info: Dictionary = {}) -> void:
 	if flight_log: flight_log.launch(tick,at,velocity,kind)
 	bullets.append(at)
 	speeds.append(velocity)
-	ages.append(130 if sector else 60)
+	ages.append(SECTOR_SHOT_TICKS if sector else 60)
 	rounds.append(kind)
 	shot_values.append(amount)
+	details.append(info)
 
 func star_pair(value: float,depth: int) -> void:
 	for side: int in [-1,1]:
 		var muzzle := ship.pos-ship.gun*13+ship.gun.orthogonal()*side*(17+depth*3)
-		details.append({})
 		emit_shot(muzzle,ship.gun*1920,Round.STAR,value)
 	audio.notify("ping",1.22+depth*0.06)
 
 func advance(drive: Vector2, look: Vector2, fire: bool, push: Vector2, held := false) -> void:
 	if halted or duel.finished: return
+	if campaign and campaign.rush and sector and sector.intro>0:
+		# The reveal is presentation time only. The first controllable step
+		# inherits the exact cooldowns and resources left by the last boss.
+		sector.entrance_step()
+		_sync(true)
+		return
 	if demo and flow:
 		flow.panel.sample(flow.frame,drive,look,fire,push,held,activate)
 	if not fixed: _rebase()
@@ -842,11 +934,11 @@ func advance(drive: Vector2, look: Vector2, fire: bool, push: Vector2, held := f
 		audio.cue("reset")
 	_advance_rounds(_move_target())
 	if duel_mode:
-		_resolve_combat(pre)
+		_resolve_combat(pre,fire)
 		_present_combat_cues()
 		if duel.finished: _finish_combat()
 		if campaign and campaign.cooperative and flow: flow.coop.combat_step()
-	elif lesson in [2,3]:
+	elif lesson==2:
 		for cue in duel.cues:
 			if cue in ["ready","pulse"]: _present(cue,ship.pos,ship.gun)
 			else: audio.cue(cue)
@@ -872,15 +964,17 @@ func _begin_tick() -> void:
 			if sustaining and duel.sustaining_time: fx.paid(minf(old_shield,Pacts.TIME_DRAIN/60),false)
 			fx.pulse(full_charge)
 			fx.recovery()
+			# Settle deferred hits before deciding if the reactor can draw.
+			ship.budget = duel.heat_budget()
 		audio.source_pos = duel.sentry
 		effects.cool()
-	elif lesson in [2,3]:
+	elif lesson==2:
 		duel.begin(ship,0,activate)
 
 func _cursor_turn() -> float:
 	var cursor_turn := INF
 	if manual and not demo:
-		var cursor := get_viewport().get_mouse_position()
+		var cursor := _pilot_cursor()
 		var origin_px := get_viewport_rect().size*0.5+(ship.pos-camera.center)*camera.current_zoom
 		cursor_turn = 0.0 if aim_anchor!=Vector2.INF or last_cursor==Vector2.INF else (last_cursor-origin_px).angle_to(cursor-origin_px)
 		last_cursor = cursor
@@ -902,7 +996,7 @@ func _apply_flight(pre: Vector2, fire: bool, reversing: bool, drift_before: int)
 		if ship.drift_count>drift_before: fx.drift(trail.live())
 	trail.advance(ship,duel,tick)
 	if ship.drift_count>drift_before:
-		if duel_mode or lesson in [2,3]: duel.power(Duel.DRIFT_CHARGE)
+		if duel_mode or lesson==2: duel.power(Duel.DRIFT_CHARGE)
 		if ship.perfect_turn:
 			# In a duel the style event has already sounded the turn.
 			if not duel_mode: _trick("turn",ship.pos,ship.vel.normalized())
@@ -930,17 +1024,20 @@ func _fire_salvo(pre: Vector2, shielded: bool, hot: bool) -> void:
 		var value := ship.salvo[i]*boost
 		# A fast multi-shot can cross the heat threshold inside one frame.
 		if i==ship.hot_start and ship.pacts.active(Pacts.HEAT): hot = true
-		emit_shot(pre+ship.gun*MUZZLE_OFFSET,ship.shot_velocity,Round.PULSE if duel.pulse>0 else Round.BASIC,value)
-		if fx: details.append(fx.fire(pre+ship.gun*MUZZLE_OFFSET,ship.gun,duel.pulse>0,shielded,hot,value))
+		var muzzle := pre+ship.gun*MUZZLE_OFFSET
+		var info := fx.fire(muzzle,ship.gun,duel.pulse>0,shielded,hot,value) if fx else {"hot":hot}
+		emit_shot(muzzle,ship.shot_velocity,Round.PULSE if duel.pulse>0 else Round.BASIC,value,info)
 		var volley := duel.pacts.extra+(fx.drift_rounds() if fx else 0)
 		for j in volley+duel.pacts.sparks(hot):
-			if fx: details.append({})
 			var side := (1.0 if j%2 else -1.0)*(7+floorf(j/2.0)*1.6)
 			if j>=volley:
 				var lane := j-volley
 				side = (-1.0 if lane%2==0 else 1.0)*(18+(lane>>1)*9)
 			var scale_ := 0.4 if j<volley else duel.pacts.spark_ratio()
 			emit_shot(pre+ship.gun*24+ship.gun.orthogonal()*side,ship.shot_velocity,Round.SIDE if j<volley else Round.SPARK,value*scale_)
+
+static func practice_target(at: float) -> Vector2:
+	return Vector2(60,145*sin(at*0.024))
 
 func _move_target() -> Vector2:
 	if hit>0: hit -= 1
@@ -950,7 +1047,7 @@ func _move_target() -> Vector2:
 		target = duel.sentry
 		old_target = duel.old_sentry
 		previous_target = old_target
-	elif lesson==2: target = Vector2(330,sin(tick*0.024)*145)
+	elif lesson==2: target = practice_target(tick)
 	else: target.x = -250 + pingpong(tick*2.0,600.0)-origin.x
 	return old_target
 
@@ -973,8 +1070,14 @@ func _advance_rounds(old_target: Vector2) -> void:
 			if sector:
 				var victim := sector.picked
 				var extra := 0.0
+				var muzzle := Vector2.INF
 				if fx and kind==Pacts.Source.MAIN: extra = details[i].get("moon",0.0)
-				var success := sector.hit_unit(victim,contact,impact,rounds[i]==Round.PULSE,shot_values[i],kind,rounds[i]==Round.STAR,extra)
+				if t==0 and sector.battle==0 and kind==Pacts.Source.MAIN and not guided:
+					# Unstamped rounds travel at their original velocity.
+					if fx: muzzle = details[i].get("start",Vector2.INF)
+					else: muzzle = bullets[i]-speeds[i]*Model.DT*(SECTOR_SHOT_TICKS-ages[i])
+				var success := sector.hit_unit(victim,contact,impact,rounds[i]==Round.PULSE,shot_values[i],
+					kind,rounds[i]==Round.STAR,extra,false,muzzle)
 				scored = success
 				if fx and kind==Pacts.Source.MAIN:
 					if success and sector._main(victim): fx.hit(victim,victim.etch.stacks,contact,details[i])
@@ -982,7 +1085,9 @@ func _advance_rounds(old_target: Vector2) -> void:
 					else: fx.miss()
 			elif duel_mode: duel.queue_strike(t,contact,impact,rounds[i]==Round.PULSE,shot_values[i],kind)
 			else:
-				if lesson==2 and rounds[i]!=Round.PULSE: duel.power(Duel.HIT_CHARGE)
+				if lesson==2:
+					if rounds[i]==Round.PULSE: pulse_hits += 1
+					else: duel.power(Duel.HIT_CHARGE)
 				_present("hit",contact,impact,rounds[i]==Round.PULSE)
 			if scored and kind==Pacts.Source.MAIN: hits += 1
 			if duel_mode and scored and kind==Pacts.Source.MAIN and tick-duel.style.last_attack>=30:
@@ -991,7 +1096,7 @@ func _advance_rounds(old_target: Vector2) -> void:
 		elif ages[i]>0 and (not fixed or duel.inside_arena(bullets[i],12)):
 			i += 1
 			continue
-		if flight_log: flight_log.retire(i,tick,details[i] if fx else {})
+		if flight_log: flight_log.retire(i,tick,details[i])
 		if fx:
 			var info := details[i]
 			if info.size():
@@ -999,14 +1104,14 @@ func _advance_rounds(old_target: Vector2) -> void:
 				if info.has("path"):
 					var end := start.lerp(bullets[i],t) if t<=1 else fx.edge(info.start,info.dir)
 					fx.heat.trace(info,end)
-			details.remove_at(i)
+		details.remove_at(i)
 		bullets.remove_at(i)
 		speeds.remove_at(i)
 		ages.remove_at(i)
 		rounds.remove_at(i)
 		shot_values.remove_at(i)
 
-func _resolve_combat(pre: Vector2) -> void:
+func _resolve_combat(pre: Vector2,fire: bool) -> void:
 	# Resolve the real short displacement first. Never sweep the return
 	# across the centre of the arena or translate a shot already in flight.
 	if fx:
@@ -1023,17 +1128,18 @@ func _resolve_combat(pre: Vector2) -> void:
 		duel.style.add("拦截回能",55)
 	if lesson>=4 and flow: flow.school.after(self)
 	if sector:
-		sector.thermal(ship)
+		if sector.thermal(ship,fire): audio.cue("hot")
 		if fx: fx.recovery()
-		if sector.thermal_lock and ship.locked: audio.cue("hot")
 	if fixed: _wrap_player(true)
 	if campaign and flow and sector and not campaign.cooperative:
 		if campaign.endless and previous_plan!=sector.voyage and not duel.finished:
 			current_plan = sector.voyage
 			campaign.capture_resources(ship,duel)
 			flow.session.depart()
+			if pilot: campaign.start_clock(tick,sector.intro)
+		elif pilot: campaign.clock_step(tick,duel)
 		# An encounter updates the codex, never the running battle snapshot.
-		if flow.session.archive.dirty: flow.session.archive.flush()
+		flow.session.profile(campaign.mode).battle_step()
 
 func _present_combat_cues() -> void:
 	var index := 0
@@ -1089,9 +1195,9 @@ func _sync(reset: bool) -> void:
 		previous_heading = ship.heading
 		previous_target = target
 	rings.read_ship(ship,duel.shield,tick,steady)
-	hull.integrity(duel.shield,rings.heat_ratio,ship.locked,tick,steady)
+	hull.integrity(duel.shield,rings.heat_ratio,ship.locked,tick,steady,rings.overload_at)
 	var viewport_size := get_viewport_rect().size
-	var pointer := get_viewport().get_mouse_position() if manual else viewport_size*0.5
+	var pointer := _pilot_cursor() if manual else viewport_size*0.5
 	if flow: flow.queue_redraw()
 	if not fixed: camera.follow(ship,pointer,reset,waiting)
 	var separation := absf(ship.vel.angle_to(ship.heading))
@@ -1112,7 +1218,6 @@ func _display(weight: float) -> void:
 	hull.position = previous_pos.lerp(ship.pos,weight)
 	hull.rotation = lerp_angle(previous_heading.angle(),ship.heading.angle(),weight)+PI/2
 	rings.position = hull.position
-	_display_edges()
 	wake.display(hull.position,Vector2.from_angle(hull.rotation-PI/2))
 	discharge.visible = fx!=null and not menu
 	if discharge.visible: discharge.queue_redraw()
@@ -1125,9 +1230,6 @@ func _display(weight: float) -> void:
 			danger_art.queue_redraw()
 	elif course or lesson==2:
 		queue_redraw()
-
-func _display_edges() -> void:
-	hull.display_edges(duel.arena_size,fixed and not duel.mirror,rings,copies,edge_hulls,edge_rings)
 
 func _draw() -> void:
 	var extent := get_viewport_rect().size/camera.zoom
@@ -1153,7 +1255,7 @@ func _draw_discharge() -> void:
 
 func aim_distance() -> float:
 	if not manual or demo: return 113.0
-	var cursor := get_viewport().get_mouse_position()-get_viewport_rect().size*0.5
+	var cursor := _pilot_cursor()-get_viewport_rect().size*0.5
 	return maxf(113.0,(cursor/camera.base_zoom+camera.position-hull.position).length())
 
 func _draw_ordnance() -> void:
@@ -1165,7 +1267,7 @@ func _draw_ordnance() -> void:
 		var axis := speeds[i].normalized()
 		var p := bullets[i]-speeds[i]*(Model.DT*(1.0-fraction))
 		weapons.projectile(rounds[i],p,axis,tint)
-		if fx and rounds[i]<Round.SIDE and details[i].has("start"):
+		if rounds[i]<Round.SIDE and (fx or details[i].get("hot",false)):
 			weapons.casing(p,axis,details[i])
 	weapons.flush()
 	if duel.armor<=0 or menu: return

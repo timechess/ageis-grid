@@ -24,8 +24,9 @@ func cancel() -> void:
 	title = ""
 	tip = ""
 
-func line(d: Variant, core: Variant, p: Vector2, axis: Vector2, delay: int, radius := 20.0) -> void:
+func line(d: Variant, core: Variant, p: Vector2, axis: Vector2, delay: int, radius := 20.0, cue := "") -> void:
 	var z: Zone = d.zone("crown",core,Zone.Shape.RAIL,p-axis*3200,p+axis*3200,radius,delay,13)
+	z.rail_cue = cue
 	z.visible_from = maxi(0,delay-66)
 	z.hurt_scale = 1.06
 
@@ -47,12 +48,6 @@ func step(d: Variant, brain: Variant, ship: Variant) -> void:
 		brain.stats[title] = int(brain.stats.get(title,0))+1
 		d.cue_at("storm",origin)
 		if mode==0: signature(d,brain)
-	if left and not mode and brain.core.k=="R":
-		# A new rail reaches age one on the same frame that creates it.
-		var beat := DURATION-left+1-LYRE_START
-		if beat>=0 and beat%LYRE_INTERVAL==0:
-			var index := floori(beat/float(LYRE_INTERVAL))
-			if index<ANSWERS.size(): d.cue_at(ANSWERS[index],string_point(index))
 	if left and mode and left in [DURATION,DURATION-30,DURATION-60]:
 		var z: Zone = d.zone("afterstar",brain.core,Zone.Shape.DISK,ship.pos,Vector2.ZERO,155,62,15)
 		z.hurt_scale = 1.22
@@ -86,7 +81,7 @@ func signature(d: Variant, b: Variant) -> void:
 				line(d,u,origin+axis*329*i,bearing,65,47)
 				line(d,u,origin+axis*107*i,bearing,110,35)
 		"R":
-			for j in ANSWERS.size(): line(d,u,string_point(j),axis,LYRE_START+j*LYRE_INTERVAL,19)
+			for j in ANSWERS.size(): line(d,u,string_point(j),axis,LYRE_START+j*LYRE_INTERVAL,19,ANSWERS[j])
 		"Y":
 			for j in (2 if origin.length()>=180 else 1):
 				var p := origin if not j else -origin

@@ -7,6 +7,7 @@ const Stock := preload("res://src/campaign/ShopStock.gd")
 const DATA := Stock.DATA
 const Beacon := preload("Beacon.gd")
 const PROTOCOL := Beacon.PROTOCOL
+const AUTO_PROTOCOL := PROTOCOL+"-auto"
 const CAPACITY := Beacon.CAPACITY
 const RESCUE := 30
 const LOSS_CAP := 10
@@ -15,6 +16,8 @@ const PORT_MS := 90000
 const BATTLE_MS := 120000
 const RELAY_MS := 120000
 const BOSS_MS := 180000
+const APPROACH_MS := 4200
+const FORMATION_TICKS := 72
 const TURN_MS := 10000
 const WAVE := [4,8,14,15]
 const TIER := {4:3,8:5,14:6}
@@ -25,6 +28,14 @@ const HULL := [0.0,1.0,1.12,1.29,1.72,2.51,2.62,2.82,3.26,3.69,4.96,6.8,9.88,13.
 const HIT := [0.0,1.0,1.1,1.21,1.39,1.41,1.43,1.45,1.45,1.5,1.55,1.65,1.72,1.76,1.94,2.21]
 const ELITE := [0.0,0.0,0.0,0.035,0.05,0.07,0.09,0.11,0.13,0.16,0.18,0.21,0.24,0.27,0.32,0.36]
 const PAY := [0,4,5,6,7,8,9,10,10,10,10,10,10,10,10,10]
+
+# The clock includes reserve time. Spend a point only at the *end* of
+# each extra second. Snapshots, reconnects and local replays use one rule.
+static func regular_ms(left: int, reserve: int) -> int:
+	return clampi(left-reserve*1000,0,BOSS_MS)
+
+static func strength(left: int, reserve: int) -> int:
+	return clampi(ceili(left/1000.0),0,reserve)
 
 static func shuffled(items: Array, rng: RandomNumberGenerator) -> Array:
 	var deck := items.duplicate()

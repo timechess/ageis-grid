@@ -25,7 +25,7 @@ static func build(route: int, major: int, small: int, swap_out := 0, swap_in := 
 	return run
 
 static func rate(p: P, pulse: bool, hot: bool) -> float:
-	return p.BASE_HZ*p.fire_rate(pulse,hot)
+	return p.BASE_HZ*p.fire_rate(pulse,float(hot))
 
 # Drift again before the magazine closes. Elite increases the window,
 # never the maximum number of blasts in a continuous stream of hits.
@@ -35,7 +35,7 @@ static func comet_rate(hz: float) -> float:
 static func cannon(run: Run, pulse: bool, hot: bool) -> float:
 	var p := run.p
 	var hz := rate(p,pulse,hot)
-	var shot := p.shot(pulse,hot)
+	var shot := p.shot(pulse,float(hot))
 	# Critical hits only apply to the main round. Parked minor stacks add nothing.
 	var direct := 1.0+p.crit+0.4*p.extra+p.sparks(hot)*p.spark_ratio()
 	if hot and p.active(P.HEAT) and run.has(107): direct += 0.675 if run.quality(107)==2 else 0.45
@@ -54,7 +54,7 @@ static func pulse_window(run: Run) -> float:
 	var lances := FX.discharge_count(run,roundi(seconds*60))*FX.discharge_damage(run)
 	var salvos := shots+marked*bonus
 	var groups := floori(seconds/0.6)+floori(minf(8,seconds)/0.6)*bonus
-	return (p.shot(true,false)*(salvos*(1+p.crit+0.4*p.extra)+groups*beams)+lances+p.attached*salvos)/seconds
+	return (p.shot(true)*(salvos*(1+p.crit+0.4*p.extra)+groups*beams)+lances+p.attached*salvos)/seconds
 
 static func rams(run: Run) -> float:
 	var p := run.p

@@ -277,7 +277,8 @@ func enter(now: int) -> void:
 		return
 	if attrition and index==3 and s.wave==3 and stage=="battle" and age>500:
 		if visual and not ui.confirm_leave:
-			press(KEY_ESCAPE)
+			if lab.flow.builds.visible: click_at(lab.flow.builds.button(1).get_center())
+			else: press(KEY_ESCAPE)
 			return
 		departed = control("exit")
 		return
@@ -291,6 +292,7 @@ func enter(now: int) -> void:
 					last_action = now
 			elif index==1 and ui.party.room.ready() and age>290: control("start")
 		"dock":
+			if lab.flow.approach.visible or ui.party.room.approach_left()>0: return
 			if age<(2150 if visual and s.wave in [1,5,6] else 105): return
 			if visual and s.wave in [1,5,6]:
 				snap("port-%d"%s.wave)

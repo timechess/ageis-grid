@@ -15,7 +15,7 @@ const MINT := Color("8adfdf")
 const GOLD := Color("ffca79")
 const INK := Color("06121f")
 const TIPS := [
-	"75% 热量进入过载。满热后还能射击 5 秒，每秒消耗 5 点护盾，盾尽消耗护甲。进阶可持续开火，停火消耗减半，3 秒后散热。",
+	"主炮伤害与射速随热量上升，75% 时封顶。超频锁定热量。进阶后可过热开火，每秒消耗 5 点护盾，盾尽扣甲。松开扳机开始冷却。",
 	"带盾冲刺撞击回盾 {0}%，精准冲撞回盾 {1}%。弹开后 0.6 秒内再按 {dash} 定向弹射，连撞每段增伤 20%，最多 5 段。",
 	"主炮命中积累 3 点能量，充满后可超频 8 秒。进阶后 25 点即可启动。能量耗尽后每秒花费 10 点护盾续时，最多 3 秒。",
 	"主炮命中施加刻痕，每 0.5 秒造成一次持续伤害，持续 10 秒，最多叠加 10 层。进阶后尾迹命中也能施加刻痕，且每层伤害提高 30%。",
@@ -172,13 +172,13 @@ static func summary_for(p: P, focus: int) -> String:
 		if focus==P.SOLO: return "仅 1 件时生效"
 		return L.t("还需 %d 件激活")%(p.required(focus)-p.count_for(focus))
 	match focus:
-		P.HEAT: return L.t("过载时每发 %.2f    每秒 %.2f 发")%[p.shot(false,true),6*p.fire_rate(false,true)]
+		P.HEAT: return L.t("过载时每发 %.2f    每秒 %.2f 发")%[p.shot(false,1.0),6*p.fire_rate(false,1.0)]
 		P.RAM: return L.t("满盾撞击 %.2f    撞击减伤 %.1f%%")%[p.ram(p.shield),100*p.ram_resistance()]
-		P.TIME: return L.t("满能量 %.1f 秒    每发 %.2f    每秒 %.2f 发")%[p.duration/60.0,p.shot(true,false),P.BASE_HZ*p.fire_rate(true,false)]
+		P.TIME: return L.t("满能量 %.1f 秒    每发 %.2f    每秒 %.2f 发")%[p.duration/60.0,p.shot(true),P.BASE_HZ*p.fire_rate(true)]
 		P.ETCH: return L.t("每层每次 %.2f    叠满每秒 %.2f")%[p.tick_damage(),p.tick_damage()*20]
 		P.FLAME,P.ASH: return L.t("单次伤害 %.2f    每段耐久 %d    ")%[p.trail,p.durability]+(L.t("持续至出界或耗尽") if p.active(P.FLAME) else L.t("持续 %.2f 秒")%(p.life/60.0))
 		P.FOLD: return L.t("每发附加 %.2f 点伤害")%p.attached
-		P.AIM: return L.t("每发 %.2f    ")%p.shot(false,false)+(L.t("暴击率 %.1f%%")%(100*p.crit) if p.advanced(focus) else L.t("进阶解锁暴击"))
+		P.AIM: return L.t("每发 %.2f    ")%p.shot(false)+(L.t("暴击率 %.1f%%")%(100*p.crit) if p.advanced(focus) else L.t("进阶解锁暴击"))
 		P.VOLLEY: return L.t("每秒 %.2f 发    ")%(6*p.rate)+(L.t("每发附带 %d 枚副弹")%p.extra if p.advanced(focus) else L.t("进阶解锁副弹"))
 		P.REPAIR: return L.t("护甲上限 %.1f    ")%p.armor+(L.t("每秒修复 %.2f")%p.armor_regen if p.advanced(focus) else L.t("进阶解锁持续修复"))
 		P.COOL: return L.t("热量上限 %.1f    ")%p.heat+(L.t("免积热概率 %.1f%%")%(100*p.no_heat) if p.advanced(focus) else L.t("进阶解锁免积热"))

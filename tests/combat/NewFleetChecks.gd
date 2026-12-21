@@ -100,6 +100,27 @@ func breakers() -> void:
 			check(b.issued>0 and b.core.p.is_finite(),"execution "+action)
 			if action!="sickle": check(warnings>0 and live>0,"warning "+action)
 
+func mirror_reset() -> void:
+	for distance: int in [357,518,580]:
+		boot("Y",8)
+		fly(1)
+		d.apply_damage(b.core,b.core.cap)
+		fly(b.transition+95)
+		var axis: Vector2 = b.core.p.normalized()
+		check(b.action=="swap" and b.core.p.length()<235,"interrupt while the twins cross the center")
+		break_part(b.twin)
+		fly(b.stun)
+		s.pos = axis*distance
+		s.vel = -axis*300 if distance==518 else Vector2.ZERO
+		d.protected_ticks = 0
+		var start := s.pos
+		d.begin(s,d.time+1,false)
+		s.pos += s.vel*S.Model.DT
+		d.resolve(s,start)
+		var end := axis*(357 if distance==580 else -357)
+		check(b.origin.is_equal_approx(end) and b.core.prev.is_equal_approx(end) and not d.taken,
+			"reopening mirror clears an occupied endpoint without sweeping the jump %d"%distance)
+
 func wing() -> void:
 	for key: String in ["p","c","s","v","r"]:
 		boot(key,12)
@@ -217,6 +238,7 @@ func _ready() -> void:
 	passages()
 	brackets()
 	breakers()
+	mirror_reset()
 	wing()
 	crossfire()
 	print("NewFleet checks: ",checks," failures: ",faults)

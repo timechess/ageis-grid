@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Chart := preload("res://src/ui/StarChart.gd")
+const Dial := preload("res://src/ui/DefenseDial.gd")
 const Sortie := preload("res://src/ui/SortieArt.gd")
 const Archive := preload("res://src/ui/archive/Bestiary.gd")
 const Arrival := preload("res://src/ui/Arrival.gd")
@@ -27,6 +28,7 @@ var deck := preload("CrewDeck.gd").new()
 var s := {}
 var me := 0
 var t := 0.0
+var embedded := false
 
 func tr_(cn: String, en: String) -> String:
 	return en if L.english else cn
@@ -71,15 +73,14 @@ func _name(id: int) -> String:
 func _time() -> String:
 	var sec := ceili((c.relay_left if c.tail_epoch>=0 else c.party.room.remaining())/1000.0)
 	if s.stage in ["battle","boss"]:
-		sec = mini(sec,180 if s.stage=="boss" else 120)
+		sec = mini(sec,(Rules.BOSS_MS if s.stage=="boss" else Rules.BATTLE_MS)/1000)
 	return "%02d:%02d"%[sec/60,sec%60]
 
 func _timer_ink() -> Color:
 	var ms: int = c.relay_left if c.tail_epoch>=0 else c.party.room.remaining()
-	if ms<=10000: return ROSE
-	return GOLD if ms<=30000 else MINT
+	return Dial.timer_ink(ms)
 
-static func _crest(canvas: CanvasItem, p: Vector2, index: int, radius: float, hue: Color, alpha := 1.0) -> void:
+static func crest(canvas: CanvasItem, p: Vector2, index: int, radius: float, hue: Color, alpha := 1.0) -> void:
 	# Seat-specific flight badges, with the same cut metal and glass as the dock.
 	var a := p+Vector2.UP*radius*0.63
 	var b := p+Vector2(-0.54,0.40)*radius
@@ -112,21 +113,20 @@ static func compass(canvas: CanvasItem, p: Vector2, time: float, crew := true) -
 	for side: int in [-1,1]:
 		var point := p+axis*182*side
 		canvas.draw_line(p+axis*73*side,point,Color(MINT,0.48),1.7,true)
-		_crest(canvas,point,1 if side<0 else 2,45,MINT if side<0 else BLUE)
+		crest(canvas,point,1 if side<0 else 2,45,MINT if side<0 else BLUE)
 
 func _entry() -> void:
-	_header(tr_("联机航程","Co-op voyage"),tr_("局域网    /    2 至 4 人    /    困难难度","LAN    /    2–4 pilots    /    Hard"),"back")
+	_header(L.t("自律航程" if c.automatic else "联机航程"),tr_("局域网    /    2 至 4 人    /    困难难度","LAN    /    2–4 pilots    /    Hard"),"back")
 	deck.terminal()
 	_text(204,273,tr_("舰长呼号","Callsign"),29)
 	var inputs := [c.input_name,c.host_port,c.input_ip,c.join_port]
 	for i in FIELDS.size(): deck.field(FIELDS[i],inputs[i].has_focus())
 	_text(204,420,tr_("开放端口","Host port"),23,BLUE)
+	_text(418,420,tr_("公开房间    /    无密码","Public room    /    No password"),22,DIM,406,HORIZONTAL_ALIGNMENT_RIGHT)
 	_button(Rect2(418,442,406,72),tr_("对局域网开放","Open to LAN"),"host",true)
 	_text(204,607,tr_("房主 IP 地址","Host IPv4 address"),24,BLUE)
 	_text(630,607,tr_("端口","Port"),24,BLUE)
 	_button(Rect2(204,724,620,72),tr_("通过 IP 加入","Join by IP"),"join")
-	_text(204,863,tr_("端口留空时自动分配。单人进度会保留。","Leave the port blank for automatic selection. Solo saves are kept."),22,DIM,627)
-	_text(204,906,tr_("同网玩家无需密码即可加入，请在可信网络中开放。","Anyone on the LAN can join. Use a trusted network."),22,DIM,627)
 	_directory()
 
 func _directory() -> void:
@@ -143,7 +143,6 @@ func _directory() -> void:
 		var hint := tr_("正在查找同一网络中的房间","Looking for games on your network")
 		if not listening: hint = tr_("自动查找不可用","LAN discovery unavailable")
 		_text(966,900,hint,28,WHITE,840,CENTER)
-		_text(966,947,tr_("也可以在左侧输入房主的 IP 和端口。","You can also enter the host’s IP and port on the left."),22,DIM,840,CENTER)
 		return
 	var first: int = c.room_page*c.PAGE_SIZE
 	for i in range(first,mini(keys.size(),first+c.PAGE_SIZE)):
@@ -156,7 +155,7 @@ func _directory() -> void:
 		var box := Rect2(990,y,790,125)
 		if not full: c.zones[key] = box
 		Chart.row(c,box,tone,hot,hot)
-		_crest(c,Vector2(1056,y+63),room.count,39,tone)
+		crest(c,Vector2(1056,y+63),room.count,39,tone)
 		_text(1127,y+55,room.name,30,DIM if full else WHITE,345)
 		_text(1127,y+94,"%s:%d"%[room.ip,room.port],22,DIM,343)
 		_text(1482,y+72,"%d / %d"%[room.count,Rules.CAPACITY],25,tone,96,CENTER)
@@ -170,11 +169,10 @@ func _directory() -> void:
 		_button(Rect2(990,853,169,58),tr_("上一页","Previous"),"earlier",false,MINT,c.room_page>0)
 		_text(1160,889,"%d  /  %d"%[c.room_page+1,c.last_page()+1],24,WHITE,450,CENTER)
 		_button(Rect2(1611,853,169,58),tr_("下一页","Next"),"later",false,MINT,c.room_page<c.last_page())
-	else:
-		_text(994,882,tr_("选择房间加入。找不到好友时，可通过 IP 加入。","Select a game to join, or enter the host’s address on the left."),23,DIM,780)
 
 func _lobby() -> void:
-	_header(tr_("组队大厅","Crew lobby"),tr_("已对局域网开放","Open to LAN"),"exit")
+	embedded = true
+	_header(L.t("自律航程") if c.automatic else tr_("组队大厅","Crew lobby"),tr_("已对局域网开放","Open to LAN"),"exit")
 	deck.film(Rect2(145,200,1630,153),Color("1b2931"),Color("101a21"),true)
 	deck.lamp(Vector2(145,201),Vector2(145,353),MINT,3.6)
 	deck.flush()
@@ -204,7 +202,8 @@ func _lobby() -> void:
 		if id:
 			if id==s.host: _text(x+80,447,tr_("房主","Captain"),22,GOLD)
 			if id==me: _text(x+width-127,447,tr_("我","You"),22,MINT,95,RIGHT)
-			_crest(c,Vector2(x+width*0.5,534),id,67,hue)
+			var badge := Vector2(x+width*0.5,534)
+			if not c.flow.comms.sticker(c,id,badge,176): crest(c,badge,id,67,hue)
 			_text(x+18,661,_name(id),32,WHITE,width-36,CENTER)
 			_text(x+18,711,tr_("已准备","Ready") if ready else tr_("准备中","Not ready"),24,MINT if ready else DIM,width-36,CENTER)
 		else:
@@ -287,7 +286,7 @@ func _draft() -> void:
 				icon.queue_redraw()
 				_text(x+195,y+105+j*36,L.t(Rules.Stats.caption(keys[j])),22,WHITE,342)
 		if taken:
-			_crest(c,Vector2(x+46,y+204),taken,18,hue)
+			crest(c,Vector2(x+46,y+204),taken,18,hue)
 			_text(x+82,y+212,_name(taken),21,hue,296)
 			_text(x+339,y+212,tr_("已选定","Picked"),21,hue,123,RIGHT)
 		else:
@@ -314,13 +313,13 @@ func _report() -> void:
 			detail = tr_("接手    %s","Pilot    %s")%_name(s.pilot)
 		"perfect":
 			caption = tr_("完美作战","Perfect defense")
-			detail = tr_("全队防线未受损","No rescue points lost")
+			detail = tr_("全队防线未受损","Defense intact")
 			hue = GOLD
 		"breach":
 			hue = ROSE
 			caption = tr_("防线失守","Breach")
 			var loss: int = s.report.loss.get(me,0)
-			detail = tr_("防线强度  −%d","Rescue  −%d")%loss if loss else tr_("防线未受损","No rescue cost")
+			detail = tr_("防线强度  −%d","Defense  −%d")%loss if loss else tr_("防线未受损","Defense intact")
 	c.draw_set_transform(Vector2.ZERO)
 	c.draw_rect(Rect2(Vector2.ZERO,c.size),Color("050e1af2"))
 	c.draw_set_transform(c.size/2)
@@ -342,7 +341,7 @@ func _report() -> void:
 		for i: int in s.order.size():
 			var id: int = s.order[i]
 			var tone: Color = GOLD if c.lab.steady or c.clock-c.since>0.18+i*0.1 else DIM
-			_crest(c,Vector2(960+(i-(s.order.size()-1)/2.0)*93,855),id,29,tone)
+			crest(c,Vector2(960+(i-(s.order.size()-1)/2.0)*93,855),id,29,tone)
 		if s.report.earned.get(me,0): _mid(934,tr_("编队赏金    +%d","Bounty    +%d")%s.report.earned[me],24,GOLD)
 	elif s.report.earned.get(me,0):
 		_mid(904,tr_("编队赏金    +%d","Bounty    +%d")%s.report.earned[me],26,GOLD)
@@ -371,7 +370,7 @@ func _ranking() -> void:
 	var tally := tr_("首领伤害占比","Share of boss HP")
 	_text(781,header,tally,22,WHITE,414)
 	_text(1160,header,"%d / %d"%[s.core.cap-s.core.hp,s.core.cap],21,DIM,211,RIGHT)
-	_text(1384,header,tr_("防线强度","Rescue"),21,DIM,180,RIGHT)
+	_text(1384,header,tr_("防线强度","Defense"),21,DIM,180,RIGHT)
 	c.draw_line(Vector2(304,header+18),Vector2(1616,header+18),LINE,1.5)
 	for j in rows.size():
 		var progress := 1.0 if c.lab.steady else smoothstep(0,0.40,maxf(0,elapsed-j*0.06))
@@ -395,7 +394,7 @@ func _rank_row(row: Dictionary, y: float, progress: float) -> void:
 	if first: deck.lamp(box.position,box.position+Vector2(0,box.size.y),GOLD,4)
 	deck.flush()
 	_text(310,y+10,"%02d"%row.rank,29,GOLD if first else DIM,94,CENTER)
-	_crest(c,Vector2(447,y),id,25,ink)
+	crest(c,Vector2(447,y),id,25,ink)
 	_text(496,y+9,row.name,26,WHITE if active else DIM,228)
 	if id==me: _text(720,y+7,tr_("我","You"),18,MINT,46,CENTER)
 	var start := Vector2(783,y)
@@ -448,6 +447,7 @@ func _status(id: int) -> String:
 	return tr_("等待中","Waiting")
 
 func _roster(y: float) -> void:
+	embedded = true
 	var n: int = s.order.size()
 	var width := minf(385,1536.0/n)
 	deck.stations(Rect2(960-width*n/2,y,width*n,235),n)
@@ -456,9 +456,11 @@ func _roster(y: float) -> void:
 		var p: Dictionary = s.pilots[id]
 		var h: Color = COLORS[id-1] if p.life>0 else DIM
 		var x := 960-width*n/2+width*i
-		_crest(c,Vector2(x+width/2,y+52),id,33,h)
+		var badge := Vector2(x+width/2,y+52)
+		if not c.flow.comms.sticker(c,id,badge,95): crest(c,badge,id,33,h)
 		_text(x+24,y+123,_name(id),26,h,width-48,CENTER)
-		_text(x+24,y+166,tr_("防线强度   %d","Rescue   %d")%p.life,23,WHITE,width-48,CENTER)
+		if s.stage!="boss" or s.wave!=15:
+			_text(x+24,y+166,tr_("防线强度   %d","Defense   %d")%p.life,23,WHITE,width-48,CENTER)
 		_text(x+24,y+208,_status(id),21,DIM,width-48,CENTER)
 
 func _wait() -> void:
@@ -469,7 +471,9 @@ func _wait() -> void:
 	if out: title = tr_("观战中","Spectating")
 	Sortie.insignia(c,Vector2(960,187),ROSE if lost else MINT,lost)
 	_mid(332,title,61,WHITE)
-	if out and s.stage=="dock": _mid(417,tr_("队友休整中","Crew at port")+"    "+_time(),30,DIM)
+	if s.stage=="boss" and s.wave==15:
+		Dial.draw(c,Vector2(847,417),c.party.room.remaining(),c.party.room.reserve())
+	elif out and s.stage=="dock": _mid(417,tr_("队友休整中","Crew at port")+"    "+_time(),30,DIM)
 	else: _mid(417,tr_("等待其他防区结束战斗","Waiting for the crew")+"    "+_time(),30,DIM)
 	_roster(490)
 	if s.stage=="battle" and not out:
@@ -508,6 +512,8 @@ func _bar(finished := false) -> void:
 		var fade := smoothstep(1.14,Room.BREAK_MS*0.001,c.clock-c.since)
 		if fade>0: c.draw_rect(Rect2(-c.offset,c.size),Color("071424",fade))
 		return
+	embedded = true
+	var pool: int = c.party.room.reserve() if boss else 0
 	var top := 105 if not watching else 148
 	for i: int in s.order.size():
 		var id: int = s.order[i]
@@ -516,19 +522,23 @@ func _bar(finished := false) -> void:
 		var box := Rect2(37,y,298,64)
 		var alpha := _visibility(box,watching)
 		Chart.plate(c,box,Color(PANEL,0.85*alpha),Color(hue,0.35*alpha),10)
-		_crest(c,Vector2(71,y+32),id,23,hue,alpha)
-		_text(107,y+28,_name(id),19,Color(hue,alpha),147)
-		_text(107,y+53,_status(id),17,Color(DIM,alpha),139)
-		_text(239,y+29,"%d"%s.pilots[id].life,21,Color(WHITE,alpha),72,RIGHT)
+		var reaction: bool = c.flow.comms.sticker(c,id,Vector2(73,y+32),74,alpha)
+		if not reaction: crest(c,Vector2(71,y+32),id,23,hue,alpha)
+		var x := 119 if reaction else 107
+		_text(x,y+28,_name(id),19,Color(hue,alpha),147)
+		_text(x,y+53,_status(id),17,Color(DIM,alpha),140)
+		if not pool: _text(239,y+29,"%d"%s.pilots[id].life,21,Color(WHITE,alpha),72,RIGHT)
 		if not boss and s.pilots[id].earned:
 			_text(224,y+53,"+%d"%s.pilots[id].earned,18,Color(GOLD,alpha),87,RIGHT)
 		if watching and c.party.room.playing(id): c.zones["switch %d"%id] = box
-	var timer := _time()
 	var box_time := Rect2(1601,82,276,61)
 	var fade := _visibility(box_time,watching)
 	Chart.plate(c,box_time,Color(PANEL,0.87*fade),Color(LINE,fade))
-	_text(1620,122,tr_("联防","Defense") if relay else tr_("剩余","Time"),22,Color(DIM,fade),119)
-	_text(1740,124,timer,30,Color(_timer_ink(),fade),114,RIGHT)
+	if pool:
+		Dial.draw(c,Vector2(1626,121),c.party.room.remaining(),pool,fade)
+	else:
+		_text(1620,122,tr_("联防","Defense") if relay else tr_("剩余","Time"),22,Color(DIM,fade),119)
+		_text(1740,124,_time(),30,Color(_timer_ink(),fade),114,RIGHT)
 	if relay:
 		var total := 0
 		for id: int in s.order: total += _leaks(id)
@@ -538,8 +548,8 @@ func _bar(finished := false) -> void:
 		_text(1516,204,tr_("场上 %d     后备 %d","Active %d     Reserve %d")%[mini(total,5),maxi(0,total-5)],22,Color(DIM,fade),336)
 		var leaks := _leaks(me)
 		_text(1516,246,tr_("我的防区    残敌 %d 艘","My lane    %d left")%leaks,27,Color(GOLD if leaks else MINT,fade),336)
-		if not leaks: _text(1516,278,tr_("本波防线未受损","No rescue cost this wave"),19,Color(MINT,fade),336)
-		else: _text(1516,278,tr_("若此刻失守，防线强度 −%d","Rescue at risk    %d")%mini(s.pilots[me].life,mini(leaks,Rules.LOSS_CAP)),19,Color(ROSE,fade),336)
+		if not leaks: _text(1516,278,tr_("本波防线未受损","Defense intact"),19,Color(MINT,fade),336)
+		else: _text(1516,278,tr_("若此刻失守，防线强度 −%d","Defense at risk    %d")%mini(s.pilots[me].life,mini(leaks,Rules.LOSS_CAP)),19,Color(ROSE,fade),336)
 		if c.tail_epoch<0 and c.clock-c.since<1.05:
 			_mid(179,tr_("%s 接手联防","%s on defense")%_name(s.pilot),29,GOLD,755)
 	if watching:
@@ -597,7 +607,7 @@ func _connection() -> void:
 		var message := tr_("无法连接。请检查网络、房主 IP 和端口。","Check the LAN connection, host IP and port.")
 		match c.party.problem:
 			"unsupported": message = tr_("需要带有 WebRTC 扩展的桌面版本。","Use a desktop build with the WebRTC extension.")
-			"version": message = tr_("请使用相同版本的游戏。","All pilots must use the same game version.")
+			"version": message = tr_("版本或模式不同","Version or mode mismatch")
 			"listen": message = tr_("无法开放该端口，可能已被占用。请换一个端口。","Port unavailable. Try a different port.")
 			"missing","invalid": message = tr_("未找到房间，请确认房主 IP 和端口。","Room not found. Check the host IP and port.")
 			"closed","in_use": message = tr_("房间已关闭、已满或已经出击。","The room is full, closed or already in flight.")
@@ -609,6 +619,7 @@ func _connection() -> void:
 		_button(Rect2(796,877,328,73),tr_("取消","Cancel"),"back")
 
 func draw() -> void:
+	embedded = false
 	deck.c = c
 	s = c.state
 	me = c.me
@@ -628,7 +639,7 @@ func draw() -> void:
 	elif s.stage in ["relay_intro","report"]: _report()
 	elif s.pilots[me].life==0 and not c.observer:
 		_sky()
-		_modal(tr_("防线已崩溃","Rescue depleted"),tr_("队友仍在作战，可以留下观战或离开房间。","Your crew is still flying. You can stay and watch."),tr_("离开房间","Leave room"),"exit",tr_("继续观战","Spectate"),"watch")
+		_modal(tr_("防线已崩溃","Defense breached"),tr_("队友仍在作战，可以留下观战或离开房间。","Your crew is still flying. You can stay and watch."),tr_("离开房间","Leave room"),"exit",tr_("继续观战","Spectate"),"watch")
 	elif s.stage in ["module","bounty"]: _draft()
 	elif s.stage=="dock" and s.pilots[me].life>0: _port()
 	elif (c.party.room.playing(me) and not c.local_done) or c.party.watching>0: _bar()

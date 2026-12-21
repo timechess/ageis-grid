@@ -6,6 +6,7 @@ const DuelEffects := preload("res://src/render/DuelEffects.gd")
 const LessonPanel := preload("res://src/ui/LessonPanel.gd")
 var panel := LessonPanel.new()
 const Chart := preload("res://src/ui/StarChart.gd")
+var builds := preload("res://src/ui/BuildPanel.gd").new()
 const Title := preload("res://src/ui/TitleArt.gd")
 const Ship := preload("res://src/render/Starfighter.gd")
 const Duel := preload("res://src/combat/Duel.gd")
@@ -31,24 +32,27 @@ var drift_demo := DriftDemo.BOTH
 var flame_example := false
 var slow_lesson := false
 var half_step := false
-const LENGTHS := [0,1030,1335,729,984,570,453,570]
-const TARGET_HITS := 10
-const DRIFTS := 3
+const LENGTHS := [0,1030,924,540,984,570,453,570]
+const START_CHARGE := 90
+const PULSE_HITS := 5
+const BLOCKS := 3
+const DRIFT_BRAKE := 60
 const TrailRules := preload("res://src/combat/TrailRules.gd")
 const Sector := preload("res://src/combat/Sector.gd")
 var bans := preload("res://src/ui/BanPanel.gd").new()
 var session := preload("CampaignSession.gd").new()
+const Run := preload("res://src/campaign/DockRun.gd")
+const Mode := Run.Mode
+var modes := preload("res://src/ui/ModePanel.gd").new()
 var enemies := preload("res://src/ui/archive/Bestiary.gd").new()
 var records := preload("res://src/ui/archive/ClearRecords.gd").new()
 var book := preload("res://src/ui/Handbook.gd").new()
 var desk := preload("res://src/training/TrainingDesk.gd").new()
 var dock := preload("res://src/ui/Dock.gd").new()
 var coop := preload("res://src/coop/CoopSession.gd").new()
-var updates := false
-const LogInlay := preload("res://src/ui/ModuleArt.gd")
-var log_art := LogInlay.new()
-const NOTES := preload("res://src/ui/ReleaseNotes.gd").ENTRIES
-var notes_page := 0
+var comms := preload("res://src/coop/SignalPanel.gd").new()
+var approach := preload("res://src/ui/FinalApproach.gd").new()
+var notes := preload("res://src/ui/ReleaseNotes.gd").new()
 var lab: Node2D
 var hero := Ship.new()
 var gate := preload("res://src/ui/VoyageGate.gd").new()
@@ -66,25 +70,23 @@ func _ready() -> void:
 	hero.showroom = true
 	add_child(hero)
 	session.flow = self
-	for view: Control in [desk, dock, book, bans, enemies, records]:
+	for view: Control in [desk, dock, book, bans, enemies, records, modes, coop, builds, approach, notes, settings]:
 		view.flow = self
 		add_child(view)
 		view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	coop.flow = self
-	add_child(coop)
-	coop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	settings.flow = self
-	add_child(settings)
-	settings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(gate)
 	gate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	comms.crew = coop
+	add_child(comms)
+	comms.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hero.scale = Vector2.ONE*7.05
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	hero.rotation = 0.97
 
-func begin_voyage() -> void:
-	lab.campaign = preload("res://src/campaign/DockRun.gd").new()
-	lab.campaign.difficulty = lab.preferences.difficulty
+func begin_voyage(kind: int = Mode.STANDARD,level := -1) -> void:
+	lab.campaign = Run.new()
+	lab.campaign.mode = kind
+	lab.campaign.difficulty = lab.preferences.difficulty if level<0 else level
 	lab.campaign.roll_bans()
 	session.start(lab.campaign)
 	hero.hide()
@@ -95,14 +97,55 @@ func begin_voyage() -> void:
 	lab.audio.notify("ui_chart")
 	queue_redraw()
 
+func begin_survival(level: int) -> void:
+	var run := Run.new()
+	run.difficulty = level
+	Run.Survival.new().start(run)
+	lab.campaign = run
+	session.start(run)
+	launch(run.voyage)
+
+func begin_rush(opponent := "",circuit := 1) -> void:
+	var run := Run.new()
+	Run.BossRush.new().start(run,opponent,circuit)
+	lab.campaign = run
+	session.start(run)
+	launch(run.voyage)
+
+func after_challenge() -> void:
+	var run: Run = lab.campaign
+	if lab.duel.armor<=0 or (run.rush and run.rush.practice):
+		modes.result(run,lab.duel.armor>0)
+	elif run.survival:
+		modes.reward(run)
+	else:
+		modes.interval(run)
+
 func rest(start := false) -> void:
 	if start: lab.campaign = preload("res://src/campaign/DockRun.gd").new()
 	_start(-1,false)
 	hero.hide()
-	dock.open(lab.campaign)
+	var run: Run = lab.campaign
+	var final := run.wave==14 and run.mode==Mode.AUTO and not run.cooperative
+	dock.open(run)
+	if final and run.wave==15: approach.solo(run.voyage.boss_key,run.defense)
 
 func exhausted() -> bool:
-	return lab.campaign!=null and lab.duel.finished and lab.duel.armor<=0 and (lab.campaign.endless or lab.campaign.rescues==0)
+	if not lab.campaign or not lab.duel.finished or lab.duel.armor>0: return false
+	if lab.campaign.mode==Mode.AUTO: return lab.campaign.defense<=0
+	return lab.campaign.endless or lab.campaign.rescues==0
+
+func after_breach() -> void:
+	var r: Run = lab.campaign
+	if not r or r.cooperative or r.mode!=Mode.AUTO or r.defense<=0: return
+	if r.endless:
+		r.replace_hull()
+		launch(r.voyage)
+	elif r.wave==15:
+		# There is no sixteenth port. Return to the same shop without
+		# issuing another allowance, challenge draft or clear receipt.
+		if r.regroup(): show_ordeal(r)
+	else: rest()
 
 func voyage_complete() -> bool:
 	return lab.campaign!=null and lab.duel.finished and lab.duel.armor>0 and lab.stage_id==15 and not lab.campaign.endless
@@ -129,7 +172,7 @@ func retry() -> void:
 	_start(lab.lesson,false,drift_demo)
 
 func can_refit() -> bool:
-	return lab.campaign!=null and lab.duel.finished and lab.duel.armor<=0 and not lab.campaign.endless and lab.campaign.rescues>0 and not lab.campaign.berth.is_empty()
+	return lab.campaign!=null and lab.duel.finished and lab.duel.armor<=0 and not lab.campaign.uses_defense() and not lab.campaign.endless and lab.campaign.rescues>0 and not lab.campaign.berth.is_empty()
 
 func refit() -> void:
 	if not can_refit() or not lab.campaign.refit(): return
@@ -160,6 +203,8 @@ func title() -> void:
 		lab.sector.audit = null
 	session.before_exit()
 	session.prompt = ""
+	session.requested = Mode.STANDARD
+	modes.hide()
 	enemies.hide()
 	records.hide()
 	bans.hide()
@@ -173,12 +218,15 @@ func title() -> void:
 
 func _start(stage: int, showing: bool, example := DriftDemo.BOTH) -> void:
 	gate.finish()
-	updates = false
+	approach.finish()
+	builds.close()
+	modes.hide()
+	notes.hide()
 	if stage!=0: lab.current_plan = null
 	complete = false
 	victory_hold = 0
 	drift_demo = example if stage==4 else DriftDemo.BOTH
-	flame_example = drift_demo==DriftDemo.COMET
+	flame_example = drift_demo==DriftDemo.COMET or (stage==4 and not showing and drift_demo==DriftDemo.BOTH)
 	selected = 0
 	option_focus = -1
 	frame = 0
@@ -187,7 +235,7 @@ func _start(stage: int, showing: bool, example := DriftDemo.BOTH) -> void:
 	lab.menu = stage<0
 	lab.demo = showing
 	lab.lesson = maxi(0,stage)
-	lab.duel_mode = stage>=4 or stage==0 or (stage==3 and showing)
+	lab.duel_mode = stage>=3 or stage==0
 	lab.course = stage==1
 	lab.restart()
 	if stage>=4:
@@ -203,27 +251,23 @@ func _start(stage: int, showing: bool, example := DriftDemo.BOTH) -> void:
 		lab.ordnance.show()
 	if stage==1:
 		lab.ship.pos.x = lab.duel.arena_size.x*0.5-340
-	if stage==2:
-		lab.duel.charge = 100-TARGET_HITS*Duel.HIT_CHARGE
-	if showing and stage==3:
+	if stage==2: lab.duel.charge = START_CHARGE
+	if stage==3:
+		lab.duel.dummy = true
+		lab.duel.single_hull = false
 		lab.duel.sentry = Vector2(-290,150)
 		lab.duel.old_sentry = lab.duel.sentry
 		lab.duel.aim = Vector2.UP
 		lab.duel.until_fire = -1
-	if showing and stage==2:
-		lab.ship.tune = lab.ship.tune.duplicate()
-		lab.ship.tune.recoil = false
+		_practice_volley()
 	lab._sync(true)
 	lab.block_click = Input.is_action_pressed("fire")
-	Input.set_default_cursor_shape(Input.CURSOR_ARROW if lab.menu or showing else Input.CURSOR_CROSS)
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW if lab.menu or showing or lab.pilot else Input.CURSOR_CROSS)
 	queue_redraw()
 
 func _prepare_trick() -> void:
 	school = School.new()
-	school.setup(lab)
-	if flame_example:
-		lab.duel.pacts.pieces[Duel.Pacts.FLAME] = Duel.Pacts.FIRST[Duel.Pacts.FLAME]
-		lab.duel.pacts.compile_stats()
+	school.setup(lab,flame_example)
 
 func _demo_length() -> int:
 	if drift_demo==DriftDemo.WINGS: return COMET_START
@@ -237,11 +281,14 @@ func _swap_hint() -> String:
 	return L.t("T    换双翼尾迹" if flame_example else "T    换彗尾焰流")
 
 func _process(dt: float) -> void:
-	if settings.visible or coop.visible: return
+	if settings.visible or coop.visible or builds.visible: return
 	if not lab.steady: clock += dt
+	if modes.visible:
+		modes.advance(clock)
+		return
 	if enemies.visible or records.visible or desk.visible or dock.visible or book.visible or bans.visible: return
-	if updates:
-		queue_redraw()
+	if notes.visible:
+		notes.advance(clock)
 		return
 	if session.prompt!="":
 		hero.hide()
@@ -265,21 +312,32 @@ func _hero_position() -> Vector2:
 	return Title.offset(size)+Vector2(1392,451+sin(clock*1.1)*8)
 
 const SETTINGS := 5
-const MENU_ORDER := [0,7,1,2,3,4,8,6,SETTINGS,9,10]
-const FRESH_ORDER := [0,1,2,3,4,8,6,SETTINGS,9,10]
+const MENU_ORDER := [0,7,1,2,3,4,8,6,SETTINGS,9,10,11]
+const FRESH_ORDER := [0,1,2,3,4,8,6,SETTINGS,9,10,11]
 
 func menu_order() -> Array:
 	var order := FRESH_ORDER if session.archive.progress.is_empty() else MENU_ORDER
-	# The browser owns the tab. Leave the last row to Settings.
-	return order.slice(0,-2) if OS.has_feature("web") else order
+	# Web has no desktop LAN entry or application exit.
+	return order.slice(0,-3)+[11] if OS.has_feature("web") else order
 
 var option_focus := -1
+
+func halt_changed() -> void:
+	if not lab.halted:
+		builds.close()
+	elif not lab.menu and not desk.visible and not complete and not (lab.campaign and lab.campaign.rush):
+		builds.open()
+	queue_redraw()
 
 func _button_rect(i: int) -> Rect2:
 	if lab.menu:
 		var box := Title.button(size,i,MENU_ORDER.find(i),session.archive.progress.size()>0)
 		if OS.has_feature("web") and i==SETTINGS: box.size.x = Title.FULL
+		if OS.has_feature("web") and i==11:
+			box.position.x -= 312
+			box.size.x = Title.FULL
 		return box
+	if builds.visible: return builds.button(i)
 	return Rect2(size*0.5+Vector2(-330+342*i,109),Vector2(318,68))
 
 func _option_rect() -> Rect2:
@@ -316,7 +374,7 @@ func _options_input(event: InputEvent,key: int) -> bool:
 
 func _choose(i: int) -> void:
 	if lab.menu:
-		var to_menu := i in [2,3,4,6,7,8,10]
+		var to_menu := i in [2,3,4,6,7,8,10,11]
 		if i==0:
 			if session.archive.progress.size(): session.resume()
 			else: session.ask_sortie()
@@ -326,10 +384,10 @@ func _choose(i: int) -> void:
 		elif i==8: show_records()
 		elif i==9: lab._notification(NOTIFICATION_WM_CLOSE_REQUEST)
 		elif i==10: session.ask_sortie(true)
+		elif i==11: modes.open()
 		elif i==2: desk.open()
 		elif i==6:
-			updates = true
-			notes_page = 0
+			notes.open()
 			hero.hide()
 			queue_redraw()
 		elif i==SETTINGS: settings.open()
@@ -341,8 +399,9 @@ func _choose(i: int) -> void:
 		if i==0: post_battle()
 		else: title()
 	elif exhausted():
+		var kind: int = lab.campaign.mode
 		title()
-		if i==1: session.ask_sortie()
+		if i==1: session.ask_sortie(false,kind)
 	elif i==1:
 		if can_refit(): refit()
 		else: title()
@@ -352,6 +411,7 @@ func _choose(i: int) -> void:
 		else: book.open(true)
 	elif lab.duel.finished:
 		if lab.campaign and lab.duel.armor>0: post_battle()
+		elif lab.campaign and lab.campaign.mode==Mode.AUTO: after_breach()
 		elif lab.campaign: retry()
 		else: _start(0,false)
 	else:
@@ -359,17 +419,18 @@ func _choose(i: int) -> void:
 		if lab.demo: Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 static func menu_step(current: int,key: Key,saved: bool) -> int:
-	# The desktop co-op switch spans both columns directly below solo.
 	var web := OS.has_feature("web")
 	var ix := MENU_ORDER.find(current)
 	if ix<0: return 0
 	var side := ix%2
 	var row := ix>>1
-	if current==10:
-		if key==KEY_UP: return 0
-		return 2 if key==KEY_RIGHT else 1
+	if current in [10,11]:
+		if key==KEY_UP: return 7 if saved and current==11 and not web else 0
+		if key==KEY_DOWN: return 2 if current==11 and not web else 1
+		if web: return 2 if key==KEY_RIGHT else 1
+		return 11 if current==10 else 10
 	if key in [KEY_UP,KEY_DOWN]:
-		if not web and ((row==0 and key==KEY_DOWN) or (row==1 and key==KEY_UP)): return 10
+		if (row==0 and key==KEY_DOWN) or (row==1 and key==KEY_UP): return 11 if web else 10+side
 		row = posmod(row+(-1 if key==KEY_UP else 1),5)
 		if row==0 and not saved: side = 0
 	elif row==0 and not saved:
@@ -380,28 +441,26 @@ static func menu_step(current: int,key: Key,saved: bool) -> int:
 	return MENU_ORDER[2*row+side]
 
 func handle(event: InputEvent) -> bool:
-	if coop.visible: return coop.handle(event)
+	if coop.visible and comms.handle(event): return true
+	if approach.visible:
+		approach.handle(event)
+		return true
 	if settings.visible:
 		settings.handle(event)
 		return true
+	if builds.visible:
+		builds.handle(event)
+		return true
+	if coop.visible: return coop.handle(event)
+	if modes.visible:
+		modes.handle(event)
+		return true
+	if lab.campaign and (lab.campaign.survival or lab.campaign.rush) and lab.duel.finished: return true
 	if gate.visible and (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed():
 		gate.finish()
 	if lab.campaign and lab.campaign.endless and lab.duel.finished and lab.duel.armor>0 and not dock.visible: return true
-	if updates:
-		var flip: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_LEFT,KEY_RIGHT]
-		if flip or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and log_switch().has_point(event.position)):
-			notes_page = posmod(notes_page+(-1 if flip and event.keycode==KEY_RIGHT else 1),NOTES.size())
-			lab.audio.notify("ui_page")
-			queue_redraw()
-			return true
-		var close: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER,KEY_SPACE,KEY_U]
-		if close or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and log_close().has_point(event.position)):
-			updates = false
-			hero.show()
-			selected = 6
-			option_focus = -1
-			last_mouse = get_local_mouse_position()
-			queue_redraw()
+	if notes.visible:
+		notes.handle(event)
 		return true
 	if session.prompt!="":
 		session.handle(event)
@@ -454,6 +513,8 @@ func handle(event: InputEvent) -> bool:
 		lab.hits = 0
 		return true
 	if key==KEY_ESCAPE and not lab.menu:
+		# A pause pressed on the fatal tick must not spend a rescue before the choices appear.
+		if lab.campaign and lab.duel.finished and lab.duel.armor<=0 and lab.feedback.finish_delay>0: return true
 		if can_refit(): refit()
 		elif lab.duel.finished and lab.campaign: _choose(0)
 		elif lab.duel.finished or complete: title()
@@ -497,18 +558,14 @@ func handle(event: InputEvent) -> bool:
 		return true
 	return false
 
-# Count each of the first three ribbons once, after its last particle leaves.
-# During emission a gap at the arena edge must not count as a finished drift.
-func completed_drifts() -> int:
-	var count := mini(DRIFTS,lab.ship.drift_count)
-	var pending := 0
-	if lab.ship.drift_ready and lab.ship.drift_count<=DRIFTS:
-		pending = 1<<lab.ship.drift_count
-	for cloud: RefCounted in lab.trail.clouds:
-		if cloud.segment.id<=DRIFTS: pending |= 1<<cloud.segment.id
-	for id in range(1,DRIFTS+1):
-		if pending & (1<<id): count -= 1
-	return count
+const VOLLEY_INTERVAL := 150
+const DEMO_OVERDRIVE := 500
+
+func _practice_volley() -> void:
+	# The same blockable rounds in the replay and in practice, with no hull damage.
+	var first := minf(850,lab.duel.arena_size.x*0.5-250)
+	for j in 5:
+		lab.duel.spawn(Duel.Kind.ROW,Vector2(first+58*j,-40),Vector2.LEFT*780,8,0,VOLLEY_INTERVAL)
 
 func check_goal() -> void:
 	if victory_hold>0:
@@ -516,8 +573,13 @@ func check_goal() -> void:
 		return
 	match lab.lesson:
 		1: complete = lab.crossings>0 and lab.gate==4
-		2: complete = lab.hits>=TARGET_HITS and lab.duel.pulse_ticks>=90
-		3: complete = completed_drifts()>=DRIFTS
+		2:
+			complete = lab.pulse_hits>=PULSE_HITS
+			if not complete and lab.duel.cues.has("cool"):
+				lab.duel.charge = maxf(lab.duel.charge,START_CHARGE)
+		3:
+			complete = lab.trail.blocks>=BLOCKS
+			if not complete and lab.tick>0 and lab.tick%VOLLEY_INTERVAL==0: _practice_volley()
 		_: complete = lab.lesson>=4 and school.passed(lab)
 	if complete:
 		complete = false
@@ -526,11 +588,12 @@ func check_goal() -> void:
 		goal_ribbon = lab.trail.last_drift
 	queue_redraw()
 
-# Only the scripted replay takes over steering.
-func _demo_coast() -> void:
-	# Once the plume has separated, let the ship settle inside the training frame.
-	if lab.lesson==4 and not lab.ship.drift_ready: lab.ship.vel *= 0.95
-	lab.advance(Z,lab.ship.aim,false,Z)
+# Keep both drift replays in the frame with the same controls the pilot has.
+func _demo_brake() -> void:
+	var braking: bool = lab.ship.vel.length()>95
+	var aim: Vector2 = -lab.ship.vel.normalized() if braking else lab.ship.aim
+	var thrust: bool = braking and lab.ship.heading.dot(aim)>0.8
+	lab.advance(Vector2.UP if thrust else Z,aim,false,Z)
 
 # Called after normal player input. Later actions cannot restart this timer.
 func _observe() -> void:
@@ -570,9 +633,9 @@ func play_frame() -> void:
 			return
 		var local := _example_frame()
 		if local>=44 and local%demo_stride==0:
-			if not school.passed(lab): school.play(lab)
-			else:
-				_demo_coast()
+			if lab.lesson==4 and f>=DRIFT_BRAKE: _demo_brake()
+			elif lab.lesson==4 or not school.passed(lab): school.play(lab)
+			else: lab.advance(Z,lab.ship.aim,false,Z)
 		return
 	match lab.lesson:
 		1:
@@ -591,22 +654,20 @@ func play_frame() -> void:
 				direction = lab.ship.heading
 			lab.advance(drive,direction,false,Z)
 		2:
-			var lead := Vector2(330,145*sin((f+28)*0.024))
-			var firing := (f>=55 and f<128) or (f>=202 and f<815) or (f>=884 and f<1170)
-			lab.activate = f==884
-			lab.advance(Z,lab.ship.pos.direction_to(lead),firing,Z)
+			# Fly past, turn the guns back, then brake with a short burst of thrust.
+			var travel: float = lab.ship.pos.distance_to(lab.target)/(Duel.Model.MUZZLE_SPEED*Duel.Model.DT)
+			var aim: Vector2 = R if f<75 else lab.ship.pos.direction_to(lab.practice_target(f+travel))
+			var thrust := (f>=15 and f<75) or (f>=101 and f<119)
+			lab.activate = f>=DEMO_OVERDRIVE and lab.duel.charge==100 and not lab.ship.locked
+			lab.advance(Vector2.UP if thrust else Z,aim,f>=86 and f<810,Z)
 		3:
 			if frame%3!=0: return
+			if f>=DRIFT_BRAKE:
+				_demo_brake()
+				return
 			var turn := f>=40
 			var aim := (R.rotated(deg_to_rad(-66)) if f<50 else Vector2.UP) if turn else R
-			var brake: bool = f>=76 and lab.ship.vel.length()>95
-			if f>=86: lab.ship.vel *= 0.95
-			if brake: aim = -lab.ship.vel.normalized()
-			if f==56:
-				for j in 5:
-					lab.duel.spawn(Duel.Kind.ROW,Vector2(200+58*j,40),Vector2.LEFT*780,8,16,110)
-			lab.advance(Vector2.UP if not turn or (brake and lab.ship.heading.dot(aim)>0.8) else Z,aim,false,aim if f==40 else Z,f>=40 and f<50)
-
+			lab.advance(Vector2.UP if not turn else Z,aim,false,aim if f==40 else Z,f>=40 and f<50)
 
 func _label(pos: Vector2, text: String, height: int, ink: Color, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
 	L.draw(self,font,pos,text,align,width,height,ink)
@@ -649,52 +710,37 @@ func _title() -> void:
 		progress += L.t("   /   %d 分")%saved.ledger.score
 	for i: int in menu_order():
 		Title.navigation(self,_button_rect(i),i,i==selected,clock,progress)
-	if session.archive.warning!="":
-		_label(Title.offset(size)+Vector2(137,1042),session.archive.warning,22,GOLD)
+	if session.warning()!="":
+		_label(Title.offset(size)+Vector2(137,1042),session.warning(),22,GOLD)
 
 func _caption() -> String:
 	match lab.lesson:
 		1:
-			if lab.crossings==0:
-				if frame<74: return "鼠标朝右，按住 {move_up} 沿舰首方向推进。"
-				return "轻点 {dash} 加速，穿过右边界。"
-			if lab.gate==0: return "从左边界返回。保持瞄准方向，驶向亮起的 01 号航标。"
-			if lab.gate<3: return "按顺序穿过 3 枚航标。转向后按 {move_up}，可以修正航向。"
-			if lab.gate==3: return "驶入停泊圈，松开 {move_up} 和 {dash}。速度降到 35 以下，保持半秒。"
-			return "停泊完成。练习时先穿屏，再依次通过 3 枚航标，最后停稳。"
+			if lab.crossings==0: return "穿屏后，速度和航向不变。"
+			if lab.gate<3: return "松开推进，星舰还会滑行一段。"
+			return "速度低于 35，保持半秒。" if lab.gate==3 else "停泊完成"
 		2:
-			if lab.ship.locked: return "左弧变红，主炮已锁定。热量降至零后自动解锁。"
-			if lab.duel.pulse>0: return "超频持续 6 秒，主炮每秒多发 4 枚，开火不积热。"
-			if lab.duel.pulse_ticks>0: return L.t("超频结束。练习从 90 点能量开始，命中 %d 次后按{overdrive}。")%TARGET_HITS
-			if frame<129: return "鼠标瞄准，按住{fire}开火。左侧弧线显示热量。"
-			if frame<203: return "松开{fire}，停火散热。"
-			if frame<325: return "右侧银色五格是燃料，内侧青环是护盾。"
-			if frame<443: return "持续开火会积热。热量满后，主炮暂时锁定。"
-			if frame<738: return "主炮已解锁。普通主炮每次命中获得 1 点超频能量。"
-			return "能量达到 100 点、主炮未锁定时，按{overdrive}启动超频。"
+			if lab.ship.locked: return "过热时无法超频"
+			if lab.duel.pulse_ticks>0 and lab.duel.pulse==0: return "超频结束"
+			if lab.tick>=DEMO_OVERDRIVE: return "超频 6 秒，开火不积热"
+			if frame<96: return "滑行中也能回身开火。"
+			if lab.duel.charge<100: return "瞄准靶舰前方"
+			return "超频就绪"
 		3:
-			if frame<89: return "鼠标朝右，按住 {move_up} 把速度提高到 300 以上。"
-			if lab.ship.drift_count==0: return "迅速向右上方转约 60°，同时按住 {dash}。"
-			if lab.trail.segments.is_empty() or lab.trail.segments.back().durability<=0:
-				if frame<466: return "尾迹耐久耗尽。尾迹能拦截普通子弹，无法拦截光束。"
-				return L.t("每次漂移补充 %d 点超频能量。练习时，尾迹消散后才计次。")%Duel.DRIFT_CHARGE
-			return L.t("尾迹初始耐久 %d 点。命中目标和拦截普通子弹都会消耗耐久。")%TrailRules.DURABILITY
+			if lab.ship.drift_count==0: return "高速急转时点火，会留下尾迹。"
+			if frame<270: return "尾迹能挡子弹，也能烧伤敌舰。"
+			if frame<408: return "拦弹和命中都会消耗尾迹耐久。"
+			return "光束能穿过尾迹。"
 		4:
 			if not school.passed(lab): return School.TIPS[0]
-			if _example_frame()<320: return School.NOTES[0]
-			if flame_example: return "彗尾航社激活后，漂移会留下向外扩张的金色焰流。"
-			return "金翼展开表示完美漂移。按 T 可换成彗尾焰流再看一次。"
+			if flame_example: return "彗尾航社 3 件    漂移喷焰"
+			return School.NOTES[0]
 		5:
-			if school.passed(lab): return School.NOTES[1]
-			if lab.tick>0: return "彗尾航社已进阶。点火就能放出焰流，观察靶外的 4 格刻度。"
-			return School.TIPS[1]
-		6:
-			return School.NOTES[2] if school.passed(lab) else School.TIPS[2]
-		7:
-			if not school.moved: return "破阵舰团已激活。按住 {move_up} 接近右靶，进金圈按 {dash}，准备向左弹射。"
-			if not school.passed(lab): return "松开 {dash}，瞄准左侧新靶，在 0.6 秒内再按 {dash}。"
-			if frame<366: return "已弹射命中。关键是撞击后 0.6 秒内重新按下 {dash}，长按无法弹射。"
-			return School.NOTES[3]
+			return School.NOTES[1] if school.passed(lab) else School.TIPS[1]
+		6,7:
+			if not school.moved and not school.passed(lab): return "破阵舰团    带盾冲撞"
+			if lab.lesson==6: return School.NOTES[2]
+			return School.TIPS[3] if frame<360 else School.NOTES[3]
 	return ""
 
 func _trail_meter() -> void:
@@ -750,7 +796,7 @@ func _training() -> void:
 		if stage in [3,4]:
 			var pilot: Vector2 = size/2+lab.camera.relative(lab.hull.position)
 			LessonPanel.bend(self,pilot,_example_frame(),stage==4)
-		if stage==2: _gauges()
+		if stage==2 and lab.ship.locked: _gauges()
 		if stage==3: _trail_meter()
 		panel.draw(self,stage,frame,_demo_length(),_caption())
 		return
@@ -759,55 +805,47 @@ func _training() -> void:
 	match stage:
 		1:
 			goal = L.t("穿过航标    %d / 3")%mini(lab.gate,3)
-			tip = "鼠标转向    {move_up} 推进    {dash} 冲刺    依次穿过亮起的航标"
 			if lab.crossings==0:
-				goal = "穿过屏幕边界    0 / 1"
-				tip = "将鼠标移至右侧，按住 {move_up} 穿过右边界，从左边界进入。"
+				goal = "穿过屏幕边界"
+				tip = "鼠标转向    {move_up} 推进    {dash} 冲刺"
 			elif lab.gate>=3:
 				goal = "在停泊圈内停稳"
-				tip = "驶入停泊圈后松开 {move_up} 和 {dash}。速度低于 35，保持半秒即可停稳。"
+				tip = "速度低于 35，保持半秒。"
 		2:
-			goal = L.t("命中移动靶    %d / %d")%[mini(lab.hits,TARGET_HITS),TARGET_HITS]
-			tip = "鼠标瞄准，按住{fire}开火。起始能量 90 点，每次命中获得 1 点。"
-			if lab.duel.pulse>0:
-				goal = L.t("超频中    ·    命中 %d 次")%lab.hits
-				tip = "超频期间可以持续开火，主炮不积热。"
-			elif lab.hits>=TARGET_HITS and lab.duel.pulse_ticks==0:
-				goal = "启动超频"
-				tip = "等待主炮冷却后按{overdrive}。" if lab.ship.locked else "超频能量已满。按{overdrive}启动超频，按住{fire}持续射击。"
+			goal = L.t("超频命中    %d / %d")%[lab.pulse_hits,PULSE_HITS]
+			if lab.ship.locked: tip = "过热时无法超频"
+			elif lab.duel.pulse>0: tip = "超频 6 秒，开火不积热"
+			elif lab.duel.charge<100: tip = "{fire} 主炮    命中充能 +1"
 		3:
-			var done := completed_drifts()
-			goal = L.t("完成漂移    %d / %d")%[done,DRIFTS]
-			tip = "按 {move_up} 提速，快速转向约 60° 并按住 {dash}。尾迹消失后计数。"
-			if lab.ship.drift_count>done:
-				tip = "最后一段尾迹消散后，自动完成训练。" if lab.ship.drift_count>=DRIFTS else "尾迹消散后计次。多次漂移可连续触发。"
-	if stage>=4:
-		goal = School.GOALS[stage-4]
-		tip = School.TIPS[stage-4]
-		if stage==5 and lab.tick==0: goal = "背对橙靶    /    轻点 {dash}"
-		if stage in [6,7] and not school.moved and not school.passed(lab):
-			if lab.duel.style.counts.has("冲撞"):
-				goal = "未达成精准冲撞    ·    R 重试"
-				tip = "等舰心进入金圈再按 {dash}，点火后 0.15 秒内撞中橙靶。"
-			elif stage==7: goal = "精准撞击右靶    /    进圈按 {dash}"
+			goal = L.t("尾迹拦弹    %d / %d")%[lab.trail.blocks,BLOCKS]
+		_:
+			goal = School.GOALS[stage-4]
+			tip = School.TIPS[stage-4]
+	if stage in [6,7] and not school.moved and not school.passed(lab):
+		if lab.duel.style.counts.has("冲撞"):
+			goal = "普通冲撞    ·    R 重试"
+			tip = "点火后 0.15 秒内撞中。"
+		elif stage==7:
+			goal = "精准冲撞"
+			tip = School.TIPS[2]
 	if stage==7 and school.moved and not school.passed(lab):
 		var style: Variant = lab.duel.style
 		if style.returning():
 			goal = "弹射中"
 			tip = ""
-		elif style.redirect>=style.now: tip = "松开 {dash}，瞄准新靶，再按一次 {dash}。"
-		else:
-			goal = "未连撞命中    ·    R 重试"
-			tip = "撞击后只有 0.6 秒，先松开 {dash}，再瞄准新靶点火。"
+		elif style.redirect<style.now:
+			goal = "连撞中断    ·    R 重试"
 	if stage==4:
+		if flame_example: tip = "彗尾航社 3 件    漂移喷焰"
 		if lab.ship.drift_count>0 and not lab.ship.perfect_turn and lab.duel.style.now-lab.duel.style.last_drift<102:
-			tip = "这次是普通漂移。点火前速度需达到 400，0.2 秒内转向至少 70°。"
-	if victory_hold==0 and (stage==4 or (stage==3 and lab.ship.drift_count<DRIFTS)):
+			tip = School.NOTES[0]
+	if victory_hold==0 and stage in [3,4]:
 		var strip := Rect2(size.x/2-246,90,492,55)
 		LessonPanel.turn_meter(self,lab.ship,stage==4,lab.instruments.visibility_for(strip))
 	if victory_hold>0:
 		goal = L.t("达成    ")+L.t(TITLES[stage])
-		if stage==2: goal = L.t("超频已启动    ·    命中 %d 次")%lab.hits
+		if stage==2: goal = L.t("超频命中    × %d")%lab.pulse_hits
+		if stage==3: goal = L.t("尾迹拦弹    × %d")%lab.trail.blocks
 		tip = ""
 	_center(72,goal,32,GREEN)
 	_center(size.y-87,tip,25,WHITE)
@@ -826,14 +864,13 @@ func _coach() -> void:
 	var demo: bool = lab.demo
 	var row := 142 if demo else 162
 	if lab.lesson==5:
-		_label(Vector2(50,row),"彗尾航社已进阶",25,Chart.GOLD)
+		_label(Vector2(50,row),"彗尾航社 6 件    {dash} 点火喷焰",25,Chart.GOLD)
 		_label(Vector2(50,row+38),"1.6 秒内命中 4 次聚爆",23,WHITE)
 		var count := 4 if school.passed(lab) else DuelEffects.active_marks(lab.duel.scorch,lab.duel.style.now)
 		LessonPanel.ignition(self,point,count)
-		if lab.tick==0: LessonPanel.target_arrow(self,pilot,point,true)
+		if demo and lab.tick==0: LessonPanel.target_arrow(self,pilot,point,true)
 	if lab.lesson in [6,7]:
-		_label(Vector2(50,row),"破阵舰团已激活",25,LessonPanel.AIR)
-		_label(Vector2(50,row+38),"有盾时冲撞才能造成伤害",23,WHITE)
+		if not demo: _label(Vector2(50,row),"破阵舰团    带盾冲撞",25,LessonPanel.AIR)
 		if not school.moved and not school.passed(lab):
 			if demo and lab.lesson==7:
 				var ghost: Vector2 = size/2+lab.camera.relative(School.preview(lab.duel.sentry))
@@ -951,18 +988,18 @@ func _grade_text(end: Vector2,msg: String,pt: int,ink: Color) -> void:
 	_label(at,msg,pt,ink)
 
 func _draw() -> void:
-	if settings.visible or coop.visible: return
+	if settings.visible or coop.visible or modes.visible or builds.visible: return
 	if enemies.visible or records.visible or desk.visible or dock.visible or book.visible or bans.visible: return
 	if session.prompt!="":
 		session.draw_prompt()
 		return
 	if lab.menu:
-		if updates: patch_notes()
-		else: _title()
+		if not notes.visible: _title()
 		return
 	if lab.duel_mode and lab.lesson!=3: _style()
 	if lab.lesson and not complete and not lab.halted: _training()
 	if lab.duel.finished:
+		if lab.campaign and (lab.campaign.survival or lab.campaign.rush): return
 		if lab.feedback.finish_delay<=0:
 			var primary := "重新对练"
 			if lab.campaign and lab.duel.armor>0: primary = "返回休整港"
@@ -976,6 +1013,8 @@ func _draw() -> void:
 				_button(0,"返回标题")
 				_button(1,"开始新航程")
 				return
+			if lab.campaign and lab.campaign.mode==Mode.AUTO and lab.duel.armor<=0:
+				primary = "继续无尽" if lab.campaign.endless else "返回休整港"
 			if can_refit(): primary = "立即重试"
 			_button(0,primary)
 			if can_refit():
@@ -993,71 +1032,20 @@ func _draw() -> void:
 			_button(1,"返回标题")
 			return
 		var origin := size/2
-		var bounds := Rect2(origin-Vector2(412,207),Vector2(824,480 if lab.campaign else 438))
+		var bounds := Rect2(origin-Vector2(412,207),Vector2(824,480))
 		Chart.console(self,bounds)
-		var accent := Chart.DIM
 		for side: int in [-1,1]:
 			var pt := origin+Vector2(side*180,-87)
-			Chart.flare(self,pt,7,accent)
-			draw_line(pt+R*side*15,pt+R*side*149,Color(accent,0.50),1.4,true)
-		if lab.campaign and lab.sector:
-			var tip: String = lab.sector.hint()
-			if lab.sector.boss and lab.sector.boss.regalia.left>0:
-				tip = lab.sector.boss.regalia.tip
-			tip = L.t(tip)
-			var pt := 21
-			while pt>16 and font.get_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x>760: pt -= 1
-			_center(origin.y-150,tip,pt,GOLD)
+			Chart.flare(self,pt,7,Chart.DIM)
+			draw_line(pt+R*side*15,pt+R*side*149,Color(Chart.DIM,0.50),1.4,true)
+		if lab.sector and lab.sector.boss:
+			var tip: String = lab.sector.boss.regalia.tip if lab.sector.boss.regalia.left>0 else lab.sector.hint()
+			_center(origin.y-150,tip,maxi(16,L.fitted(font,L.t(tip),760,21)),GOLD)
 		_center(size.y/2-65,"已暂停",62,WHITE)
 		_draw_options()
-		if lab.campaign: _center(size.y/2+229,"已保存本波起点    ·    继续航程时将从本波开头重打" if session.archive.warning=="" else session.archive.warning,21,MUTED)
+		var leave := "返回标题"
+		if lab.campaign and lab.campaign.rush:
+			leave = "结束练习" if lab.campaign.rush.practice else "保存并返回标题"
+		if session.warning()!="": _center(size.y/2+229,session.warning(),21,MUTED)
 		_button(0,"继续")
-		_button(1,"保存并返回标题" if lab.campaign else "返回标题")
-
-func log_close() -> Rect2:
-	return Rect2(size*0.5+Vector2(507,-424),Vector2(199,55))
-
-func log_switch() -> Rect2:
-	return Rect2(size*0.5+Vector2(257,-424),Vector2(224,55))
-
-func patch_notes() -> void:
-	var origin := size/2-Vector2(754,465)
-	draw_rect(Rect2(Z,size),Color(INK,0.83))
-	Chart.console(self,Rect2(origin,Vector2(1508,930)),122,Chart.GOLD)
-	_label(origin+Vector2(55,78),"版本更新日志",42,WHITE)
-	_label(origin+Vector2(364,75),L.fmt("V %s     /     %s",[NOTES[notes_page].version, NOTES[notes_page].title]),27,GREEN)
-	var switcher := log_switch()
-	var hover := switcher.has_point(get_local_mouse_position())
-	Chart.control(self,switcher,GREEN,false,hover)
-	_label(switcher.position+Vector2(0,36),L.t("←    查看 %s")%NOTES[(notes_page+1)%NOTES.size()].version,23,GREEN if hover else WHITE,switcher.size.x,HORIZONTAL_ALIGNMENT_CENTER)
-	var btn := log_close()
-	var lit := btn.has_point(get_local_mouse_position())
-	Chart.control(self,btn,GREEN,false,lit)
-	_label(btn.position+Vector2(0,36),"返回    Esc",23,GREEN if lit else WHITE,btn.size.x,HORIZONTAL_ALIGNMENT_CENTER)
-	var sections: Array = NOTES[notes_page].sections
-	for i in NOTES.size():
-		var mark := origin+Vector2(953-i*31,68)
-		if i==notes_page: Chart.flare(self,mark,10,GOLD)
-		else: draw_circle(mark,4,Chart.LINE,true,-1,true)
-	var axis := origin+Vector2(132,275)
-	const STEP := 168
-	const LEFT := 238
-	const RIGHT := 800
-	coop.Art.compass(self,origin+Vector2(1126,526),clock,notes_page==0)
-	draw_line(axis,axis+Vector2(0,STEP*(sections.size()-1)),Color("54788c"),1.7,true)
-	for i in sections.size():
-		var y := 191+STEP*i
-		var code: int = NOTES[notes_page].icons[i]
-		var tags: Array = LogInlay.DATA[code].tags
-		var ink := LogInlay.fleet(tags,LogInlay.NEUTRAL)
-		var p := axis+Vector2(0,STEP*i)
-		draw_line(origin+Vector2(LEFT,y),origin+Vector2(RIGHT,y),Color("234358"),1.5)
-		draw_line(origin+Vector2(LEFT,y),origin+Vector2(LEFT+96,y),Color(ink,0.56),2.0)
-		draw_circle(p,61,Color("061425"),true,-1,true)
-		draw_arc(p,59,0,TAU,64,Color(ink,0.40),1.5,true)
-		for s: int in [-1,1]:
-			draw_arc(p,62,s*PI*0.5-0.37,s*PI*0.5+0.37,16,ink,2.1,true)
-		Chart.glow(self,p,Vector2(111,93),Color(ink,0.19))
-		log_art.paint(self,Z,code,p,96,tags)
-		_label(origin+Vector2(LEFT,y+94),"%02d"%(i+1),23,ink)
-		_label(origin+Vector2(LEFT+62,y+96),sections[i],35,WHITE,RIGHT-LEFT-62)
+		_button(1,leave)

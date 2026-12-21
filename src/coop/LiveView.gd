@@ -39,9 +39,6 @@ var audio: Node
 
 var hull := Hull.new()
 var rings := Gauge.new()
-var edge_hulls: Array[Hull] = []
-var edge_rings: Array[Node2D] = []
-var copies := PackedVector2Array()
 var border := ColorRect.new()
 var background := ColorRect.new()
 var field := Node2D.new()
@@ -91,16 +88,6 @@ func _ready() -> void:
 	field.add_child(discharge)
 	field.add_child(hull)
 	field.add_child(rings)
-	for i in 3:
-		var part := Hull.new()
-		part.material = hull.skin
-		field.add_child(part)
-		part.set_process(false)
-		edge_hulls.append(part)
-		var gauges := Gauge.new()
-		field.add_child(gauges)
-		gauges.set_process(false)
-		edge_rings.append(gauges)
 	field.add_child(effects)
 	field.add_child(feedback)
 	weapons.c = ordnance
@@ -215,7 +202,6 @@ func present(now: int) -> void:
 		sector = first.sector
 		ship.tune = first.craft.tune
 		first.show_trail(trail)
-		wake.repeat_size = Vector2.ZERO if sector.mirror else sector.arena_size
 		incoming.duel = sector
 		(incoming.material as ShaderMaterial).set_shader_parameter("steady",steady)
 		Frame._read(rings,Frame.RING_FIELDS,first.gauges)
@@ -251,32 +237,24 @@ func _layout() -> void:
 	field.position = -background.position
 	sky.set_shader_parameter("sector_id",float(sector.level))
 	sky.set_shader_parameter("extent",background.size)
-	sky.set_shader_parameter("wrapped",not sector.mirror)
-
-func _wrap_wake() -> void:
-	if sector.mirror or wake.samples==0: return
-	# Match Game._wrap_player for integer steps and for the fractional
-	# display sample that may cross a seam before the next physics step.
-	var tiles := ((wake.core-ship.pos)/sector.arena_size).round()
-	if tiles!=Vector2.ZERO: wake.rebase(tiles*sector.arena_size)
 
 func _flight(t: float) -> void:
 	var a := span.a
 	var b := span.b
 	hull.bank = lerpf(a.lights[0],b.lights[0],t)
 	hull.sweep = lerpf(a.lights[1],b.lights[1],t)
-	hull.glow = lerpf(a.lights[2],b.lights[2],t)
+	rings.heat_ratio = lerpf(a.gauges[1],b.gauges[1],t)
+	rings.overload_at = Sector.Pacts.heat_threshold((a.options>>Frame.FUSE_SHIFT)&3) if a.options&Frame.REACTOR else 0.0
 	hull.scale = a.lights[3].lerp(b.lights[3],t)
 	hull.skin.set_shader_parameter("bank",hull.bank)
 	hull.overdrive = sector.pulse>0
 	# Keep the physical exhaust path at 60 Hz even on a 144 Hz display.
 	for step in range(maxi(last_step+1,a.tick),tick+1):
 		span.pilot(ship,step-a.tick)
-		_wrap_wake()
 		wake.record(ship,hull.scale,hull.overdrive,hull.bank)
 		if ship.shot:
 			hull.flash_muzzles()
-			if audio: audio.cue("gun",100.0,hull.overdrive)
+			if audio: audio.cue("gun",100.0*(1.0-rings.heat_ratio),hull.overdrive,rings.overload_at)
 	last_step = tick
 	span.pilot(ship,play_tick-a.tick)
 	hull.position = ship.pos
@@ -287,15 +265,11 @@ func _flight(t: float) -> void:
 	rings.position = ship.pos
 	rings.reduced = steady
 	rings.shield_ratio = lerpf(a.gauges[0],b.gauges[0],t)
-	rings.heat_ratio = lerpf(a.gauges[1],b.gauges[1],t)
-	rings.overload_at = Sector.Pacts.heat_threshold((a.options>>Frame.FUSE_SHIFT)&3) if a.options&Frame.REACTOR else 0.0
 	rings.fuel_ratio = lerpf(a.gauges[2],b.gauges[2],t)
 	rings.sweep = lerp_angle(a.gauges[6],b.gauges[6],t)
 	armor = roundi(sector.armor)
 	shield = roundi(sector.shield)
-	hull.integrity(sector.shield,rings.heat_ratio,rings.locked,tick,steady)
-	hull.display_edges(sector.arena_size,not sector.mirror,rings,copies,edge_hulls,edge_rings)
-	_wrap_wake()
+	hull.integrity(sector.shield,rings.heat_ratio,rings.locked,tick,steady,rings.overload_at)
 	wake.display(ship.pos,ship.heading)
 
 func _events(frame: Frame) -> void:
@@ -311,8 +285,11 @@ func _events(frame: Frame) -> void:
 		flash.reduced = steady
 		if feedback.events.size()>=Feedback.MAX_EVENTS: feedback.events.pop_front()
 		feedback.events.append(flash)
-		if audio and age<0.1 and flash.kind in ["hit","weak","shield","armor","break","boost","pulse","nova","blocked","slam"]:
-			audio.cue(flash.kind)
+		if audio and age<0.1:
+			# Spectator frames carry the impact, not the pilot's ram chain.
+			if flash.kind=="slam": audio.trick("slam",1)
+			elif flash.kind in ["hit","weak","shield","armor","break","boost","pulse","nova","blocked"]:
+				audio.cue(flash.kind)
 
 func _background() -> void:
 	var time := 0.0 if steady else play_tick/60.0
@@ -332,12 +309,7 @@ func _background() -> void:
 	var hurt := smoothstep(0,17,sector.hit_fx)*(-1.0 if sector.armor_struck else 1.0)
 	var alarm := (0.32 if steady else 0.42+0.25*sin(tick*0.13)) if armor<35 else 0.0
 	sky.set_shader_parameter("status",Vector3(hurt*(0.44 if steady else 1.0),feedback.surge,alarm))
-	var burn := 0.0
-	if span.a.options&Frame.REACTOR:
-		var heat := rings.heat_ratio
-		if rings.locked: burn = 0.85*heat
-		elif heat>=rings.overload_at: burn = 0.25+0.75*smoothstep(rings.overload_at,1,heat)
-	sky.set_shader_parameter("reactor",burn*(0.62 if steady else 0.89+0.11*cos(tick*0.067)))
+	sky.set_shader_parameter("reactor",rings.reactor(tick))
 
 func _draw_discharge() -> void:
 	if not span: return
