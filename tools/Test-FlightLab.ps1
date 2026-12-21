@@ -111,11 +111,14 @@ try {
         foreach ($check in 'Radio','Directory','Lobby','Party','Volley','Network') {
             $flags = @('--headless','--max-fps','120','--quit-after','5000','--script',"res://tests/coop/$($check)Check.gd")
             $null = Invoke-FlightCheck -Label $check -Flags $flags -Finish '^PASS '
+            if ($check -eq 'Radio') {
+                $null = Invoke-FlightCheck -Label 'RetryRadio' -Flags ($flags + @('--','retry')) -Finish '^PASS '
+            }
             if ($check -eq 'Directory') {
                 $null = Invoke-FlightCheck -Label 'AutoDirectory' -Flags ($flags + @('--','auto')) -Finish '^PASS '
             }
         }
-        Write-Host "Seven LAN and WebRTC checks passed."
+        Write-Host "Eight LAN and WebRTC checks passed."
     }
     if ('BossTrace' -in $selected) {
         $trace = Invoke-FlightCheck -Label 'BossTrace' -Flags @('--headless','--quit-after','60','res://tests/combat/BossTrace.tscn','--','feedback') -Finish '^Boss trace failures: 0$'

@@ -1,6 +1,18 @@
 extends "res://tests/coop/LocalPeers.gd"
 
-const Radio := preload("res://src/coop/Radio.gd")
+# Exercise a stalled first negotiation without replacing the native channels.
+class Radio extends "res://src/coop/Radio.gd":
+	var hellos := 0
+	var offers := 0
+	var lose_first := false
+
+	func _signal(msg: Array) -> void:
+		if msg[0]=="hello": hellos += 1
+		if msg[0]=="signal" and msg[2][0]=="offer":
+			offers += 1
+			if lose_first and offers==1: return
+		super._signal(msg)
+
 var host := Radio.new()
 var peer := Radio.new()
 var sent := false
@@ -8,6 +20,7 @@ var started := 0
 var ok := false
 
 func _initialize() -> void:
+	host.lose_first = "retry" in OS.get_cmdline_user_args()
 	local_peer(host)
 	local_peer(peer)
 	started = Time.get_ticks_msec()
@@ -37,7 +50,10 @@ func _process(_dt: float) -> bool:
 	elif peer.events.size() and host.frames.size():
 		ok = true
 		var valid: bool = peer.events[0][1]=="X".repeat(8192).to_ascii_buffer() and host.frames[2][0]=="V".repeat(5120).to_ascii_buffer()
-		if valid: print("PASS control 8192 view 5120")
+		if host.hellos!=1 or peer.hellos!=1 or (host.lose_first and host.offers!=2):
+			print("Unexpected handshake counts: hello ",host.hellos," / ",peer.hellos," offers ",host.offers)
+			valid = false
+		if valid: print("PASS control 8192 view 5120, offers ",host.offers)
 		host.close()
 		peer.close()
 		quit(0 if valid else 1)

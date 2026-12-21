@@ -201,8 +201,10 @@ func seal() -> void:
 	locked = true
 	_signal(["lock"])
 
-func _new_peer(k: int, name_: String, now: int) -> void:
+func _new_peer(k: int, name_: String, now: int, retry := false) -> void:
 	if k==id or k<1 or k>Routes.CAPACITY: return
+	# A lobby retry must fit inside the original join deadline.
+	var since: int = links[k].since if retry and not locked else now
 	names[k] = name_.left(12)
 	if links.has(k):
 		_drop(k)
@@ -219,7 +221,7 @@ func _new_peer(k: int, name_: String, now: int) -> void:
 		error = "unsupported"
 		return
 	links[k] = {"pc":pc,"control":control,"view":view,"pending":[],"described":false,
-		"since":now,"heard":now,"open":false,"offline":false}
+		"since":since,"heard":now,"open":false,"offline":false,"retried":retry}
 	if id<k and pc.create_offer()!=OK: error = "network"
 
 func _description(kind: String, sdp: String, k: int) -> void:
@@ -232,15 +234,16 @@ func _candidate(mid: String, index: int, line: String, k: int) -> void:
 func repair(k: int, now: int) -> void:
 	# Only the original offerer may restart the ICE pair. Signaling can go
 	# away after launch without disturbing any established data channels.
-	if not locked or id>=k or not links.has(k) or not socket or socket.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
+	if id>=k or not links.has(k) or not socket or socket.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
+	if not locked and (links[k].open or links[k].retried): return
 	if now-links[k].heard<RETRY_MS or now-links[k].since<RETRY_MS: return
 	_signal(["signal",k,["retry",id]])
-	_new_peer(k,names[k],now)
+	_new_peer(k,names[k],now,true)
 
 func _receive_ice(k: int, msg: Array, now: int) -> void:
 	if not links.has(k) or msg.size()<2: return
-	if msg[0]=="retry" and locked and k<id and now-links[k].since>=RETRY_MS/2:
-		_new_peer(k,names[k],now)
+	if msg[0]=="retry" and k<id and now-links[k].since>=RETRY_MS/2:
+		if locked or not links[k].retried: _new_peer(k,names[k],now,true)
 		return
 	var l: Dictionary = links[k]
 	var pc: WebRTCPeerConnection = l.pc
@@ -322,6 +325,8 @@ func _poll_peer(k: int, now: int) -> void:
 		if not locked and now-l.since>SIGNAL_MS:
 			_drop(k)
 			if k==captain: error = "timeout"
+		elif not locked and now-l.since>=RETRY_MS:
+			repair(k,now)
 		return
 	for i in mini(128,ctrl.get_available_packet_count()):
 		var event := ctrl.get_packet()
@@ -349,7 +354,7 @@ func poll(now: int) -> void:
 		if socket.get_ready_state()==WebSocketPeer.STATE_OPEN:
 			if not announced:
 				announced = true
-			_signal(["hello",protocol,token,creating and id==0,label,nonce])
+				_signal(["hello",protocol,token,creating and id==0,label,nonce])
 			for i in mini(64,socket.get_available_packet_count()):
 				var msg: Variant = JSON.parse_string(socket.get_packet().get_string_from_utf8())
 				if msg is Array: _read(msg,now)

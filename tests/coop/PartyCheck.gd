@@ -19,7 +19,12 @@ func _process(_delta: float) -> bool:
 	a.pump(now)
 	b.pump(now)
 	if now-start>15000 or a.problem!="" or b.problem!="":
-		print("Error in step ",step," ",a.problem," / ",b.problem)
+		print("Party step ",step," failed after ",now-start,"ms")
+		for p: Party in [a,b]:
+			print(p.radio.label," id=",p.self_id," joined=",p.joined()," stage=",p.room.s.get("stage","-")," error=",p.problem)
+			for k: int in p.radio.links:
+				var link: Dictionary = p.radio.links[k]
+				print("peer ",k," retry=",link.retried," state=",link.pc.get_connection_state()," channels=",link.control.get_ready_state(),"/",link.view.get_ready_state())
 		a.close()
 		b.close()
 		quit(1)
