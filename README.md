@@ -189,7 +189,7 @@ python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --player
 - 只想试构建时，取消勾选「发布到 GitHub Releases」，在本次运行的 **Artifacts** 下载产物。
 - 新版本可直接推送与工程版本匹配的标签，例如 `v0.9.2`。同一版本需要重新打包时，使用新标签，例如 `v0.9.2+1`。发布不会移动已有标签。
 
-[工作流配置](.github/workflows/release.yml) · [版本与发包说明](docs/架构.md#发布-windows-试玩包)
+[工作流配置](.github/workflows/release.yml) · [版本与发包说明](docs/架构.md#打包与发布)
 
 ## 配乐
 
