@@ -101,6 +101,9 @@ func open_run() -> void:
 	f._choose(0)
 	check(f.session.prompt=="difficulty","show difficulty before a new run")
 	key(KEY_3)
+	# The opening bans use the global shuffle. A stock seed alone can put
+	# an instant choice in slot 0, blocking this ordinary buy and launch.
+	seed(0)
 	key(KEY_ENTER)
 	var banned := lab.campaign.bans.duplicate()
 	restart_at("opening")

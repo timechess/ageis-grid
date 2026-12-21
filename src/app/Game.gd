@@ -1,9 +1,6 @@
-extends Node2D
+extends "res://src/render/FlightCanvas.gd"
 
-const FlightHull := preload("res://src/render/FlightHull.gd")
-const Model := preload("res://src/flight/FlightModel.gd")
 const Tuning := preload("res://src/flight/FlightTuning.gd")
-const Duel := preload("res://src/combat/Duel.gd")
 @export var duel_mode := false
 @export var fixed_view := true
 @export_range(900,2160,30) var arena_height := 1260
@@ -23,31 +20,23 @@ var pilot: AutoPilot
 const ModuleFX := preload("res://src/build/ModuleFX.gd")
 const FlightLog := preload("res://src/coop/FlightLog.gd")
 var flight_log: FlightLog
-const MUZZLE_OFFSET := 32.0
 const SECTOR_SHOT_TICKS := 130
 var fx: ModuleFX
 var details: Array[Dictionary] = []
 var fixed: bool:
 	get: return menu or lesson>0 or (duel_mode and fixed_view)
-const Sector := preload("res://src/combat/Sector.gd")
 var sector: Sector
 var current_plan: Run.Voyage
 var stage_id: int:
 	get: return current_plan.id if current_plan else 0
-var fleet_art := preload("res://src/render/FleetArt.gd").new()
-var danger_art := preload("res://src/render/FleetArt.gd").new()
 var duel := Duel.new()
 var waiting := false
 var activate := false
-const Effects := preload("res://src/render/DuelEffects.gd")
-var effects := Effects.new()
-var incoming := Effects.Incoming.new()
-var feedback := preload("res://src/render/CombatFeedback.gd").new()
 const Pacts := preload("res://src/build/Pacts.gd")
 var loadout := Pacts.new()
 var training := false
 var shot_values: Array[float] = []
-const Round := preload("res://src/render/WeaponArt.gd").Round
+const Round := Weapon.Round
 var rounds: Array[int] = []
 const Instruments := preload("res://src/ui/Instruments.gd")
 const GATES := [Vector2(-400,120),Vector2(-40,-120),Vector2(430,50),Vector2(-180,260)]
@@ -55,27 +44,21 @@ const AQUA := Color("65f9e0")
 const AMBER := Color("ffbc62")
 const BLUE := Color("7bc5ec")
 const FONT := preload("res://assets/fonts/Dock.otf")
-var ship := Model.new()
 var presets: Array[Dictionary] = [Tuning.profile(0),Tuning.profile(1)]
 var profile := 0
 var course := true
 var halted := false
 var camera := preload("res://src/render/FlightCamera.gd").new()
-var hull := FlightHull.new()
-var rings := preload("res://src/render/DiegeticHUD.gd").new()
-var wake := preload("res://src/render/Wake.gd").new()
 const Preferences := preload("Preferences.gd")
 const L := preload("res://src/ui/FlightText.gd")
 var preferences := Preferences.new()
 var audio := preload("res://src/audio/FlightAudio.gd").new()
 var instruments := Instruments.new()
-var sky := ShaderMaterial.new()
 var horizon := ShaderMaterial.new()
 var field := ColorRect.new()
 var gate := 0
 var moored := 0
 var mark_time := 0
-var tick := 0
 var hits := 0
 var pulse_hits := 0
 var hit := 0
@@ -91,8 +74,6 @@ var fire_buffer := 0
 var pulse_buffer := 0
 var hit_confirm := 0
 var last_tone := ""
-var steady := false
-var trail := preload("res://src/render/TrailView.gd").new()
 var last_cursor := Vector2.INF
 var aim_anchor := Vector2.INF
 # The flight sprite's nose is 46 world units in front of its pivot.
@@ -103,19 +84,16 @@ var transit_until := -1
 var seam_aim := Vector2.RIGHT
 var approach_side := Vector2.ZERO
 var pip := false
-var discharge := Node2D.new()
-var ordnance := Node2D.new()
-var weapons := preload("res://src/render/WeaponArt.gd").new()
 var stars: Array[Vector2] = []
 var manual := true
 var previous_pos := Vector2.ZERO
 var previous_heading := Vector2.RIGHT
 var previous_target := Vector2.ZERO
-var fraction := 1.0
 var aligned := true
 var confirm := 0
 var origin := Vector2.ZERO
 var threat_layer := CanvasLayer.new()
+var hud := CanvasLayer.new()
 var threat_clip := Control.new()
 var exiting := false
 
@@ -129,40 +107,20 @@ func _ready() -> void:
 	field.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.add_child(field)
 	field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sky.shader = preload("res://assets/shaders/Space.gdshader")
 	horizon.shader = preload("res://assets/shaders/Horizon.gdshader")
 	field.material = sky
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 33
 	for i in 670: stars.append(Vector2(rng.randf_range(-2600,2600),rng.randf_range(-2100,2100)))
 	add_child(camera)
-	fleet_art.lab = self
-	danger_art.lab = self
-	danger_art.top = true
-	add_child(fleet_art)
-	add_child(trail)
-	add_child(wake)
-	# Pilot-owned beams, pick-ups and cables pass behind the hull.
-	# Gun fittings, enemy ordnance and fire-control cues keep their layers.
-	discharge.draw.connect(_draw_discharge)
-	add_child(discharge)
-	add_child(hull)
-	add_child(rings)
-	effects.lab = self
-	add_child(effects)
-	add_child(feedback)
-	ordnance.draw.connect(_draw_ordnance)
-	add_child(ordnance)
 	# Keep projectiles readable over the normal HUD. Menus still cover the world.
 	threat_layer.layer = 2
 	threat_layer.follow_viewport_enabled = true
 	add_child(threat_layer)
 	threat_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	threat_layer.add_child(threat_clip)
-	threat_clip.add_child(danger_art)
-	threat_clip.add_child(incoming)
+	mount_flight(self,threat_clip)
 	add_child(audio)
-	var hud := CanvasLayer.new()
 	add_child(hud)
 	instruments.lab = self
 	hud.add_child(instruments)
@@ -213,6 +171,11 @@ func _warm_up() -> void:
 	flame.mesh = QuadMesh.new()
 	flame.position = Vector2(24,24)
 	layer.add_child(flame)
+	var strike := ColorRect.new()
+	strike.material = fleet_art.contact_light.material
+	strike.size = Vector2(4,4)
+	strike.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(strike)
 	RenderingServer.frame_post_draw.connect(layer.queue_free,CONNECT_ONE_SHOT)
 
 func change_view(use_fixed: bool, height: int) -> void:
@@ -274,6 +237,7 @@ func _wrap_player(travel := false) -> void:
 
 func restart() -> void:
 	pilot = null
+	instruments.report.clear()
 	_clip_threats()
 	slow_frames = 0
 	hit_confirm = 0
@@ -469,8 +433,7 @@ func _notification(what: int) -> void:
 func _lost_focus() -> void:
 	if flow and flow.coop.visible:
 		flow.comms.cancel()
-		tap = false
-		pending = Vector2.ZERO
+		clear_flight_input()
 		return
 	if is_node_ready() and manual and not halted and not menu and not flow.complete:
 		flow.selected = 0
@@ -579,6 +542,10 @@ func _look() -> Vector2:
 	# The camera's cosmetic offset is never part of the aiming transform.
 	return _mouse_aim(_pilot_cursor())
 
+func set_economy(value: bool) -> void:
+	super.set_economy(value)
+	if flow: flow.coop.live.set_economy(value)
+
 func set_steady(value: bool) -> void:
 	steady = value
 	if steady: flow.gate.finish()
@@ -610,6 +577,7 @@ func apply_preferences(prefs: Preferences,initial := false) -> void:
 	prefs.apply_controls()
 	preview_mix(prefs)
 	if steady!=prefs.steady: set_steady(prefs.steady)
+	if economy!=prefs.economy: set_economy(prefs.economy)
 	if get_tree().current_scene==self:
 		get_window().title = "Aegis Grid  ·  Demo" if prefs.english else "星轨协议 · 试玩版"
 		if resize: prefs.apply_window(get_window())
@@ -706,6 +674,7 @@ func _process(delta: float) -> void:
 		audio.score(cue,delta,duel.pulse>0 and not quiet,quiet,
 			sector.phase if scored else 0,sector.boss.transition if scored else 0,
 			sector.boss.core.k if scored else "")
+		if sector and audio.crossing: audio.pan_pass(sector.zones,sector.half_size,fraction)
 	if halted: return
 	if pilot and not waiting and not duel.finished:
 		pilot.observe(sector,ship,tick,_short_clock())
@@ -725,6 +694,7 @@ func _process(delta: float) -> void:
 			flow.show_ordeal(campaign)
 			return
 		instruments.queue_redraw()
+		if flow: flow.queue_redraw()
 	if demo and lesson==3:
 		# The lesson ends near the north seam. Frame it below the heading,
 		# keeping all world positions and collision geometry untouched.
@@ -752,36 +722,11 @@ func _sky() -> void:
 		return
 	if field.material != sky: field.material = sky
 	sky.set_shader_parameter("sector_id",float(stage_id))
-	var sky_time := 0.0 if steady else tick/60.0
-	sky.set_shader_parameter("travel_time",sky_time)
-	var scene := Vector4.ZERO
-	if sector and sector.boss:
-		var b := sector.boss
-		var phase_blend := b.phase-1.0-b.transition/float(b.transition_ticks())
-		# Bosses rotate between waves and in endless mode. Reserve zero for
-		# ordinary fleets. The wave still determines scale and the star field.
-		var theatre := Sector.Stats.BOSSES.find(b.core.k)+1
-		scene = Vector4(theatre,phase_blend/b.thresholds.size(),sky_time,smoothstep(0.0,1.0,1-sector.intro/72.0))
-	sky.set_shader_parameter("encounter",scene)
 	sky.set_shader_parameter("shift",camera.position+camera.offset)
 	sky.set_shader_parameter("origin",origin)
 	sky.set_shader_parameter("extent",get_viewport_rect().size/camera.zoom)
 	sky.set_shader_parameter("roll",camera.rotation)
-	sky.set_shader_parameter("pilot",hull.position)
-	sky.set_shader_parameter("drift",ship.vel)
-	sky.set_shader_parameter("wave_a",Vector4.ZERO if steady else feedback.waves[0])
-	sky.set_shader_parameter("wave_b",Vector4.ZERO if steady else feedback.waves[1])
-	sky.set_shader_parameter("impact",feedback.contrast*(0.25 if steady else 1.0))
-	var critical := duel_mode and duel.armor<35 and not duel.finished
-	var alarm := (0.32 if steady else 0.42+0.25*sin(tick*0.13)) if critical else 0.0
-	var hurt := 0.0
-	if duel_mode and duel.hit_fx>0 and not duel.finished:
-		hurt = smoothstep(0,17,duel.hit_fx)*(-1.0 if duel.armor_struck else 1.0)
-		if steady: hurt *= 0.44
-	var burn := rings.reactor(tick) if duel_mode and not duel.finished else 0.0
-	sky.set_shader_parameter("status",Vector3(hurt,feedback.surge,alarm))
-	sky.set_shader_parameter("reactor",burn)
-	hull.skin.set_shader_parameter("alarm",alarm)
+	update_sky(sector,duel if duel_mode and not duel.finished else null,tick)
 
 func _physics_process(_dt: float) -> void:
 	if halted or not manual or menu or waiting or duel.finished or flow.complete: return
@@ -841,6 +786,7 @@ func _trick(kind: String, at: Vector2, axis: Vector2, with_sound := true) -> voi
 
 func _present(kind: String, origin: Vector2, axis: Vector2, rapid := false) -> void:
 	if kind=="pulse" and lesson==0 and not training and not steady: slow_frames = 12
+	audio.source_pos = origin
 	audio.cue(kind,ship.energy*100/ship.pacts.heat,rapid,rings.overload_at)
 	feedback.receive(kind,origin,axis,tick,ship.tune,rapid,duel.armor_struck)
 	if kind=="win" and sector and sector.boss:
@@ -1121,7 +1067,7 @@ func _resolve_combat(pre: Vector2,fire: bool) -> void:
 	else: trail.damage(duel)
 	var prior_blocks := trail.blocks
 	var previous_plan := sector.voyage if sector else null
-	duel.resolve(ship,pre,trail.first_contact)
+	duel.resolve(ship,pre,trail.blocker(duel.active.size()))
 	if trail.blocks/3.0>=floorf(prior_blocks/3.0)+1 and ship.pacts.active(Pacts.FLAME) and tick-duel.style.last_block>=30:
 		ship.refuel(4)
 		duel.style.last_block = tick
@@ -1168,6 +1114,7 @@ func _finish_combat() -> void:
 		sector.audit = null
 	threat_layer.layer = 0
 	if campaign and flow and sector: flow.session.finish(campaign,duel,ship)
+	if flow: flow.combat_finished()
 	if duel.armor<=0:
 		hull.hide()
 		rings.hide()
@@ -1207,6 +1154,10 @@ func _sync(reset: bool) -> void:
 	if reset or not manual or duel.finished:
 		_display(1.0)
 	if reset: _sky()
+	# Crossed strings and facets can cover the countdown. The phase
+	# matte has a ship-sized cutout, so keep that callout readable.
+	var layer := 3 if sector and sector.boss and sector.boss.transition else 1
+	if hud.layer!=layer: hud.layer = layer
 	instruments.queue_redraw()
 	queue_redraw()
 
@@ -1261,7 +1212,6 @@ func aim_distance() -> float:
 func _draw_ordnance() -> void:
 	if campaign and campaign.cooperative and duel.finished and sector and sector.boss and sector.boss.core.dead: return
 	if fx: fx.draw(ordnance)
-	weapons.c = ordnance
 	var tint := weapons.shot_color(duel.pacts)
 	for i in bullets.size():
 		var axis := speeds[i].normalized()

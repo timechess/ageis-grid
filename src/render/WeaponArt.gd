@@ -28,6 +28,10 @@ func bolt(p: Vector2,v: Vector2,tone: Color,factor: float) -> void:
 	var tip := p+v*10*factor
 	var back := p-v*factor*54
 	var end := Color(tone,0)
+	if economy:
+		tri(p-n*7,p+n*7,back,tone,tone.darkened(0.27),end)
+		tri(tip,p+n*5,p-n*5,WHITE,WHITE,WHITE)
+		return
 	halo(p,27*factor,Color(tone,0.73))
 	# A short blue-black rim preserves the point over brass hulls, without
 	# making the fading wake look solid or extending the collision nose.

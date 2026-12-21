@@ -1,22 +1,27 @@
-"""Render the mono flight and boss sound bank. No input recordings or network.
+"""Render the flight and boss sound bank. No network access.
 
 Run with Python, NumPy, SciPy and soundfile. Pass individual names to audition
-a subset and --output DIR to render outside the game. All timings in seconds.
+a subset. With --takes DIR, layer the local ElevenLabs takes over the synths
+and render the game bank. Without takes the dry previews default to build/sfx.
+Use --output DIR to override either destination. All timings in seconds.
 """
 import argparse
+import copy
+import json
 from math import tau
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 from scipy import signal
+from EncounterSounds import Palette
 
 SR = 44100
 DEST = Path(__file__).resolve().parents[1] / 'assets/audio/sfx'
 
 
 class Voice:
-    """A single positional source. Pan and attenuation belong to the game."""
+    """Synthesize the direct sound. The game owns position and attenuation."""
     def __init__(self, duration, seed):
         self.t = np.arange(round(duration*SR))/SR
         self.rng = np.random.default_rng(seed)
@@ -160,6 +165,45 @@ def lyre(emit):
     emit('lyre_snap',s,-6.1,-18.8,3070)
 
 
+def stereo_contact(y, rate, weak):
+    # Early side reflections are diffuse. Keep the direct hit centred on
+    # its impact point and preserve its whole transient when folded to mono.
+    side = signal.sosfilt(signal.butter(2, [920,7350], 'bandpass', fs=rate, output='sos'), y)
+    air = np.zeros_like(y)
+    for time, level in ((.0063,.29),(.0108,-.21),(.0174,.16),(.0229,-.10)):
+        shift = round(time*rate)
+        air[shift:] += level*side[:-shift]
+    n = round(.012*rate)
+    air[-n:] *= np.cos(np.linspace(0,np.pi*.5,n))**2
+    air *= 1.18 if weak else .94
+    return np.column_stack((y+air,y-air))
+
+
+def contacts(emit):
+    # A solid strike has a short, inharmonic body. Leave the low end for
+    # the emitter. A second, higher transient carries through the next shot.
+    for i, speed in enumerate((.975,1.035,.96,1.006)):
+        s = Voice(.098,6851+i)
+        s.air(.002,(465,1745),.088,.001,.010)
+        s.modes(.002,[489*speed,804*speed,1864*speed],.25,.001,.01,.51,.003)
+        s.modes(.005,[1245*speed,1763*speed,3344*speed],.155,.0009,.022,.039,.007)
+        s.modes(.014,[852*speed,1549*speed],.107,.001,.014,.06,.005)
+        emit('hit'+str(i),s,-5.1,-17.4,8550)
+
+    # The open shell rings out once. Repeat hits keep the rising pair of
+    # partials but leave enough silence for another hit at ten per second.
+    for i in range(4):
+        s = Voice(.082 if i else .147,5876+i)
+        s.air(.002,(390,1490),.126,.001,.013)
+        s.modes(.001,[525,960,1471],.28,.0008,.014,.49,.004)
+        s.modes(.006,[3050,4260,5544],.082,.002,.016,.10,.005)
+        s.modes(.009,[1318,1976],.197,.0009,.026,.03,.006)
+        s.modes(.025,[1760,2650,3516],.21,.002,.03,-.05,.006)
+        if not i:
+            s.modes(.027,[880,1761,2638],.163,.001,.031,.012,.009)
+        emit('weak'+str(i) if i else 'weak',s,-5.2,-17.6,8350)
+
+
 def weapons(emit):
     for i in range(4):
         # A valve opens, a short ion trail passes, then the mechanism seats.
@@ -182,17 +226,6 @@ def weapons(emit):
             s.space(.164*d,.29)
             emit(('pulse' if rapid else 'gun')+str(i),s,-5.5,-18,4050)
 
-        # A dry penetration and a short asymmetric spray of fragments.
-        s = Voice(.112, 975+i)
-        f = [287,312,273,296][i]
-        s.plate(0,f,.118,.015)
-        s.air(.001,(410,2270),.198,.0023,.011)
-        s.air(.003,(174,836),.214,.0016,.018)
-        s.scatter(.004,5,.044,.106,670,2450)
-        s.sweep(.009,1940,740,330,.071,.003,.016,.014)
-        s.space(.074,.32)
-        emit('hit'+str(i),s,-5.4,-18,3950)
-
     s = Voice(.166, 174)
     s.modes(0,[126,199,307,435],.226,.003,.039,.08)
     s.arc(.013,.091,.065)
@@ -200,17 +233,6 @@ def weapons(emit):
     s.sweep(.003,582,1334,306,.141,.004,.028,.034)
     s.air(.024,(735,2800),.075,.009,.027)
     emit('blocked',s,-5.3,-17.2,3000)
-
-    s = Voice(.208, 175)
-    s.plate(0,208,.121,.023)
-    s.air(0,(610,2500),.187,.002,.016)
-    s.scatter(.006,5,.034,.088)
-    s.modes(.031,[221,329.63,664],.135,.007,.033)
-    s.arc(.031,.096,.09)
-    s.sweep(.032,585,1275,214,.156,.009,.035,.026)
-    s.air(.04,(1050,3060),.051,.007,.04)
-    s.space(.116,.16)
-    emit('weak',s,-4.9,-16.7,3950)
 
     s = Voice(.249, 483)
     s.air(0,(442,3100),.191,.061,.035)
@@ -561,30 +583,48 @@ def feedback(emit):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output',type=Path,default=DEST)
+    parser.add_argument('--output',type=Path,help='output folder (default build/sfx, or assets/audio/sfx with takes)')
+    parser.add_argument('--takes',type=Path,help='local MP3 takes, e.g. kite1.mp3')
+    parser.add_argument('--report',type=Path,help='write take-to-event mapping as JSON')
     parser.add_argument('names',nargs='*')
     args = parser.parse_args()
+    if args.output is None:
+        args.output = DEST if args.takes else Path(__file__).resolve().parents[1] / 'build/sfx'
     args.output.mkdir(exist_ok=True,parents=True)
     selected = set(args.names)
     written = set()
+    palette = Palette(args.takes,SR)
 
     def emit(name,voice,peak,rms,top):
         if selected and name not in selected:
             return
         assert name not in written, name
         path = args.output/(name+'.ogg')
+        # The two clock arrangements share the same dry master.
+        if name in ('invoke_O','cast_O'):
+            voice = copy.deepcopy(voice)
+        palette.finish(name,voice)
+        if name in ('break','sever','mirror_wake'):
+            top = 5670
         data = voice.render(peak,rms,top)
+        if name.startswith(('hit','weak')):
+            data = stereo_contact(data,SR,name.startswith('weak'))
         sf.write(path,data,SR,format='OGG',subtype='VORBIS')
         check, sr = sf.read(path)
-        assert sr==SR and len(check)==len(data) and check.ndim==1
+        assert sr==SR and check.shape==data.shape
         assert abs(check).max()<.82 and .025<np.mean(check**2)**.5<.22, name
         written.add(name)
 
-    for bank in (weapons,impacts,alerts,bosses,feedback,lyre,attacks):
+    for bank in (weapons,contacts,impacts,alerts,bosses,feedback,lyre,attacks):
         bank(emit)
+    palette.passages(Voice,emit)
+    palette.cockpit(Voice,emit)
+    if args.report:
+        report = {k: sorted(v & written) for k,v in palette.used.items() if v & written}
+        args.report.write_text(json.dumps(report,indent=2,sort_keys=True),encoding='utf8')
     if selected-written:
         parser.error('Unknown sound names: '+', '.join(sorted(selected-written)))
-    print(len(written),'mono effects verified')
+    print(len(written),'effects verified')
 
 
 if __name__=='__main__':

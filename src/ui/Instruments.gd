@@ -4,6 +4,8 @@ const L := preload("res://src/ui/FlightText.gd")
 
 const Chart := preload("StarChart.gd")
 const Sortie := preload("SortieArt.gd")
+const Report := preload("SortieReport.gd")
+var report := Report.new()
 const Dial := preload("DefenseDial.gd")
 const Model := preload("res://src/flight/FlightModel.gd")
 const Duel := preload("res://src/combat/Duel.gd")
@@ -97,6 +99,7 @@ const COLORS := preload("EffectText.gd").ACCENT
 
 func _layer_gains() -> void:
 	var fx: Variant = lab.fx
+	if fx.p.lock_layers: return
 	var visible_ids: Array[int] = []
 	for t: int in fx.gains:
 		if lab.tick-fx.gains[t].tick<fx.GAIN_LIFE: visible_ids.append(t)
@@ -222,7 +225,7 @@ func _phase_matte(boss: DuelSector.Boss) -> void:
 	var open := smoothstep(0,17,age)*smoothstep(0,22,boss.transition)
 	var height := 94.0 if lab.steady else lerpf(12.0,94.0,open)
 	for y: float in [0.0,size.y-height]:
-		draw_rect(Rect2(0,y,size.x,height),Color(Color("030719"),0.80*open))
+		draw_rect(Rect2(0,y,size.x,height),Color(Color("030719"),0.68*open))
 		var inner := height if y==0 else y
 		draw_line(Vector2(0,inner),Vector2(size.x,inner),Color(boss.color,0.26*open),1.5)
 
@@ -234,7 +237,8 @@ func _phase_passage(boss: DuelSector.Boss) -> void:
 	var midnight := boss is ClockBoss and last
 	var tint := VIOLET if midnight else boss.color
 	var arc_count := 12 if midnight else (6 if last else 4)
-	var time_left := maxf(0.0,(z.windup-z.age)/60.0)
+	var warning := boss.next_warning(lab.sector.zones)
+	var time_left := maxf(0.0,(warning.windup-warning.age)/60.0)
 	var title := ("Ⅲ    " if last else "Ⅱ    ")+L.t(boss.title())
 	var mark := Color(tint,a)
 	var rise := 0.0 if lab.steady else 16.0*(1-smoothstep(0,24,z.age))
@@ -249,17 +253,17 @@ func _phase_passage(boss: DuelSector.Boss) -> void:
 		draw_line(anchor,end,Color(tint,0.34*a),2,true)
 		for i in arc_count:
 			var u := arc_count-1-i if boss is ClockBoss and not last else i
-			var lit := clampf(z.ramp()*arc_count-u,0,1)
+			var lit := clampf(z.age*float(arc_count)/z.windup-u,0,1)
 			var q := anchor+side*(20+(i+0.5)*step)
 			var h := Vector2.DOWN*(4+7*lit)
 			draw_line(q-h,q+h,Color(tint,a*(0.23+0.77*lit)),2.7,true)
 		Chart.flare(self,end,8,mark)
 	var hint := L.t(boss.phase_hint)
-	if time_left>0:
-		hint += "     %.1f s"%(ceilf(time_left*10)/10.0)
-	else:
+	if z.age>=z.windup:
 		hint = L.t(boss.phase_call)
-	var safe := z.sheltered(lab.ship.pos,Duel.HIT_RADIUS)
+	elif time_left>0:
+		hint += "     %.1f s"%(ceilf(time_left*10)/10.0)
+	var safe := boss.clear_of(warning,lab.sector.zones,lab.ship.pos)
 	var ink := AQUA if safe else GOLD
 	_engraved(Vector2(x-338,80),hint,23,Color(ink,a),676,HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -290,8 +294,8 @@ func _arrival(key: String,title: String,hue: Color,f: float,enhanced: bool) -> v
 
 const DuelSector := preload("res://src/combat/Sector.gd")
 
-# Keep the verdict, grade and boss advice on one layer. The choice buttons
-# live on the input overlay, starting 109 pixels below the screen centre.
+# The report stays on the static HUD layer. Only focus and prompts on the
+# input layer need to be redrawn as the pointer moves.
 func _debrief(d: Duel) -> void:
 	if lab.campaign and lab.campaign.endless and (not lab.campaign.uses_defense() or not lab.campaign.defense):
 		_scoreboard(lab.campaign.ledger)
@@ -320,21 +324,27 @@ func _debrief(d: Duel) -> void:
 	if b: mission += L.fmt("     ·     第 %d 相   %s",[b.phase,b.title()])
 	var summary := L.t("本波用时   %.2f 秒")%(lab.tick/60.0)
 	if b: summary = L.t("首领战   %.2f 秒")%(b.time/60.0)
-	Sortie.report(self,tint,-268,not won)
-	_text(Vector2(x,cy-153),mission,24,b.color.lerp(WHITE,0.28) if b else SOFT)
-	_text(Vector2(x,cy-153),grade,23,Chart.GOLD,974,HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(Vector2(x,cy-72),title,54,tint)
+	var growth := Report.shown(lab.campaign)
+	var header := cy-96 if growth else cy
+	Sortie.report(self,tint,-364 if growth else -268,not won,358 if growth else 258)
+	_text(Vector2(x,header-153),mission,24,b.color.lerp(WHITE,0.28) if b else SOFT,655)
+	_text(Vector2(x+665,header-153),grade,23,Chart.GOLD,309,HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(x,header-72),title,54,tint,422)
 	if lab.campaign:
 		var logbook: DuelSector.Journal = lab.campaign.ledger
 		if won: summary = L.fmt("本波 +%d      %s %d 分",[logbook.last_award(),"通关" if lab.stage_id==15 else "累计",logbook.score])
 		else: summary = L.t("累计 %d 分")%logbook.score
-	_text(Vector2(x,cy-72),summary,31,WHITE,974,HORIZONTAL_ALIGNMENT_RIGHT)
-	draw_line(Vector2(x,cy-39),Vector2(x+974,cy-39),Color(SOFT,0.28),1.5)
-	draw_line(Vector2(x,cy-39),Vector2(x+128,cy-39),tint,2.5,true)
+	_text(Vector2(x+431,header-72),summary,31,WHITE,543,HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_line(Vector2(x,header-47),Vector2(x+974,header-47),Color(SOFT,0.28),1.5)
+	draw_line(Vector2(x,header-47),Vector2(x+128,header-47),tint,2.5,true)
+	if growth:
+		var reset: bool = not won and (not defending or lab.stage_id==15 or lab.campaign.defense==0)
+		report.paint(self,lab.campaign,reset)
+		cy += 122
 	_text(Vector2(x,cy+1),status,22,WHITE)
 	var detail := L.t("擦弹 %d 次      漂移 %d 次")%[d.style.grazes,lab.ship.drift_count]
 	if b: detail = L.t("破招 %d 次      ")%b.breaks+detail
-	_text(Vector2(x,cy+1),detail,22,SOFT,974,HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(x+360,cy+1),detail,22,SOFT,614,HORIZONTAL_ALIGNMENT_RIGHT)
 	var message := ""
 	if not won:
 		if defending and lab.campaign.last_loss==0:

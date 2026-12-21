@@ -1054,6 +1054,34 @@ func finishers() -> void:
 		run.exchange(0,4)
 		check(p.attached==before_move and not run.where(12,0),"12 does not modify Fold outside weapon slots")
 
+func joint_defense() -> void:
+	equip([1,32,45,65,126])
+	run.cooperative = true
+	p.pieces[P.SHARE] = 2
+	p.grant(P.SHARE,11,true)
+	check(p.active(P.SHARE) and p.gift_layers()==2,"joint defense test includes shared bonuses")
+	check(fx.growth.earn(1),"normal flight grants layers before joint defense")
+	fx.ignite()
+	flight.dodge(false)
+	var totals := p.layers.duplicate()
+	var uses := run.uses.duplicate()
+	var gains := run.gains.duplicate()
+	var count_before: int = fx.growth.seals.size()
+	var shared := run.shared.duplicate()
+	p.lock_layers = true
+	check(not fx.growth.enabled(1) and fx.growth.opportunities().is_empty(),"no autopilot growth goals on defense")
+	check(not fx.growth.earn(1) and not run.tick(1,1),"defender cannot trigger a stacking module")
+	run.award(65)
+	run._obtain(16,false)
+	p.grant(P.SHARE,100,true)
+	jump(60)
+	fx.growth.step()
+	check(p.layers==totals and run.uses==uses and run.gains==gains and run.shared==shared,"direct, delayed and shared gains freeze without spending triggers")
+	check(fx.growth.seals.size()<=count_before and not run.progress.has("1:"),"no joint defense receipt or counter progress")
+	check(run.tick(126,5,5),"ordinary combat counters still work in defense")
+	p.lock_layers = false
+	check(fx.growth.earn(1) and run.uses[1]==int(uses[1])+1,"normal flight can earn again")
+
 func growth_windows() -> void:
 	equip([49,1,32,45,30,6,84])
 	fx.ignite()
@@ -1153,6 +1181,7 @@ func _ready() -> void:
 	entry_lance()
 	entry_shield()
 	limited_ash()
+	joint_defense()
 	growth_windows()
 	slot_effects()
 	finishers()

@@ -2,6 +2,8 @@ extends "Starfighter.gd"
 
 const Model := preload("res://src/flight/FlightModel.gd")
 
+var muzzles := Node2D.new()
+var _flash := 0.0
 var servo := 0.0
 var bank := 0.0
 var strain := 0.0
@@ -16,6 +18,19 @@ var overheat := false
 func _init() -> void:
 	skin.shader = preload("res://assets/shaders/Bank.gdshader")
 	material = skin
+	# A short flash should not retessellate both wings at display refresh rate.
+	muzzles.use_parent_material = true
+	muzzles.draw.connect(_draw_muzzle_flashes)
+	add_child(muzzles)
+
+func flash_muzzles() -> void:
+	_flash = 0.05
+	muzzles.queue_redraw()
+
+func _process(delta: float) -> void:
+	if _flash<=0.0: return
+	_flash = maxf(0.0,_flash-delta)
+	muzzles.queue_redraw()
 
 func pose(ship: Model) -> void:
 	var old_sweep := sweep
@@ -39,6 +54,7 @@ func clear_flash() -> void:
 	output = 0.0
 	overheat = false
 	_flash = 0
+	muzzles.queue_redraw()
 	sweep = 0
 	glow = 0
 	overdrive = false
@@ -70,7 +86,7 @@ func integrity(shield: float,heat: float,locked: bool,tick: int,steady: bool,cap
 	output = power
 	overheat = forced
 
-func _draw_starship_body() -> void:
+func _draw() -> void:
 	super()
 	if not bare and vents<=0.01 and output<=0.01: return
 	for s: int in [-1,1]:
@@ -115,16 +131,17 @@ func _draw_starship_body() -> void:
 	ink.flush()
 
 func _draw_muzzle_flashes() -> void:
+	if _flash<=0: return
 	var intensity := clampf(_flash*30,0,1)
 	var hue := Color("cebaff") if overdrive else CYAN.lerp(Color("ff963e"),output)
 	for s: float in [-1.0,1.0]:
-		draw_set_transform(MUZZLE*Vector2(s,1),servo)
+		muzzles.draw_set_transform(MUZZLE*Vector2(s,1),servo)
 		var axis := Vector2.UP
 		var side := Vector2.RIGHT*(4+3*intensity)
 		var front := axis*(12+16*intensity)
 		var hot := Color(Color.WHITE,intensity)
 		var rim := Color(hue,intensity)
-		draw_polygon(PackedVector2Array([front,-side,-axis*5,side]),PackedColorArray([Color(hue,0),rim,hot,rim]))
-		draw_colored_polygon(PackedVector2Array([front*0.71,-side*0.48,-axis*3,side*0.48]),hot)
-		draw_line(-side*1.75,side*1.75,hot,2.1,true)
-	draw_set_transform(Vector2.ZERO)
+		muzzles.draw_polygon(PackedVector2Array([front,-side,-axis*5,side]),PackedColorArray([Color(hue,0),rim,hot,rim]))
+		muzzles.draw_colored_polygon(PackedVector2Array([front*0.71,-side*0.48,-axis*3,side*0.48]),hot)
+		muzzles.draw_line(-side*1.75,side*1.75,hot,2.1,true)
+	muzzles.draw_set_transform(Vector2.ZERO)

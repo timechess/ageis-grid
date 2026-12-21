@@ -366,10 +366,10 @@ func advance_zones() -> void:
 	# Lock age before collision so the renderer sees the same width, pose
 	# and activation tick as the ship. A newly cast skill starts at tick 1.
 	for z in zones:
-		z.age += 1
+		z.advance()
 		# A deployed string keeps its beat even while its caster is stunned.
 		if z.age==z.windup and not z.rail_cue.is_empty() and not z.expired():
-			cue_at(z.rail_cue,(z.a+z.b)*0.5)
+			cue_at(z.rail_cue,z.voice_position())
 
 func move(u: Unit, goal: Vector2, speed: float) -> void:
 	var edge := (half_size-Vector2.ONE*(u.radius+35)).max(Vector2.ONE*50)
@@ -714,13 +714,14 @@ func resolve_zones(ship: Model, start := ship.pos) -> void:
 		if z.expired():
 			zones.remove_at(i)
 			continue
-		if z.overlaps(ship.pos,HIT_RADIUS):
+		if z.crosses(start,ship.pos,HIT_RADIUS):
 			var bare := audit!=null and shield<=0
-			var edge := bare and not z.overlaps(ship.pos,Journal.Audit.INNER_RADIUS)
+			var edge := bare and not z.crosses(start,ship.pos,Journal.Audit.INNER_RADIUS)
 			var prior := taken
 			z.spent = true
+			if z.plate: z.plate.spent = true
 			hurt(attack(z.owner)*z.hurt_scale,Kind.FIELD,z.closest(ship.pos)-ship.pos)
-			if bare and taken>prior: audit.field(boss!=null and z==boss.phase_field,edge)
+			if bare and taken>prior: audit.field(z.passage,edge)
 	if boss and boss.core.hp>0 and boss.core.stunned_until<time: boss.collide(self,ship,start)
 
 func hazard(u: Unit, ship: Model) -> void:
@@ -947,7 +948,9 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 				if not boss or u.owner!=boss.core or not u.vulnerable: continue
 				if shield<=0 or not pacts.active(Pacts.RAM) or not rushing(ship): continue
 			sentry = boss.core.p if boss else u.p
-			if boss and (u==boss.core or u.owner==boss.core) and (boss.transition>0 or boss.time==0): continue
+			if boss and (u==boss.core or u.owner==boss.core):
+				if boss.transition>0 or boss.time==0: continue
+				if boss.exit_window>0 and not (shield>0 and pacts.active(Pacts.RAM) and rushing(ship)): continue
 			var approach := ship.pos-start-(u.p-u.prev)
 			var rush := rushing(ship)
 			var reach := u.radius+contact_radius(rush)

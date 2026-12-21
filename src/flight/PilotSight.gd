@@ -97,6 +97,10 @@ class Warning:
 	var pivot := Vector2.ZERO
 	var spin := 0.0
 	var slide := Vector2.ZERO
+	var flight := false
+	var passage := false
+	var crease := Vector2.ZERO
+	var opening := 0.0
 	var echo := PackedVector2Array()
 
 var precise := false
@@ -205,6 +209,9 @@ func _watch(u: Sector.Unit,previous: RefCounted,boss: Sector.Boss) -> void:
 	if precise: c.predict(u,boss,span)
 	c.main = Sector.Stats.ROWS.has(c.kind)
 	c.solid = u.solid
+	# During a phase change only the marked attacks have contact.
+	if boss and boss.transition and (u==boss.core or u.owner==boss.core):
+		c.solid = false
 	if precise and c.kind=="orb":
 		c.solid = false
 		# Leave room for one input interval before the beam fires.
@@ -233,8 +240,8 @@ func _watch(u: Sector.Unit,previous: RefCounted,boss: Sector.Boss) -> void:
 
 func _signal(z: Zone,boss: RefCounted) -> void:
 	# Signals.draw omits delayed casts, including the second of a paired shot.
-	if z.expired() or (not precise and z.age<z.visible_from) or (z.tag=="solar" and not z.active()): return
-	if z.spent or (not z.active() and z.ramp()>=1.0): return
+	if z.expired() or ((z.passage or not precise) and z.age<z.visible_from) or (z.tag=="solar" and not z.active()): return
+	if z.spent or (z.plate and z.plate.spent) or (not z.active() and z.ramp()>=1.0): return
 	var mark := Warning.new()
 	mark.shape = z.shape
 	mark.a = z.a
@@ -243,11 +250,26 @@ func _signal(z: Zone,boss: RefCounted) -> void:
 	mark.gap = z.breach
 	mark.reach = z.reach
 	mark.active = z.active()
+	mark.passage = z.passage
 	mark.urgency = floorf(z.ramp()*4.0)*0.25
-	if precise:
+	# The cockpit counts down to tenths. Read the drawn path and its
+	# arrows on this snapshot, without polling the next live position.
+	if precise or z.passage or z.shape in [Shape.RAIL,Shape.PRESS,Shape.DISK]:
 		mark.onset = (z.windup-z.age)/60.0
+		if not precise: mark.onset = roundf(mark.onset*10)*0.1
 		mark.end = mark.onset+z.duration/60.0
-		if boss is ClockBoss:
+		mark.flight = z.flight
+		if z.spin or z.slide!=Vector2.ZERO:
+			mark.pivot = z.pivot
+			mark.spin = z.spin*60.0
+			mark.slide = z.slide*60.0
+			if z.tag=="fold":
+				# Travel arcs show the crease and which side of each wing
+				# is closing. The two wings have the same final axis.
+				var arc := z.spin*(z.duration-1-maxi(z.age-z.windup,0))
+				mark.crease = z.pivot.direction_to(z.b).rotated(arc)
+				mark.opening = absf(arc)
+		elif boss is ClockBoss:
 			mark.pivot = boss.core.p
 			if z.tag=="dial": mark.spin = boss.sweep_dir*boss.sweep*60.0/z.duration
 			elif z.tag=="second": mark.spin = boss.hand_sign*ClockBoss.CATCH_ARC*60.0/(z.duration-1)

@@ -5,7 +5,6 @@ extends Control
 const Party := preload("Party.gd")
 const Chart := preload("res://src/ui/StarChart.gd")
 const L := Chart.L
-const ATLAS := preload("res://assets/mascots_192.png")
 const COLS := 6
 const CELL := 192
 const MINT := Chart.MINT
@@ -16,6 +15,9 @@ const D := Vector2.DOWN
 const MID := HORIZONTAL_ALIGNMENT_CENTER
 const HOLD_MS := 240
 
+# The palette is only used in desktop rooms. Load it once in the lobby so
+# a first reaction during combat never has to decode and upload the atlas.
+var atlas: Texture2D
 var crew: Control
 var party: Party
 var picking := false
@@ -46,6 +48,7 @@ func _process(_dt: float) -> void:
 	if party!=crew.party:
 		finish()
 		party = crew.party
+		atlas = load("res://assets/mascots_192.png")
 		seat = party.self_id
 		selected = 0
 		show()
@@ -57,6 +60,7 @@ func _process(_dt: float) -> void:
 func finish() -> void:
 	cancel()
 	party = null
+	atlas = null
 	position_in_room = -1
 	pointer = Vector2.INF
 	hide()
@@ -175,10 +179,10 @@ func handle(event: InputEvent) -> bool:
 			KEY_UP,KEY_DOWN: selected = posmod(selected+(COLS if event.keycode==KEY_DOWN else -COLS),Party.EMOTE_COUNT)
 	return true
 
-static func image(c: CanvasItem,i: int,center: Vector2,side: float,alpha := 1.0) -> void:
+func image(c: CanvasItem,i: int,center: Vector2,side: float,alpha := 1.0) -> void:
 	var region := Rect2(Vector2(i%COLS,i/COLS)*CELL,Vector2.ONE*CELL)
 	var b := Rect2(center-Vector2.ONE*side*0.5,Vector2.ONE*side)
-	c.draw_texture_rect_region(ATLAS,b,region,Color(1,1,1,alpha))
+	c.draw_texture_rect_region(atlas,b,region,Color(1,1,1,alpha))
 
 func _opacity(id: int) -> float:
 	return 1.0-smoothstep(Party.EMOTE_MS-330,Party.EMOTE_MS,party.now-party.emotes[id].at)

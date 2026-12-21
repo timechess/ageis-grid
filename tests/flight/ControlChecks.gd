@@ -181,6 +181,15 @@ func resume_controls() -> void:
 	lab.ship.vel = Vector2.RIGHT*600
 	lab.ship.step(Z,Vector2.UP,false,Vector2.UP,true,false,-PI/2)
 	check(lab.ship.drift_ready,"drift before pause")
+	lab.flow.coop.show()
+	lab.tap = true
+	lab.pending = Vector2.RIGHT
+	lab.fire_buffer = 3
+	lab.pulse_buffer = 4
+	lab.activate = true
+	lab._lost_focus()
+	check(not lab.halted and not lab.tap and lab.pending==Z and lab.fire_buffer==0 and lab.pulse_buffer==0 and not lab.activate,"co-op blur clears buffered fire and overdrive without pausing")
+	lab.flow.coop.hide()
 	lab.trail.advance(lab.ship,lab.duel,lab.tick)
 	var clouds := lab.trail.clouds.size()
 	var left := lab.ship.drift_left
@@ -362,7 +371,7 @@ func preferences() -> void:
 	var path := "user://preferences-%s.cfg"%Time.get_ticks_usec()
 	var first := Prefs.new()
 	first.open(path,"zh")
-	check(not first.english,"new Chinese profile")
+	check(not first.english and not first.economy,"new Chinese profile at full detail")
 	first.open(path,"fr")
 	check(first.english,"English fallback on a new profile")
 	check(Prefs.SIZES[Prefs.max_index(Vector2i(1366,728))]==Vector2i(1152,648),"keep window chrome in usable area")
@@ -371,14 +380,17 @@ func preferences() -> void:
 	lab.preferences.muted = false
 	page.open()
 	settings_click(0)
-	settings_click(4,40)
+	settings_click(page.MASTER,40)
+	settings_click(page.GRAPHICS)
+	check(page.edit.economy and not lab.economy,"preview quality is isolated")
 	key(KEY_ESCAPE)
 	check(not page.visible and not Lab.L.english and not FileAccess.file_exists(path),"dismiss previews without saving")
 	page.open()
 	settings_click(0)
-	settings_click(4,40)
-	settings_click(5,140)
-	settings_click(6,100)
+	settings_click(page.MASTER,40)
+	settings_click(page.GRAPHICS)
+	settings_click(page.MUSIC,140)
+	settings_click(page.EFFECTS,100)
 	settings_click(page.BIND+1)
 	key(KEY_W)
 	check(page.capture==1 and page.error!="" and page.edit.keys[1]==KEY_SHIFT,"conflict cannot steal a key")
@@ -392,6 +404,10 @@ func preferences() -> void:
 	loaded.open(path,"zh")
 	check(loaded.english and Lab.L.english and loaded.keys.slice(0,4)==[KEY_E,KEY_Q,KEY_Z,KEY_X],"saved language and controls")
 	check(Lab.L.t("按住 {move_up} 提速").contains("E") and Lab.L.t("急转约 60° + {dash}").contains("Q"),"tutorial follows live bindings")
+	check(loaded.economy and loaded.draft().economy and lab.economy and lab.flow.coop.live.economy,"performance setting saved and shared with viewing")
+	check(not loaded.steady and not lab.steady and lab.wake.economy and lab.fleet_art.portraits.economy,"quality independent of motion")
+	check(lab.fleet_art.signals.economy and lab.danger_art.signals.economy and lab.flow.coop.live.danger_art.signals.economy,"boss cues and strikes share detail in both views")
+	check(lab.fleet_art.contact_light.light.get_shader_parameter("economy"),"phase lighting follows performance setting")
 	check(loaded.levels==[50,82,69],"independent slider persistence")
 	check(is_equal_approx(AudioServer.get_bus_volume_db(0),linear_to_db(0.25)),"master gain")
 	check(lab.audio.music.active.bus=="Score" and lab.audio.alerts[0].bus=="Effects","audio routing")
@@ -407,14 +423,38 @@ func preferences() -> void:
 	check(lab.tap and lab.activate and lab.pending!=Z,"new bindings drive flight events")
 	check(InputMap.action_get_events("move_up")[0].physical_keycode==KEY_E,"held controls use new key")
 	key(KEY_ESCAPE)
+	lab.preferences.tutorial_seen = true
+	lab.preferences.difficulty = 2
 	page.open()
 	settings_click(page.RESET)
 	settings_click(0)
 	settings_click(page.APPLY)
+	loaded.open(path)
+	check(loaded.difficulty==2 and loaded.tutorial_seen,"defaults keep difficulty and completed tutorial")
+	check(not lab.economy and not lab.flow.coop.live.economy,"defaults restore both views")
+	check(not lab.danger_art.signals.economy and not lab.fleet_art.contact_light.light.get_shader_parameter("economy"),"defaults restore phase lighting")
 	check(not Lab.L.english and lab.preferences.keys==Prefs.DEFAULT and lab.halted,"defaults preserve pause")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	lab.preferences.file = ""
 	lab.flow.title()
+
+func crew_palette() -> void:
+	var crew := lab.flow.coop
+	var panel := lab.flow.comms
+	check(panel.atlas==null,"solo play doesn't load squad stickers")
+	if OS.has_feature("web"): return
+	crew.open()
+	crew.party = crew.Party.new()
+	crew.party.self_id = 1
+	crew.party.room.create("test",1,"North",41)
+	panel._process(0)
+	check(panel.atlas and panel.atlas.get_size()==Vector2(panel.COLS*panel.CELL,3*panel.CELL),"the lobby has all eighteen stickers")
+	key(KEY_T)
+	key(KEY_RIGHT)
+	key(KEY_ENTER)
+	check(not panel.picking and crew.party.emotes.get(1,{}).get("frame")==1,"send the second sticker by keyboard")
+	crew._return_title()
+	check(not panel.visible and panel.atlas==null,"leaving the room releases the palette")
 
 func _ready() -> void:
 	add_child(lab)
@@ -427,6 +467,7 @@ func _ready() -> void:
 	resize_battle()
 	hangar()
 	preferences()
+	crew_palette()
 	lab.queue_free()
 	await get_tree().process_frame
 	print("Control checks: ",count," failures: ",failures)

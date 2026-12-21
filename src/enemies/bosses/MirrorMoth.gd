@@ -7,6 +7,7 @@ var origin := Vector2.ZERO
 var finish := Vector2.ZERO
 var bearing := Vector2.RIGHT
 var seam := Vector2.RIGHT
+var sweep := 1.13
 var fold := 0.0
 var flicker := 0.0
 var trails: Array[Vector2] = []
@@ -27,9 +28,41 @@ func cleanup(d: Variant) -> void:
 	shattered = false
 
 func phase_attack(d: Variant, pilot: Vector2) -> void:
-	var side := axis(Z,pilot).rotated(turn*0.53)
-	var safe := inside(side*clampf(pilot.length(),280,665),194)
-	forecast(d,"镜界坍缩","进入任意一处青色镜面",Zone.Shape.SHELTERS,safe,-safe,193,1.42)
+	origin = core.p
+	seam = axis(Z,pilot).rotated(turn*0.22)
+	# A fixed wedge asks the ship to travel farther than a full ignition
+	# near the rim. Limit the distance to the closer wing at the tell.
+	sweep = minf(1.13,0.22+asin(minf(1.0,310.0/maxf(1,pilot.length()))))
+	var v := seam*(arena.length()+90)
+	forecast(d,"对折镜界" if phase==2 else "万花碎影","镜翼向中线合拢，绕到翼背" if phase==2 else "两次折镜后，避开六道放射裂缝",Zone.Shape.RAIL,-v,v,0,1.21)
+	phase_field.width = 74 if phase==2 else 48
+	phase_field.duration = 15
+	phase_field.visible_from = phase_field.windup-beat(1.6)
+	# Fold onto the fracture. A pilot in one of the open facets must not
+	# find the body waiting there as the next shell becomes solid.
+	var limit := arena-Vector2.ONE*(radius+65)
+	finish = -seam*turn*minf(592,minf(limit.x/maxf(.001,absf(seam.x)),limit.y/maxf(.001,absf(seam.y))))
+
+func phase_step(d: Variant, _ship: Model, frame: int) -> void:
+	var z := phase_field
+	if frame==1:
+		for pair in (2 if phase==3 else 1):
+			var when := beat(1.7+2.1*pair)
+			var crease := seam.orthogonal() if phase==3 and not pair else seam
+			for side: int in [-1,1]:
+				var v := crease.rotated(side*sweep)*z.b.length()
+				var mirror := phase_rail(d,"fold",v,-v,34,when,51,beat(2),0.66,"mirror_wake" if side==1 else "")
+				mirror.spin = -side*sweep/(mirror.duration-1)
+		if phase==3:
+			for side: int in [-1,1]:
+				var v := z.b.rotated(side*PI/3)
+				phase_rail(d,"prism",-v,v,z.width,z.windup,z.duration,beat(1.6),z.hurt_scale)
+	var p := smoothstep(0,z.windup,frame)
+	var arch := seam*minf(arena.x,arena.y)*turn*0.85
+	core.p = origin.bezier_interpolate(arch,-arch,finish,p)
+	turn_to(axis(core.p,Z),0.18)
+	fold = absf(sin(p*TAU*(1.5 if phase==3 else 1.0)))
+	if frame==z.windup: flicker = 1
 
 func observe(_d: Variant, _ship: Model) -> void:
 	flicker = maxf(0,flicker-0.044)
@@ -70,9 +103,12 @@ func next_skill(d: Variant) -> void:
 			var z: Zone = d.zone("looking",twin,Zone.Shape.RAIL,origin,finish,65,85,27)
 			z.hurt_scale = 1.23
 			for p: Vector2 in [origin,finish]:
-				d.zone("flare",core,Zone.Shape.DISK,p,Z,155,112,15)
+				var v := axis(Z,p).orthogonal()*415
+				var wing: Zone = d.zone("shard",core,Zone.Shape.RAIL,p-v,p+v,43,112,17)
+				wing.flight = true
+				wing.visible_from = 54
 		"glass_rain":
-			cast(path,"碎镜花雨","留意对称落点，沿同一方向掠过",69,225)
+			cast(path,"碎镜花雨","镜片从对侧斜穿，越过长边避开碎片",69,243,"shatter")
 		"sickle":
 			cast(path,"反月弧刃","避开回弯的弧刃，从侧后方接近",60,227)
 			finish = inside(origin.rotated(turn*1.76),radius+58)
@@ -115,8 +151,11 @@ func execute(d: Variant, _ship: Model) -> void:
 			if f<150 and (f-1)%46==0:
 				var p := predict(0.36)
 				trails.append(p)
-				d.zone("flare",core,Zone.Shape.DISK,p,Z,155,68,19)
-				if p.length()>170: d.zone("flare",core,Zone.Shape.DISK,-p,Z,155,68,19)
+				var v := Vector2.from_angle(0.98*turn+floorf(f/46.0)*0.57)
+				for side: int in [-1,1]:
+					if side<0 and p.length()<174: continue
+					var shard: Zone = d.zone("shard",core,Zone.Shape.RAIL,(p-v*746)*side,(p+v*596)*side,55,windup,27)
+					shard.flight = true
 			if f>=69 and (f-69)%46==0:
 				var ix := floori((f-69)/46.0)
 				flare(d,core.p,axis(core.p,trails[ix]),turn)

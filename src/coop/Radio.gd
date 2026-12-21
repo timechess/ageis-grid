@@ -302,14 +302,20 @@ func all_connected() -> bool:
 		if not connected(k): return false
 	return true
 
+# Do not build a spectator frame when every receiver is still draining
+# the previous one. The reliable input channel has its own queue.
+func writable(k: int, picture := false) -> WebRTCDataChannel:
+	if not connected(k): return null
+	var link: Dictionary = links[k]
+	var channel: WebRTCDataChannel = link.view if picture else link.control
+	if channel.get_ready_state()!=OPEN: return null
+	if picture and channel.get_buffered_amount()>MAX_VIEW: return null
+	return channel
+
 func send(k: int, packet: PackedByteArray, picture := false) -> bool:
-	if not connected(k): return false
-	var l: Dictionary = links[k]
-	var channel: WebRTCDataChannel = l.view if picture else l.control
 	if packet.size()>(MAX_VIEW if picture else MAX_EVENT): return false
-	if picture and channel.get_buffered_amount()>MAX_VIEW: return false
-	if channel.get_ready_state()!=OPEN: return false
-	return channel.put_packet(packet)==OK
+	var channel := writable(k,picture)
+	return channel!=null and channel.put_packet(packet)==OK
 
 func _poll_peer(k: int, now: int) -> void:
 	var l: Dictionary = links[k]

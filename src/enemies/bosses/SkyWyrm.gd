@@ -152,7 +152,49 @@ func phase_attack(d: Variant, pilot: Vector2) -> void:
 	var distance := maxf(415,pilot.length())
 	var v := axis(Z,pilot).rotated(turn*minf(0.81,475.0/distance))
 	var center := inside(v*distance,reach+12)
-	forecast(d,"逆鳞焚天","进入青色鳞甲，断脊可扩大安全区",Zone.Shape.SHELTERS,center,-center,reach,1.85)
+	forecast(d,"逆鳞焚天" if phase==2 else "万鳞天火","进入青色鳞甲，断脊可扩大安全区" if phase==2 else "避开落鳞，躲入青色鳞甲挡住天火",Zone.Shape.SHELTERS,center,-center,reach,1.85)
+	phase_field.voice_at = center*0.36
+	start_pos = core.p
+	if phase==3:
+		# Exit between the two scales. Travel at least one whole body length
+		# down the centre before the downbeat, including on narrow screens.
+		tangent = axis(-center,center).orthogonal()*turn
+		var limit := arena-Vector2.ONE*(radius+51)
+		var reach_ := minf(908,minf(limit.x/maxf(0.001,absf(tangent.x)),limit.y/maxf(0.001,absf(tangent.y))))
+		destination = tangent*reach_
+		focus_point = -tangent*maxf(reach_+102,LINKS*PITCH+93-reach_)
+
+func phase_cues(frame: int, play: Callable) -> void:
+	super.phase_cues(frame,play)
+	if frame==beat(phase): play.call("dragon_draw",core.p)
+
+func phase_step(d: Variant, _ship: Model, frame: int) -> void:
+	var z := phase_field
+	jaws = smoothstep(z.windup-56,z.windup,frame)
+	if phase==2: return
+	# The dragon arcs across the battle while its remaining pairs shed
+	# burning scales. A pair lost on a previous shell removes a whole lane.
+	if frame==1:
+		var up := axis(z.b,z.a)
+		for j in 5:
+			if joints[2*j].hp<=0: continue
+			var flank := 1 if j%2 else -1
+			var n := up.orthogonal()*flank
+			var p := n*(z.reach+106.0+floori(j*0.5)*235)
+			var length_ := arena.length()+210
+			var start := p+up*length_*flank
+			var dart := phase_rail(d,"scale_fall",start,2*p-start,58,beat(2.0+j*0.53),38,58,0.70,"dragon_spit" if j%2==0 else "")
+			dart.flight = true
+			dart.voice_at = p.clamp(-arena*0.7,arena*0.7)
+	var turn_at := beat(1.75)
+	if frame<turn_at:
+		var arc_ := inside((start_pos+focus_point)*0.5+z.a.normalized()*turn*534,73)
+		core.p = start_pos.bezier_interpolate(arc_,arc_,focus_point,smoothstep(0,turn_at,frame))
+	else:
+		core.p = focus_point.lerp(destination,smoothstep(turn_at,z.windup,frame))
+	if core.p.distance_squared_to(core.prev)>0.01: turn_to(axis(core.prev,core.p),0.15)
+	if frame>z.windup-32: turn_to(axis(core.p,Z),0.19)
+	update_spine()
 
 func next_skill(d: Variant) -> void:
 	gate.clear()
@@ -179,12 +221,16 @@ func next_skill(d: Variant) -> void:
 			seal.visible_from = approach+45
 			seal.hurt_scale = 1.08
 		"breath":
-			cast(key,"熔金吐息","龙息逐道落下，穿过相邻空隙",74,212)
+			cast(key,"熔金吐息","龙息从口中逐道喷出，切向侧后方",74,212,"dragon_spit")
 			for i in (3 if phase<3 else 5):
 				var j := i-(1 if phase<3 else 2)
 				var v := tangent.rotated(turn*j*0.42)
-				var z: Zone = d.zone("fang",core,Zone.Shape.RAIL,core.p+v*68,core.p+v*3400,23,windup+i*17,32)
+				var z: Zone = d.zone("fang",core,Zone.Shape.RAIL,core.p+v*92,core.p+v*arena.length()*1.84,37,windup+i*17,37)
+				z.visible_from = i*14
 				z.hurt_scale = 1.1
+				if i>0:
+					z.rail_cue = "dragon_spit"
+					z.voice_at = core.p+v*359
 		"cross":
 			cast(key,"焚天火门" if phase==3 else "天门乱星","看清发光鳞片，沿弹列间隙穿行",63,186)
 			if phase==3: open_gate(d)
@@ -242,8 +288,10 @@ func execute(d: Variant, _ship: Model) -> void:
 					d.cue_at("cast",halo)
 				if core.p!=core.prev: turn_to(axis(core.prev,core.p),0.16)
 		"breath":
-			turn_to(tangent,0.08)
-			if t>90:
+			var count := 5 if phase==3 else 3
+			var index := clampf(t/17.0,0,count-1)-(count-1)*0.5
+			turn_to(tangent.rotated(index*turn*0.42),0.075)
+			if t>=(count-1)*17+37:
 				slide(inside(core.p+tangent.orthogonal()*turn*270,140),390)
 				if t==105: core.exposed = 51
 		"cross":

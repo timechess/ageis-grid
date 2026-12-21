@@ -8,6 +8,7 @@ const FUEL := Color("d5dff0")
 const DRY := Color("ff685c")
 const BASE := Color("020b19e6")
 const HALF := 0.80
+var pen := preload("VectorInk.gd").new()
 var shield_ratio := 1.0
 var heat_ratio := 0.0
 var overload_at := 0.0
@@ -58,12 +59,12 @@ func read_ship(ship: Model,shield: float,tick: int,steady: bool) -> void:
 	queue_redraw()
 
 func _rail(start: float,span: float,ratio: float,tint: Color) -> void:
-	draw_arc(Vector2.ZERO,R_OUTER,start,start+span,42,BASE,8.1,true)
-	draw_arc(Vector2.ZERO,R_OUTER,start,start+span,42,Color(tint,0.25),4.3,true)
+	pen.arc(Vector2.ZERO,R_OUTER,BASE,8.1,start,start+span)
+	pen.arc(Vector2.ZERO,R_OUTER,Color(tint,0.25),4.3,start,start+span)
 	if ratio<=0.001: return
 	var end := start+span*ratio
-	draw_arc(Vector2.ZERO,R_OUTER,start,end,42,tint,4.5,true)
-	draw_circle(Vector2.from_angle(end)*R_OUTER,2.6,Color.WHITE,true,-1,true)
+	pen.arc(Vector2.ZERO,R_OUTER,tint,4.5,start,end)
+	pen.disc(Vector2.from_angle(end)*R_OUTER,2.6,Color.WHITE)
 
 # Five metal slats have a straight baseline. Only the live shield draws a
 # cyan ring. Each cell fills continuously, including during a dash cooldown.
@@ -74,15 +75,15 @@ func _fuel() -> void:
 		var base := Vector2(R_OUTER-1,42-i*18)
 		var top := base+Vector2(4,-12)
 		var fill := clampf(fuel_ratio*5-i,0,1)
-		draw_line(base,top,BASE,10,true)
-		draw_line(base,top,Color(tint,0.24+0.53*alert),5.4,true)
-		if fill>0: draw_line(base,base.lerp(top,fill),tint,5.4,true)
+		pen.edge(base,top,BASE,10)
+		pen.edge(base,top,Color(tint,0.24+0.53*alert),5.4)
+		if fill>0: pen.edge(base,base.lerp(top,fill),tint,5.4)
 	if fuel_low:
 		var at := Vector2(R_OUTER+15+alert*3,0)
 		for ink: Color in [BASE,tint]:
 			var w := 8.0 if ink==BASE else 4.0
-			draw_line(at-Vector2(0,10),at+Vector2(0,2),ink,w,true)
-			draw_circle(at+Vector2(0,8),0.59*w,ink,true,-1,true)
+			pen.edge(at-Vector2(0,10),at+Vector2(0,2),ink,w)
+			pen.disc(at+Vector2(0,8),0.59*w,ink)
 
 # Faceted vanes follow the actual turn. They clear the hit circle and
 # the gun axis.
@@ -106,63 +107,75 @@ func _laurels() -> void:
 			var b := a.lerp(end+normal*(i*21.0),1.0-i*0.21)
 			var inner := a+normal*(14-i*1.6)+spoke*10
 			var spine := a.lerp(inner,0.45)
-			draw_polygon(PackedVector2Array([a,inner,b]),PackedColorArray([dark,shade,bright]))
-			draw_polygon(PackedVector2Array([a,spine,b]),PackedColorArray([white,bright,white]))
-			draw_polyline(PackedVector2Array([a,inner,b,a]),dark,2.2,true)
-			draw_line(a,b,white if i==0 else bright,3.6-i*0.6,true)
+			pen.tri(a,inner,b,dark,shade,bright)
+			pen.tri(a,spine,b,white,bright,white)
+			pen.edge(a,inner,dark,2.2)
+			pen.edge(inner,b,dark,2.2)
+			pen.edge(a,b,white if i==0 else bright,3.6-i*0.6)
 		var bead := knee-wing*8-side*7
-		draw_colored_polygon(PackedVector2Array([bead+wing*19,bead+side*7,bead-wing*19,bead-side*7]),bright)
-		draw_line(bead-wing*12,bead+wing*15,white,2.9,true)
+		pen.tri(bead+wing*19,bead+side*7,bead-wing*19,bright,bright,shade)
+		pen.tri(bead+wing*19,bead-side*7,bead-wing*19,white,bright,shade)
+		pen.edge(bead-wing*12,bead+wing*15,white,2.9)
 		if glint>0.01:
 			var spark := knee.lerp(end,smoothstep(0.0,0.37,t))
 			var length := 35*glint
-			draw_colored_polygon(PackedVector2Array([spark-normal*length,spark+spoke*4,spark+normal*length,spark-spoke*4]),Color(white,glint))
-			draw_line(spark-spoke*20,spark+spoke*20,white,2.5,true)
+			var flash := Color(white,glint)
+			pen.tri(spark-normal*length,spark+spoke*4,spark+normal*length,flash,flash,flash)
+			pen.tri(spark-normal*length,spark-spoke*4,spark+normal*length,flash,flash,flash)
+			pen.edge(spark-spoke*20,spark+spoke*20,white,2.5)
 
 func _draw() -> void:
+	pen.c = self
+	pen.pixel = clampf(1.0/maxf(0.01,get_screen_transform().x.length()),0.8,2.4)
 	if sweep>0 and not wing.is_zero_approx(): _laurels()
 	# The shield and the unshielded hull boundary use exactly the hit radius.
-	draw_arc(Vector2.ZERO,R_SHIELD,0,TAU,105,BASE,6.1,true)
+	pen.arc(Vector2.ZERO,R_SHIELD,BASE,6.1,0,TAU)
 	if shield_ratio>0:
 		var low := shield_ratio<=0.25
-		draw_arc(Vector2.ZERO,R_SHIELD,0,TAU,105,Color(SHIELD,0.14 if low else 0.32),2,true)
+		pen.arc(Vector2.ZERO,R_SHIELD,Color(SHIELD,0.14 if low else 0.32),2,0,TAU)
 		var half_span := PI*shield_ratio
-		draw_arc(Vector2.ZERO,R_SHIELD,-PI/2-half_span,-PI/2+half_span,105,SHIELD,4.4 if low else 3.3,true)
-		if low:
+		# Light stays inside the radius. The white end caps track remaining charge.
+		var start := -PI/2-half_span
+		var end := -PI/2+half_span
+		pen.arc(Vector2.ZERO,R_SHIELD-3.2,Color(SHIELD,0.16),7.2,start,end)
+		pen.arc(Vector2.ZERO,R_SHIELD,SHIELD,4.4 if low else 3.3,start,end)
+		if shield_ratio<0.97:
 			for side: int in [-1,1]:
 				var n := Vector2.from_angle(-PI/2+half_span*side)
-				draw_line(n*(R_SHIELD-4),n*(R_SHIELD+5),Color.WHITE,3.2,true)
+				if low: pen.edge(n*(R_SHIELD-5),n*(R_SHIELD+5),Color.WHITE,3.2)
+				else: pen.disc(n*R_SHIELD,2.7,Color.WHITE)
 	else:
 		# Four broken brackets on the hit circle. No coloured shield remains.
 		for i in 4:
 			var a := PI/4+i*PI/2
 			var n := Vector2.from_angle(a)
-			draw_arc(Vector2.ZERO,R_SHIELD,a-0.23,a+0.23,12,BASE,10,true)
-			draw_arc(Vector2.ZERO,R_SHIELD,a-0.23,a+0.23,12,Color("ff5367"),5.8,true)
-			draw_line(n*(R_SHIELD-8),n*R_SHIELD,Color("ff9782"),4,true)
+			pen.arc(Vector2.ZERO,R_SHIELD,BASE,10,a-0.23,a+0.23)
+			pen.arc(Vector2.ZERO,R_SHIELD,Color("ff5367"),5.8,a-0.23,a+0.23)
+			pen.edge(n*(R_SHIELD-8),n*R_SHIELD,Color("ff9782"),4)
 	var heat := Color("ffda6e").lerp(Color("ff7744"),smoothstep(0.56,1.0,heat_ratio))
 	if armor_drain>0:
 		heat = Color("ff3751").lerp(Color("ff9c78"),armor_drain-0.55)
-		draw_arc(Vector2.ZERO,R_OUTER,PI-HALF,PI+HALF,42,Color("bc1431",0.55*armor_drain),10+6*armor_drain,true)
+		pen.arc(Vector2.ZERO,R_OUTER,Color("bc1431",0.55*armor_drain),10+6*armor_drain,PI-HALF,PI+HALF)
 		for i in 3:
 			var u := Vector2.from_angle(PI+(i-1)*0.26)
-			draw_line(u*(R_OUTER+5),u*(R_OUTER+5+8*armor_drain),heat,4.2,true)
+			pen.edge(u*(R_OUTER+5),u*(R_OUTER+5+8*armor_drain),heat,4.2)
 	_rail(PI-HALF,2*HALF,heat_ratio,DRY if locked else heat)
 	if overload_at>0:
 		var gate := Vector2.from_angle(PI-HALF+2*HALF*overload_at)
-		draw_line(gate*(R_OUTER-5),gate*(R_OUTER+4),BASE,6.0,true)
+		pen.edge(gate*(R_OUTER-5),gate*(R_OUTER+4),BASE,6.0)
 		var active := not locked and Model.Pacts.heat_power(heat_ratio,overload_at)>=1.0
-		draw_line(gate*(R_OUTER-4),gate*(R_OUTER+3),Color("fff3c2" if active else "ff8b49"),2.9,true)
+		pen.edge(gate*(R_OUTER-4),gate*(R_OUTER+3),Color("fff3c2" if active else "ff8b49"),2.9)
 		if active and heat_ratio>overload_at:
-			draw_arc(Vector2.ZERO,R_OUTER,PI-HALF+2*HALF*overload_at,PI-HALF+2*HALF*heat_ratio,28,Color("ff6638"),3.7,true)
+			pen.arc(Vector2.ZERO,R_OUTER,Color("ff6638"),3.7,PI-HALF+2*HALF*overload_at,PI-HALF+2*HALF*heat_ratio)
 	if heat_window>=0:
 		# The outer rim empties as the locked cannon cools.
 		for i in 5:
 			var start := PI-HALF+i*(2*HALF/5)
 			var fill := clampf(heat_window*5-i,0,1)
 			if fill>0.01:
-				draw_arc(Vector2.ZERO,R_OUTER+7,start,start+fill*0.25,8,Color("ff6550") if not armor_drain else Color("ffd6ae"),3.9,true)
+				pen.arc(Vector2.ZERO,R_OUTER+7,Color("ff6550") if not armor_drain else Color("ffd6ae"),3.9,start,start+fill*0.25)
 	_fuel()
 	var cap := Vector2.from_angle(PI+HALF)
-	draw_line(cap*(R_OUTER-3),cap*(R_OUTER+7),BASE,5.6,true)
-	draw_line(cap*(R_OUTER-2),cap*(R_OUTER+6),DRY if heat_ratio>=0.75 or locked else Color("d99962"),2.6,true)
+	pen.edge(cap*(R_OUTER-3),cap*(R_OUTER+7),BASE,5.6)
+	pen.edge(cap*(R_OUTER-2),cap*(R_OUTER+6),DRY if heat_ratio>=0.75 or locked else Color("d99962"),2.6)
+	pen.flush()

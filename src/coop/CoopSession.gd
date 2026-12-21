@@ -4,6 +4,7 @@ const Party := preload("Party.gd")
 const Room := Party.Room
 const Routes := Room.Rules
 const Run := preload("res://src/campaign/DockRun.gd")
+const Stacks := preload("res://src/campaign/StackReport.gd")
 const Sector := preload("res://src/combat/Sector.gd")
 const Front := preload("Front.gd")
 const Live := preload("LiveView.gd")
@@ -46,6 +47,7 @@ var focus := ""
 var cursor := Vector2.INF
 var reconnecting := false
 var receipts := 0
+var combat_stacks := -1
 var offset: Vector2:
 	get: return (size-Vector2(1920,1080))/2
 var state: Dictionary:
@@ -338,6 +340,14 @@ func _transition() -> void:
 	preview = 0
 	focus = ""
 	zones.clear()
+	# Freeze growth for the entire joint defense, including pilot changes.
+	# Unlock before the next draft or dock can grant any permanent rewards.
+	if lab.campaign and lab.campaign.cooperative:
+		lab.campaign.p.lock_layers = state.stage in ["relay_intro","relay"]
+	# Never show the previous attempt to a spectator.
+	combat_stacks = -1
+	if state.stage in ["report","end"] and lab.campaign and lab.campaign.wave==state.wave and not observer:
+		combat_stacks = Stacks.new(lab.campaign).combat
 	if state.stage=="dock":
 		receipts = 0
 		toast = ""
@@ -439,9 +449,11 @@ func _transmit(at: int, urgent := false) -> void:
 	for k: int in party.viewers:
 		if party.viewers[k]!=me or k not in state.pilots: continue
 		if frame.is_empty():
+			if not party.radio.writable(k,true): continue
 			frame = Live.capture(lab,state.seq,at,front.tally(lab.sector,state))
 			last_frame = lab.tick
-		if not frame.is_empty(): party.radio.send(k,frame,true)
+			if frame.is_empty(): return
+		party.radio.send(k,frame,true)
 
 func _process(dt: float) -> void:
 	if not visible: return

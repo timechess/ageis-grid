@@ -2,12 +2,14 @@ extends "res://src/combat/DriftTrail.gd"
 
 # The simulation keeps every cloud. Only this visual spine is resampled.
 var pen := preload("VectorInk.gd").new()
+var economy := false
 var ribbon := Node2D.new()
 var vertices := PackedVector2Array()
 var colors := PackedColorArray()
 var uv := PackedVector2Array()
 var indices := PackedInt32Array()
 var centers := PackedVector2Array()
+var distances := PackedFloat64Array()
 var radii := PackedFloat32Array()
 var strengths := PackedFloat32Array()
 var phases := PackedFloat32Array()
@@ -122,7 +124,13 @@ func _spine(first: int,last: int) -> void:
 		var start := (a.center+b.center)*0.5
 		var end := (b.center+c.center)*0.5
 		var reach := start.distance_to(b.center)+b.center.distance_to(end)
-		var steps := clampi(ceili(reach/17),2,14)
+		# Halfway along the quadratic its deviation from a chord is
+		# (2*b-a-c)/8. Keep bends and reversals even in performance mode.
+		var flat := (a.center+c.center).distance_squared_to(2*b.center)<(144.0 if economy else 23.04)
+		var steps := clampi(ceili(reach/(27.0 if economy else 17.0)),2,9 if economy else 14)
+		if flat and reach<=(27.0 if economy else 17.0) and i>first and i<last and (b.center-a.center).dot(c.center-b.center)>=0:
+			_sample(end,b,c,0.5)
+			continue
 		for k in range(1,steps+1):
 			var t := float(k)/steps
 			var p := start.lerp(b.center,t).lerp(b.center.lerp(end,t),t)
@@ -134,25 +142,21 @@ func _spine(first: int,last: int) -> void:
 # within one third of the local contact radius, even on a tight reversal.
 func _fair() -> void:
 	var path := centers.duplicate()
+	distances.resize(path.size())
+	distances[0] = 0
+	for i in range(1,path.size()):
+		distances[i] = distances[i-1]+path[i-1].distance_to(path[i])
 	for i in range(1,path.size()-1):
 		var radius := minf(radii[i]*0.64,56.0)
 		var reach := minf(radius,minf(path[i].distance_to(path[0]),path[i].distance_to(path[-1])))
 		if reach<4: continue
-		var middle := Vector2.ZERO
-		for side: int in [-1,1]:
-			var q := path[i]
-			var left := reach
-			var j := i+side
-			while j>=0 and j<path.size():
-				var d := q.distance_to(path[j])
-				if d>=left:
-					q = q.move_toward(path[j],left)
-					break
-				q = path[j]
-				j += side
-				left -= d
-			middle += q*0.5
-		centers[i] += ((middle-path[i])*0.51).limit_length(radius*0.45)
+		var a := _along(path,distances[i]-reach)
+		var b := _along(path,distances[i]+reach)
+		centers[i] += (((a+b)*0.5-path[i])*0.51).limit_length(radius*0.45)
+
+func _along(path: PackedVector2Array, distance: float) -> Vector2:
+	var i := clampi(distances.bsearch(distance),1,distances.size()-1)
+	return path[i-1].lerp(path[i],inverse_lerp(distances[i-1],distances[i],distance))
 
 func _trail(first: int,last: int) -> void:
 	centers.clear()

@@ -52,10 +52,10 @@ static func insignia(c: CanvasItem,p: Vector2,hue: Color,broken: bool) -> void:
 	Chart.flare(c,p,19,hue)
 	c.draw_circle(p,5,Color.WHITE)
 
-static func report(c: Control,hue: Color,top: float,broken := false) -> void:
+static func report(c: Control,hue: Color,top: float,broken := false,bottom := 258.0) -> void:
 	var mid := c.size*0.5
 	c.draw_rect(Rect2(Vector2.ZERO,c.size),Color("020915ad"))
-	var box := Rect2(mid+Vector2(-558,top),Vector2(1116,258-top))
+	var box := Rect2(mid+Vector2(-558,top),Vector2(1116,bottom-top))
 	var crest := mid+D*top
 	Chart.glow(c,box.get_center(),box.size*Vector2(0.83,0.9),Color(hue,0.09))
 	Chart.plate(c,box,Color("09192b"),Color("46647a"),27,2.1)
@@ -67,7 +67,7 @@ static func report(c: Control,hue: Color,top: float,broken := false) -> void:
 		for j in 5:
 			var pt := crest+side*(461+j*12)
 			c.draw_line(pt+D*10,pt+D*(18 if j%2==0 else 14),Color(hue,0.57),1.6,true)
-		var leg := mid+side*507+D*216
-		c.draw_line(leg,mid+side*397+D*216,Color(hue,0.4),1.6,true)
+		var leg := mid+side*507+D*(bottom-42)
+		c.draw_line(leg,mid+side*397+D*(bottom-42),Color(hue,0.4),1.6,true)
 		Chart.flare(c,leg,6,hue)
 	insignia(c,crest,hue,broken)

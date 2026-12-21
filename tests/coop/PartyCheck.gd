@@ -1,12 +1,38 @@
 extends "res://tests/coop/LocalPeers.gd"
 
 const Party := preload("res://src/coop/Party.gd")
+
+# The first vote is on the wire. Reject the second vote twice while the
+# captain's acknowledgement is delayed, then use the real ordered channel.
+class BusyRadio extends "res://src/coop/Radio.gd":
+	var rejects := 2
+	var handoffs := 0
+	var received: Array[int] = []
+	var votes: Array[bool] = []
+
+	func send(k: int, packet: PackedByteArray, picture := false) -> bool:
+		var msg := Party.Wire.unpack(packet)
+		if not msg.is_empty() and msg[0]=="state" and msg[1].host!=id:
+			handoffs += 1
+			if handoffs<=2: return false
+		if not msg.is_empty() and msg[0]=="input" and msg[5]=="ready":
+			if msg[4]==2 and rejects>0:
+				rejects -= 1
+				return false
+			received.append(msg[4])
+			votes.append(msg[6][0])
+		return super.send(k,packet,picture)
+
 var a := Party.new()
 var b := Party.new()
+var busy := BusyRadio.new()
+var departing := BusyRadio.new()
 var step := 0
 var start := 0
 
 func _initialize() -> void:
+	a.radio = departing
+	b.radio = busy
 	local_peer(a.radio)
 	local_peer(b.radio)
 	start = Time.get_ticks_msec()
@@ -16,7 +42,7 @@ func _initialize() -> void:
 
 func _process(_delta: float) -> bool:
 	var now := Time.get_ticks_msec()
-	a.pump(now)
+	if step!=1 or busy.received.size()>=4: a.pump(now)
 	b.pump(now)
 	if now-start>15000 or a.problem!="" or b.problem!="":
 		print("Party step ",step," failed after ",now-start,"ms")
@@ -33,10 +59,18 @@ func _process(_delta: float) -> bool:
 		0:
 			if a.joined() and b.joined():
 				a.action("ready",[true])
+				b.action("ready",[false])
+				var vote := [true]
+				b.action("ready",vote)
+				vote[0] = false
+				b.action("ready",vote)
 				b.action("ready",[true])
+				if busy.rejects!=1 or busy.received!=[1]: push_error("a later command overtook a failed send")
 				step += 1
 		1:
-			if a.room.ready() and a.action("start"): step += 1
+			if a.room.ready() and b.pending.is_empty() and a.action("start"):
+				if busy.received!=[1,2,3,4] or busy.votes!=[false,true,false,true] or b.retry_input_at: push_error("retry sent duplicate votes or changed their order or payload")
+				step += 1
 		2:
 			if b.room.s.stage=="dock":
 				a.action("ready",[true])
@@ -57,7 +91,8 @@ func _process(_delta: float) -> bool:
 				step += 1
 		6:
 			if a.closed and b.captain() and b.room.s.wave==2 and b.room.s.stage=="dock":
-				print("PASS WebRTC lobby, port, relay, perfect, handoff in ",now-start,"ms")
+				if departing.handoffs!=3 or not a.unsent.is_empty(): push_error("only retry unaccepted handoffs")
+				print("PASS WebRTC lobby, port, relay, perfect, handoff with two rejections in ",now-start,"ms")
 				b.close()
 				quit()
 	return false

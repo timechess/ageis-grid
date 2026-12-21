@@ -43,14 +43,15 @@ func star(p: Vector2, r: float, ink: Color, angle := 0.0) -> void:
 		tri(p-root,p+root,p+n*r*(1 if i%2 else 1.66),WHITE,ink,Color(ink,0.08))
 
 func plate(tip: Vector2, left: Vector2, root: Vector2, right: Vector2, ink: Color, trim: Color, bevel := 2.0) -> void:
-	var outline := PackedVector2Array([tip,left,root,right,tip])
-	var backing := Color(BLACK,ink.a*0.90)
-	stroke(outline,backing,bevel+panel_seam)
-	if pixel<1.0:
-		for i in 4: disc(outline[i],(bevel+panel_seam)*0.50,backing)
+	if not economy:
+		var backing := Color(BLACK,ink.a*0.90)
+		var width := bevel+panel_seam
+		bevel_outline(tip,left,root,right,backing,width)
+		if pixel<1.0:
+			for point: Vector2 in [tip,left,root,right]: disc(point,width*0.50,backing)
 	tri(tip,left,root,trim,ink.lightened(0.11),ink.darkened(0.62))
 	tri(tip,root,right,ink,ink.darkened(0.60),ink.darkened(0.19))
-	edge(root,tip,Color(trim,ink.a*0.74),bevel*0.63)
+	if not economy: edge(root,tip,Color(trim,ink.a*0.74),bevel*0.63)
 	edge(left,tip,trim,bevel)
 
 func jewel(p: Vector2, a: float, length: float, width: float, ink: Color, trim: Color) -> void:

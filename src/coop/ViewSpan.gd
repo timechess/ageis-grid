@@ -165,12 +165,22 @@ func sample(t: float) -> void:
 		u.age = roundi(lerpf(row[9],v.age,t))
 		if v.cd<=row[10]: u.cd = roundi(lerpf(row[10],v.cd,t))
 		if v.ray<=row[11]: u.ray = roundi(lerpf(row[11],v.ray,t))
+	var course := Vector2.ZERO
 	for row: Array in zones:
 		var z: Sector.Zone = row[0]
 		var v: Sector.Zone = row[1]
 		z.a = row[2].lerp(v.a,t)
 		z.b = row[3].lerp(v.b,t)
 		z.age = roundi(lerpf(row[4],v.age,t))
+		# A sun pass can cross an entire viewport between anchors. Interpolate
+		# the committed course, never the turn outside the playing field.
+		if z.passage and z.flight and z.active() and world.boss and world.boss.core.k=="K":
+			var body := world.boss.core
+			var at := lerpf(row[4],v.age,t)
+			body.p = z.point(at)
+			body.prev = z.point(at-1.0)
+			course = z.a.direction_to(z.b)
+			body.face = course
 	for row: Array in joints:
 		if row[1] is Array:
 			var list: Array = world.boss.get(row[0])
@@ -178,6 +188,8 @@ func sample(t: float) -> void:
 		elif row[1] is Vector2: world.boss.set(row[0],row[1].lerp(row[2],t))
 		elif row[0] in ["orientation","theta"]: world.boss.set(row[0],lerp_angle(row[1],row[2],t))
 		else: world.boss.set(row[0],lerpf(row[1],row[2],t))
+	# Keep the actual sprite on the course as well as its face vector.
+	if course!=Vector2.ZERO: world.boss.orientation = course.angle()
 	world.active.clear()
 	for row: Array in bullets:
 		var shot: Sector.Threat = row[0]

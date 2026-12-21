@@ -399,7 +399,7 @@ func hit(u: Variant, dots: int, point: Vector2, info: Dictionary) -> void:
 	if u.guard>0: return
 	flight.primary_hit(u,dots,point,info)
 	if u.guard>0: return
-	if not r.endless and info.get("rapid",false) and r.has(48) and not timed_hits.has(u.get_instance_id()):
+	if info.get("rapid",false) and growth.enabled(48) and not timed_hits.has(u.get_instance_id()):
 		timed_hits[u.get_instance_id()] = true
 		growth.earn(48,point)
 	flight.chord_hit(u)

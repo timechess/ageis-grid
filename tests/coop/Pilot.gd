@@ -194,6 +194,9 @@ func enter(now: int) -> void:
 		stage = s.stage
 		print(index," ",s.wave," ",s.stage," ",seq," ",s.pilot)
 		last_action = 0
+		if lab.campaign and lab.campaign.p.lock_layers!=(stage in ["relay_intro","relay"]):
+			end(false,"joint defense growth lock did not follow phase")
+			return
 		if stage=="dock" and s.pilots[index].life>0:
 			waves += 1
 			if attrition and s.wave==1 and index==1:
@@ -215,6 +218,9 @@ func enter(now: int) -> void:
 					if not found: end(false,"unclaimed module")
 		if stage in ["boss","battle"]:
 			local_ships = 0
+			# Empty starting ships get distinct stacks to exercise local receipts.
+			if s.wave==1 and not attrition:
+				lab.campaign.p.grant(0,index,true)
 			if s.stage=="boss":
 				print("BOSS ",s.core.key," ",s.core.hp," crew ",s.crew)
 				var expected := (2 if count==4 else 1) if attrition else count
@@ -224,6 +230,12 @@ func enter(now: int) -> void:
 		if stage=="relay_intro" and s.pilot==index:
 			lab.star_pair(1,0)
 		if stage=="relay":
+			if s.wave==1 and not attrition and s.pilot==index:
+				var stacks := lab.campaign.p.layers.duplicate()
+				lab.campaign.p.grant(1,4,true)
+				if lab.campaign.p.layers!=stacks or not lab.fx.growth.opportunities().is_empty():
+					end(false,"joint defense granted stacks")
+					return
 			if s.pilot==index and (not lab.details.is_empty() or not lab.bullets.is_empty()):
 				end(false,"projectiles carried over to relay")
 				return
@@ -245,6 +257,9 @@ func enter(now: int) -> void:
 				else: end(false,"wrong pilot")
 		if stage=="report":
 			outcomes[s.wave] = s.report.result
+			if not attrition and s.wave<=2 and ui.combat_stacks!=(index if s.wave==1 else 0):
+				end(false,"personal stacks carried across pilots, relay or waves")
+				return
 			if attrition and s.wave==1:
 				if s.report.result!="breach" or s.pilots[1].life!=0 or s.pilots[2].life!=30: end(false,"elimination")
 			elif not attrition and s.wave in [1,5,7,9] and s.report.result!="perfect": end(false,"expected perfect")

@@ -19,7 +19,7 @@ var step := -1
 var started := 0
 var tag := ""
 var automatic := false
-var other_mode := Session.Party.new()
+var incompatible := Session.Party.new()
 
 func _initialize() -> void:
 	automatic = "auto" in OS.get_cmdline_user_args()
@@ -71,9 +71,10 @@ func setup() -> void:
 	a.host_port.clear()
 	a.execute("host")
 	if not a.party or a.party.radio.port<1024 or a.directory.listener: return finish("auto port")
-	if automatic:
-		local_peer(other_mode.radio)
-		other_mode.open("Manual","127.0.0.1:%d"%a.party.radio.port)
+	local_peer(incompatible.radio)
+	incompatible.open("Manual","127.0.0.1:%d"%a.party.radio.port)
+	# Check an older ruleset on manual hosts and a manual pilot on auto hosts.
+	if not automatic: incompatible.radio.protocol = "ag09-4"
 	started = Time.get_ticks_msec()
 	step = 0
 
@@ -82,7 +83,7 @@ func finish(issue := "") -> void:
 	else: printerr("LAN directory step ",step,": ",issue)
 	step = -1
 	observer.close()
-	if automatic: other_mode.close()
+	incompatible.close()
 	for ui: Session in [a,b]:
 		if ui: ui._return_title()
 	quit(0 if issue.is_empty() else 1)
@@ -90,7 +91,7 @@ func finish(issue := "") -> void:
 func _process(_dt: float) -> bool:
 	if step<0: return false
 	var now := Time.get_ticks_msec()
-	if automatic and other_mode.problem=="": other_mode.pump(now)
+	if incompatible.problem=="": incompatible.pump(now)
 	observer.poll(now)
 	for ui: Session in [a,b]:
 		if ui.party and ui.party.radio.ice.is_empty(): local_peer(ui.party.radio)
@@ -139,10 +140,10 @@ func _process(_dt: float) -> bool:
 				if not b.directory.senders.is_empty() or not b.party.radio.locked: return fail("open after launch")
 				for ui: Session in [a,b]:
 					if ui.state.auto!=automatic or (ui.lab.campaign.mode==Session.Run.Mode.AUTO)!=automatic: return fail("changed room mode")
+				if incompatible.problem!="version" or incompatible.joined(): return fail("incompatible pilot admitted")
 				if not automatic:
 					finish()
 					return false
-				if other_mode.problem!="version" or other_mode.joined(): return fail("manual address admitted")
 				a.execute("ready")
 				b.execute("ready")
 				step += 1

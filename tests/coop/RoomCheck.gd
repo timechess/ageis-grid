@@ -425,6 +425,40 @@ func rewards() -> void:
 	run.leave()
 	check(run.waiting.is_empty() and run.slots==intact and run.pool==stock,"timed launch drops only pending rewards and only refunds local stock")
 
+class Congested extends "res://src/coop/Radio.gd":
+	var blocked := 2
+	var attempts: Array[int] = []
+	var last: Array = []
+
+	func send(k: int, packet: PackedByteArray, _picture := false) -> bool:
+		attempts.append(k)
+		last = preload("res://src/coop/Wire.gd").unpack(packet)
+		return k!=blocked
+
+func slow_peer() -> void:
+	start(3)
+	var party := preload("res://src/coop/Party.gd").new()
+	var link := Congested.new()
+	party.radio = link
+	party.room = room
+	party.self_id = 1
+	party.now = 100
+	party._broadcast(true)
+	check(link.attempts==[2,3] and party.unsent==[2],"queue only the slow peer")
+	party._broadcast()
+	check(link.attempts==[2,3],"no duplicate sends in the same frame")
+	link.blocked = 0
+	party._deliver()
+	check(link.attempts==[2,3,2] and party.unsent.is_empty(),"retry does not flood other pilots")
+	party.self_id = 3
+	link.blocked = 1
+	party.leave()
+	check(link.last==["leave"] and party.unsent==[1],"hold a rejected guest departure")
+	link.blocked = 0
+	party.pump(100+party.INPUT_RETRY)
+	check(link.last==["leave"] and party.unsent.is_empty(),"retry guest departure before close")
+	party.close()
+
 func boss_batches() -> void:
 	start(4)
 	battle(4)
@@ -507,6 +541,7 @@ func boss_batches() -> void:
 	check(not Room.readable(invalid,2),"total contribution must match HP")
 
 func _initialize() -> void:
+	slow_peer()
 	boss_batches()
 	voyage()
 	relay_attacks()

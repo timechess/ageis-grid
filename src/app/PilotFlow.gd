@@ -6,6 +6,7 @@ const DuelEffects := preload("res://src/render/DuelEffects.gd")
 const LessonPanel := preload("res://src/ui/LessonPanel.gd")
 var panel := LessonPanel.new()
 const Chart := preload("res://src/ui/StarChart.gd")
+const Report := preload("res://src/ui/SortieReport.gd")
 var builds := preload("res://src/ui/BuildPanel.gd").new()
 const Title := preload("res://src/ui/TitleArt.gd")
 const Ship := preload("res://src/render/Starfighter.gd")
@@ -55,6 +56,7 @@ var approach := preload("res://src/ui/FinalApproach.gd").new()
 var notes := preload("res://src/ui/ReleaseNotes.gd").new()
 var lab: Node2D
 var hero := Ship.new()
+var shipyard := Node2D.new()
 var gate := preload("res://src/ui/VoyageGate.gd").new()
 var font := FontVariation.new()
 var frame := 0
@@ -67,8 +69,16 @@ var last_mouse := Vector2.INF
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	font.base_font = preload("res://assets/fonts/Dock.otf")
+	# Keep the stationary yard on its own canvas item. Moving beacons
+	# and the ship still track the menu clock, even on a wide viewport.
+	shipyard.show_behind_parent = true
+	shipyard.draw.connect(Title.yard.structure.bind(shipyard))
+	add_child(shipyard)
 	hero.showroom = true
 	add_child(hero)
+	hero.visibility_changed.connect(_place_yard)
+	resized.connect(_place_yard)
+	_place_yard()
 	session.flow = self
 	for view: Control in [desk, dock, book, bans, enemies, records, modes, coop, builds, approach, notes, settings]:
 		view.flow = self
@@ -298,15 +308,32 @@ func _process(dt: float) -> void:
 		hero.visible = true
 		hero.position = _hero_position()
 	if lab.menu or lab.halted or complete or lab.duel.finished:
-		if lab.duel.finished: Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 		var mouse := get_local_mouse_position()
+		var receipt: bool = not lab.menu and _wave_report()
+		if receipt and lab.feedback.finish_delay>0:
+			last_mouse = mouse
+			return
 		if mouse!=last_mouse:
 			last_mouse = mouse
 			for i: int in (menu_order() if lab.menu else [0,1]):
 				if _button_rect(i).has_point(mouse):
 					selected = i
 					option_focus = -1
-		queue_redraw()
+					queue_redraw()
+		if not receipt: queue_redraw()
+
+func combat_finished() -> void:
+	if lab.manual: Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	if not _wave_report(): return
+	# A cursor left over the exit during combat must not steal Enter.
+	selected = 0
+	option_focus = -1
+	last_mouse = get_local_mouse_position()
+	lab.instruments.report.data = Report.Stacks.new(lab.campaign)
+
+func _place_yard() -> void:
+	shipyard.position = Title.offset(size)
+	shipyard.visible = hero.visible
 
 func _hero_position() -> Vector2:
 	return Title.offset(size)+Vector2(1392,451+sin(clock*1.1)*8)
@@ -338,7 +365,15 @@ func _button_rect(i: int) -> Rect2:
 			box.size.x = Title.FULL
 		return box
 	if builds.visible: return builds.button(i)
+	if _wave_report(): return Report.button(size,i==_right_action())
 	return Rect2(size*0.5+Vector2(-330+342*i,109),Vector2(318,68))
+
+func _wave_report() -> bool:
+	return lab.duel.finished and Report.shown(lab.campaign)
+
+# Keep the action IDs stable for Enter, Escape, retry and save restoration.
+func _right_action() -> int:
+	return 1 if exhausted() or can_refit() else 0
 
 func _option_rect() -> Rect2:
 	return Rect2(size/2+Vector2(-330,1),Vector2(660,60))
@@ -527,6 +562,9 @@ func handle(event: InputEvent) -> bool:
 	if lab.menu or lab.halted or complete or lab.duel.finished:
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 		if lab.duel.finished and lab.feedback.finish_delay>0: return true
+		if _wave_report() and lab.instruments.report.switch_view(lab.instruments,event,key):
+			lab.audio.notify("ui_detent")
+			return true
 		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 			for i: int in (menu_order() if lab.menu else [0,1]):
 				if _button_rect(i).has_point(event.position):
@@ -537,7 +575,10 @@ func handle(event: InputEvent) -> bool:
 			if lab.menu:
 				selected = menu_step(selected,key,not session.archive.progress.is_empty())
 				lab.audio.notify("ui_detent",1.05 if step>0 else 0.95)
+			elif _wave_report() and key in [KEY_LEFT,KEY_RIGHT]:
+				selected = _right_action() if key==KEY_RIGHT else 1-_right_action()
 			else: selected = posmod(selected+step,2)
+			queue_redraw()
 		elif key in [KEY_ENTER,KEY_SPACE,KEY_KP_ENTER]: _choose(selected)
 		elif key==KEY_R and (complete or lab.duel.finished): retry()
 		return true
@@ -681,6 +722,18 @@ func _next_lesson() -> String:
 func _button(i: int, text: String) -> void:
 	var box := _button_rect(i)
 	var lit := i==selected and option_focus<0
+	if _wave_report() and not can_refit() and not exhausted():
+		var primary := i==_right_action()
+		if primary:
+			Chart.launch(self,box,0.0,false,lit)
+		else:
+			Chart.control(self,box,Chart.MINT,lit,false)
+			Chart.chevron(self,box.position+Vector2(28,36),-8,Chart.MINT if lit else MUTED,2)
+		var label := L.t(text)
+		var available := box.size.x-94
+		var point := L.fitted(font,label,available,28 if primary else 25)
+		_label(box.position+Vector2(21 if primary else 50,36+point*0.34),label,point,Chart.INK if primary else WHITE,available,HORIZONTAL_ALIGNMENT_CENTER)
+		return
 	Chart.control(self,box,Color("8edcda"),lit,false)
 	var ink := Color("b5f3f0") if lit else WHITE
 	var width := box.size.x-104
@@ -692,7 +745,7 @@ func _button(i: int, text: String) -> void:
 
 func _title() -> void:
 	var p := _hero_position()
-	Title.shipyard(self,clock)
+	Title.yard.draw(self,shipyard.position,clock,false)
 	Title.jets(self,p,Vector2.UP.rotated(hero.rotation),hero.scale.x,clock)
 	Title.brand(self)
 	var saved := session.archive.progress
@@ -1019,7 +1072,7 @@ func _draw() -> void:
 			_button(0,primary)
 			if can_refit():
 				_button(1,"返港改装")
-				_center(size.y/2+222,L.t("两项均消耗 1 次救援    ·    剩余 %d 次")%lab.campaign.rescues,21,MUTED)
+				_center(size.y/2+320,L.t("两项均消耗 1 次救援    ·    剩余 %d 次")%lab.campaign.rescues,21,MUTED)
 			else: _button(1,"保存并返回标题" if lab.campaign else "返回标题")
 		return
 	if lab.halted or complete:

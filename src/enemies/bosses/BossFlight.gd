@@ -29,6 +29,7 @@ var length := 0
 var recovery := 0
 var sequence := 0
 var transition := 0
+var exit_window := 0
 var phase_field: Zone
 var phase_call := ""
 var phase_hint := ""
@@ -203,12 +204,6 @@ func fan(d: Variant, p: Vector2, dir: Vector2, n: int, spacing: float, speed: fl
 		var v := dir.rotated(angle)
 		d.round_at(p,v,speed,d.Path.ARC if curve!=0 else d.Path.STRAIGHT,curve)
 
-func ripple(d: Variant, anchor: Vector2, gap: Vector2, delay: int, live: int, angle: float, size: float) -> Zone:
-	var z: Zone = d.zone(action,core,Zone.Shape.RIPPLE,anchor,gap,12,delay,live)
-	z.breach = angle
-	z.reach = size
-	return z
-
 func interrupt(d: Variant, duration: int, at: Vector2) -> void:
 	if stun>0 or transition>0 or core.hp<=0: return
 	if d.mods:
@@ -243,6 +238,45 @@ func field_live() -> bool:
 func phase_attack(_d: Variant, _pilot: Vector2) -> void:
 	pass
 
+func phase_step(_d: Variant, _ship: Model, _frame: int) -> void:
+	pass
+
+# Notes between damaging strokes belong to the same timeline in flight and
+# in the spectator buffer. No extra network events or timers are needed.
+func phase_cues(frame: int, play: Callable) -> void:
+	if frame==1: play.call("rise_"+core.k,core.p)
+
+# Use the recorded phrase, including its rounding to whole physics steps.
+func beat(index: float) -> int:
+	return roundi(Stats.pickup(core.k,phase)*index/(4.0 if phase==2 else 6.0))
+
+func phase_rail(d: Variant, tag: String, a: Vector2, b: Vector2, width: float, on: int, live: int, notice: int, damage: float, sound := "") -> Zone:
+	var z: Zone = d.zone(tag,core,Zone.Shape.RAIL,a,b,width,on,live)
+	z.visible_from = maxi(0,on-notice)
+	z.hurt_scale = damage
+	z.passage = true
+	z.rail_cue = sound
+	return z
+
+# The HUD follows the next visible contact. The music always follows the
+# final downbeat, even during a sequence with multiple earlier hits.
+func next_warning(zones: Array) -> Zone:
+	var next := phase_field
+	for z: Zone in zones:
+		if not z.passage or z.tag=="piston" or z.age<z.visible_from or z.age>=z.windup+z.duration: continue
+		if z.windup-z.age<next.windup-next.age: next = z
+	return next
+
+# A full chord or a set of mirror facets can strike on the very same tick.
+# Never show a green readout just because the first of these lines is clear.
+func clear_of(warning: Zone, zones: Array, p: Vector2) -> bool:
+	if warning.carried: return true
+	if not warning.clear_course(p,Duel.HIT_RADIUS): return false
+	for z: Zone in zones:
+		if z==warning or not z.passage or z.windup-z.age!=warning.windup-warning.age: continue
+		if z.age>=z.visible_from and not z.clear_course(p,Duel.HIT_RADIUS): return false
+	return true
+
 func transition_ticks() -> int:
 	return Stats.pickup(core.k,phase)+Stats.recovery(core.k)
 
@@ -252,7 +286,9 @@ func forecast(d: Variant, label: String, message: String, shape: int, a: Vector2
 	phase_field = d.zone("phase_"+core.k,core,shape,a,b,0.0,Stats.pickup(core.k,phase),7)
 	phase_field.reach = reach
 	phase_field.hurt_scale = power
-	d.cue_at("invoke",core.p)
+	phase_field.passage = true
+	phase_field.rail_cue = "climax_"+core.k
+	phase_field.voice_at = Z
 
 func change_phase(d: Variant) -> void:
 	regalia.cancel()
@@ -279,7 +315,7 @@ func change_phase(d: Variant) -> void:
 	d.active.clear()
 	cleanup(d)
 	phase_field = null
-	# Lock once, after the outgoing skill and its projectiles are gone.
+	# The incoming phrase owns its warnings and the final contact.
 	if d.voyage: phase_attack(d,d.craft.pos if d.craft else focus)
 	signal_fx(d,"phase",core.p,core.face)
 
@@ -303,6 +339,7 @@ func observe_ship(ship: Model) -> void:
 func step(d: Variant, ship: Model) -> void:
 	arena = d.half_size
 	time += 1
+	exit_window = maxi(0,exit_window-1)
 	deflect = maxi(0,deflect-1)
 	if core.flash<3: core.seen_hp = maxi(core.hp,core.seen_hp-ceili(core.cap*0.003))
 	observe_ship(ship)
@@ -314,10 +351,23 @@ func step(d: Variant, ship: Model) -> void:
 	if phase<=thresholds.size() and core.hp<=core.cap*thresholds[phase-1]:
 		change_phase(d)
 	if transition>0:
-		if field_live() and phase_field.age+1==phase_field.windup: d.cue_at("cast",core.p)
+		if phase_field:
+			var frame := transition_ticks()+1-transition
+			# Shared shells can change between steps, before cues are reset.
+			phase_cues(frame,d.cue_at)
+			phase_step(d,ship,frame)
+			if frame==phase_field.windup:
+				d.style.visual.emit("downbeat",phase_field.voice_position(),core.face)
 		transition -= 1
 		if transition==0 and phase_field:
-			d.zones.erase(phase_field)
+			# A hull may be passing through a pilot as it becomes solid.
+			# Allow a short exit without extending immunity to other attacks.
+			for u: Unit in d.units:
+				if (u==core or u.owner==core) and u.hp>0 and u.solid and u.p.distance_to(ship.pos)<u.radius+Duel.HIT_RADIUS+30:
+					exit_window = 24
+					break
+			for i in range(d.zones.size()-1,-1,-1):
+				if d.zones[i].passage: d.zones.remove_at(i)
 			phase_field = null
 		open = lerpf(open,1.0,0.10)
 		return

@@ -23,6 +23,7 @@ var rhythm: Rhythm
 var drift_fit := false
 var swivel := false
 var profile_ram := false
+var advanced_ram := false
 var focus_id := 0
 var focus_start := 0
 var direction := Vector2.RIGHT
@@ -60,6 +61,7 @@ func setup(run: Run,tuning: Dictionary) -> void:
 	drift_fit = pact.active(P.FLAME) or modules.has(41) or modules.has(35) or modules.has(97) or modules.has(87)
 	swivel = modules.has(12)
 	profile_ram = pact.active(P.RAM)
+	advanced_ram = pact.advanced(P.RAM)
 
 func _select() -> Sight.Contact:
 	var at := route.origin
@@ -77,6 +79,9 @@ func _select() -> Sight.Contact:
 		if c.kind in ["mine","well","mote","knot"] and dist>475: continue
 		if c.kind in ["mine","well"] and dist<235: value += 4.0
 		if c.weak: value += 3.2
+		if advanced_ram and route.view.shield>4:
+			if c.kind=="scale" and c.weak: value += 4.6
+			elif c.kind in Sight.Sector.BOSSES and dist<560: value += 2.5
 		if c.main:
 			value += 1.2+1.9*(1.0-c.hull)
 			if c.hull<=0.2: value += 2.0
@@ -138,20 +143,22 @@ func lead(shooter: Vector2,time: float) -> Vector2:
 func _try(action: String,dir: Vector2,move: bool,dash: bool,bias: float) -> void:
 	if dir.is_zero_approx() or (dash and not can_dash): return
 	if (move or dash) and not route.shelter and not route.obstacles.is_empty():
-		var lining_up := can_ram and can_dash and action in ["pursue","turn","ram"]
+		var lining_up := can_ram and can_dash and action in ["pursue","turn","ram","approach"]
 		if route.blocked(dir,target if lining_up else null): return
 	var hand_turn := absf(hand.angle_to(dir))
 	var lag := 0 if hand_turn<=0.34 else (1 if hand_turn<=1.35 else 2)
-	var use_ram := can_ram and action=="ram"
-	var risk := route.risk(dir,move,dash,lag,use_ram,target)
+	var use_ram := can_ram and (action=="ram" or action=="approach")
 	var angle := absf(gun_line.angle_to(dir))
 	var weight := 0.56 if route.view.locked or venting or growth.annealing else (1.9 if route.view.rapid else 1.14)
-	if action=="gun":
+	if route.passage and not target: weight = 0.0
+	elif action=="gun":
 		if route.precise: bias -= 1.1
 		if growth.fire or growth.strict: bias -= 0.72
-	var cost := risk+bias+angle*weight+hand_turn*0.31
+	var cost := bias+angle*weight+hand_turn*0.31
 	if action==choice and direction.dot(dir)>0.82: cost -= 0.78
 	if dash and route.view.fuel<39: cost += 1.75
+	if cost>=best and not (use_ram and dash): return
+	cost += route.risk(dir,move,dash,lag,use_ram,target,best-cost)
 	if cost>=best: return
 	best = cost
 	plan = action
@@ -167,6 +174,8 @@ func _shelter() -> void:
 	var aim := (delta-speed*0.42).normalized()
 	var brake := -speed.normalized()
 	var margin := Route.clearance(route.shelter,route.origin)-Route.BODY
+	# Start turning to counter drift even if thrust would overshoot.
+	_try("align",aim,false,false,-1.65)
 	if margin>18 and speed.length()<65:
 		_try("wait",gun_line,false,false,-5.0)
 		return
@@ -186,7 +195,7 @@ func _evade() -> void:
 	if route.shots.size():
 		axis = (route.shots[0].speed-route.velocity).normalized()
 	for z in route.view.warnings:
-		if z.shape!=Route.Shape.RAIL or Route.clearance(z,route.origin)>165: continue
+		if z.end<=route.delay or z.shape!=Route.Shape.RAIL or Route.clearance(z,route.origin)>165: continue
 		axis = z.a.direction_to(z.b)
 		break
 	if axis==Z: return
@@ -245,6 +254,22 @@ func _exhaust(speed: float) -> void:
 		if jet or absf(away.angle_to(route.velocity))>0.65:
 			_try("trail",away,false,true,-6.0 if view.locked or venting else -5.1)
 
+# Close for one decision at a time. Wait for a high-speed flyby to
+# finish. A paid return cancels lateral motion and the rebound.
+func _attack_run(closing: float, distance: float) -> void:
+	var returning := route.return_left>0
+	if not returning and route.view.shield<16: return
+	if target.speed.length()>float(route.tune.boost_speed): return
+	if range_>Route.BODY:
+		var t := clampf((range_-Route.BODY)/maxf(470.0,closing),0.1,0.54)
+		var toward := route.origin.direction_to(target.at(route.delay+t)-route.velocity*(0.45*t))
+		_try("approach",toward,true,false,-6.7)
+	if range_<=12 or range_>=(420.0 if returning else distance): return
+	var travel := clampf(range_/maxf(540.0,closing+420),0.05,0.22)
+	var drift := Z if returning else route.velocity*travel
+	var intercept := route.origin.direction_to(target.at(route.delay+travel)-drift)
+	_try("ram",intercept,false,true,-8.0 if returning else -2.0)
+
 func _routes() -> void:
 	var view := route.view
 	var speed := route.velocity.length()
@@ -260,13 +285,33 @@ func _routes() -> void:
 	var boss := target and target.kind in Sight.Sector.BOSSES
 	best = INF
 	plan = ""
-	_try("gun",line,false,false,-0.65 if speed>210 or close else 0.35)
+	# Once the current drift clears the attack, use it to line up a
+	# return shot. A long windup alone needn't interrupt a burst.
+	var aim := -0.65 if speed>210 or close else 0.35
+	if boss and speed>255 and route.nearby<3 and not view.warnings.is_empty() and not view.locked and not venting:
+		aim -= 1.35
+	_try("gun",line,false,false,aim)
 	if route.shelter:
 		_shelter()
 		return
+	if route.passage:
+		if route.fold:
+			var wing := route.fold
+			var offset := route.origin-wing.pivot
+			var along := wing.crease*signf(offset.dot(wing.crease))
+			var edge := along.orthogonal()*cos(wing.opening)
+			var back := -along*sin(wing.opening)
+			for side: int in [-1,1]:
+				var cut := back+edge*side
+				_try("fold",cut,true,false,0.18)
+				_try("fold",cut,true,true,0.48)
+		if can_dash and now<=course_until: _try("turn",course_goal,false,true,-3.5)
+		_evade()
+		if speed>115: _try("brake",-route.velocity.normalized(),true,false,0.24)
+		return
 	_break_away()
 	if view.intro or not target: return
-	if route.precise and threatened: _evade()
+	if threatened and (route.precise or not view.warnings.is_empty()): _evade()
 	if pact.active(P.FLAME) or growth.intercept or growth.trail_hit: _exhaust(speed)
 	if growth.cross:
 		var exit := growth.shortcut(route,target.point,hand)
@@ -286,7 +331,9 @@ func _routes() -> void:
 	if can_ram and route.return_left>0: ram_dist = 355.0
 	var prepare := can_ram and range_<670 and range_>ram_dist and drifting_in<680
 	_try("pursue",line,true,false,-2.7 if prepare else (-1.5 if chase else 1.1))
-	if can_ram and range_<=ram_dist and range_>22:
+	if can_ram and can_dash and advanced_ram and (boss or not target.main):
+		_attack_run(closing,ram_dist)
+	elif can_ram and can_dash and range_<=ram_dist and range_>22:
 		var slide := Z if route.return_left>0 else route.velocity*0.09
 		var hit := route.origin.direction_to(target.point+target.speed*(route.delay+0.12)-slide)
 		_try("ram",hit,false,true,-4.6 if growth.impact or route.return_left>0 else -3.2)
@@ -421,11 +468,19 @@ func decide(v: Sight,frame: int,history: Array[Dictionary],mouse: Vector2,segmen
 	hand = mouse.normalized() if mouse.length_squared()>1.0 else route.heading
 	target = _select()
 	gun_line = _intercept() if target else route.heading
-	can_dash = now-last_dash>=(12 if route.precise else 18) and v.fuel>=Model.IGNITION*pact.cost+3
+	var reserve := Model.IGNITION*pact.cost+3
+	can_dash = now-last_dash>=(12 if route.precise else 18) and v.fuel>=reserve
 	# A hesitant pilot delays a burn, but still brakes for nearby hulls.
 	if rhythm.grade==Grade.ROOKIE and rhythm.slip==2 and rhythm.age<60 and route.nearby and not route.shelter and not route.collision:
 		can_dash = false
-	can_ram = not v.intro and profile_ram and v.shield>4 and target!=null and target.main and not growth.conserve
+	can_ram = not v.intro and profile_ram and v.shield>4 and not growth.conserve and target!=null
+	if can_ram and not target.main:
+		can_ram = advanced_ram and target.kind=="scale" and target.weak
+	# The current cockpit can veto an unaffordable run. The target still
+	# comes from the delayed observation.
+	if can_ram and advanced_ram:
+		can_ram = gauges.shield>4
+		can_dash = can_dash and gauges.fuel>=reserve
 	ignite = false
 	pulse = false
 	trigger = false
@@ -442,13 +497,16 @@ func decide(v: Sight,frame: int,history: Array[Dictionary],mouse: Vector2,segmen
 			return
 	gun_line = gun_line.rotated(rhythm.bias)
 	_routes()
-	if route.precise and best>5.0 and not route.shelter: _find_gap()
+	if best>5.0 and not route.shelter and (route.precise or not v.warnings.is_empty()): _find_gap()
 	direction = next_dir
 	choice = plan
-	if commit and plan!="turn":
+	# Re-aim at the next sighting before spending fuel on a moving hull.
+	if commit and plan=="ram" and advanced_ram:
+		course_until = -1
+	elif commit and plan!="turn":
 		course_goal = next_dir
 		course_until = now+18
-	elif burst or route.shelter:
+	elif burst or route.shelter or route.passage:
 		course_until = -1
 	throttle = thrust and absf(route.heading.angle_to(direction))<1.20
 	if throttle and not can_dash and route.blocked(route.heading,null): throttle = false

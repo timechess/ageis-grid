@@ -31,7 +31,7 @@ func enabled(n: int) -> bool:
 # and per-wave counters as earn(), including a partner's extra charges.
 func opportunities() -> Dictionary:
 	var result := {}
-	if r.endless: return result
+	if r.p.lock_layers or r.endless: return result
 	for n: int in r.owners:
 		if not enabled(n): continue
 		if n==45 and (sample_at>=0 or now<sample_ready): continue

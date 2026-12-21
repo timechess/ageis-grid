@@ -11,6 +11,8 @@ var english := false
 var fullscreen := false
 var resolution := 2
 var steady := false
+var economy := false
+const FLAGS := ["fullscreen","steady","economy","muted","music_off"]
 var muted := false
 var music_off := false
 var difficulty := 1
@@ -24,7 +26,7 @@ func open(path := "user://settings.cfg",locale := OS.get_locale_language()) -> v
 	if FileAccess.file_exists(path) and cfg.load(path)!=OK: cfg.clear()
 	var language: Variant = cfg.get_value("display","language","")
 	english = language=="en" if language in ["en","zh"] else locale!="zh"
-	for field: String in ["fullscreen","steady","muted","music_off"]:
+	for field: String in FLAGS:
 		var value: Variant = cfg.get_value("preferences",field,false)
 		set(field,value is bool and value)
 	var level: Variant = cfg.get_value("voyage","difficulty",1)
@@ -51,25 +53,25 @@ func save() -> bool:
 	cfg.set_value("display","width",SIZES[resolution].x)
 	cfg.set_value("voyage","tutorial_seen",tutorial_seen)
 	cfg.set_value("voyage","difficulty",difficulty)
-	for field: String in ["fullscreen","steady","muted","music_off"]:
+	for field: String in FLAGS:
 		cfg.set_value("preferences",field,get(field))
 	for i in 3: cfg.set_value("volume",["master","music","effects"][i],levels[i])
 	for i in ACTIONS.size(): cfg.set_value("input",ACTIONS[i],keys[i])
 	return cfg.save(file)==OK
 
-func draft() -> RefCounted:
+# Defaults cover the options shown on the settings page. Keep the save
+# destination, language and voyage progress even when discarding edits.
+func draft(defaults := false) -> RefCounted:
 	var copy := new()
 	copy.file = file
 	copy.english = english
-	copy.fullscreen = fullscreen
-	copy.resolution = resolution
-	copy.steady = steady
-	copy.muted = muted
-	copy.music_off = music_off
 	copy.tutorial_seen = tutorial_seen
 	copy.difficulty = difficulty
-	copy.levels = levels.duplicate()
-	copy.keys = keys.duplicate()
+	if not defaults:
+		for field: String in FLAGS: copy.set(field,get(field))
+		copy.resolution = resolution
+		copy.levels = levels.duplicate()
+		copy.keys = keys.duplicate()
 	return copy
 
 static func allowed(i: int,code: int) -> bool:

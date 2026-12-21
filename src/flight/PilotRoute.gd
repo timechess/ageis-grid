@@ -10,6 +10,7 @@ const STRIDE := Sight.STRIDE
 const DT := STRIDE/60.0
 const HORIZON := Sight.HORIZON
 const MAX_SHOTS := 30
+const RAM_BONUS := 8.0
 const Z := Vector2.ZERO
 var tune: Dictionary
 var velocity: Vector2
@@ -20,6 +21,8 @@ var delay: float
 var view: Sight
 var shots: Array[Sight.Shot] = []
 var shelter: Sight.Warning
+var passage := false
+var fold: Sight.Warning
 var collision: Sight.Contact
 var obstacles: Array[Sight.Contact] = []
 var goal := Vector2.INF
@@ -89,6 +92,8 @@ func threats() -> void:
 	shots.clear()
 	nearby = 0
 	shelter = null
+	passage = false
+	fold = null
 	goal = Vector2.INF
 	collision = null
 	obstacles.clear()
@@ -129,10 +134,12 @@ func threats() -> void:
 			shots.pop_back()
 			ranked.pop_back()
 	for z in view.warnings:
-		if z.safe.is_finite():
+		if z.passage and z.end>delay: passage = true
+		if z.crease!=Z and z.end>delay and (not fold or z.onset>fold.onset): fold = z
+		if z.end>delay and z.safe.is_finite() and (not shelter or z.onset<shelter.onset or (z.onset==shelter.onset and z.urgency>shelter.urgency)):
 			shelter = z
 			goal = z.safe
-			break
+			if z.shape==Shape.LANE: goal = origin+z.b*(z.a-origin).dot(z.b)
 
 # Still allow aiming through a blocker. Do not add thrust straight at
 # its hull while chasing a more valuable target behind it.
@@ -149,7 +156,15 @@ static func clearance(z: Sight.Warning,p: Vector2,time := 0.0) -> float:
 	var radius := q.length()
 	match z.shape:
 		Shape.RAIL:
-			var dt := maxf(0.0,time-maxf(0.0,z.onset))
+			if z.flight and time>=z.onset:
+				# Include the motion between route samples. A safe wake can
+				# be crossed even while the head is still in the arena.
+				var duration := maxf(z.end-z.onset,1.0/60)
+				var head := (time-z.onset+1.0/60)/duration
+				var from := z.a.lerp(z.b,clampf(head-DT/duration,0,1))
+				var to := z.a.lerp(z.b,minf(1,head))
+				return p.distance_to(Geometry2D.get_closest_point_to_segment(p,from,to))-z.width
+			var dt := maxf(0.0,minf(time,z.end-1.0/60)-maxf(0.0,z.onset))
 			# Undo the hand's rotation or the gate's sweep in the hazard frame.
 			if z.spin: p = z.pivot+(p-z.pivot).rotated(-z.spin*dt)
 			else: p -= z.slide*dt
@@ -160,6 +175,9 @@ static func clearance(z: Sight.Warning,p: Vector2,time := 0.0) -> float:
 				radius = p.distance_to(z.echo[i])
 			return radius-z.width
 		Shape.LANE: return z.reach-absf(q.dot(z.b))
+		Shape.PRESS:
+			var excess := Vector2(absf(q.dot(z.b))-z.reach,absf(q.cross(z.b))-z.gap)
+			return excess.max(Vector2.ZERO).length()+minf(0,maxf(excess.x,excess.y))
 		Shape.SHELTERS: return z.reach-minf(radius,p.distance_to(z.b))
 		Shape.BAND: return z.gap-absf(radius-z.reach)
 		Shape.SHUTTER:
@@ -174,12 +192,14 @@ static func clearance(z: Sight.Warning,p: Vector2,time := 0.0) -> float:
 
 # Score several reachable alternatives instead of averaging opposing exits.
 # A dash is budgeted only after the hand can physically turn that far.
-func risk(dir: Vector2,move: bool,boost: bool,lag: int,ram: bool,focus: Sight.Contact) -> float:
+func risk(dir: Vector2,move: bool,boost: bool,lag: int,ram: bool,focus: Sight.Contact,budget: float) -> float:
 	var pos := origin
 	var vel := velocity
 	var face := heading
 	var cost := 0.0
 	var danger := 0.0
+	var weight := 2.4 if precise else (1.45 if view.shield<16 else 0.82)
+	if ram and boost: budget += RAM_BONUS
 	var close := INF
 	var hit := false
 	var turned := false
@@ -235,10 +255,10 @@ func risk(dir: Vector2,move: bool,boost: bool,lag: int,ram: bool,focus: Sight.Co
 				cost += (48.0+maxf(0,-clearance_)*0.25)*trust
 			if z==shelter:
 				var left := maxf(0,24-clearance_)
-				var weight := 0.18+i*0.18+z.urgency*0.4
-				cost += weight*minf(27,left/39.0)
+				var urgency := 0.18+i*0.18+z.urgency*0.4
+				cost += urgency*minf(27,left/39.0)
 				continue
-			if clearance_>90: continue
+			if clearance_>90 or (z.crease!=Z and elapsed<z.onset): continue
 			var depth := clampf((86-clearance_)/94,0.0,2.1)
 			var severity := 1.45 if z.active else z.urgency+0.10
 			cost += depth*severity*trust*(2.2 if z.shape==Shape.RAIL else 1.4)
@@ -254,7 +274,9 @@ func risk(dir: Vector2,move: bool,boost: bool,lag: int,ram: bool,focus: Sight.Co
 				vel += pos.direction_to(center)*(Sight.Sector.WELL_PULL*STRIDE)
 			if c==focus:
 				close = minf(close,dist)
-				if hit: continue
+				# A powered approach may turn or ignite at the next
+				# decision. Still avoid a collision before that point.
+				if hit or (ram and not boost and i>0): continue
 				# Shielded contact needs to happen while the ignition is live.
 				var live := i==lag or (i==lag+1 and (return_left>lag*STRIDE or previous.lerp(pos,0.4).distance_to(center)<c.radius+Sight.Sector.RAM_RADIUS))
 				if ram and boost and live and dist<10 and not jump:
@@ -269,17 +291,27 @@ func risk(dir: Vector2,move: bool,boost: bool,lag: int,ram: bool,focus: Sight.Co
 			if dist<95:
 				var brush := maxf(0,1.0-dist/95.0)
 				cost += ((16.0 if dist<=6 else 0.0)+2.4*brush*brush)*trust
+		# All remaining penalties are nonnegative. Allow for the single
+		# possible ram bonus before discarding a route that cannot win.
+		if cost+danger*weight>budget: return INF
 		previous = pos
-	if hit: cost -= 8.0
+	if hit: cost -= RAM_BONUS
 	elif close<0: cost += 1.2
 	if shelter:
 		var miss := maxf(0,18+BODY-clearance(shelter,pos))
 		cost += miss/17.0
 		if miss>0: cost += goal.distance_to(pos)/140.0
 		else: cost += vel.length()/340.0
+	if fold:
+		# At the end of this route prefer the back of the advancing
+		# wing. A line clear right now can sweep an entire wedge.
+		var q := pos-fold.pivot
+		var left := maxf(0.0,elapsed-maxf(fold.onset,0.0))
+		var angle := maxf(0.0,fold.opening-absf(fold.spin)*left)
+		var room := absf(q.cross(fold.crease))*cos(angle)-absf(q.dot(fold.crease))*sin(angle)
+		cost += maxf(0.0,BODY+fold.width+39-room)/9.0
 	if not view.mirror and jump_distance(pos)>0.48: cost += 0.45
-	if precise: return cost+danger*2.4
-	return cost+danger*(1.45 if view.shield<16 else 0.82)
+	return cost+danger*weight
 
 func jump_distance(point: Vector2) -> float:
 	var q := (point/view.span).abs()

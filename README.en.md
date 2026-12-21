@@ -20,7 +20,7 @@
 
 In **Co-op voyage**, select **Open to LAN**. Leave the port blank for automatic selection or choose one yourself. Friends can select **Join** in the **LAN games** list or paste `IP:port` into the IP field and select **Join by IP**. Rooms have no password, so use a trusted network. The captain starts once everyone is ready. Co-op always uses Hard. Keep the WebRTC library beside the executable.
 
-Fit your own ship and defend your lane. If a pilot goes down, watch the rest of the crew take over in real time. Bosses have shared health. The [standings](docs/images/coop-ranking-en.png) show each pilot’s share of the damage. On wave 15, the crew pools its Defense. Each point buys one extra second after the three-minute countdown. See the [flight manual](docs/Play.md) for drafts, defense and co-op controls.
+Fit your own ship and defend your lane. If a pilot goes down, watch the rest of the crew take over in real time. During joint defense, your faction stacks stay active but you can’t earn more. Bosses have shared health. The [standings](docs/images/coop-ranking-en.png) show each pilot’s share of the damage. On wave 15, the crew pools its Defense. Each point buys one extra second after the three-minute countdown. See the [flight manual](docs/Play.md) for drafts, defense and co-op controls.
 
 <table>
   <tr>
@@ -194,6 +194,12 @@ Choose **Actions → Game Release → Run workflow** and select the branch. By d
 ## Soundtrack
 
 The 13-track score covers the title screen, archives, dock, three stretches of regular combat and seven boss fights. The game mixes four layers in response to combos and overdrive, then moves to a new arrangement at each boss phase. The source tracks were generated with Suno, edited locally, split into layers and mixed for the game. The project includes the finished audio. See the [flight manual](docs/Play.md) and [music controller](src/audio/FlightMusic.gd).
+
+## Combat audio
+
+Listen for Sunray sweeping across the stereo field on each of its four passes. Break one of Star Lyre’s pins early to silence its string and cancel the beam. During sustained fire, nearby hits share one impact sound so weak-point hits and incoming attacks stand out.
+
+The [sound design tools](tools/ForgeCombat.py) edit and layer ElevenLabs recordings with synthesized sounds offline. The game includes the finished effects and plays them locally.
 
 ## License
 

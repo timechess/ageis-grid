@@ -31,8 +31,56 @@ func hint() -> String:
 	return super.hint()
 
 func phase_attack(d: Variant, pilot: Vector2) -> void:
-	var offset := 245 if pilot.y>=0 else -245
-	forecast(d,"炉渣漫溢","沿青色铸道避开炉渣",Zone.Shape.LANE,Vector2(0,offset),Vector2.DOWN,180,1.35)
+	origin = core.p
+	aim = Vector2.DOWN if phase==2 else X
+	var limit := arena.dot(aim)-246
+	var offset := clampf(pilot.dot(aim)*0.49-turn*210,-limit,limit)
+	forecast(d,"千吨合模" if phase==2 else "十字连铸","避开上下压板，进入青色铸道" if phase==2 else "先避上下压板，再转入纵向铸道",Zone.Shape.LANE,aim*offset,aim,183,1.35)
+	phase_field.voice_at = aim*offset
+	if phase==3:
+		phase_field.visible_from = beat(2.5)
+		heart = Vector2(0,clampf(pilot.y*0.38+turn*148,255-arena.y,arena.y-255))
+
+func press(d: Variant, field: Zone) -> void:
+	# Slide from beyond the two edges to the exact die line. The moving
+	# face arrives one tick before the solid press closes on the downbeat.
+	var v := field.b
+	var tangent := v.orthogonal()
+	var span := arena.dot(tangent.abs())+75
+	for side: int in [-1,1]:
+		var edge := v*side
+		var start := edge*(arena.dot(v.abs())+65)
+		var finish := field.a+edge*(field.reach+51)
+		var wall := phase_rail(d,"piston",start-tangent*span,start+tangent*span,51,field.windup-21,21,23,field.hurt_scale)
+		wall.slide = (finish-start)/(wall.duration-1)
+		wall.plate = field
+		if side==1:
+			wall.rail_cue = "valve"
+			wall.voice_at = field.a
+
+func phase_step(d: Variant, _ship: Model, frame: int) -> void:
+	if frame==1:
+		press(d,phase_field)
+		if phase==3:
+			var first: Zone = d.zone("lateral_press",core,Zone.Shape.LANE,heart,Vector2.DOWN,0,beat(2.5),7)
+			first.passage = true
+			first.reach = 218
+			first.hurt_scale = 0.85
+			first.rail_cue = "forge_hit"
+			first.voice_at = heart
+			press(d,first)
+	var first_press := phase==3 and frame<=beat(2.5)+6
+	var tick := beat(2.5) if first_press else phase_field.windup
+	var gap := heart if first_press else phase_field.a
+	var along := Vector2.DOWN if first_press else aim
+	var base := along*signf(origin.dot(along)-gap.dot(along))*(arena.dot(along)-radius-42)
+	var pose := smoothstep(0,beat(1.5),frame)
+	var clamp_ := smoothstep(tick-25,tick,frame)*(1-smoothstep(tick,tick+15,frame))
+	grip = clamp_
+	exhaust = clamp_
+	core.p = core.p.lerp(base,0.075*pose)
+	turn_to(axis(core.p,gap),0.12)
+	if frame==tick: d.style.visual.emit("crack",gap,along)
 
 func next_skill(d: Variant) -> void:
 	cleanup(d)
@@ -63,13 +111,18 @@ func next_skill(d: Variant) -> void:
 				z.visible_from = 33
 				z.hurt_scale = 1.31
 		"tamp":
-			cast("tamp","连环锻击","在落锤前变向，避开上一道熔坑",64,219,"")
+			cast("tamp","连环锻击","锤面交替转向，沿短边冲出去",64,219,"")
 		"boil":
-			cast("boil","沸铁轮舞","迎向缺口，贴近排气口反击",61,255)
-			var z := ripple(d,core.p,aim.rotated(turn*0.47),61,89,0.81,1720)
-			z.hurt_scale = 1.32
+			cast("boil","沸铁轮舞","顺着熔臂旋转，贴近排气口反击",61,255,"valve")
+			var count := 3 if phase==3 else 2
+			for j in count:
+				var v := aim.rotated(j*TAU/count-turn*0.65)
+				var z: Zone = d.zone("smelter",core,Zone.Shape.RAIL,core.p+v*292,core.p+v*1090,44,windup,135)
+				z.pivot = core.p
+				z.spin = turn*0.019
+				z.hurt_scale = 1.10
 		"charge":
-			cast("charge","破堤冲压","避开冲压线，追击裸露的炉心",77,203)
+			cast("charge","破堤冲压","避开冲压线，追击裸露的炉心",77,203,"piston_drive")
 			heart = inside(origin+aim*minf(1490,range_to_ship+490),radius+19)
 			var z: Zone = d.zone("ram_rail",core,Zone.Shape.RAIL,origin,heart,91,77,32)
 			z.hurt_scale = 1.42
@@ -97,16 +150,15 @@ func execute(d: Variant, _ship: Model) -> void:
 		"tamp":
 			if f<136 and (f-1)%42==0:
 				var hit := predict(0.36+0.05*phase)
-				var z: Zone = d.zone("slag",core,Zone.Shape.DISK,hit,Z,132+phase*19,63,27)
+				var direction := aim if f%4==1 else aim.orthogonal()
+				var z: Zone = d.zone("slag",core,Zone.Shape.PRESS,hit,direction,0,windup,22)
+				z.reach = 236+phase*21
+				z.breach = 96+phase*8
 				z.hurt_scale = 1.24
+				z.rail_cue = "forge_hit"
 				d.cue_at("forge_lock",hit)
 			if f>=64 and (f-64)%42==0:
 				grip = 1
-				# The hammer lands at the marked pool, away from the moving hull.
-				for zone: Zone in d.zones:
-					if zone.owner==core and zone.tag=="slag" and zone.age==zone.windup:
-						d.cue_at("forge_hit",zone.a)
-						break
 				fan(d,core.p,axis(core.p,focus),phase+2,0.31,421,0.004*turn)
 			slide(retreat,213)
 		"boil":
@@ -115,7 +167,9 @@ func execute(d: Variant, _ship: Model) -> void:
 				for j in (3+phase):
 					var a := aim.rotated(j*TAU/(3+phase)+turn*f*0.012)
 					d.round_at(core.p+a*75,a,296+phase*28,d.Path.ARC,turn*0.006)
-			if f==128: core.exposed = 92
+			if f==128:
+				core.exposed = 92
+				d.cue_at("valve",core.p)
 		"charge":
 			if f>=windup and f<=windup+32:
 				grip = 1

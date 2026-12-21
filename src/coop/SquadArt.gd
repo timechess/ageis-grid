@@ -326,7 +326,12 @@ func _report() -> void:
 	var reveal := Arrival.dial(c,c.clock-c.since,not c.lab.steady,hue)
 	_text(-220,-97,tr_("第 %d 波    /    15","Wave %d    /    15")%s.wave,27,hue,440,CENTER)
 	_text(-231,21+17*(1-reveal),caption,72,WHITE,462,CENTER)
-	_text(-210,105,detail,32,hue,420,CENTER)
+	if not incoming and c.combat_stacks>=0:
+		_text(-215,90,tr_("本舰战斗叠层   +%d","Stacks gained   +%d")%c.combat_stacks,36,MINT,430,CENTER)
+		_text(-196,146,detail,27,hue,392,CENTER)
+	else:
+		_text(-210,105,detail,32,hue,420,CENTER)
+		if incoming: _text(-208,157,tr_("联防期间不叠层","No stacks during joint defense"),25,GOLD,416,CENTER)
 	c.draw_set_transform(c.offset)
 	if verdict=="relay":
 		_mid(904,tr_("场上 %d 艘    ·    后备 %d 艘","%d in play    ·    %d in reserve")%[mini(5,s.field.size()),maxi(0,s.field.size()-5)],24,DIM)
@@ -359,6 +364,7 @@ func _ranking() -> void:
 	var boss := L.t(Rules.Stats.caption(s.core.key))
 	var subtitle := tr_("第 %d 波    ·    %s","Wave %d    ·    %s")%[s.wave,boss]
 	if terminal: subtitle += tr_("    ·    已击破","    ·    Defeated") if won else tr_("    ·    未击破","    ·    Boss escaped")
+	if c.combat_stacks>=0: subtitle += tr_("    ·    本舰战斗叠层   +%d","    ·    Stacks gained   +%d")%c.combat_stacks
 	_sky()
 	Chart.glow(c,Vector2(960,203),Vector2(843,374),Color(hue,0.14))
 	Sortie.insignia(c,Vector2(960,119),hue,not won)

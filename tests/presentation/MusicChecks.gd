@@ -44,7 +44,7 @@ func pickup_timing() -> void:
 	for i in pending:
 		if i==35: lab.activate = true
 		lab._physics_process(1.0/60.0)
-	check(lab.duel.pulse>0 and field.age==field.windup and lab.duel.cues.has("cast"),
+	check(lab.duel.pulse>0 and field.age==field.windup and lab.duel.cues.has("climax_O"),
 		"overdrive stays active and the field strikes on the scheduled physical step")
 
 func clock_sections() -> void:
@@ -255,10 +255,14 @@ func _ready() -> void:
 			music.update_mix(cue,1.0,false,false,false)
 			check(group.get_sync_stream_volume(2)==0 and group.get_sync_stream_volume(1)==0,"fade to original")
 		var length := group.get_sync_stream(0).get_length()
+		if cue>=Cue.ARBITER:
+			var fallback := Music.layers(cue,1,"K" if cue==Cue.ARBITER else "O")
+			check(length>34 and group.get_sync_stream(0)==fallback.get_sync_stream(0),"reuse first movement for a preview without a boss")
+		else: check(length>55,"scene loop length")
 		for i in 4:
 			var stream := group.get_sync_stream(i) as AudioStreamOggVorbis
 			check(stream.resource_path.contains("/"+Music.SONGS[cue]+"/"),"route layer "+str(cue))
-			check(stream.loop and length>55 and absf(stream.get_length()-length)<0.001,"loop length")
+			check(stream.loop and stream.loop_offset==0 and absf(stream.get_length()-length)<0.001,"loop length and origin")
 			var playback := stream.instantiate_playback()
 			playback.start(length-0.025)
 			playback.mix_audio(1.0,8192)

@@ -12,6 +12,7 @@ var vent_left := 0
 var head := 0
 var samples := 0
 var power := 0.0
+var economy := false
 var plume := 0.0
 var flank := Vector2.ZERO
 var exhaust_dir := Vector2.LEFT
@@ -22,7 +23,6 @@ var bank := 0.0
 var gain := 1.0
 var length_ticks := 36.0
 var age := 0
-var mesh := ArrayMesh.new()
 var vertices := PackedVector2Array()
 var uv := PackedVector2Array()
 var color := PackedColorArray()
@@ -60,7 +60,6 @@ func clear() -> void:
 	drift.clear()
 	lifetime.clear()
 	rand.seed = 33
-	mesh.clear_surfaces()
 	queue_redraw()
 
 # Once the blocking ribbon breaks, cut the spent wing filaments while
@@ -203,14 +202,13 @@ func _jet(origin: Vector2, dir: Vector2, reach: float, radius: float, brightness
 		_pair(origin+dir*reach*t,dir.orthogonal()*radius*spread,t,c,i>0)
 
 func _draw() -> void:
-	mesh.clear_surfaces()
 	if samples==0: return
 	vertices.clear()
 	uv.clear()
 	color.clear()
 	indices.clear()
 	if samples>=2:
-		for lane in LANES: _ribbon(lane)
+		for lane in (2 if economy else LANES): _ribbon(lane)
 		if vent_left>0:
 			_ribbon(2,true)
 			_ribbon(3,true)
@@ -237,11 +235,4 @@ func _draw() -> void:
 		var a := Color(0.78*l,0.5+plume*0.5,0.6,1)
 		_pair(debris[i],v.orthogonal()*5*l,0.0,a,false)
 		_pair(debris[i]-v*(7+10*plume)*l,v.orthogonal(),1.0,a,true)
-	var data := []
-	data.resize(Mesh.ARRAY_MAX)
-	data[Mesh.ARRAY_VERTEX] = vertices
-	data[Mesh.ARRAY_TEX_UV] = uv
-	data[Mesh.ARRAY_COLOR] = color
-	data[Mesh.ARRAY_INDEX] = indices
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
-	draw_mesh(mesh,null)
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indices,vertices,color,uv)

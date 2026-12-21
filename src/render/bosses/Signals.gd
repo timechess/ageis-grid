@@ -1,14 +1,13 @@
-extends "Passages.gd"
+extends "Arsenal.gd"
 const Kite := preload("res://src/enemies/bosses/SunKite.gd")
 const Clock := preload("res://src/enemies/bosses/LastHour.gd")
 const Wyrm := preload("res://src/enemies/bosses/SkyWyrm.gd")
 const Jelly := preload("res://src/enemies/bosses/Lantern.gd")
 
-var weight := 1.0
-var steady := false
-
 func draw(canvas: Node2D, d: Variant, top: bool, blend := 1.0) -> void:
 	weight = blend
+	family = d.boss.core.k if d.boss else ""
+	bounds = d.half_size
 	c = canvas
 	t = (d.time-1.0+weight)/60.0
 	if d.intro or d.finished: return
@@ -17,11 +16,18 @@ func draw(canvas: Node2D, d: Variant, top: bool, blend := 1.0) -> void:
 		if z.tag=="solar" and z.age<z.windup: continue
 		if z.shape==Zone.Shape.SHUTTER and not top and d.boss is Clock:
 			escapement(z,d.boss.phase==3)
-		elif not top and d.boss and z.tag=="phase_"+d.boss.core.k:
-			passage(d.boss.core.k,d.boss.phase,z,weight,steady)
+		elif not top and d.boss and (z.tag.begins_with("phase_") or z.tag=="lateral_press"):
+			passage(family,d.boss.phase,z,weight,steady)
+		if top and z.tag=="phase_J" and d.craft: shelter_bubble(z,d.craft.pos,steady)
+		if not top and z.tag=="tide": tide_path(z)
+		if not top and z.active() and z.tag in ["sun_pass","phase_K"]:
+			pass_head(z,"K",HOT.K)
 		if top and z.age<z.windup and z.shape in [Zone.Shape.LANE,Zone.Shape.BAND,Zone.Shape.SHELTERS]:
 			safe_rim(z,d.half_size)
 		if top!=z.active(): continue
+		if top and z.tag in ["sun_pass","phase_K"]:
+			leading_edge(z)
+			continue
 		var fade := 1.0-smoothstep(0,15,z.age-z.duration-z.windup)
 		if fade<0.01: continue
 		var progress := z.ramp()
@@ -29,6 +35,7 @@ func draw(canvas: Node2D, d: Variant, top: bool, blend := 1.0) -> void:
 		if z.spent and not z.tag.begins_with("phase_"): color = Color(Color("c38290"),0.53*fade)
 		match z.shape:
 			Zone.Shape.RAIL: rail(z,top,color,progress)
+			Zone.Shape.PRESS: die(z,top,color,progress)
 			Zone.Shape.DISK: disk(z,top,color,progress)
 			Zone.Shape.RIPPLE: pulse(z,top,color,progress)
 			Zone.Shape.SHUTTER: shutter(z,top,color,progress)
@@ -41,7 +48,9 @@ func draw(canvas: Node2D, d: Variant, top: bool, blend := 1.0) -> void:
 	if d.boss:
 		var brain: Flight = d.boss
 		if top and brain.field_live() and d.craft and brain.phase_field.age<brain.phase_field.windup:
-			guide(brain.phase_field,d.craft.pos,d.half_size,d.HIT_RADIUS)
+			var warning := brain.next_warning(d.zones)
+			if warning.shape!=Zone.Shape.RAIL and not warning.spent:
+				guide(warning,d.craft.pos,d.half_size,d.HIT_RADIUS)
 		if brain is Wyrm and brain.forming and not top and not brain.field_live(): coil_forecast(brain)
 		if brain.transition>0 or brain.stun>0: return
 		if brain is Kite and not top: sun(brain)
@@ -84,7 +93,7 @@ func guide(z: Zone, ship: Vector2, half: Vector2, radius: float) -> void:
 func phase_wash(z: Zone, half: Vector2, hot: bool, tint: Color, r: float) -> void:
 	var alpha := tint.a
 	var reach := half.length()+z.a.length()+180
-	var warning := Color(tint,alpha*(0.17 if hot else 0.042+0.054*r))
+	var warning := Color(HOT.get(family,tint),alpha*(0.09 if hot else 0.032+0.048*r))
 	var light := Color(SEA,0.96*alpha)
 	var cold := Color(SEA,alpha*(0.14 if hot else 0.078))
 	var offset := 0.0 if steady else 91.0*(1.0-smoothstep(0.12,1.0,r))
@@ -137,185 +146,11 @@ func phase_wash(z: Zone, half: Vector2, hot: bool, tint: Color, r: float) -> voi
 			for i in 8:
 				var a := i*TAU/8+motion*0.1
 				arc(center,z.reach-Flight.Duel.HIT_RADIUS,Color(SEA,0.49*alpha),2.8,a,a+0.33)
-			crest("Y" if z.tag=="phase_Y" else "D",center,33,Color(SEA,0.72*alpha))
-
-# Hold the edges at the actual collision radius. The paired pointers march
-# inwards, not along the beam. The gaps in the centre disappear on firing.
-func forecast(a: Vector2,b: Vector2,radius: float,r: float) -> void:
-	var length := a.distance_to(b)
-	if length<0.1 or radius<0.1: return
-	var u := (b-a)/length
-	var n := u.orthogonal()
-	var urgent := smoothstep(0.53,0.96,r)
-	var tint := Color("ffa66b").lerp(Color("ff465b"),urgent)
-	var light := tint.lerp(IVORY,0.28+0.11*urgent)
-	edge(a,b,Color(BLACK,0.46),radius*2+10)
-	edge(a,b,Color(tint,0.095+0.13*urgent),radius*2)
-	var thickness := clampf(radius*0.155,3.3,4.7)
-	for s: int in [-1,1]:
-		var offset := n*radius*s
-		edge(a+offset,b+offset,Color(tint,0.32+0.33*urgent),thickness)
-		dash(a+offset,b+offset,Color(tint,0.70+0.22*r),thickness+0.6,37)
-	# A crown line starts 3,200 units off centre. Spread the cues over
-	# its whole length so the middle of the arena always has a countdown.
-	var marks := clampi(roundi(length/274),1,36)
-	var arrow := clampf(radius*0.44,6.0,13.0)
-	var reach := (radius-arrow)*pow(1.0-r,0.72)
-	for j in marks:
-		var at := a+u*length*(j+0.5)/marks
-		for s: int in [-1,1]:
-			var tip := at+n*reach*s
-			var tail := tip+n*arrow*s
-			edge(tail-u*arrow,tip,Color(light,0.69+0.3*r),3.0+urgent)
-			edge(tip,tail+u*arrow,Color(light,0.69+0.3*r),3.0+urgent)
-
-func rail(z: Zone, hot: bool, color: Color, r: float) -> void:
-	if z.spent or z.age>=z.windup+z.duration:
-		edge(z.a,z.b,Color("a5849e",0.20*color.a),2*z.width)
-		return
-	if not hot:
-		forecast(z.a,z.b,z.width,r)
-		return
-	var normal := z.a.direction_to(z.b).orthogonal()
-	var w := 2*z.width
-	var silk := z.tag=="silk"
-	edge(z.a,z.b,Color(color,0.15),w+(10 if silk else 29))
-	edge(z.a,z.b,Color(color,0.39 if silk else 0.56),w)
-	edge(z.a,z.b,Color(color.lightened(0.62),0.9),w*(0.24 if silk else 0.51))
-	rail_inlay(z,color)
-	edge(z.a,z.b,WHITE,3)
-	for s: int in [-1,1]:
-		var delta := normal*s*z.width
-		edge(z.a+delta,z.b+delta,color,2.8)
-	star(z.a,36,color,t)
-
-# Interior ornaments never shift the two collision edges. Shapes are
-# resolved along the locked segment so they also follow moving jaws.
-func rail_inlay(z: Zone,ink: Color) -> void:
-	var length := z.a.distance_to(z.b)
-	if length<16 or z.width<5: return
-	var u := (z.b-z.a)/length
-	var n := u.orthogonal()
-	var w := maxf(4,z.width*0.83)
-	var head := z.age-z.windup
-	var phase := head/float(z.duration) if not steady else 0.41
-	var light := Color(IVORY,0.88)
-	var deep := Color("8d193c",0.68)
-	var count := clampi(roundi(length/142),2,40)
-	var pitch := length/count
-	match z.tag:
-		"string","silk":
-			var silk := z.tag=="silk"
-			var period := TAU*clampi(count>>1,2,14)
-			var osc := (1.0-0.54*phase)*cos(phase*TAU*1.6)
-			var a := z.a
-			for i in range(1,6*count+1):
-				var f := i/(6.0*count)
-				var at := z.a.lerp(z.b,f)
-				var delta := sin(period*f+phase*TAU*float(silk))*(0.79 if silk else osc)
-				var b := at+n*delta*w
-				edge(a,b,light,2.6 if silk else 3.6)
-				edge(2*at-b,2*(at-u*pitch/6)-a,Color("ffc9ec",0.69),2.1)
-				if i%12==6:
-					if silk: lamp(b,4.5,ROSE)
-					else:
-						edge(at-n*w,at+n*w,Color(IVORY,0.63),3)
-						disc(at,4.6,IVORY)
-				a = b
-		"looking":
-			for i in count:
-				var a := z.a+u*pitch*i
-				var b := a+u*pitch
-				var h := n*w*(1 if i%2==0 else -1)
-				var o := a.lerp(b,0.50+0.21*sin(phase*TAU+i))
-				tri(a,b,o+h,Color(IRIS,0.55),deep,light)
-				tri(a,b,o-h,Color(ROSE,0.64),light,Color("67357d",0.51))
-				edge(a+h,o-h,Color(IVORY,0.74),2.3)
-				if i%2==0: star(o,9,Color("ffb8ee"),0.76)
-		"forge","ram_rail":
-			for i in count:
-				var a := z.a+u*pitch*(i+0.5)
-				for s: int in [-1,1]:
-					var q := a+n*w*s
-					var tip := a+n*w*s*(0.58-0.34*phase)
-					var off := u*pitch*0.26
-					tri(q-off,q+off,tip,deep,Color(FLARE,0.42),light)
-					edge(q-off,tip,GOLD,4.4)
-					edge(tip,q+off,Color(IVORY,0.8),2.7)
-		"dial","second","chime":
-			for i in range(1,count*3):
-				var q := z.a+u*(i*pitch/3)
-				var delta := n*w*(0.91 if i%3==0 else 0.51)
-				edge(q-delta,q+delta,light,3.3 if i%3==0 else 1.8)
-				if i%12==0: jewel(q,u.angle(),23,6.0,ink,IVORY)
-		"fang","fire_gate","sun_echo":
-			var sun := z.tag=="sun_echo"
-			for i in count:
-				var a := z.a+u*pitch*(i+0.37)
-				var tip := a+u*pitch*0.55
-				for s: int in [-1,1]:
-					var h := n*w*s
-					tri(a+h,a-u*pitch*0.31,tip,Color(GOLD,0.87 if sun else 0.47),deep,light)
-					edge(a+h,tip,IVORY if sun else GOLD,2.6)
-				if not steady: edge(a,tip,light,4+sin(phase*TAU+i)*2)
-
-const DEVICE := {"intercept":"K","ink":"J","furnace":"D","heartbeat":"O","echo":"O","slag":"A","tremolo":"R","flare":"Y"}
-
-func strike(z: Zone,key: String,ink: Color) -> void:
-	var p := z.a
-	var r := z.width
-	var f := (z.age-z.windup)/float(z.duration) if not steady else 0.44
-	var a := 1.0-smoothstep(0.21,1.0,f)
-	var light := Color(IVORY,0.87*a)
-	halo(p,r*1.64,Color(ink,0.68*a))
-	crest(key,p,r*(0.41+0.11*f),Color(IVORY,0.92-0.39*f))
-	match key:
-		"K":
-			for i in 8:
-				var v := dir(i*PI/4)
-				var h := v.orthogonal()*10.0
-				var q := p+v*(0.42+0.16*f)*r
-				tri(q-h,q+h,p+v*r,ink,light,Color(GOLD,0.6*a))
-		"J","R":
-			for j in 3:
-				var pulse_r := r*fposmod(f*0.76+j/3.0,1.0)
-				if key=="R": arc(p,pulse_r,light,2.8)
-				else:
-					for i in 5:
-						var theta := i*TAU/5+f*0.49
-						arc(p,pulse_r,light,2.8,theta,theta+0.89)
-						disc(p+dir(theta)*pulse_r,4.1,light)
-		"A","D":
-			for i in 9:
-				var v := dir(i*TAU/9)
-				var h := v.orthogonal()*(11+7*sin(i*2.31))
-				var root := p+v*0.38*r
-				var mid := p+v*0.65*r+h
-				var tip := p+v*(0.73+0.25*sqrt(f))*r
-				if key=="A":
-					stroke([root,mid,tip],Color("ffe4a1",0.94-0.57*f),4.8)
-					edge(mid,mid+h+v*0.14*r,light,2.5)
-				else:
-					tri(root,mid,tip,ink,light,Color(GOLD,0.55))
-					edge(mid,tip,light,3.1)
-		"O":
-			for i in 24:
-				var v := dir(i*PI/12)*r
-				edge(p+v*(0.74 if i%2==0 else 0.87),p+v,light,3)
-			var hand := dir(TAU*f-PI/2)*r
-			edge(p-hand*0.21,p+hand,light,4.2)
-		"Y":
-			for i in 10:
-				var v := dir(i*PI/5+0.31*f)
-				var mid := p+v*r*(0.47+0.26*sqrt(f))
-				var h := v.orthogonal()*r*0.17
-				var tip := p+v*r*0.96
-				tri(mid-h,mid+h,tip,Color(IRIS,0.54),light,Color(ROSE,0.72))
-				edge(mid-h,tip,light,2.7)
+			crest("D",center,33,Color(SEA,0.72*alpha))
 
 func disk(z: Zone, hot: bool, color: Color, r: float) -> void:
 	var w := z.width
-	var key: String = DEVICE.get(z.tag,"")
+	var key := "D" if z.tag=="furnace" else "O" if z.tag=="heartbeat" else ""
 	if z.spent or z.age>=z.windup+z.duration:
 		arc(z.a,w,Color("c79daf",0.33*color.a),2.2)
 		return
@@ -327,7 +162,14 @@ func disk(z: Zone, hot: bool, color: Color, r: float) -> void:
 		arc(z.a,w+q,Color(color,color.a*0.8),3.7,a,a+0.57)
 		edge(z.a+dir(a)*w,z.a+dir(a)*(w-17),Color(WHITE,0.76*color.a),2.4)
 	if hot and key:
-		strike(z,key,color)
+		halo(z.a,w*1.55,Color(GOLD if key=="D" else IRIS,0.75))
+		var step := (z.age-z.windup)/float(z.duration)
+		for i in 12:
+			var v := dir(i*TAU/12+step)
+			var n := v.orthogonal()*w*0.10
+			var p := z.a+v*w*0.33
+			tri(p-n,p+n,z.a+v*w*(0.64+0.36*step),color,IVORY,Color(color,0.15))
+		crest(key,z.a,w*0.35,IVORY)
 	elif hot:
 		halo(z.a,w*1.82,color,1.1)
 		star(z.a,w*0.70,GOLD)
@@ -385,6 +227,46 @@ func corridor(a: Vector2, b: Vector2, width: float, progress: float, tint: Color
 		stroke(PackedVector2Array([p+n*22,p+axis*24,p-n*22]),Color(ink.lerp(IVORY,0.26),0.78),4)
 	sigil(b,width+20*(1-progress),ink,t)
 
+# A manta aligns pairs of tips with the dive. The dragon closes a jaw
+# on the destination. Their physical widths stay fixed throughout.
+func pursuit(a: Vector2, b: Vector2, width: float, progress: float) -> void:
+	var axis := a.direction_to(b)
+	var n := axis.orthogonal()
+	var kite := family=="K"
+	var ink := HOT.K if kite else HOT.D
+	var bright := smoothstep(0.5,1.0,progress)
+	var trim := ink.lerp(IVORY,0.25+0.6*bright)
+	var steps := clampi(roundi(a.distance_to(b)/(192 if kite else 140)),3,13)
+	var step := b.distance_to(a)/steps
+	edge(a,b,Color(BLACK,0.39),width*2+7)
+	edge(a,b,Color(ink,0.084+0.082*progress),width*2)
+	for side: int in [-1,1]:
+		var delta := n*side*width
+		dash(a+delta,b+delta,Color(ink,0.92),4.0,32)
+		edge(a+delta,a.lerp(b,progress)+delta,trim,3.3)
+		for i in steps:
+			var p := a+axis*step*(i+0.42)
+			if kite:
+				if not steady: p += axis*step*(0.3*progress-0.16)
+				var tip := p+axis*step*0.29
+				var root := p+delta*(0.83-0.36*progress)
+				tri(root,tip,p-axis*step*0.21,Color(ICE,0.12),Color(ink,0.49),Color(ink,0.0))
+				edge(root,tip,Color(trim,0.94),3.7)
+				edge(root-axis*23,tip-axis*23,Color(ICE,0.54),2.3)
+			else:
+				var base := p+delta*0.93
+				var fang := p+axis*step*0.35+delta*(0.59-0.47*progress)
+				tri(base-axis*step*0.17,base+axis*step*0.21,fang,Color(ink,0.04),Color(ink,0.42),Color(trim,0.80))
+				edge(base-axis*step*0.17,fang,Color(ink,0.82),3.5)
+	if kite:
+		arc(b,width,trim,3.5,axis.angle()-PI/2,axis.angle()+PI/2)
+		crest("K",b,width*0.46,trim)
+	else:
+		for s: int in [-1,1]:
+			var angle := axis.angle()+s*(0.45+0.44*(1-progress))
+			arc(b,width,ink,5,angle-0.42,angle+0.42)
+		crest("D",b,width*0.53,trim)
+
 func slipstream(p: Vector2, left: int, scale: float, heading := 0.0) -> void:
 	stamp(p,heading,scale)
 	var r := 102+6*cos(t*7)
@@ -405,7 +287,7 @@ func sun(k: Kite) -> void:
 	if k.gate_ticks>0: slipstream(k.gate,k.gate_ticks,1.0,k.lane.angle())
 	if k.skill_tick>=k.windup or not k.windup: return
 	var progress := k.skill_tick/float(k.windup)
-	if k.action=="dive": corridor(k.start_pos,k.finish,k.radius,progress,AMBER)
+	if k.action=="dive": pursuit(k.start_pos,k.finish,k.radius,progress)
 	if k.action=="bank":
 		var path := curve(k.origin,k.apex,k.apex,k.finish,44)
 		if k.ambush:
@@ -468,7 +350,7 @@ func wyrm(w: Wyrm) -> void:
 				jewel(p,a,14+charge*6,6,FLARE,GOLD)
 	if w.skill_tick<=w.windup and w.windup>0:
 		var progress := w.skill_tick/float(w.windup)
-		if w.action=="hunt": corridor(w.start_pos,w.destination,w.radius,progress,AMBER)
+		if w.action=="hunt": pursuit(w.start_pos,w.destination,w.radius,progress)
 		if w.action=="cross":
 			for u in w.joints:
 				if u.hp<=0 or not u.weak: continue

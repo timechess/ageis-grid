@@ -249,6 +249,47 @@ func inlays() -> void:
 		seen[key] = n
 	check(Art.fleet([6,11,3])==Color(Art.TONES[3]),"transferred major overrides minor backing")
 
+func strip_geometry() -> void:
+	const Ink := preload("res://src/render/VectorInk.gd")
+	var p := Vector2(13,29)
+	for prefix in 4:
+		var pen := Ink.new()
+		for i in prefix:
+			pen.tri(Vector2.ZERO,Vector2.UP,Vector2.RIGHT,Color.WHITE,Color.WHITE,Color.WHITE)
+		var reference := Ink.new()
+		pen.pixel = 0.72+0.19*prefix
+		reference.pixel = pen.pixel
+		var points := [Vector2.ZERO,Vector2(-9,18),p,Vector2(16,0)]
+		for j in 4: reference.edge(points[j],points[(j+1)%4],Color.BISQUE,2.8)
+		pen.bevel_outline(points[0],points[1],p,points[3],Color.BISQUE,2.8)
+		var offset := prefix*3
+		check(reference.verts==pen.verts.slice(offset) and reference.coords==pen.coords.slice(offset) and reference.colors==pen.colors.slice(offset),"batched bevel keeps caps, UVs and colors")
+		for j in reference.idx.size(): reference.idx[j] += offset
+		check(reference.idx==pen.idx.slice(offset),"bevel indices respect previous triangles")
+		for k in 4:
+			var start := pen.verts.size()
+			var first := pen.idx.size()
+			var angle := k*0.5
+			var axis := Vector2.from_angle(angle)
+			var tip := p+axis*240
+			var tint := Color.CYAN if prefix%2==0 else Color.GOLD
+			if k%2:
+				pen.arc(p,41,tint,3.5,angle,angle-PI*0.5)
+				tip = p+Vector2.from_angle(angle-PI*0.5)*41
+			else:
+				pen.dash(p,tip,tint,3.5,12)
+			var end := pen.verts.size()
+			check(end>start and pen.coords.size()==end and pen.colors.size()==end,"aligned strip arrays")
+			var valid := true
+			for j in range(first,pen.idx.size()):
+				var index := pen.idx[j]
+				if index<start or index>=end or pen.colors[index]!=tint: valid = false
+			check(valid and (pen.idx.size()-first)%6==0,"strip never joins a preceding triangle or borrows its tint")
+			var a := (pen.verts[start]+pen.verts[start+1])*0.5
+			var b := (pen.verts[-1]+pen.verts[-2])*0.5
+			check(a.distance_to(p+axis*41 if k%2 else p)<0.001 and b.distance_to(tip)<0.001,"rotated strips keep both end points")
+	check(Ink.arcs.size()==256 and Ink.dashes.size()==64,"pattern tables stay bounded")
+
 func rail_forecast() -> void:
 	const Signals := preload("res://src/render/bosses/Signals.gd")
 	const Zone := preload("res://src/combat/ThreatZone.gd")
@@ -365,6 +406,7 @@ func token(hit: RegExMatch) -> String:
 func _ready() -> void:
 	language()
 	part_advice()
+	strip_geometry()
 	rail_forecast()
 	menu()
 	keyboard()

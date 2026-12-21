@@ -18,6 +18,7 @@ var graphical := false
 
 class SoundProbe extends Node:
 	var played := []
+	var source_pos := Vector2.ZERO
 
 	func cue(kind: String) -> void:
 		played.append(kind)
@@ -39,6 +40,20 @@ func impact_sounds() -> void:
 	view._events(frame)
 	view._events(frame)
 	check(probe.played==["hit",["slam",1]],"one fresh ram uses the trick bank, no late or repeated audio")
+	var z := frame.sector.zone("phase_K",null,0,Vector2.LEFT*740,Vector2.RIGHT*740,85,24,14)
+	frame.zones[1] = z
+	z.rail_cue = "climax_K"
+	z.voice_at = Vector2(132,67)
+	z.age = 23
+	view._strikes(frame)
+	z.age = 26
+	view._strikes(frame)
+	view._strikes(frame)
+	check(probe.played.count("climax_K")==1 and probe.source_pos==z.voice_at,"sound once when a sample skips across the downbeat")
+	z.age = 32
+	view.seen.clear()
+	view._strikes(frame)
+	check(probe.played.count("climax_K")==1,"joining later cannot replay the final accent")
 	view.audio = null
 	probe.free()
 
@@ -47,6 +62,21 @@ func check(ok: bool, detail: String) -> void:
 	if ok: return
 	if failures<6: push_error(detail)
 	failures += 1
+
+func sky_warning() -> void:
+	var flight := Game.Sector.new()
+	flight.armor = 34.9 # The rounded readout can already be 35.
+	flight.hit_fx = 17
+	flight.armor_struck = true
+	view.steady = true
+	view.update_sky(flight,flight,125)
+	var status: Vector3 = view.sky.get_shader_parameter("status")
+	check(is_equal_approx(status.x,-0.44) and is_equal_approx(status.z,0.32),"steady armor warning")
+	check(is_equal_approx(view.hull.skin.get_shader_parameter("alarm"),status.z),"hull and background agree")
+	view.steady = false
+	view.update_sky(flight,null,126)
+	status = view.sky.get_shader_parameter("status")
+	check(status.x==0.0 and status.z==0.0 and view.hull.skin.get_shader_parameter("alarm")==0.0,"no warning during collapse")
 
 func sample(key: String, epoch: int) -> void:
 	var source := lab.sector
@@ -65,6 +95,11 @@ func sample(key: String, epoch: int) -> void:
 	if first: check(not view.accept(frame,epoch,now,viewport),"duplicate dropped")
 	view.set_process(false)
 	view.present(now)
+	if graphical and first:
+		lab._sky()
+		var local: Vector4 = lab.sky.get_shader_parameter("encounter")
+		var remote: Vector4 = view.sky.get_shader_parameter("encounter")
+		check(local.is_equal_approx(remote),"same flight and spectator backdrop "+key)
 	var d := view.latest.sector
 	var impact := impact_issue()
 	check(impact.is_empty(),"%s step %d %s"%[key,lab.tick,impact])
@@ -82,6 +117,70 @@ func sample(key: String, epoch: int) -> void:
 			"Y": check((d.boss.twin==null)==(source.boss.twin==null),"moth twin")
 	elif source.wave==1:
 		check(d.units.any(func(u: Game.Sector.Unit) -> bool: return u.prize==3),"bounty markers")
+
+func hear_passage(key: String, phase: int, beat: int, epoch: int) -> void:
+	var f := Live.Frame.new()
+	if not f.decode(Live.Wire.unpack(Live.capture(lab,epoch,42000),true),epoch):
+		check(false,"cannot replay "+key)
+		return
+	var probe := SoundProbe.new()
+	view.audio = probe
+	# The four-tick sampling period can skip attacks. Render each sample
+	# twice to also exercise a display faster than the physics clock.
+	for tick in range(2,beat+5,Live.PERIOD):
+		for z: Game.Sector.Zone in f.zones.values(): z.age = tick
+		view._strikes(f)
+		view._strikes(f)
+	check(probe.played.count("rise_"+key)==1 and probe.played.count("climax_"+key)==1,key+" hear both ends once")
+	match key:
+		"K": check(probe.played==["rise_K","flyby","flyby_bank","flyby_dive","climax_K"],"hear every pass in order")
+		"J": check(probe.played.count("lantern_jet")==2,"two bubble pickups")
+		"D": check(probe.played.count("dragon_draw")==1,"one intake before the flame")
+		"O": check(probe.played.count("escapement")==(6 if phase==3 else 3),"every hammer once")
+	view.audio = null
+	probe.free()
+
+func phase_samples(key: String, epoch: int) -> void:
+	var d := lab.sector
+	var b := d.boss
+	for phase in range(2,b.titles.size()+1):
+		b.phase = phase-1
+		b.core.hp = floori(b.thresholds[phase-2]*b.core.cap)
+		b.change_phase(d)
+		var label := key+str(phase)
+		var beat := b.phase_field.windup
+		for step in range(1,beat+1):
+			d.protected_ticks = 100
+			lab.advance(Z,Vector2.RIGHT,false,Z)
+			if step%19!=2 and step!=beat: continue
+			sample(key,epoch)
+			if failures>0: return
+			var snap := view.latest
+			check(snap.sector.boss.phase_field!=null,label+" downbeat lost")
+			for original: Game.Sector.Zone in d.zones:
+				var copy: Game.Sector.Zone = snap.zones.get(original.get_instance_id())
+				if not copy:
+					check(false,label+" lost hazard "+original.tag)
+					return
+				check(copy.flight==original.flight and copy.passage==original.passage and copy.carried==original.carried
+					and copy.age==original.age and copy.a==original.a and copy.b==original.b
+					and copy.slide==original.slide and is_equal_approx(copy.spin,original.spin) and copy.pivot==original.pivot,
+					label+" pose "+original.tag)
+				check(copy.rail_cue==original.rail_cue and copy.voice_position().is_equal_approx(original.voice_position()),
+					label+" positional strike "+original.tag)
+			if step==2: hear_passage(key,phase,beat,epoch)
+			if step==2 and key=="K":
+				var packet := Live.Wire.unpack(Live.capture(lab,epoch,42000),true)
+				var zone: Array = packet[10][0]
+				zone[14][6] = "unknown"
+				check(not Live.Frame.new().decode(packet,epoch),"reject an unrecognised area sound")
+				zone[14][6] = "echo_flyby"
+				check(not Live.Frame.new().decode(packet,epoch),"only a plucked string has an echo variant")
+				zone[14][6] = "echo_pluck_e4"
+				check(Live.Frame.new().decode(packet,epoch),"accept a quiet answering note")
+				zone.resize(14)
+				check(Live.Frame.new().decode(packet,epoch),"accept an old stationary area")
+			if graphical: await RenderingServer.frame_post_draw
 
 func impact_issue() -> String:
 	if view.latest.flashes.size()!=lab.feedback.events.size(): return "missing or duplicate visual impact"
@@ -251,6 +350,7 @@ func _ready() -> void:
 	overlay.layer = 11
 	add_child(overlay)
 	overlay.add_child(view)
+	if graphical: sky_warning()
 	impact_sounds()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 327
@@ -282,6 +382,7 @@ func _ready() -> void:
 				if graphical: await RenderingServer.frame_post_draw
 			if failures>8: break
 		if failures>8: break
+		if d.boss: await phase_samples(key,epoch)
 	network_flight()
 	anchors()
 	print("Feed frames ",frames," largest ",maximum," bytes")

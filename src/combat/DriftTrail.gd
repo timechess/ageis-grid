@@ -6,6 +6,7 @@ const Duel := preload("Duel.gd")
 const LIFE := 132
 const Rules := preload("TrailRules.gd")
 const MAX_SEGMENTS := 3
+const GROUP_SIZE := 10
 const PERFECT_POWER := 1.55
 const FADE_TICKS := 12
 
@@ -38,6 +39,10 @@ var prior_count := 0
 var clouds: Array[Cloud] = []
 var segments: Array[Segment] = []
 var contact_segment: Segment
+var sweep_min := Vector2.ZERO
+var sweep_max := Vector2.ZERO
+var group_bounds := PackedVector4Array() # min x/y, max x/y of each run
+var indexed_size := 0
 var last_drift := -1
 var flame_ticks := 0
 var flame := false
@@ -201,11 +206,58 @@ func stacked(found: Array[Cloud]) -> float:
 	for i in found.size(): total += found[i].segment.power*[1.0,0.3,0.12][i]
 	return total
 
+# Build once after displacement and trail damage. Interceptions can only
+# remove clouds from this envelope until the next simulation step.
+func blocker(shots: int) -> Callable:
+	contact_segment = null
+	if clouds.is_empty(): return Callable()
+	if shots<4 or clouds.size()<3: return first_contact
+	# Adjacent samples form a tight run even when the ship has turned back
+	# or started a second trail on the other side of the arena.
+	indexed_size = clouds.size()
+	var groups := ceili(float(indexed_size)/GROUP_SIZE)
+	if groups!=group_bounds.size(): group_bounds.resize(groups)
+	sweep_min = Vector2.INF
+	sweep_max = -Vector2.INF
+	for j in groups:
+		var lo := Vector2.INF
+		var hi := -Vector2.INF
+		for i in range(j*GROUP_SIZE,mini(indexed_size,(j+1)*GROUP_SIZE)):
+			var cloud := clouds[i]
+			if cloud.segment.fade>=0 or cloud.segment.durability<=0: continue
+			var reach := Vector2.ONE*(cloud.radius+0.01)
+			lo = lo.min(cloud.center.min(cloud.previous)-reach)
+			hi = hi.max(cloud.center.max(cloud.previous)+reach)
+		group_bounds[j] = Vector4(lo.x,lo.y,hi.x,hi.y)
+		sweep_min = sweep_min.min(lo)
+		sweep_max = sweep_max.max(hi)
+	if not sweep_min.is_finite(): return Callable()
+	return _swept_contact
+
+func _swept_contact(b: Duel.Threat) -> float:
+	contact_segment = null
+	var reach := Vector2.ONE*b.radius
+	var lo := b.pos.min(b.previous)-reach
+	var hi := b.pos.max(b.previous)+reach
+	if lo.x>sweep_max.x or hi.x<sweep_min.x or lo.y>sweep_max.y or hi.y<sweep_min.y: return INF
+	# A previous interception in this step may have erased a whole segment.
+	if indexed_size!=clouds.size() or indexed_size<=GROUP_SIZE: return first_contact(b)
+	var earliest := INF
+	for j in group_bounds.size():
+		var box := group_bounds[j]
+		if lo.x>box.z or hi.x<box.x or lo.y>box.w or hi.y<box.y: continue
+		earliest = _contact_range(b,j*GROUP_SIZE,mini(indexed_size,(j+1)*GROUP_SIZE),earliest)
+		if earliest==0.0: break
+	return earliest
+
 func first_contact(b: Duel.Threat) -> float:
 	contact_segment = null
-	var earliest := INF
+	return _contact_range(b,0,clouds.size(),INF)
+
+func _contact_range(b: Duel.Threat, begin: int, end: int, earliest: float) -> float:
 	var step := b.pos-b.previous
-	for c in clouds:
+	for i in range(begin,end):
+		var c := clouds[i]
 		if c.segment.fade>=0 or c.segment.durability<=0: continue
 		var radius := c.radius+b.radius
 		var time := INF
@@ -219,6 +271,7 @@ func first_contact(b: Duel.Threat) -> float:
 		if time<earliest:
 			earliest = time
 			contact_segment = c.segment
+			if earliest==0.0: break
 	return earliest
 
 func _spend(segment: Segment, cost: int) -> void:

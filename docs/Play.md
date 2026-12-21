@@ -39,6 +39,10 @@ Fly solo without docking. After each wave, take one of three supplies and fly st
 
 You handle the pool, shop, fittings and Ordeals. In flight, the ship adapts to its gear and looks for chances to build stacks when the fight allows.
 
+During a phase change, Autopilot reads each warning and turns, coasts or brakes to avoid the next strike. It keeps steering while the boss is invulnerable. Your speed and remaining fuel affect which gaps the ship can reach.
+
+With advanced Vanguard, Autopilot leads a moving boss, closes under shield and ignites just before contact. After a rebound it can line up a second ram if there’s enough fuel and time. It can also aim for the dragon’s exposed gold segments.
+
 Solo pilots have unlimited time in port. Regular waves last two minutes. Boss waves allow three minutes, including the guards. Esc pauses the fight and the clock.
 
 Start with **30 Defense**. If your ship falls or time runs out, lose one point per surviving enemy, including reserves, or ten for a boss wave. On wave 15, each point buys one extra second after the countdown. If your ship falls and you still have Defense after the loss, return to port for another attempt.
@@ -60,6 +64,8 @@ Each new round adds 5% of the original boss damage. Your ship stays the same. Af
 Open **Settings** on the title screen or pause menu. On the first launch, Chinese systems use Simplified Chinese. Other systems use English. The first row switches languages. Move with **Tab** or up and down. Adjust with left and right. Press **Enter** to select. Choose **Apply** to save. **Cancel** or **Esc** discards your changes.
 
 - Desktop builds offer fullscreen and 16:9 window sizes. The browser fits the game to the page or switches to fullscreen when you apply the setting. Reduced motion disables hit shake and softens speed lines, distortion and hit pauses. Combat still includes fast motion and bright flashes.
+- **Graphics** defaults to **Full detail**. If heavy firefights slow the game down, try **Performance**. It simplifies backgrounds, exhaust trails and impact sparks while preserving attack warnings, hitboxes and combat timing. It also applies when spectating. You can use it with reduced motion.
+- **Defaults** keeps your language, difficulty and tutorial progress.
 - Drag the Master, Music and Effects sliders to hear the mix. Click Master or press **M** to toggle all audio. Click Music or press **B** to mute just the score and keep sound effects. Both shortcuts can be rebound.
 - The title screen, archives and dock each have their own music. The full main theme plays in the bestiary and records. The three regular battle tracks enter at waves 1, 9 and 13. Each of the seven bosses has a dedicated score that changes with its phases.
 - Select an action on the right and press a new key. **Esc** stops listening. Thrust, dash, fire and overdrive also accept the left, middle, right and two side mouse buttons. Shop and audio actions use letters. The panel flags reserved or duplicate keys. Aim, pause, menu and lesson commands stay fixed.
@@ -73,7 +79,7 @@ Play with friends on a trusted LAN. Lobbies have no password. Anyone who can rea
 
 1. Use matching desktop builds on the same LAN. In **Co-op voyage**, enter your callsign and select **Open to LAN**. Leave the host port blank to let the game pick one, or enter a free port from 1024 to 65535.
 2. Friends can select **Join** beside the host's callsign under **LAN games**. If the game doesn't appear, ask the host to select **Copy IP and port**. Paste the address (e.g. `192.168.1.20:51620`) in the IP field and select **Join by IP**. The captain starts once everyone is ready. Co-op always uses Hard with its own balance.
-3. Ports last 90 seconds. Ready up to fly early. Clear your lane in 120 seconds. A downed or timed-out pilot watches the crew take on the remaining ships, including future groups. Cleared pilots take turns in finish order, sharing another 120 seconds. Up to five ships fight at once. They heal only on entering joint defense.
+3. Ports last 90 seconds. Ready up to fly early. Clear your lane in 120 seconds. A downed or timed-out pilot watches the crew take on the remaining ships, including future groups. Cleared pilots take turns in finish order, sharing another 120 seconds. Up to five ships fight at once. They heal only on entering joint defense. **You cannot gain faction stacks during joint defense.** Existing stacks stay active and stacking modules keep their remaining triggers, even when another pilot takes over.
 4. Each pilot starts with 30 Defense. Each ship left after joint defense costs its original pilot one point, up to ten per wave. At zero, watch or leave. **Esc** opens your ship loadout while the clock runs. Confirming **Leave room** forfeits your unfinished lane and bounty. You cannot rejoin that voyage. If the captain leaves, command passes to the next active pilot in join order.
 5. Waves 4, 8, 14 and 15 share boss health. The three-minute timer includes the guards. Attack as soon as your lane opens. Standings show how much of the boss’s starting health each pilot removed. Equal damage earns the same rank. Losing an early boss costs ten points per pilot and skips its reward. The crew pools its remaining Defense for the final fight. Each point buys one extra second once the timer runs out. In Autopilot, pilots with Defense left after a wipe can regroup for another attempt.
 6. Draft one of six modules after each of the first three boss victories. Waves 4 and 8 also offer six bounty groups. Each round rolls a fresh order. Click or press 1–6 before the automatic pick at ten seconds. Your bounty joins the next wave’s second group. The last kill earns the whole reward at port 6 or 10.
@@ -87,6 +93,10 @@ Joint defense switches to a live view of the defender, rendered on your device. 
 Direct joins also work on networks that block multicast. If the host has multiple network interfaces, use the address your crew can reach. All interfaces use the same port. The address 127.0.0.1 only works on the host machine. If the port is busy, clear the field and try again. Launch removes the game from the list and locks the crew.
 
 ## Solo saves and reference
+
+In a solo voyage or solo Autopilot run, the large **Combat stacks** number shows what you actually gained during the fight, after caps. Launch bonuses appear separately. The list on the right shows gains by faction. Click **By module** or press **Tab** to see which modules contributed when that breakdown is available. If you lose a fight, the panel flags any gains that will be rolled back.
+
+After a win, press **Enter** to take the highlighted action on the right, such as returning to the dock or collecting a reward. Use the arrow keys to select **Save & Exit to Title** on the left. In co-op, the result counts only the stacks you gained in your own lane or during a boss fight.
 
 Solo voyages, Deep Space and solo Autopilot save separately. The game saves your dock decisions, launch and results. Leaving a fight restarts the wave with the same formation and loadout. If you lost, any pending rescue choice carries over. Starting a new run asks before replacing your save on that route.
 
@@ -129,7 +139,7 @@ At full heat the gun locks for 3.1 seconds. **Frost Clip** shortens that cooldow
 
 ## The voyage
 
-Clear the wave to win. The right side of the dock lists each group in arrival order. Hover over a familiar ship for its health, damage and a counter. Each run draws four different bosses from seven for waves **4, 8, 14 and 15**. Clear the escorts first. In the final battle, watch for a sequence that marks three places along your route for delayed blasts.
+Clear the wave to win. The right side of the dock lists each group in arrival order. Hover over a familiar ship for its health, damage and a counter. Each run draws four different bosses from seven for waves **4, 8, 14 and 15**. Clear the escorts first. In the final battle, Afterstars marks three points on your route half a second apart. The boss attacks each mark about a second later.
 
 After each of the first three bosses, choose one of three free modules at tier **3, 5 or 6**, respectively. Active factions get priority. Click a display to inspect its dossier. Use the button below to claim it, or press left or right and **Enter**. If your hold is full, free space before the next launch. A third copy can still trigger Discovery.
 
@@ -203,41 +213,41 @@ Waves start at 1. A random boss arrives every fourth wave and can call reinforce
 
 ## Boss counters
 
-Watch the boss bar for the phase, move and windup. Dashed warnings become solid when live. Counters briefly stagger a boss. A phase change clears marks on the old shell but preserves faction stacks. Cyan safe zones lock in when the warning begins. Keep your entire shield inside.
+Watch the boss bar for the phase, move and windup. Dashed warnings become solid when live. Counters briefly stagger a boss. A phase change clears marks on the old shell but preserves faction stacks. Keep your entire shield inside cyan shelters. Cross paths marked with arrows at a right angle. A luminous wake is safe once its leading edge passes.
 
-You can steer through the transition. The cyan arrow points toward shelter. When your whole ship is clear, the arrow disappears and the hint changes from gold to cyan. You have four beats before phase II and, for bosses with a third phase, six beats before phase III. Follow the countdown or listen for the downbeat. Wait for the red glow to fade before leaving. Muting music does not change the timing.
+You can steer through the transition. Several attacks can land during the four beats leading into phase II or the six leading into phase III. The countdown tracks the next attack. Gold means danger, cyan means you are clear of that attack. A cyan arrow points to shelter when available. Muting music does not change the timing.
 
 ### Sunray
 
-Stay between the cyan lines at the phase change. After a dive, cross the gold ring above 260 speed to stagger the boss. In phase two, watch for delayed dives and returning feathers. After it sees you wrap, it may lunge at the exit.
+Sunray leaves the screen to turn between four passes, one per beat. Dodge across the golden arrows. The fourth pass is wider. After a dive, cross the gold ring above 260 speed to stagger the boss. In phase two, watch for delayed dives and returning feathers. After it sees you wrap, it may lunge at the exit.
 
 ### Lantern Jelly
 
-Stay in the cyan band between pressure zones. Gold eyes follow the real body when it swaps places. Decoys can fire. Look for gold points on both sides of a filament and destroy the bead to cut the line. Break two decoys or two beads within one move to interrupt. The tide reverses with a different opening.
+Stay in the cyan band between pressure zones. From beat one, fly through a bubble to gain 12 fuel and carry protection outside the band. Gold eyes follow the real body when it swaps places. Decoys can fire. Look for gold points on both sides of a filament and destroy the bead to cut the line. Break two decoys or two beads within one move to interrupt. Tentacle curtains arrive from opposite directions. Shift sideways to line up with the second opening.
 
 ### Ouroboros
 
-Ten segments form five pairs that protect the head. Each pair has a gold weak point. Break one segment to remove its partner. The gaps rotate with the cage. Escape when the core lights. During transition, hide behind either scale. In phase three both fire lines share a cyan gap. Broken segments give you more room.
+Ten segments form five pairs that protect the head. Each pair has a gold weak point. Break one segment to remove its partner. The gaps rotate with the cage. Escape when the core lights. During transition, take cover in either cyan scale. Before phase III, dodge one burning scale for every surviving pair of joints. In phase three both fire lines share a cyan gap. Broken segments give you more room.
 
 ### Midnight Clock
 
-Hour Lock gives you 2.13 seconds to move in Reversal and 3.20 seconds in Twelve Bells. Steer away from the center and stay between the solid cyan lines until the red light fades. The safe sector stays fixed during the countdown.
+Closing Hands sweeps inward before the toll at 2.13s. Midnight Eclipse lights five pairs of hour marks before the dial flares at 3.20s. Stay between the cyan lines and away from the hub.
 
 When reversing star shots gain cyan rings, dash through one to turn back its group, recover 18 shield and 12 fuel and expose the core. You can do this once per cast. Beware the inner pulse and the sweeping second hand.
 
-Your recent path can replay in reverse. Wraps split the replay but the blasts remain. Shoot the gold diamond pendulum to break tracking. During the twelve chimes, the purple bar shows delayed damage. Break a tower to cancel its beam and settle part of the damage. Break both to settle the rest, end the chimes and release the bouncing boundary.
+Your recent path can replay in reverse. The echo breaks at wraps. Watch for short cuts along the dashed line. Shoot the gold diamond pendulum to break tracking. During the twelve chimes, the purple bar shows delayed damage. Break a tower to cancel its beam and settle part of the damage. Break both to settle the rest, end the chimes and release the bouncing boundary.
 
 ### Forge Crab
 
-Break a claw to open that side of the closing gate. Destroy both to stagger the boss. Keep changing course as hammers predict your path. Follow the cyan casting lane between hot fragments during transition.
+Break a claw to open that side of the closing gate. Destroy both to stagger the boss. Escape each rotating hammer face by the shortest route. Counter Iron Waltz near the vents. Moving press plates can hit before they close. Enter the horizontal cyan lane first. In phase III, turn into a vertical lane for the second press.
 
 ### Star Lyre
 
-Lit pins mark which strings will cut across your path. Each pluck marks a live beam. Break a pin early to mute its string and cancel its beam. Break two in one round to stop the performance. Listen for the falling notes as the arpeggio sweeps back. Watch for returning rings. Fly into the cyan band during transition.
+Lit pins mark which strings will cut across your path. Each pluck marks a live beam. Break a pin early to mute its string and cancel its beam. Break two in one round to stop the performance. Listen for the falling notes as the arpeggio sweeps back. Inversion sweeps in, then out from a new center. Dodge the individual notes during a phase change. For the last chord stay between four strings in phase II, or inside a cell of the crossed strings in phase III.
 
 ### Mirror Moth
 
-The body and ice-blue reflection take turns diving. The path between them deals damage when they swap. Shatter the reflection to interrupt. Mirror rain falls symmetrically on both sides of your path. Either cyan mirror is safe during transition.
+The body and ice-blue reflection take turns diving. The path between them deals damage when they swap. Shatter the reflection to interrupt. Shard Rain cuts in from both sides. Dodge the turning wings at the phase change. A single fold splits open in phase II. In phase III, two folds send six cracks out from the center.
 
 ## License and source
 

@@ -9,12 +9,16 @@ const WHITE := UI.WHITE
 const ICE := Color("8bcfe5")
 const ACTIONS := [["推进","Thrust"],["冲刺 / 加力","Dash / Boost"],["主炮","Fire"],["超频","Overdrive"],
 	["刷新商店","Reroll shop"],["冻结货架","Freeze shop"],["全部静音","Mute all audio"],["仅静音配乐","Mute music only"]]
-const FIELDS := [["语言","Language"],["显示模式","Display mode"],["窗口大小","Window size"],["动效","Motion"],
+const FIELDS := [["语言","Language"],["显示模式","Display mode"],["窗口大小","Window size"],["动效","Motion"],["画面细节","Graphics"],
 	["总音量","Master"],["音乐","Music"],["音效","Effects"]]
-const BIND := 7
-const RESET := 15
-const CANCEL := 16
-const APPLY := 17
+const GRAPHICS := 4
+const MASTER := 5
+const MUSIC := 6
+const EFFECTS := 7
+const BIND := EFFECTS+1
+const RESET := BIND+8
+const CANCEL := RESET+1
+const APPLY := RESET+2
 var flow: Control
 var edit: Prefs
 var focus := 0
@@ -35,6 +39,7 @@ func open() -> void:
 	edit.muted = flow.lab.audio.muted
 	edit.music_off = not flow.lab.audio.music_enabled
 	edit.steady = flow.lab.steady
+	edit.economy = flow.lab.economy
 	if web:
 		# Esc can leave fullscreen without touching the saved preferences.
 		edit.fullscreen = get_window().mode==Window.MODE_FULLSCREEN
@@ -78,8 +83,9 @@ func pick(zh: String,en: String) -> String:
 	return en if edit.english else zh
 
 func rect(i: int) -> Rect2:
-	if web and i<4: return Rect2(282,313+88*mini(i,2),622,59)
-	if i<BIND: return Rect2(282,302+66*i+(82 if i>=4 else 0),622,59)
+	if web and i<MASTER: return Rect2(282,300+79*(i if i<2 else i-1),622,59)
+	if i<MASTER: return Rect2(282,295+62*i,622,59)
+	if i<BIND: return Rect2(282,650+62*(i-MASTER),622,59)
 	if i<RESET: return Rect2(1024,302+66*(i-BIND),612,59)
 	return Rect2([282,1122,1360][i-RESET],882,[235,215,276][i-RESET],66)
 
@@ -92,9 +98,9 @@ func knob(i: int) -> Rect2:
 	return Rect2(rect(i).position+Vector2(194,0),Vector2(314,59))
 
 func volume(i: int,amount: int) -> void:
-	edit.levels[i-4] = clampi(amount,0,100)
-	if i==4: edit.muted = false
-	if i==5: edit.music_off = false
+	edit.levels[i-MASTER] = clampi(amount,0,100)
+	if i==MASTER: edit.muted = false
+	if i==MUSIC: edit.music_off = false
 	flow.lab.preview_mix(edit)
 	queue_redraw()
 
@@ -110,7 +116,8 @@ func adjust(i: int,direction: int) -> void:
 		2:
 			if not edit.fullscreen: edit.resolution = posmod(edit.resolution+direction,limit+1)
 		3: edit.steady = not edit.steady
-		4,5,6: volume(i,edit.levels[i-4]+direction*5)
+		GRAPHICS: edit.economy = not edit.economy
+		MASTER,MUSIC,EFFECTS: volume(i,edit.levels[i-MASTER]+direction*5)
 	flow.lab.audio.notify("ui_detent",1.05 if direction>0 else 0.95)
 	queue_redraw()
 
@@ -120,16 +127,12 @@ func choose(i: int) -> void:
 		finish(i==APPLY)
 		return
 	if i==RESET:
-		var locale := edit.english
-		var path := edit.file
-		edit = Prefs.new()
-		edit.file = path
-		edit.english = locale
+		edit = edit.draft(true)
 		edit.resolution = mini(limit,edit.resolution)
 		flow.lab.preview_mix(edit)
 	elif i>=BIND: capture = i-BIND
-	elif i in [4,5]:
-		if i==4: edit.muted = not edit.muted
+	elif i in [MASTER,MUSIC]:
+		if i==MASTER: edit.muted = not edit.muted
 		else: edit.music_off = not edit.music_off
 		flow.lab.preview_mix(edit)
 	else:
@@ -186,7 +189,7 @@ func handle(event: InputEvent) -> void:
 			KEY_LEFT,KEY_RIGHT:
 				var step := -1 if key==KEY_LEFT else 1
 				if focus<BIND: adjust(focus,step)
-				elif focus<RESET: focus = mini(focus-BIND,6)
+				elif focus<RESET: focus = focus-BIND
 				else: focus = RESET+posmod(focus-RESET+step,3)
 				if focus==2 and (web or edit.fullscreen): focus = 1
 			KEY_ENTER,KEY_KP_ENTER,KEY_SPACE: choose(focus)
@@ -199,10 +202,10 @@ func handle(event: InputEvent) -> void:
 	if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		if i<BIND: adjust(i,1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
 	elif event.button_index==MOUSE_BUTTON_LEFT:
-		if i in [4,5,6] and point.x>=knob(i).position.x-14:
+		if i>=MASTER and i<BIND and point.x>=knob(i).position.x-14:
 			dragging = i
 			drag(point)
-		elif i<4: adjust(i,-1 if point.x<rect(i).position.x+314 else 1)
+		elif i<MASTER: adjust(i,-1 if point.x<rect(i).position.x+314 else 1)
 		else: choose(i)
 	queue_redraw()
 
@@ -242,12 +245,13 @@ func _draw() -> void:
 	draw_line(Vector2(960,262),Vector2(960,821),UI.LINE,1.6)
 	UI.flare(self,Vector2(960,540),9,ICE)
 	section(Vector2(295,277),pick("显示","Display"),900,ICE)
-	section(Vector2(295,621),pick("声音","Audio"),900,ICE)
+	section(Vector2(295,634),pick("声音","Audio"),900,ICE)
 	section(Vector2(1036,277),pick("键位设置","Controls"),1634,GOLD)
 	var lang := int(edit.english)
 	var res: Vector2i = Prefs.SIZES[edit.resolution]
 	var values := ["English" if edit.english else "简体中文",pick("全屏","Fullscreen") if edit.fullscreen else pick("窗口","Windowed"),
-		pick("桌面分辨率","Native") if edit.fullscreen else "%d × %d"%[res.x,res.y],pick("精简","Reduced") if edit.steady else pick("标准","Full")]
+		pick("桌面分辨率","Native") if edit.fullscreen else "%d × %d"%[res.x,res.y],pick("精简","Reduced") if edit.steady else pick("标准","Full"),
+		pick("性能优先","Performance") if edit.economy else pick("标准","Full detail")]
 	if web and not edit.fullscreen: values[1] = pick("网页内","In page")
 	for i in RESET:
 		if web and i==2: continue
@@ -260,16 +264,16 @@ func _draw() -> void:
 		var disabled := i==2 and edit.fullscreen
 		var name: String = FIELDS[i][lang] if i<BIND else ACTIONS[i-BIND][lang]
 		label(p+Vector2(18,39),name,24,Color("607b91") if disabled else (WHITE if lit else DIM))
-		if i<4:
+		if i<MASTER:
 			if not disabled:
 				for side: int in [-1,1]:
 					var mid := p+Vector2(438+side*152,30)
 					draw_polyline(PackedVector2Array([mid+Vector2(-side*7,-8),mid,mid+Vector2(-side*7,8)]),MINT if lit else DIM,2.2,true)
 			label(p+Vector2(312,39),values[i],24,Color("607b91") if disabled else (MINT if lit else WHITE),252,HORIZONTAL_ALIGNMENT_CENTER)
 		elif i<BIND:
-			var muted := (i==4 and edit.muted) or (i==5 and edit.music_off)
+			var muted := (i==MASTER and edit.muted) or (i==MUSIC and edit.music_off)
 			var ink := GOLD if muted else (DIM if edit.muted else MINT)
-			var amount: int = edit.levels[i-4]
+			var amount: int = edit.levels[i-MASTER]
 			var track := knob(i)
 			var a := track.position+Vector2(0,30)
 			var f := a+Vector2(track.size.x*amount/100,0)
@@ -298,7 +302,8 @@ func _draw() -> void:
 	var hint := error
 	if hint=="" and capture>=0:
 		hint = pick("键盘或鼠标按键    ·    Esc 取消","Key or mouse button    ·    Esc cancels") if capture<4 else pick("按下字母键    ·    Esc 取消","Press a letter    ·    Esc cancels")
-	if hint=="" and focus==4: hint = pick("点击总音量静音或恢复全部声音","Click Master to mute or restore all audio")
-	if hint=="" and focus==5: hint = pick("点击音乐可单独开关配乐","Click Music to toggle the score only")
+	if hint=="" and focus==GRAPHICS: hint = pick("精简星空和粒子，保留弹幕和预警","Lighter scenery and effects. All warnings stay visible.")
+	if hint=="" and focus==MASTER: hint = pick("点击总音量静音或恢复全部声音","Click Master to mute or restore all audio")
+	if hint=="" and focus==MUSIC: hint = pick("点击音乐可单独开关配乐","Click Music to toggle the score only")
 	label(Vector2(549,923),hint,20,GOLD if error!="" else DIM,550,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_set_transform(Vector2.ZERO)

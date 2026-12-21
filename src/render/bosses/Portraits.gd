@@ -14,6 +14,24 @@ const HOT := Color("ff6241")
 const MAUVE := Color("763897")
 const EMBER := Color("b93635")
 const BRONZE := Color("9b522f")
+const Rig := preload("Ink.gd")
+
+# A repeated piece of armour stays in the same draw as the moving parts.
+# Its indices follow the preceding vertices when a different joint uses it.
+class Armour extends Rig:
+	var offset := 0
+
+	func paint(target: Rig) -> void:
+		var delta := target.verts.size()-offset
+		if delta:
+			for i in idx.size(): idx[i] += delta
+			offset += delta
+		target.verts.append_array(verts)
+		target.colors.append_array(colors)
+		target.coords.append_array(coords)
+		target.idx.append_array(idx)
+
+var scales: Array[Armour] = [null,null,null,null]
 
 func portrait(canvas: Node2D, id: String, clock: float) -> void:
 	c = canvas
@@ -340,7 +358,6 @@ func dragon_link(u: Unit, phase: int) -> void:
 	var base := Color("843538") if u.weak else Color("303650")
 	var trim := GOLD if u.weak else Color("98a5ba")
 	var edge_light := AMBER if u.weak else Color("8293b3")
-	var patina := BRONZE if u.weak else Color("47516a")
 	var pulse := maxf(u.flash/6.0,1.0-u.alarm/63.0 if u.alarm else 0.0)
 	if tip:
 		for j in range(-2,3):
@@ -353,11 +370,24 @@ func dragon_link(u: Unit, phase: int) -> void:
 		if u.weak:
 			var flame := curve(horn,horn-X*46,horn-X*77+y*24,horn-X*(109+13*sin(t*8+side))+y*6)
 			ribbon(flame,13,Color(FLARE,0.85),Color(CHERRY,0),Color(GOLD,0.67))
-		for i in 3:
-			var v := X*(40-i*30)+y*40
-			plate(v-X*53+y*12,v-X*6+y*21,v+X*17-y*9,v-X*28-y*16,base.lerp(patina,0.36*i),edge_light)
-	jewel(Z,PI,68,47,base,edge_light)
-	jewel(X*9,PI,58,31,BLACK,tint if u.weak else SHALE)
+	# The moving horns are separate from the rigid plates and vent.
+	# The tail has extra blades, so it has a different index offset.
+	var kind := int(u.weak)+2*int(tip)
+	var shell := scales[kind]
+	if not shell or shell.economy!=economy or shell.pixel!=pixel:
+		shell = Armour.new()
+		shell.pixel = pixel
+		shell.economy = economy
+		var patina := BRONZE if u.weak else Color("47516a")
+		for side: int in [-1,1]:
+			var y := Y*side
+			for i in 3:
+				var v := X*(40-i*30)+y*40
+				shell.plate(v-X*53+y*12,v-X*6+y*21,v+X*17-y*9,v-X*28-y*16,base.lerp(patina,0.36*i),edge_light)
+		shell.jewel(Z,PI,68,47,base,edge_light)
+		shell.jewel(X*9,PI,58,31,BLACK,tint if u.weak else SHALE)
+		scales[kind] = shell
+	shell.paint(self)
 	if u.weak:
 		disc(Z,35,BLACK)
 		arc(Z,32,GOLD,3)

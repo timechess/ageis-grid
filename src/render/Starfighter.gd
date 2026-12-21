@@ -1,7 +1,9 @@
-extends "ShipGeometryRenderer.gd"
+extends Node2D
 
 # The menu model and flight hull share panel geometry and nozzle hardpoints.
 # The smaller in-flight version omits the finest rivets and cockpit markings.
+const MUZZLE := Vector2(14.5,-17.5)
+const NOZZLE := Vector2(8.5,32)
 const Ink := preload("res://src/render/bosses/Ink.gd")
 const NAVY := Color("0c1b34")
 const STEEL := Color("416580")
@@ -15,21 +17,34 @@ var ink := Ink.new()
 var showroom := false
 var sweep := 0.0
 var glow := 0.0
-var overdrive := false
+var _time := 0.0
+var overdrive := false:
+	set(value):
+		if value==overdrive: return
+		overdrive = value
+		queue_redraw()
 
 func _process(delta: float) -> void:
-	super._process(delta)
 	if showroom and is_visible_in_tree():
 		_time += delta
 		sweep = 0.12+0.12*sin(_time*1.7)
 		queue_redraw()
 
-func _draw_starship_body() -> void:
+func _make_hex(center: Vector2, radius: float, angle: float) -> PackedVector2Array:
+	var vertices := PackedVector2Array()
+	for i in 6:
+		vertices.append(center+Vector2.from_angle(angle+i*TAU/6)*radius)
+	return vertices
+
+func _draw_closed_poly(points: PackedVector2Array, color: Color, width: float) -> void:
+	points.append(points[0])
+	draw_polyline(points,color,width,true)
+
+func _draw() -> void:
 	ink.c = self
 	ink.pixel = 1.0/maxf(1.0,get_screen_transform().x.length()) if showroom else 1.0
 	ink.panel_seam = 1.10 if showroom else 2.5
 	var lit := Color("d9aaff") if overdrive else CYAN
-	var flash := minf(1.0,_flash*21)
 	var wake := lit.lerp(MINT,sweep)
 	if not showroom:
 		# The combat hull needs a dark backing when passing through a
@@ -87,9 +102,8 @@ func _draw_starship_body() -> void:
 			ink.halo(vent,17,Color(molten,glow*0.8))
 			ink.edge(joint,vent,molten,4.7)
 			ink.edge(joint,vent,Color("ffda97",glow),1.8)
-		# Muzzle slides back during the flash. The bore stays on its hardpoint.
 		var gun := MUZZLE*Vector2(s,1)
-		ink.plate(gun+y*flash*2,gun+x*2+y*5,joint-x*1.5,gun-x*2.5+y*5,BLUE,PALE,0.72)
+		ink.plate(gun,gun+x*2+y*5,joint-x*1.5,gun-x*2.5+y*5,BLUE,PALE,0.72)
 		ink.edge(gun+x*1.9+y*3,gun-x*1.9+y*3,GOLD,1.2)
 		if showroom:
 			ink.tri(root.lerp(tip,0.59),root.lerp(tip,0.67),tip-x*7,BLUE,NAVY,BLUE)
@@ -136,7 +150,7 @@ func _draw_starship_body() -> void:
 	draw_colored_polygon(_make_hex(heart,10.6,PI/6),NAVY)
 	if showroom:
 		_reactor(heart,color)
-		ink.lamp(heart,3.8+0.44*sin(_time*4.0)+flash,color)
+		ink.lamp(heart,3.8+0.44*sin(_time*4.0),color)
 	else:
 		_draw_closed_poly(_make_hex(heart,10,PI/6),PALE,1.22)
 		_draw_closed_poly(_make_hex(heart,7.5,PI/6),color,1.58)

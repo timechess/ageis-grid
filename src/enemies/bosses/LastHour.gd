@@ -90,8 +90,42 @@ func phase_attack(d: Variant, pilot: Vector2) -> void:
 	var index := roundi(pilot.angle()/hour)
 	var step := 1 if phase==2 else -2
 	var direction := Vector2.from_angle((index+step)*hour)
-	forecast(d,"整点封锁","进入青色扇区，避开钟心",Zone.Shape.SHUTTER,Z,direction,arena.length()+180,2.0)
+	forecast(d,"逆拨合针" if phase==2 else "零时日蚀","双针向内合拢，进入青色扇区" if phase==2 else "避开交替报时的刻度，进入青色扇区",Zone.Shape.SHUTTER,Z,direction,arena.length()+180,2.0)
 	phase_field.breach = 0.31 if phase==2 else 0.26
+
+func phase_step(d: Variant, _ship: Model, frame: int) -> void:
+	var z := phase_field
+	if frame==1:
+		if phase==2:
+			# The minute and hour hands close *toward* the forecast. Stop
+			# outside the refuge, even allowing for the thickness of a hand.
+			for side: int in [-1,1]:
+				var v := z.b.rotated(side*2.16)
+				var arm := phase_rail(d,"pendulum",v*327,v*z.reach,24,beat(2),52,64,0.74)
+				arm.spin = -side*1.67/(arm.duration-1)
+		else:
+			# The lamps strike in mirrored pairs, from the far side of
+			# the dial back toward the one unlit hour. They die before totality.
+			for j in 5:
+				for side: int in [-1,1]:
+					var v := z.b.rotated((5-j)*side*TAU/12)
+					phase_rail(d,"hour_mark",v*267,v*z.reach,33,beat(2+j*0.75),14,52,0.61)
+	if hammer(frame): chime = 10
+
+func hammer(frame: int) -> int:
+	if frame==beat(1): return 1
+	if phase==2:
+		if frame==beat(2): return 2
+		if frame==beat(3): return 3
+	else:
+		for j in 5:
+			if frame==beat(2+j*0.75): return 5-j
+	return 0
+
+func phase_cues(frame: int, play: Callable) -> void:
+	super.phase_cues(frame,play)
+	var hour := hammer(frame)
+	if hour: play.call("escapement",phase_field.b.rotated(hour*turn*PI/6)*421)
 
 func next_skill(d: Variant) -> void:
 	cleanup(d)
@@ -211,8 +245,15 @@ func execute(d: Variant, _ship: Model) -> void:
 				var pose := echo_pose(t)
 				ghost = pose.origin
 				ghost_dir = pose.x
-				if t%22==0:
-					d.zone("echo",core,Zone.Shape.DISK,ghost,Z,111,49,21)
+				if t%24==0:
+					# Retrace the small, continuous segment just vacated by
+					# the ghost. Never draw or strike across a wrap.
+					var other := echo_pose(maxi(0,t-23)).origin
+					if ghost.distance_to(other)>320 or ghost.distance_to(other)<54:
+						other = ghost-ghost_dir*105
+					var cut: Zone = d.zone("echo",core,Zone.Shape.RAIL,other,ghost,39,46,16)
+					cut.flight = true
+					cut.rail_cue = "rewind"
 			else: ghost_active = false
 			if t in [21,86]:
 				for j: int in [-1,1]: fan(d,core.p,rim.rotated(j*0.65),4,0.20,482,-j*0.015)
@@ -224,8 +265,14 @@ func execute(d: Variant, _ship: Model) -> void:
 				settle(d,13-toll)
 				if toll==12: sealed = false
 				if core.hp<=0: return
-			if t==124:
-				ripple(d,core.p,rim.rotated(turn*0.65),62,80,0.97,1740)
+			if t==166:
+				# Only surviving towers get an answering volley. The halted
+				# stars use the same return rule as the opening of the fight.
+				for tower: Unit in d.live("bell"):
+					for i in 7:
+						var v := axis(tower.p,Z).rotated((i-3)*0.33)
+						d.round_at(tower.p+v*49,v,552,d.Path.RETURN,0.017*tower.flank)
+				if not d.live("bell").is_empty(): d.cue_at("rewind",core.p)
 			if t>209: core.exposed = 70
 
 # A dash across the halted stars turns back one volley. Match their

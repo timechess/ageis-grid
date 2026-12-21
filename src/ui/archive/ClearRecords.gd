@@ -251,7 +251,7 @@ func _best(best: Dictionary) -> void:
 	for i in 3:
 		var y := top+49+i*48
 		text(86,y,Run.Voyage.LEVELS[i],22,DIM,180)
-		text(261,y,L.t("完成 %d 波")%best[i] if best.has(i) else "—",23,WHITE,222,HORIZONTAL_ALIGNMENT_RIGHT)
+		text(261,y,L.t("完成 %d 波")%best[i] if best.has(i) else "-",23,WHITE,222,HORIZONTAL_ALIGNMENT_RIGHT)
 
 static func _round(item: Dictionary) -> int:
 	# The last boss may have ended the streak. A round contains at most one loss.

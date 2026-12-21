@@ -1,20 +1,12 @@
-extends Node2D
+extends "res://src/render/FlightCanvas.gd"
 
 # One read-only flight scene, rendered at the viewer's native frame rate.
 # Only the pilot owns collisions, health, roster changes and rewards.
 const Frame := preload("ViewFrame.gd")
 const Span := preload("ViewSpan.gd")
 const Wire := Frame.Wire
-const Sector := Frame.Sector
-const Fleet := preload("res://src/render/FleetArt.gd")
-const Hull := preload("res://src/render/FlightHull.gd")
-const Gauge := preload("res://src/render/DiegeticHUD.gd")
-const Effects := preload("res://src/render/DuelEffects.gd")
-const Feedback := preload("res://src/render/CombatFeedback.gd")
-const Weapon := preload("res://src/render/WeaponArt.gd")
 const FX := preload("res://src/build/ModuleFX.gd")
 const PERIOD := 4 # physics ticks, not display frames
-const MUZZLE_OFFSET := 32.0
 const BUFFER := 8
 const DELAY := 117.0
 var frames: Array[Frame] = []
@@ -34,34 +26,19 @@ var collapsing := false
 var delay := DELAY
 var replayed := 0
 var seen := {}
+var passage_id := 0
+var heard_until := 0
 var viewport_size := Vector2.ZERO
 var audio: Node
 
-var hull := Hull.new()
-var rings := Gauge.new()
 var border := ColorRect.new()
 var background := ColorRect.new()
 var field := Node2D.new()
-var sky := ShaderMaterial.new()
-var fleet := Fleet.new()
-var danger := Fleet.new()
 var sector := Sector.new()
 var duel: Sector:
 	get: return sector
-var ship := Frame.Model.new()
-var fraction := 1.0
-var steady := false
-var tick := 0
 var armor := 0
 var shield := 0
-var wake := preload("res://src/render/Wake.gd").new()
-var trail := preload("res://src/render/TrailView.gd").new()
-var effects := Effects.new()
-var incoming := Effects.Incoming.new()
-var feedback := Feedback.new()
-var discharge := Node2D.new()
-var ordnance := Node2D.new()
-var weapons := Weapon.new()
 var fx := FX.new(self,FX.Run.new())
 
 static func capture(lab: Variant, epoch: int, stamp := -1, counts := PackedByteArray()) -> PackedByteArray:
@@ -73,28 +50,10 @@ func _ready() -> void:
 	add_child(border)
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	background.clip_contents = true
-	sky.shader = preload("res://assets/shaders/Space.gdshader")
 	background.material = sky
 	add_child(background)
 	background.add_child(field)
-	fleet.lab = self
-	danger.lab = self
-	danger.top = true
-	effects.lab = self
-	field.add_child(fleet)
-	field.add_child(trail)
-	field.add_child(wake)
-	discharge.draw.connect(_draw_discharge)
-	field.add_child(discharge)
-	field.add_child(hull)
-	field.add_child(rings)
-	field.add_child(effects)
-	field.add_child(feedback)
-	weapons.c = ordnance
-	ordnance.draw.connect(_draw_ordnance)
-	field.add_child(ordnance)
-	field.add_child(danger)
-	field.add_child(incoming)
+	mount_flight(field,field)
 	reset(0)
 
 func reset(id: int) -> void:
@@ -109,6 +68,8 @@ func reset(id: int) -> void:
 	frames.clear()
 	span = null
 	seen.clear()
+	passage_id = 0
+	heard_until = 0
 	sector = Sector.new()
 	previous_ms = -1
 	last_step = -1
@@ -175,12 +136,12 @@ func collapse() -> void:
 	incoming.multimesh.visible_instance_count = 0
 	ordnance.hide()
 	discharge.hide()
-	for layer: Node2D in [fleet,danger,effects]: layer.queue_redraw()
+	for layer: Node2D in [fleet_art,danger_art,effects]: layer.queue_redraw()
 
 func _process(delta: float) -> void:
 	if collapsing:
 		feedback.advance_fx(delta,ship.pos)
-		_background()
+		update_sky(sector,null,play_tick)
 	else:
 		present(Time.get_ticks_msec())
 
@@ -200,6 +161,7 @@ func present(now: int) -> void:
 		span = Span.new(first,next)
 		replayed += span.controls_used
 		sector = first.sector
+		sector.craft = ship
 		ship.tune = first.craft.tune
 		first.show_trail(trail)
 		incoming.duel = sector
@@ -220,11 +182,12 @@ func present(now: int) -> void:
 	feedback.advance_fx((play_ms-previous)/1000.0,ship.pos)
 	_events(first)
 	if next!=first: _events(next)
+	if audio: _strikes(first)
 	feedback.advance_fx(0,ship.pos)
-	_background()
+	update_sky(sector,sector,play_tick)
 	incoming.sync(Vector2.ZERO,background.size)
 	incoming.display(1.0)
-	for layer: Node2D in [fleet,danger,hull,rings,effects,ordnance,discharge]: layer.queue_redraw()
+	for layer: Node2D in [fleet_art,danger_art,hull,rings,effects,ordnance,discharge]: layer.queue_redraw()
 
 func _layout() -> void:
 	position = viewport_size/2
@@ -272,6 +235,31 @@ func _flight(t: float) -> void:
 	hull.integrity(sector.shield,rings.heat_ratio,rings.locked,tick,steady,rings.overload_at)
 	wake.display(ship.pos,ship.heading)
 
+func _accent(key: String, at: Vector2) -> void:
+	audio.source_pos = at
+	audio.cue(key)
+
+func _strikes(frame: Frame) -> void:
+	# Use interpolated ages and the sender's stable ID. A late subscription
+	# should never replay a whole chord, even if its shapes are still visible.
+	var boss := frame.sector.boss
+	for id: int in frame.zones:
+		var z: Sector.Zone = frame.zones[id]
+		if z.passage and boss and z==boss.phase_field and boss.phase>=2:
+			if passage_id!=id:
+				passage_id = id
+				heard_until = 0
+			# At most 100 ms of catch-up, even when joining a fight late.
+			if z.age>heard_until:
+				for step in range(maxi(heard_until+1,z.age-5),z.age+1):
+					boss.phase_cues(step,_accent)
+				heard_until = z.age
+		if z.rail_cue.is_empty() or z.age<z.windup or z.age>=z.windup+6 or seen.has(id): continue
+		seen[id] = true
+		if seen.size()>192: seen.erase(seen.keys()[0])
+		_accent(z.rail_cue,z.voice_position())
+	if audio is Frame.Audio and audio.crossing: audio.pan_pass(sector.zones,sector.half_size,1.0)
+
 func _events(frame: Frame) -> void:
 	for id: int in frame.flashes:
 		if seen.has(id): continue
@@ -286,30 +274,14 @@ func _events(frame: Frame) -> void:
 		if feedback.events.size()>=Feedback.MAX_EVENTS: feedback.events.pop_front()
 		feedback.events.append(flash)
 		if audio and age<0.1:
+			audio.source_pos = flash.origin
 			# Spectator frames carry the impact, not the pilot's ram chain.
 			if flash.kind=="slam": audio.trick("slam",1)
+			elif flash.kind in ["stagger","sever","bloom","slipgate","clock","crack"]:
+				audio.trick(flash.kind,1)
 			elif flash.kind in ["hit","weak","shield","armor","break","boost","pulse","nova","blocked"]:
 				audio.cue(flash.kind)
 
-func _background() -> void:
-	var time := 0.0 if steady else play_tick/60.0
-	sky.set_shader_parameter("travel_time",time)
-	sky.set_shader_parameter("pilot",ship.pos)
-	sky.set_shader_parameter("drift",ship.vel)
-	sky.set_shader_parameter("wave_a",Vector4.ZERO if steady else feedback.waves[0])
-	sky.set_shader_parameter("wave_b",Vector4.ZERO if steady else feedback.waves[1])
-	sky.set_shader_parameter("impact",feedback.contrast*(0.25 if steady else 1.0))
-	var scene := Vector4.ZERO
-	if sector.boss:
-		var key := sector.boss.core.k
-		var progress := sector.boss.transition/float(sector.boss.transition_ticks())
-		var blend := (sector.boss.phase-1-progress)/float(Sector.Stats.PHASES[key].size())
-		scene = Vector4(Sector.Stats.BOSSES.find(key)+1,blend,time,smoothstep(0,1,1-sector.intro/72.0))
-	sky.set_shader_parameter("encounter",scene)
-	var hurt := smoothstep(0,17,sector.hit_fx)*(-1.0 if sector.armor_struck else 1.0)
-	var alarm := (0.32 if steady else 0.42+0.25*sin(tick*0.13)) if armor<35 else 0.0
-	sky.set_shader_parameter("status",Vector3(hurt*(0.44 if steady else 1.0),feedback.surge,alarm))
-	sky.set_shader_parameter("reactor",rings.reactor(tick))
 
 func _draw_discharge() -> void:
 	if not span: return

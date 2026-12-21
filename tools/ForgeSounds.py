@@ -1,4 +1,4 @@
-"""Render the original interface foley. Python 3, no external instruments or samples."""
+"""Render the flight deck controls. Python 3, no external instruments or samples."""
 from array import array
 from math import cos, exp, pi, sin, tanh, tau
 from pathlib import Path
@@ -47,9 +47,11 @@ class Resonator:
             self.audio[start + i] += (fast - slow) * gain * env
 
     def key(self, offset, hz, gain=1.0):
-        self.ring(offset, hz * .34, gain, .011, .00034, .92)
-        self.metal(offset, hz, .55 * gain, .029)
-        self.scrape(offset, gain * .84, .036, 950, 5400, .004)
+        # Finger, spring and the softer return of a felt-backed metal key.
+        self.ring(offset, hz * .34, gain, .014, .00077, .62)
+        self.metal(offset, hz, .45 * gain, .022)
+        self.scrape(offset, gain * .65, .033, 760, 4350, .008)
+        self.ring(offset+.018, hz*.21, gain*.29, .015, .0011, .09)
 
     def export(self, name):
         audio = [tanh(y * .91) for y in self.audio]
@@ -65,11 +67,12 @@ class Resonator:
 
 def render():
     dial = Resonator(.095)
-    dial.key(0., 1117.)
+    dial.key(0., 880.)
     dial.export('detent')
 
     leaf = Resonator(.235)
-    leaf.scrape(0., .74, .16, 540, 3900, .19)
+    leaf.scrape(0., .67, .16, 540, 3900, .19)
+    leaf.scrape(.041, .54, .16, 184, 1704, .19)
     leaf.key(0., 887., .29)
     leaf.key(.067, 513., .4)
     leaf.metal(.073, 1309., .15, .056)
@@ -78,20 +81,23 @@ def render():
     catch = Resonator(.27)
     catch.key(.0, 538.)
     catch.scrape(.003, .8, .082, 420, 4900)
-    catch.key(.064, 321., .84)
+    catch.key(.064, 329.63, .84)
+    catch.ring(.065, 146.83, .54, .055, .001, .37)
     catch.metal(.066, 1567.98, .37, .064)
     catch.export('clasp')
 
     drum = Resonator(.319)
     for j, time in enumerate((0., .045, .079, .109, .143, .201)):
-        drum.key(time, 421 + j * 41, .56 if j < 5 else 1.)
+        drum.key(time, 392 + j * 39, .48 if j < 5 else 1.)
+    drum.ring(.203, 146.83, .68, .031, .004, .42)
     drum.scrape(.012, .88, .254, 440, 3200, .16)
     drum.export('ratchet')
 
     mint = Resonator(.435)
     for j, hz in enumerate((1318.51, 1174.66, 783.99)):
         mint.key(.049 * j, hz * .50, .42)
-        mint.metal(.049 * j, hz, .49, .058 + j * .017)
+        mint.metal(.049 * j, hz, .38, .050 + j * .017)
+        mint.ring(.049*j, hz*.25, .32, .053)
     mint.export('refund')
 
     prize = Resonator(1.12)
@@ -99,11 +105,13 @@ def render():
         prize.metal(.068 * j, hz, .48, .205, .3)
         prize.ring(.068 * j, hz * 2.001, .19, .234, attack=.013)
     prize.ring(0., 98., .89, .18, bend=1.24)
+    prize.ring(.189, 146.83, .42, .224, .032)
     prize.scrape(.025, .56, .56, 740, 6300, .23)
     prize.export('discovery')
 
     chart = Resonator(.955)
-    chart.key(0., 448.)
+    chart.key(0., 440.)
+    chart.ring(.056, 220., .37, .184, .034, -.13)
     chart.ring(0., 73.416, .97, .217, .004, 1.75)
     chart.ring(.016, 146.83, .52, .234, .075, .16)
     for j, hz in enumerate((587.33, 880., 1174.66)):
@@ -114,7 +122,8 @@ def render():
     jet = Resonator(.775)
     jet.key(0., 232.)
     jet.ring(.006, 100, .82, .205, .004, .68, -.34)
-    jet.scrape(.071, 2.1, .58, 129, 2340, .085)
+    jet.scrape(.071, 1.76, .58, 129, 2340, .085)
+    jet.ring(.133, 87.31, .65, .163, .039, .16, .05)
     for k in (1., 1.008, 2.01, 3.01):
         jet.ring(.014, 174.61 * k, .32 / k, .162, .029, .37, .64)
     jet.scrape(.004, .96, .37, 1440, 7600, .19)

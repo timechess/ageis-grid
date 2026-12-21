@@ -212,6 +212,67 @@ func tap_and_pulse() -> void:
 func play(count: int, push := Z, fire := false) -> void:
 	for i in count: lab.advance(Z,R,fire,push if i==0 else Z)
 
+func check_swept_trail() -> void:
+	const Trail := preload("res://src/combat/DriftTrail.gd")
+	var trail := Trail.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 13579
+	check(not trail.blocker(8).is_valid(),"no trail, no interception callback")
+	for i in 24:
+		var c := Trail.Cloud.new()
+		c.segment = Trail.Segment.new()
+		c.age = i
+		c.center = Vector2(i*3-45,20*sin(i))
+		c.previous = c.center-Vector2(65,-16)
+		c.radius = 10+i
+		trail.clouds.append(c)
+	var query := trail.blocker(50)
+	var hits := 0
+	var correct := true
+	for i in 2000:
+		var b := Duel.Threat.new()
+		b.previous = Vector2(rng.randf_range(-700,700),rng.randf_range(-420,420))
+		b.pos = -b.previous if i%7==0 else b.previous+Vector2.from_angle(i)*rng.randf_range(0,520)
+		b.radius = rng.randf_range(1,28)
+		var exact := trail.first_contact(b)
+		var segment := trail.contact_segment
+		if is_finite(exact): hits += 1
+		if query.call(b)!=exact or trail.contact_segment!=segment: correct = false
+	check(correct and hits>100 and hits<1500,"swept bounds keep the same intercept time and winning segment")
+	for c in trail.clouds: c.segment.durability = 0
+	check(not trail.blocker(50).is_valid(),"spent trail no longer blocks")
+	# Multiple disjoint plumes, including a faded run and a tie. Reuse the
+	# callback as Duel does when several rounds hit on the same tick.
+	trail.clear()
+	for j in 4:
+		var segment := Trail.Segment.new()
+		segment.durability = 1
+		if j==1: segment.fade = 3
+		trail.segments.append(segment)
+		for i in 18:
+			var c := Trail.Cloud.new()
+			c.segment = segment
+			c.age = 1
+			c.center = Vector2([55,10,22,55][j],-i)
+			c.previous = c.center
+			c.radius = 4
+			trail.clouds.append(c)
+	query = trail.blocker(12)
+	var shot := Duel.Threat.new()
+	shot.previous = Vector2.ZERO
+	shot.pos = Vector2(100,0)
+	shot.radius = 1
+	var expected: Array[Trail.Segment] = [trail.segments[2],trail.segments[0],trail.segments[3]]
+	for winner in expected:
+		var exact := trail.first_contact(shot)
+		var match_found: bool = is_finite(exact) and query.call(shot)==exact and trail.contact_segment==winner
+		check(match_found,"trail keeps earliest contact and stable ties after another segment is spent")
+		if not match_found: break
+		trail.on_block(shot.previous.lerp(shot.pos,exact),1)
+		shot.previous = Vector2(50,0)
+	check(query.call(shot)==INF and trail.contact_segment==null,"no stale interception after three deletions")
+	trail.free()
+
 func check_interception() -> void:
 	lab.restart()
 	lab.ship.vel = R*600
@@ -411,6 +472,7 @@ func _ready() -> void:
 	lab.advance(Z,Vector2.UP,false,Vector2.UP)
 	check(lab.ship.drift_count==1 and lab.duel.pulse==Duel.PULSE and lab.duel.charge==0,"no drift recharge during overdrive")
 	check_interception()
+	check_swept_trail()
 	check_arena()
 	lab.fixed_view = false
 	lab.restart()

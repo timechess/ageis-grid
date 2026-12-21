@@ -35,6 +35,80 @@ func key(code: Key) -> void:
 	e.keycode = code
 	lab._input(e)
 
+func click(at: Vector2) -> void:
+	var e := InputEventMouseButton.new()
+	e.pressed = true
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.position = at
+	lab._input(e)
+	e.pressed = false
+	lab._input(e)
+
+func receipt() -> void:
+	const Report := preload("res://src/ui/SortieReport.gd")
+	var r := Lab.Run.new()
+	r.run_id = "receipt"
+	r.fleet_rng.seed = 4321
+	r.stock_rng.seed = 1234
+	r.set_bans([1,4,5,8,10,11,14])
+	r.enter()
+	r.slots[0] = r.card(1,true)
+	r.slots[1] = r.card(3,false)
+	r.slots[2] = r.card(65,false)
+	r.rebuild()
+	r.p.grant(0,998,true)
+	r._obtain(16,false)
+	r.leave()
+	var first := Report.Stacks.new(r)
+	check(first.combat==0 and first.launch==3 and first.modules.is_empty(),"exclude port purchases and separate departure stacks")
+	lab.campaign = r
+	flow.launch(r.voyage)
+	flow.gate.finish()
+	r.award(1,4)
+	r.award(65)
+	var info := Report.Stacks.new(r)
+	check(info.combat==11 and info.factions.size()==3 and info.modules.size()==2,"count both printed recipients once and clamp at 999")
+	check(info.factions[0].id==3 and info.factions[2].total==999 and info.factions[2].amount==1,"stable sort and applied amounts")
+	check(info.modules[0].amount==10 and info.modules[0].total==1 and info.modules[1].total==4,"one trigger can earn multiple stacks")
+	sink()
+	check(flow.can_refit() and lab.instruments.report.data.combat==11,"loss has a receipt before rolling back")
+	debrief()
+	key(KEY_ENTER)
+	flow.gate.finish()
+	check(not lab.duel.finished and not lab.instruments.report.data and Report.Stacks.new(r).combat==0,"rescue clears the failed attempt")
+	r.award(65)
+	flow.selected = 1
+	for i in 6:
+		if lab.duel.finished: break
+		group()
+	debrief()
+	var report := lab.instruments.report
+	check(lab.duel.finished and report.data and report.data.combat==10,"no double counting after retry")
+	check(flow.selected==0 and flow._button_rect(0).position.x>flow.size.x/2 and flow._button_rect(1).end.x<flow.size.x/2,"default continue on right, exit on left")
+	key(KEY_TAB)
+	check(report.by_module,"Tab shows module sources")
+	click(Report.tab(flow.size,0).get_center())
+	check(not report.by_module and lab.duel.finished,"click faction tab without advancing")
+	key(KEY_LEFT)
+	check(flow.selected==1,"left highlights title")
+	key(KEY_RIGHT)
+	check(flow.selected==0,"right highlights dock")
+	click(Report.button(flow.size,true).get_center())
+	check(flow.dock.visible and r.wave==2 and r.p.layers[3]==9 and r.p.layers[0]==998,"right click target advances exactly once with actual earnings")
+	flow.dock.arrival.finish()
+	flow.dock.execute("launch")
+	flow.gate.finish()
+	for i in 6:
+		if lab.duel.finished: break
+		group()
+	debrief()
+	click(Report.button(flow.size,false).get_center())
+	check(lab.menu and not flow.dock.visible,"left click target returns to title")
+	reopen()
+	flow.session.resume()
+	check(flow.dock.visible and lab.campaign.wave==3 and lab.campaign.p.layers[3]==9,"save and resume advances only one wave")
+	flow.title()
+
 func group() -> void:
 	var d := lab.sector
 	d.intro = 0
@@ -345,6 +419,7 @@ func _ready() -> void:
 	flow._choose(0)
 	check(flow.dock.visible and lab.campaign.run_id=="fourteenth" and not lab.pilot,"resume manual wave fourteen")
 	flow.title()
+	receipt()
 	var names := PackedStringArray()
 	for kind: int in Mode.values():
 		for i in 2: names.append(flow.session.profile(kind).path(i))

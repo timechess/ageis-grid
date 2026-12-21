@@ -56,6 +56,34 @@ func check_hud_opening() -> void:
 	check(panel.material==panel.cutout and lab.ship.pos==flight,"display-only opening")
 	lab.hull.position = before
 
+func check_passages() -> void:
+	var panel := lab.fleet_art.contact_light
+	for i in Fixture.KEYS.size():
+		lab.flow.title()
+		Fixture.launch(lab,i,1,0)
+		lab.flow.gate.finish()
+		lab.waiting = false
+		var d := lab.sector
+		d.intro = 0
+		var b := d.boss
+		b.phase = b.thresholds.size()
+		d.craft = lab.ship
+		b.change_phase(d)
+		var release := b.phase_field.windup
+		for step in b.transition:
+			d.protected_ticks = 100
+			lab.advance(Z,Vector2.RIGHT,false,Z)
+			if step!=release: continue
+			for lite: bool in [false,true]:
+				lab.set_economy(lite)
+				await RenderingServer.frame_post_draw
+				check(panel.visible and panel.light.get_shader_parameter("voice")==i and panel.size.is_equal_approx(d.arena_size),"phase release "+b.core.k)
+				check(lab.hud.layer>lab.threat_layer.layer and panel.light.get_shader_parameter("economy")==lite,"phase display order and detail "+b.core.k)
+		await RenderingServer.frame_post_draw
+		check(not panel.visible and lab.hud.layer<lab.threat_layer.layer,"restore projectile priority "+b.core.k)
+	lab.set_economy(false)
+	lab.flow.title()
+
 func check_shard_angles() -> void:
 	# Exercise the exact quarter turns and the last subpixel frame.
 	# The runner treats renderer errors as failures even with a zero exit code.
@@ -163,6 +191,7 @@ func _ready() -> void:
 	await routes()
 	await handbook()
 	await rebound()
+	await check_passages()
 	lab.flow.show_enemies()
 	await measure("silhouettes",false)
 	for key: String in Fixture.KEYS: lab.flow.session.archive.discover(key)

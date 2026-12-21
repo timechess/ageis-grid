@@ -501,8 +501,11 @@ func pursuit() -> void:
 	var trapped: Vector2 = b.finish
 	s.pos = Vector2(80,-402)
 	s.vel = Vector2.UP*750
-	run(64)
-	check(b.finish==trapped and d.zones[0].a==trapped and d.zones[0].active(),"pilot can feint after a locked exit")
+	run(82)
+	var cut := d.zones[0]
+	check(b.finish==trapped and cut.flight and not cut.active() and cut.sheltered(s.pos,58),"feint clears the locked exit")
+	run(11)
+	check(cut.active() and not cut.sheltered(trapped,58) and cut.sheltered(s.pos,58),"only the announced exit is swept")
 	arena(8)
 	run(1)
 	b.phase = 2
@@ -619,6 +622,11 @@ func phase_fields() -> void:
 			var safe := z.a
 			var danger := s.pos
 			match z.shape:
+				Zone.Shape.RAIL:
+					safe = z.refuge(s.pos,d.half_size,58)
+					danger = z.point(z.windup+5)
+					z.age = z.windup
+					check(z.flight and not z.overlaps(danger,58),"the approaching wing does not hit the whole course")
 				Zone.Shape.LANE:
 					danger = safe+z.b*z.reach
 					z.age = z.windup
@@ -645,6 +653,7 @@ func phase_fields() -> void:
 			d.resolve_zones(s)
 			check(not d.taken and not z.spent,"no early damage")
 			z.age += 1
+			if z.flight: z.age += 5
 			s.pos = safe
 			d.resolve_zones(s)
 			check(not d.taken and not z.spent,"safe route accepts a ship")

@@ -17,8 +17,8 @@ func check(ok: bool,why: String) -> void:
 	if failures<5: push_error(why)
 	failures += 1
 
-func start(mode: int) -> void:
-	var run := Fixture.loadout(1,4,0)
+func start(mode: int,index := 1,faction := 4) -> void:
+	var run := Fixture.loadout(index,faction,0)
 	run.p.rng.seed = 5240
 	run.before.p.rng.seed = 5240
 	run.mode = mode
@@ -135,7 +135,127 @@ func sight() -> void:
 	check(visible.warnings.size()==1 and visible.warnings[0].b==z.b,"first visible sample of second rail")
 	z.b = Vector2.ZERO
 	check(visible.warnings[0].b!=z.b,"past observations cannot track live attacks")
+	var hidden := Sight.new()
+	z.passage = true
+	z.age = 26
+	z.b = Vector2.LEFT*750
+	hidden.sample(d,lab.ship,6,null,true)
+	check(hidden.warnings.is_empty(),"even an ace waits for the next visible passage")
+	z.age = 27
+	z.slide = Vector2(12,0)
+	var sweeping := Sight.new()
+	sweeping.sample(d,lab.ship,12,second)
+	var mark := sweeping.warnings[0]
+	check(mark.passage and is_equal_approx(mark.onset,0.5) and mark.slide==Vector2(720,0),"delayed pilot reads the visible countdown and travel")
+	z.plate = Sight.Zone.new("test",craft,Sight.Shape.LANE,Vector2.ZERO,Vector2.UP,0,40,6)
+	z.plate.spent = true
+	var clear := Sight.new()
+	clear.sample(d,lab.ship,18,sweeping)
+	check(clear.warnings.is_empty(),"spent plate also releases the advancing piston")
 	lab.flow.title()
+
+func passages() -> void:
+	# A regular pilot entering with lateral momentum has to brake or steer
+	# even when a boss is intangible and no gun target remains.
+	for key: String in Fixture.KEYS:
+		for phase in range(2,Sight.Sector.Stats.PHASES[key].size()+2):
+			start(Run.Mode.AUTO,Fixture.KEYS.find(key),1)
+			lab.flow.gate.finish()
+			lab.waiting = false
+			var pilot := lab.pilot
+			pilot.rhythm.seed_value = 3621
+			var d := lab.sector
+			d.intro = 0
+			var boss := d.boss
+			boss.phase = phase-1
+			boss.turn = -1
+			boss.core.hp = floori(boss.core.cap*boss.thresholds[phase-2])
+			lab.ship.pos = Vector2(400,-200)
+			lab.ship.vel = Vector2(-500,-150)
+			lab.ship.heading = Vector2.RIGHT
+			var observed := false
+			var moved := false
+			for i in 320:
+				pilot.observe(d,lab.ship,lab.tick)
+				step()
+				if not boss.transition: break
+				if pilot.active and pilot.brain.route.passage:
+					observed = true
+					if pilot.held & (Keys.MOVE|Keys.DASH): moved = true
+			var label := key+str(phase)
+			check(boss.phase==phase and not boss.transition and observed,label+" observes a complete transition")
+			check(pilot.rhythm.grade==Auto.Rhythm.Grade.REGULAR and pilot.seen<=lab.tick-Auto.DELAY,label+" keeps perception delay")
+			check(moved,label+" steers away without a gun target")
+			check(not d.taken,label+" clears the marked attacks")
+			lab.flow.title()
+
+func ram_run() -> void:
+	# Put a shielded ram build on course for a visible hull. The target
+	# will intersect a long projection, but there is time to ignite.
+	var run := Fixture.loadout(0,Run.P.RAM,3)
+	var brain := Auto.Brain.new()
+	brain.setup(run,lab.ship.tune)
+	var v := Sight.new()
+	v.frame = 120
+	v.span = Vector2(2400,1400)
+	v.armor = 100
+	v.shield = 80
+	v.shield_max = 80
+	v.fuel = 95
+	v.cool = 80
+	v.heading = Vector2.RIGHT
+	v.gun = Vector2.RIGHT
+	v.velocity = Vector2.RIGHT*540
+	var hull := Sight.Contact.new()
+	hull.key = 1
+	hull.kind = "K"
+	hull.solid = true
+	hull.main = true
+	hull.radius = 100
+	hull.point = Vector2(430,0)
+	v.ships.append(hull)
+	var pilot := Auto.Rhythm.new()
+	var hand := Vector2.RIGHT*205
+	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,v)
+	check(brain.throttle and not brain.ignite and brain.direction.x>0.95,"close before committing a shielded ram")
+	v.frame += 24
+	hull.point = Vector2(206,0)
+	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,v)
+	check(brain.ignite and brain.direction.x>0.95,"ignite when the target enters the collision window")
+	v.frame += 24
+	v.last_impact = v.frame-5
+	v.velocity = Vector2.LEFT*390
+	hull.point = Vector2(387,0)
+	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,v)
+	check(brain.ignite and brain.direction.x>0.95,"spend a new ignition to redirect after rebound")
+	v.frame += 24
+	v.last_impact = -999
+	v.velocity = Vector2.RIGHT*540
+	hull.point = Vector2(430,0)
+	var gauges := Sight.new()
+	gauges.shield = 0
+	gauges.fuel = 95
+	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,gauges)
+	check(not brain.can_ram and brain.choice!="approach","a new shield loss overrides a delayed reading")
+	v.frame += 24
+	gauges.shield = 80
+	gauges.fuel = 0
+	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,gauges)
+	check(not brain.can_dash and brain.choice!="approach","reserve ignition fuel before closing")
+	v.frame += 24
+	hull.speed = Vector2.UP*1770
+	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,v)
+	check(brain.choice not in ["ram","approach"],"wait for an overtaking flyby to pass")
+	hull.speed = Vector2.ZERO
+	v.frame += 24
+	v.shield = 0
+	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,v)
+	check(not brain.can_ram and brain.choice not in ["ram","approach"],"a broken shield cancels the attack run")
+	v.frame += 24
+	v.shield = v.shield_max
+	hull.guarded = true
+	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,v)
+	check(not brain.target and not brain.can_ram,"no run against an intangible boss")
 
 func cool_down() -> void:
 	var brain := Auto.Brain.new()
@@ -264,6 +384,8 @@ func _ready() -> void:
 	rhythm()
 	limits()
 	sight()
+	passages()
+	ram_run()
 	cool_down()
 	replay()
 	view.queue_free()

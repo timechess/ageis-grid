@@ -1,6 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 uniform vec2 shift;
+uniform bool economy = false;
 uniform float sector_id;
 uniform float travel_time;
 uniform vec2 origin;
@@ -269,12 +270,63 @@ vec3 passage(vec3 sky, vec2 pos, float stage, float t) {
 	return sky;
 }
 
+// Distant silhouettes for lower-end GPUs. Reuse the dust field, with no
+// scrolling noise layers, rotating dials or per-pixel star samples here.
+vec3 quiet_sky(vec3 sky, vec2 uv, float dust) {
+	float boss = encounter.x;
+	float phase = encounter.y;
+	vec3 c = sky * vec3(.71,.73,.87);
+	if (boss < 1.5) {
+		float rim = length(uv-vec2(-.37,.978))-.79;
+		vec3 cyan = mix(vec3(.05,.68,.82),vec3(.65,.46,.32),phase);
+		c += cyan*(.10*filament(uv.y+.19+.23*uv.x+.06*dust,.066)+.21*filament(rim,.025));
+		c += vec3(.15,.18,.2)*filament(rim,.002);
+	} else if (boss < 2.5) {
+		float top = max(.0,.45-uv.y);
+		float column = (uv.x+.32*uv.y)/(1.28+uv.y);
+		c += vec3(.04,.22,.32)*top*(.40+.36*filament(column-.26,.049)+.28*filament(column+.35,.11));
+		c += mix(vec3(.14,.04,.21),vec3(.22,.04,.12),phase)*(.13+.35*dust);
+	} else if (boss < 3.5) {
+		vec2 sun = uv-vec2(.548,-.271);
+		float rim = length(sun)-.267-phase*.029;
+		float day = smoothstep(-.1,.27,dot(sun,vec2(-.874,.486)));
+		c = c*vec3(.96,.47,.52)+vec3(.052,.014,.026);
+		c += vec3(.76,.24,.1)*day*(.1*filament(rim,.054)+.2*filament(rim,.005));
+	} else if (boss < 4.5) {
+		float r = length(uv);
+		float edge = r-.173-.064*phase;
+		c = c*vec3(.87,.65,.91)+vec3(.027,.008,.047);
+		c *= .38+.62*smoothstep(-.005,.026,edge);
+		c += vec3(.74,.37,.19)*(.24*filament(edge,.012)+.08*filament(r-.43,.002)+.04*filament(r-.386,.07));
+	} else if (boss < 5.5) {
+		vec2 dock = uv-vec2(-.42,1.065);
+		float rim = length(dock)-.821;
+		float seam = smoothstep(.07,.16,abs(fract(11.5*dock.x)-.5));
+		c += vec3(.18,.21,.31)*.10;
+		c += vec3(.84,.31,.12)*(.10*filament(rim,.082)+seam*.24*filament(rim+.034,.006));
+	} else if (boss < 6.5) {
+		float u = uv.x-.16*uv.y;
+		float arc = uv.y+.16*uv.x+.38-.40*u*u;
+		vec3 jade = mix(vec3(.13,.62,.64),vec3(.20,.48,.77),phase);
+		c += jade*(.16*filament(arc,.098)+.08*filament(arc-.034,.004)+.05*filament(arc+.034,.004));
+	} else {
+		vec2 q = vec2(.94*uv.x+.34*uv.y,.94*uv.y-.34*uv.x);
+		vec3 tone = q.x<0. ? vec3(.08,.51,.62) : vec3(.58,.29,.76);
+		vec2 moon = (q.x<0. ? -q : q)-vec2(.63,.048);
+		float day = smoothstep(-.03,.17,-dot(moon,vec2(.83,.557)));
+		float rim = length(moon)-.178;
+		c += tone*day*(.24*filament(rim,.017)+.18*filament(rim,.074));
+	}
+	return c;
+}
+
 void fragment(){
 	vec2 raw = (UV-0.5)*extent;
 	vec2 pos = mat2(vec2(cos(roll),sin(roll)),vec2(-sin(roll),cos(roll)))*raw;
 	vec2 at = pos+shift;
 	vec2 rel = at-pilot;
-	vec3 wave = ripple(at,wave_a)+ripple(at,wave_b);
+	vec3 wave = vec3(0.);
+	if (!economy) wave = ripple(at,wave_a)+ripple(at,wave_b);
 	float pull = 1.0/(1.0+dot(rel,rel)*0.000046);
 	vec2 bent = at+wave.xy-(rel*0.145+drift*0.032)*pull;
 	pos += wave.xy*0.54;
@@ -284,19 +336,27 @@ void fragment(){
 	vec2 g = p*vec2(0.0019,0.0034);
 	g.y += g.x*0.48;
 	if (sector_id>0.0) { g.y -= sector_id*(137.0*0.0034+613.0*0.0019*0.48); }
-	float a = value_noise(g)+0.52*value_noise(g*2.8)+0.24*value_noise(g*6.7);
+	float a = value_noise(g);
+	if (economy) a += 0.34;
+	else a += 0.52*value_noise(g*2.8)+0.24*value_noise(g*6.7);
 	float dust = smoothstep(0.67,1.47,a)*exp(-abs(g.y+.25)*0.85);
 	vec3 sky = vec3(0.016,0.031,0.071)+vec3(0.024,0.108,0.155)*dust;
 	sky += vec3(0.075,0.035,0.16)*smoothstep(0.9,1.52,a)*0.48;
-	sky += vec3(0.38,0.61,0.8)*(stars(p,42.0,0.95)*0.65+stars(pos+(shift+origin)*0.35,116.0,1.3));
-	if (encounter.x>0.) {
+	if (economy) {
+		// Keep the flight grid and every HUD warning at native resolution.
+		sky += vec3(0.38,0.61,0.8)*stars(p,64.,1.15);
+		if (encounter.x>0.) sky = mix(sky,quiet_sky(sky,pos/extent.y,dust),encounter.w);
+	} else {
+		sky += vec3(0.38,0.61,0.8)*(stars(p,42.0,0.95)*0.65+stars(pos+(shift+origin)*0.35,116.0,1.3));
+	}
+	if (!economy && encounter.x>0.) {
 		vec3 scene = theatre(sky, pos+wave.xy, dust, a);
 		if (encounter.w<1.) {
 			// Keep the previous sky during the transition out of the escort.
 			scene = mix(passage(sky,pos+wave.xy,sector_id,travel_time),scene,encounter.w);
 		}
 		sky = scene;
-	} else if (sector_id>0.0) {
+	} else if (!economy && sector_id>0.0) {
 		sky = passage(sky,pos+wave.xy,sector_id,travel_time);
 	}
 	sky *= 1.0-0.99*dot(UV-0.5,UV-0.5);

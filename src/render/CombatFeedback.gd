@@ -27,9 +27,11 @@ class Flash:
 	var bell_link := Vector2.ZERO
 	var reduced := false
 
+var pen := preload("VectorInk.gd").new()
 var blasts := MultiMeshInstance2D.new()
 var finale := preload("res://src/render/bosses/Finale.gd").new()
 var events: Array[Flash] = []
+var economy := false
 var stop_until := 0
 var ready_at := 0
 var priority := 0
@@ -116,6 +118,13 @@ func receive(kind: String, origin: Vector2, axis: Vector2, tick: int, tuning: Di
 	var duration := 0.18
 	var force := 0.0
 	match kind:
+		"downbeat":
+			# The field draws its own impact. Keep the physical score running.
+			if tuning.kick:
+				trauma = minf(1.0,trauma+0.52)
+				pulse_kick = -axis*3.7
+				pulse_age = 0.0
+			return
 		"phase","stagger","collapse":
 			tint = accent if kind!="stagger" else Color("ffdf7f")
 			duration = COLLAPSE_TIME if kind=="collapse" else 0.64
@@ -333,24 +342,29 @@ func _sparks(fx: Flash,t: float,heavy: bool) -> void:
 	if fx.reduced: power *= 0.72
 	var spread := 1.0-a*a*a
 	var peak := 1.0-smoothstep(0.0,0.45,t)
+	if not fx.reduced and not economy:
+		pen.halo(root,(48+24*spread)*power,Color(fx.tint,a*a*0.73))
 	if peak>0.01:
 		var side := normal.orthogonal()
 		var width := (19+19*peak)*power
-		draw_line(root-side*width,root+side*width,Color(fx.tint,peak*0.49),8*peak+1,true)
-		draw_line(root-side*width,root+side*width,Color(BRIGHT,peak),2.8,true)
-		draw_line(root-normal*12,root+normal*23,Color(BRIGHT,peak),2.6,true)
+		pen.edge(root-side*width,root+side*width,Color(fx.tint,peak*0.49),8*peak+1)
+		pen.edge(root-side*width,root+side*width,Color(BRIGHT,peak),2.8)
+		pen.edge(root-normal*12,root+normal*23,Color(BRIGHT,peak),2.6)
 	if a<0.025: return
-	for j in (7 if heavy else 4):
+	var count := 7 if heavy else 4
+	if economy: count = 4 if heavy else 2
+	for j in count:
 		var z := sin(fx.seed_angle+j*2.4)
-		var angle := lerpf(-1.28,1.28,float(j)/(6 if heavy else 3))+0.21*z
+		var angle := lerpf(-1.28,1.28,float(j)/(count-1))+0.21*z
 		var axis := normal.rotated(angle)
 		var tip := root+axis*(7+(59+24*z)*power*spread)
 		var edge := axis.orthogonal()*(1.2+2.9*a)*power
 		var tail := tip-axis*(6+30*a)*power
 		var tip_ink := Color(BRIGHT,a)
 		var base := Color(fx.tint,a)
-		draw_polygon(PackedVector2Array([tail,tip-edge,tip+axis*6,tip+edge]),PackedColorArray([Color(fx.tint,0.0),base,tip_ink,base]))
-		draw_line(tip-axis*13*a,tip,tip_ink,1.3+1.3*a,true)
+		pen.tri(tail,tip-edge,tip+axis*6,Color(fx.tint,0.0),base,tip_ink)
+		pen.tri(tail,tip+edge,tip+axis*6,Color(fx.tint,0.0),base,tip_ink)
+		pen.edge(tip-axis*13*a,tip,tip_ink,1.3+1.3*a)
 
 # Two thin, edge-on flares. The departing slit contracts, the landing
 # opens in the direction of travel. Leave the hull centre unobstructed.
@@ -383,9 +397,11 @@ func _seam(fx: Flash, t: float) -> void:
 			var tail := spoke+wing*j*10
 			var head := tail+fx.axis*(26+(106-18*j)*arc)
 			draw_polygon(PackedVector2Array([tail-wing*3*a,head,tail+wing*3*a]),PackedColorArray([Color(ink,0.9*a),fade,Color(BRIGHT,a)]))
-			draw_circle(head,1.9*a,Color(BRIGHT,a))
+			pen.disc(head,1.9*a,Color(BRIGHT,a))
 
 func _draw() -> void:
+	pen.c = self
+	pen.pixel = clampf(1.0/maxf(0.01,get_screen_transform().x.length()),0.8,2.4)
 	var count := 0
 	# Give the most recent kill full geometry. Older blasts retain their
 	# shock fronts and fading cores, even in the 1500-projectile stress sample.
@@ -400,6 +416,7 @@ func _draw() -> void:
 		var angle := dir.angle()
 		match fx.kind:
 			"phase","stagger","collapse","sever","crack":
+				pen.flush()
 				if fx.kind=="stagger" and fx.radius>0:
 					var reach := fx.radius+23+a*a*(49 if fx.reduced else 153)
 					for j in 4:
@@ -409,7 +426,7 @@ func _draw() -> void:
 						var arc := PackedVector2Array([tip+wing+v*21,tip,tip-wing+v*21])
 						draw_polyline(arc,Color("070d1d",0.80*a),9.0,true)
 						draw_polyline(arc,Color(c,a),5.2,true)
-						draw_line(tip,tip+v*37*a,Color(BRIGHT,a),2.9,true)
+						pen.edge(tip,tip+v*37*a,Color(BRIGHT,a),2.9)
 					continue
 				if fx.kind=="sever" and fx.encounter!="":
 					finale.sever(self,fx.encounter,p,angle,t,fx.reduced,fx.bell_link)
@@ -423,38 +440,38 @@ func _draw() -> void:
 				blasts.multimesh.set_instance_transform_2d(count,Transform2D(0.0,p).scaled_local(Vector2.ONE*scale))
 				blasts.multimesh.set_instance_color(count,Color(c,a))
 				count += 1
-				draw_line(p-Vector2.RIGHT*radius*2,p+Vector2.RIGHT*radius*2,Color(c,0.42*a*a),maxf(1.0,a*9),true)
+				pen.edge(p-Vector2.RIGHT*radius*2,p+Vector2.RIGHT*radius*2,Color(c,0.42*a*a),maxf(1.0,a*9))
 				for i in (32 if large and not fx.reduced and fx.encounter.is_empty() else 11):
 					var v := Vector2.from_angle(i*2.4+fx.seed_angle)
 					var rad := radius*(0.58+0.12*((i*7)%10))
 					var pos := p+v*rad
 					var end := pos+v*(17+36*(i%4))*a*a*scale
-					draw_line(pos,end,Color(c,a*0.42),1+5*a,true)
-					draw_line(pos.lerp(end,0.30),end,Color(BRIGHT,a),1.5,true)
+					pen.edge(pos,end,Color(c,a*0.42),1+5*a)
+					pen.edge(pos.lerp(end,0.30),end,Color(BRIGHT,a),1.5)
 					# A rigid shard spins as a unit. Rotating just its base
 					# makes all three vertices collinear at a quarter turn.
 					if large and i%2==0 and a>0.035:
 						var shard := v.rotated(t*(2+i%4))
 						var n := shard.orthogonal()*a*9
-						draw_colored_polygon(PackedVector2Array([pos-n,pos+n,pos+shard*26*a]),Color(c,0.64*a))
+						pen.tri(pos-n,pos+n,pos+shard*26*a,Color(c,0.64*a),Color(c,0.64*a),Color(c,0.64*a))
 				for i in 9:
 					var theta := i*TAU/9.0+t*0.76
-					draw_arc(p,radius,theta,theta+0.43*a+0.14,16,Color(c,a),1+a*3,true)
-					if large: draw_arc(p,radius*1.52,theta,theta+0.54,19,Color(BRIGHT,0.6*a*a),1.8,true)
+					pen.arc(p,radius,Color(c,a),1+a*3,theta,theta+0.43*a+0.14)
+					if large: pen.arc(p,radius*1.52,Color(BRIGHT,0.6*a*a),1.8,theta,theta+0.54)
 			"graze":
 				for j in 5:
 					var v := dir.rotated(0.21*(j-2))
 					var dest := p+v*(19+spread*(24+j*12))
-					draw_line(dest,dest+v*27*a,Color(c,a),1.0+a*2,true)
+					pen.edge(dest,dest+v*27*a,Color(c,a),1.0+a*2)
 			"slipgate","clock","bloom":
 				for i in 6:
 					var start := angle+i*TAU/6-0.76*t
-					draw_arc(p,22+154*spread,start,start+a*0.74,18,Color(c,a),1.3+4*a,true)
+					pen.arc(p,22+154*spread,Color(c,a),1.3+4*a,start,start+a*0.74)
 			"blocked":
-				draw_arc(p-dir*32,33+spread*8,angle-0.71,angle+0.71,21,Color(c,a),2+a*3,true)
+				pen.arc(p-dir*32,33+spread*8,Color(c,a),2+a*3,angle-0.71,angle+0.71)
 				for side: int in [-1,1]:
 					var q := p+dir.orthogonal()*side*39*spread
-					draw_line(q,q+dir*13*a,Color(BRIGHT,a),1.8,true)
+					pen.edge(q,q+dir*13*a,Color(BRIGHT,a),1.8)
 			"nova":
 				# The instance colour selects the faceted shock in the shared batch.
 				blasts.multimesh.set_instance_transform_2d(count,Transform2D(0.0,p).scaled_local(Vector2.ONE*1.45))
@@ -466,8 +483,8 @@ func _draw() -> void:
 					var end := p+v*r+v.orthogonal()*sin(j*7.1)*t*21
 					var root := end-v*(3+29*a*a)
 					var edge := v.orthogonal()*(0.8+2.6*a)
-					draw_colored_polygon(PackedVector2Array([root+edge,root-edge,end]),Color("c67e3f",a*0.74))
-					draw_line(root.lerp(end,0.28),end,Color("fff3cd",a),1.1+1.2*a,true)
+					pen.tri(root+edge,root-edge,end,Color("c67e3f",a*0.74),Color("c67e3f",a*0.74),Color("c67e3f",a*0.74))
+					pen.edge(root.lerp(end,0.28),end,Color("fff3cd",a),1.1+1.2*a)
 			"slam","dash_hit":
 				var r := 17+spread*(154 if fx.kind=="slam" else 99)
 				_sparks(fx,t,true)
@@ -475,12 +492,12 @@ func _draw() -> void:
 				for side: int in [-1,1]:
 					var start := angle+side*(0.69+0.33*t)
 					var end := start+side*1.95*a
-					draw_arc(p,r,start,end,30,Color(c,a*a*0.36),2+13*a,true)
-					draw_arc(p,r,start,end,30,Color(BRIGHT,a),1+3*a,true)
-					draw_arc(p,r*0.78,start,end,30,Color(c,a*0.72),1+3*a,true)
+					pen.arc(p,r,Color(c,a*a*0.36),2+13*a,start,end)
+					pen.arc(p,r,Color(BRIGHT,a),1+3*a,start,end)
+					pen.arc(p,r*0.78,Color(c,a*0.72),1+3*a,start,end)
 					for i in 4:
 						var n := Vector2.from_angle(start+side*i*0.48)
-						draw_line(p+n*r*0.87,p+n*r*(1.02+0.31*a),Color(c,a),2*a+1,true)
+						pen.edge(p+n*r*0.87,p+n*r*(1.02+0.31*a),Color(c,a),2*a+1)
 			"turn":
 				# Leave a cut star at the bend while the gilded wings travel on.
 				for j in 4:
@@ -488,63 +505,78 @@ func _draw() -> void:
 					var length: float = (46.0 if fx.reduced else 48.0+56*spread)*a
 					var base := p+axis*(14+24*t)
 					if length<0.3: continue
-					draw_colored_polygon(PackedVector2Array([base-axis.orthogonal()*6,base+axis*length,base+axis.orthogonal()*6]),Color(c,0.78*a))
-					draw_line(base,base+axis*length*0.75,Color(BRIGHT,a),3.8*a,true)
-			"depart","emerge": _seam(fx,t)
+					pen.tri(base-axis.orthogonal()*6,base+axis*length,base+axis.orthogonal()*6,Color(c,0.78*a),Color(c,0.78*a),Color(c,0.78*a))
+					pen.edge(base,base+axis*length*0.75,Color(BRIGHT,a),3.8*a)
+			"depart","emerge":
+				pen.flush()
+				_seam(fx,t)
 			"warp","parry":
 				for i in 3:
 					var r := 33+spread*(96 if fx.kind!="parry" else 24)-i*8
-					draw_arc(p,r,angle-1.28,angle+1.28,32,Color(c,a*(1.0-i*0.28)),1+3*a,true)
+					pen.arc(p,r,Color(c,a*(1.0-i*0.28)),1+3*a,angle-1.28,angle+1.28)
 			"hit","weak":
 				if fx.kind=="weak":
-					var side := dir.orthogonal()*a*47
-					draw_line(p-side,p+side,Color(c,a*0.8),2.3,true)
-					draw_arc(p,4+spread*27,0,TAU,26,Color(c,a),1.7,true)
+					# A cut gold star reads differently from an incoming circular shot.
+					var flare := Color("ffbf4e",a)
+					var light := Color("fff5ce",a)
+					for i in 4:
+						var ray := Vector2.from_angle(angle+PI/2*i)
+						var edge := ray.orthogonal()*(2.0+3.8*a)
+						var reach := (20.0 if i%2==0 else 47.0)*a
+						pen.tri(p-edge,p+edge,p+ray*reach,light,light,flare)
+						pen.arc(p,6+spread*28,flare,1.8,ray.angle()-0.47,ray.angle()+0.47)
 				_sparks(fx,t,false)
-				draw_circle(p,8*a,Color(BRIGHT,a))
-				draw_arc(p,6+spread*19,angle-1.18,angle+1.18,18,Color(c,a),1.6,true)
+				pen.disc(p,8*a,Color(BRIGHT,a))
+				pen.arc(p,6+spread*19,Color(c,a),1.6,angle-1.18,angle+1.18)
 			"drift":
 				for side: int in [-1,1]:
 					var arc := angle+side*PI/2
-					draw_arc(p,68+spread*42,arc-0.55*a,arc+0.55*a,20,Color(c,a),1+3*a,true)
+					pen.arc(p,68+spread*42,Color(c,a),1+3*a,arc-0.55*a,arc+0.55*a)
 			"boost":
 				var arc := 1.22*a
 				for side: int in [-1,1]:
 					var from := angle+side*2.1
-					draw_arc(p,32+spread*62,from-arc*0.45,from+arc*0.45,22,Color(c,a*0.78),1+2*a,true)
+					pen.arc(p,32+spread*62,Color(c,a*0.78),1+2*a,from-arc*0.45,from+arc*0.45)
 			"shield","armor","break":
 				var r := Duel.HIT_RADIUS
 				var wave := 0.20+spread*1.55
 				for side: int in [-1,1]:
 					var center := angle+wave*side
-					draw_arc(p,r,center-0.4*a,center+0.4*a,24,Color(c,a),2+3*a,true)
-				draw_arc(p,r-1,angle-0.85,angle+0.85,30,Color(c,0.29*a),11*a,true)
-				draw_circle(p+dir*r,6*a,Color(BRIGHT,a))
-				if fx.kind=="break": _shards(fx,a,spread)
+					pen.arc(p,r,Color(c,a),2+3*a,center-0.4*a,center+0.4*a)
+				pen.arc(p,r-1,Color(c,0.29*a),11*a,angle-0.85,angle+0.85)
+				var contact := p+dir*r
+				if not fx.reduced and not economy: pen.halo(contact,44*a,Color(c,0.83*a))
+				pen.arc(p,r,Color(BRIGHT,0.94*a),2.4,angle-0.27*a,angle+0.27*a)
+				pen.disc(contact,6*a,Color(BRIGHT,a))
+				if fx.kind=="break":
+					pen.flush()
+					_shards(fx,a,spread)
 				if fx.kind=="armor":
-					draw_circle(p,26,Color(c,0.40*a))
+					pen.disc(p,26,Color(c,0.40*a))
 					_fracture(fx,a,spread,7,13)
 			"ready":
 				for i in 8:
 					var dir_in := Vector2.from_angle(angle+i*TAU/8)
 					var tip := p+dir_in*(22+106*a*a)
-					draw_line(tip,tip+dir_in*29*a,Color(c,a),3,true)
-					draw_circle(tip,3*a,Color(BRIGHT,a))
+					pen.edge(tip,tip+dir_in*29*a,Color(c,a),3)
+					pen.disc(tip,3*a,Color(BRIGHT,a))
 			"pulse":
 				var r := lerpf(82.0,17.0,minf(t*3.2,1.0)) if t<0.32 else 17.0+116*smoothstep(0.32,1.0,t)
 				for i in 6:
 					var start := angle+i*TAU/6+t*0.6
-					draw_arc(p,r,start,start+0.80,22,Color(c,a),1.5+3*a,true)
+					pen.arc(p,r,Color(c,a),1.5+3*a,start,start+0.80)
 					var v := Vector2.from_angle(start)
-					draw_line(p+v*r,p+v*(r+15*a),Color(BRIGHT,a),2.3,true)
-				draw_circle(p,23*a,Color(c,0.3*a))
+					pen.edge(p+v*r,p+v*(r+15*a),Color(BRIGHT,a),2.3)
+				pen.disc(p,23*a,Color(c,0.3*a))
 			"win","loss":
 				blasts.multimesh.set_instance_transform_2d(count,Transform2D(0.0,p))
 				blasts.multimesh.set_instance_color(count,Color(c,a))
 				if count==0:
+					pen.flush()
 					_pieces(fx,a,spread)
 					_fracture(fx,a,spread,13,25)
 				count += 1
+	pen.flush()
 	blasts.multimesh.visible_instance_count = count
 
 func _fracture(fx: Flash, a: float, spread: float, count: int, radius: float) -> void:
@@ -555,6 +587,6 @@ func _fracture(fx: Flash, a: float, spread: float, count: int, radius: float) ->
 		var shard := v.rotated(spread*(i%5-2)*1.2)
 		var edge := shard.rotated(PI/2)*(3+8*a)
 		if i%3==1 and a>0.04:
-			draw_colored_polygon(PackedVector2Array([p-edge,p+edge,p+shard*(10*a)]),Color(fx.tint,0.55*a))
-		draw_line(p-edge,p+edge,Color(fx.tint,a),1.2+1.5*a,true)
-		if i%2==0: draw_line(p+edge,p+edge-shard*9,Color(BRIGHT,a*0.8),1.6,true)
+			pen.tri(p-edge,p+edge,p+shard*(10*a),Color(fx.tint,0.55*a),Color(fx.tint,0.55*a),Color(fx.tint,0.55*a))
+		pen.edge(p-edge,p+edge,Color(fx.tint,a),1.2+1.5*a)
+		if i%2==0: pen.edge(p+edge,p+edge-shard*9,Color(BRIGHT,a*0.8),1.6)

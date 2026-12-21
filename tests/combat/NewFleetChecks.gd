@@ -205,13 +205,15 @@ func passages() -> void:
 			var ticks: int = markers[key][phase-2]
 			var recovery: int = markers[key][-1]
 			var label := key+str(phase)
-			check(z.windup==ticks and b.transition==ticks+recovery and z.duration==7,"beat length "+label)
+			var span := int({"K":12,"R":14,"Y":15}.get(key,7))
+			check(z.windup==ticks and b.transition==ticks+recovery and z.duration==span,"beat length "+label)
 			var fixed := [z.a,z.b,z.reach,z.breach]
 			for fraction: Vector2 in [Vector2.ZERO,Vector2(0,0.93),Vector2(0,-0.94),Vector2(-0.81,0.78),Vector2(0.94,-0.91),Vector2(-0.94,-0.92),Vector2(0.74,0.33)]:
 				var point := z.refuge(fraction*d.half_size,d.half_size,d.HIT_RADIUS)
 				check(d.inside_arena(point,-d.HIT_RADIUS+0.1) and z.sheltered(point,d.HIT_RADIUS),"flight guide reaches a real refuge "+label)
 			var shelter := z.a
 			match z.shape:
+				S.Zone.Shape.RAIL: shelter = z.refuge(s.pos,d.half_size,d.HIT_RADIUS)
 				S.Zone.Shape.BAND: shelter += Vector2.RIGHT*z.reach
 				S.Zone.Shape.SHUTTER: shelter += z.b*449
 			var early := false
@@ -229,7 +231,7 @@ func passages() -> void:
 					unsafe = unsafe or z.overlaps(shelter,d.HIT_RADIUS)
 				if [z.a,z.b,z.reach,z.breach]!=fixed: moved = true
 			check(not moved and not unsafe,"shelter stays fixed and safe "+label)
-			check(not early and start==ticks and active==7,"seven contact ticks on the downbeat "+label)
+			check(not early and start==ticks and active==span,"final strike starts on the downbeat "+label)
 			check(not b.transition and not b.phase_field and not b.skill_tick and not b.core.guard,"full recovery "+label)
 			fly(1)
 			check(b.skill_tick==1,"immediate return to skills "+label)

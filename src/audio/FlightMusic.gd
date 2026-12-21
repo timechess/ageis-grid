@@ -2,14 +2,16 @@ extends Node
 
 const Voyage := preload("res://src/campaign/Voyage.gd")
 enum Cue { TITLE, ROUTE, DOCK, VECTOR, WARP, GUARD, ARBITER, SINGULARITY }
-const SONGS := [
-	"01_Title", "00_Route", "02_Dock", "03_Vector",
-	"04_Warp", "05_Guard", "06_Arbiter", "07_Singularity",
-]
 const SCORES := {
 	"O":"08_LastHour", "K":"09_SunKite", "J":"10_Lantern", "D":"11_SkyWyrm",
 	"A":"12_ForgeCrab", "R":"13_StarLyre", "Y":"14_MirrorMoth",
 }
+# The two generic boss cues are also usable without a live encounter
+# (e.g. for an audio preview). Reuse a first movement with no pickup.
+const SONGS := [
+	"01_Title", "00_Route", "02_Dock", "03_Vector", "04_Warp", "05_Guard",
+	SCORES["K"]+"/1", SCORES["O"]+"/1",
+]
 const PARTS := ["Orbit","Keys","Drive","Pulse"]
 const FADE_SECONDS := 1.0
 const MENU_FADE := 1.25

@@ -385,7 +385,7 @@ func triggers_left(n: int) -> int:
 	return maxi(0,trigger_limit(n)-int(uses.get(n,0)))
 
 func flight_growth(n: int) -> bool:
-	return counts_growth(n) and not DATA[n].has("when") and triggers_left(n)>0
+	return not p.lock_layers and counts_growth(n) and not DATA[n].has("when") and triggers_left(n)>0
 
 func _grant(n: int, targets: Array, value: int) -> void:
 	var gift := p.gift_layers() if p.active(P.SHARE) else 0
@@ -399,7 +399,7 @@ func _grant(n: int, targets: Array, value: int) -> void:
 	p.compile_stats()
 
 func award(n: int, times := 1) -> void:
-	if endless or fitting or not has(n) or times<=0 or not DATA[n].has("target"): return
+	if p.lock_layers or endless or fitting or not has(n) or times<=0 or not DATA[n].has("target"): return
 	var count := mini(times,triggers_left(n))
 	if count<=0: return
 	var targets := stack_targets(n)
@@ -410,7 +410,7 @@ func award(n: int, times := 1) -> void:
 	else: _grant(n,targets,stack_value(n)*count)
 
 func _obtain(n: int, elite: bool, times := 1) -> void:
-	if endless or fitting or not n or n in blocked or DATA[n].get("when","")!="obtain": return
+	if p.lock_layers or endless or fitting or not n or n in blocked or DATA[n].get("when","")!="obtain": return
 	var t: int = DATA[n].target
 	if excluded_major(t): return
 	var value: int = DATA[n].elite_amount if elite else DATA[n].amount
@@ -427,8 +427,8 @@ func _launch(n: int, count := 1) -> void:
 
 func tick(n: int, interval: float, amount := 1.0, key := "") -> bool:
 	# Combat counters (e.g. interception volleys) still run. Do not allocate
-	# per-enemy/per-trail progress for locked layer producers in endless.
-	if not has(n) or (endless and DATA[n].has("target")): return false
+	# per-enemy/per-trail progress during joint defense or endless play.
+	if not has(n) or ((p.lock_layers or endless) and DATA[n].has("target")): return false
 	var k := str(n)+":"+key
 	var v := float(progress.get(k,0))+amount
 	progress[k] = fmod(v+0.0000001,interval)

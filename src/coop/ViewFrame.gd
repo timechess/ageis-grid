@@ -7,6 +7,7 @@ const Sector := preload("res://src/combat/Sector.gd")
 const ViewEffects := preload("ViewEffects.gd")
 const Ordnance := preload("ViewOrdnance.gd")
 const FlightLog := preload("FlightLog.gd")
+const Audio := preload("res://src/audio/FlightAudio.gd")
 const Unit := Sector.Unit
 const Model := Sector.Model
 const Trail := Sector.Trail
@@ -164,7 +165,10 @@ static func capture(lab: Variant, epoch: int, stamp_ms: int, counts := PackedByt
 	for u: Unit in d.units.slice(0,80):
 		entities.append([u.get_instance_id(),u.k,d.units.find(u.parent),d.units.find(u.owner),_sample(u,UNIT_FIELDS),d.units.find(u.link) if u.k=="H" else -1])
 	for z: Sector.Zone in d.zones.slice(0,48):
-		hazards.append([z.tag,z.shape,z.a,z.b,z.width,z.windup,z.duration,z.age,z.breach,z.reach,z.inward,z.spent,z.visible_from,z.get_instance_id()])
+		var zone := [z.tag,z.shape,z.a,z.b,z.width,z.windup,z.duration,z.age,z.breach,z.reach,z.inward,z.spent,z.visible_from,z.get_instance_id()]
+		if z.flight or z.passage or z.slide!=Vector2.ZERO or z.spin or not z.rail_cue.is_empty():
+			zone.append([z.flight,z.passage,z.carried,z.slide,z.spin,z.pivot,z.rail_cue,z.voice_position()])
+		hazards.append(zone)
 	for f: Dictionary in d.explosions.slice(0,20): fx.append([f.p,f.r,f.life])
 	var flags := (int(lab.pip)<<3) | (int(lab.aligned)<<4)
 	flags |= clampi(lab.confirm,0,6)<<5
@@ -242,7 +246,7 @@ func decode(a: Array, epoch: int) -> bool:
 		if row[3]>=0 and row[3]<i: u.owner = d.units[row[3]]
 		if u.k=="H" and row[5]>=0 and row[5]<d.units.size() and d.units[row[5]].k!="H": u.link = d.units[row[5]]
 	for z: Variant in a[10]:
-		if not z is Array or z.size()!=14 or not z[13] is int or not z[0] is String or not z[1] is int or not z[2] is Vector2 or not z[3] is Vector2 or not z[12] is int: return false
+		if not z is Array or z.size() not in [14,15] or not z[13] is int or not z[0] is String or not z[1] is int or not z[2] is Vector2 or not z[3] is Vector2 or not z[12] is int: return false
 		if not z[4] is float or not z[5] is int or not z[6] is int or not z[7] is int or not z[8] is float or not z[9] is float or not z[10] is bool or not z[11] is bool: return false
 		var area := d.zone(z[0],null,z[1],z[2],z[3],z[4],maxi(1,z[5]),maxi(1,z[6]))
 		zones[z[13]] = area
@@ -252,6 +256,19 @@ func decode(a: Array, epoch: int) -> bool:
 		area.inward = z[10]
 		area.spent = z[11]
 		area.visible_from = clampi(z[12],0,area.windup-1)
+		if z.size()==15:
+			var motion: Variant = z[14]
+			if not _matches(motion,[TYPE_BOOL,TYPE_BOOL,TYPE_BOOL,TYPE_VECTOR2,TYPE_FLOAT,TYPE_VECTOR2,TYPE_STRING,TYPE_VECTOR2]): return false
+			if motion[6]!="" and not Audio.STRIKE_DB.has(Audio.strike_key(motion[6])): return false
+			area.flight = motion[0]
+			area.passage = motion[1]
+			area.carried = motion[2]
+			area.slide = motion[3]
+			area.spin = motion[4]
+			area.pivot = motion[5]
+			area.rail_cue = motion[6]
+			area.voice_at = motion[7]
+		if d.boss and area.tag=="phase_"+d.boss.core.k: d.boss.phase_field = area
 	if not _pose_parts(d,a[15]): return false
 	if not Ordnance.restore_threats(a[11],d,threats) or not Ordnance.restore_shots(a[12],tick,shots): return false
 	ribbons = a[13]

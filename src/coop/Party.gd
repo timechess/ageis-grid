@@ -4,6 +4,8 @@ const Room := preload("Room.gd")
 const Wire := preload("Wire.gd")
 const Radio := preload("Radio.gd")
 const HEARTBEAT := 650
+const INPUT_RETRY := 100
+const MAX_PENDING := 96
 const LOST := 4000
 const GRACE := 30000
 const EMOTE_COUNT := 18
@@ -13,6 +15,8 @@ var room := Room.new()
 var radio := Radio.new()
 var self_id := 0
 var sent := 0
+var unsent: Array[int] = []
+var retry_state_at := 0
 var last_state := -HEARTBEAT
 var batch_rev := -1
 var batch_hp := 0
@@ -28,6 +32,8 @@ var emotes := {}
 var watching := 0
 var last_watch := -1
 var pending := {}
+var retry_input_at := 0
+var first_unsent := 0
 var closing := 0
 var closed := false
 var now := 0
@@ -88,14 +94,25 @@ func published_hp() -> int:
 func _broadcast(force := false) -> void:
 	if room.s.is_empty() or (not force and sent==room.s.rev): return
 	if not force and holding_damage(): return
-	var packet := Wire.pack(["state",room.s,room.remaining(),missing,rejoin_left])
-	var delivered := true
+	# A fresh snapshot supersedes any older failed write. A slow peer
+	# must not make everyone else receive the same snapshot every frame.
+	unsent.clear()
 	for k: int in room.s.order:
-		if k!=self_id and not radio.send(k,packet): delivered = false
-	if delivered or paused:
-		sent = room.s.rev
-		last_state = now
-		batch_rev = -1
+		if k!=self_id: unsent.append(k)
+	sent = room.s.rev
+	last_state = now
+	batch_rev = -1
+	_deliver()
+
+func _deliver() -> void:
+	if unsent.is_empty(): return
+	# A departing captain has already removed their own seat. Only the
+	# departing guest sends "leave"; the captain sends the new term.
+	var guest := closing and joined()
+	var packet := Wire.pack(["leave"] if guest else ["state",room.s,room.remaining(),missing,rejoin_left])
+	for k: int in unsent.duplicate():
+		if radio.send(k,packet): unsent.erase(k)
+	retry_state_at = now+INPUT_RETRY
 
 func ready_links() -> bool:
 	return joined() and radio.moving.is_empty() and radio.all_connected() and radio.links.size()+1==room.s.pilots.size()
@@ -110,14 +127,27 @@ func action(kind: String, data: Array = []) -> bool:
 		if kind=="start": radio.seal()
 		_broadcast()
 		return true
-	var event := ["input",s.id,s.term,s.seq,serial,kind,data]
-	if pending.size()>=96: return false
+	if pending.size()>=MAX_PENDING: return false
+	var event := ["input",s.id,s.term,s.seq,serial,kind,data.duplicate(true)]
+	var packet := Wire.pack(event)
+	if packet.is_empty() or packet.size()>Radio.MAX_EVENT: return false
 	pending[serial] = event
-	_send(s.host,event)
+	# WebRTC orders accepted writes only. A later serial must not overtake
+	# a rejected write because the captain acknowledges cumulatively.
+	if not retry_input_at and not radio.send(s.host,packet):
+		_retry_from(serial)
 	return true
 
-func _resend() -> void:
+func _retry_from(n: int) -> void:
+	first_unsent = n
+	retry_input_at = now+INPUT_RETRY if n else 0
+
+# A local queue stall only affects the tail. After a reconnect or handoff
+# replay every unacknowledged command against the new captain's snapshot.
+func _resend(first := 0) -> void:
+	_retry_from(0)
 	for n: int in pending.keys():
+		if n<first: continue
 		var msg: Array = pending[n]
 		if n<=room.s.pilots[self_id].ack or msg[3]!=room.s.seq:
 			pending.erase(n)
@@ -126,7 +156,9 @@ func _resend() -> void:
 		if captain():
 			room.apply(self_id,msg[3],n,msg[5],msg[6])
 			pending.erase(n)
-		else: _send(room.s.host,msg)
+		elif not _send(room.s.host,msg):
+			_retry_from(n)
+			break
 
 func _state(k: int, msg: Array) -> void:
 	if msg.size()!=5 or not msg[1] is Dictionary or not msg[2] is int or not msg[3] is int or not msg[4] is int: return
@@ -158,6 +190,7 @@ func _state(k: int, msg: Array) -> void:
 	if handoff or (was_paused and not paused): _resend()
 	for n: int in pending.keys():
 		if n<=next.pilots[self_id].ack or pending[n][3]!=next.seq: pending.erase(n)
+	if pending.is_empty(): _retry_from(0)
 
 # Reactions travel directly between seats. They never take a command
 # number, advance a stage, or get replayed with a captain's snapshot.
@@ -203,7 +236,7 @@ func _message(k: int, msg: Array) -> void:
 		"bye":
 			if closing and joined() and k==room.s.host: close()
 		"handoff":
-			if closing and not room.s.is_empty() and k==room.s.host: closing = mini(closing,now+120)
+			if closing and unsent.is_empty() and not room.s.is_empty() and k==room.s.host: closing = mini(closing,now+120)
 
 func _lobby() -> void:
 	if not radio.moving.is_empty() and radio.service.rooms.has(radio.token):
@@ -290,6 +323,7 @@ func pump(at: int) -> void:
 	radio.events.clear()
 	if closing:
 		if now>=closing: close()
+		elif now>=retry_state_at: _deliver()
 		return
 	if not joined():
 		if now>=handshake: problem = "timeout"
@@ -301,10 +335,13 @@ func pump(at: int) -> void:
 		_connection()
 		if not frozen and paused and room.due: room.due += elapsed
 		if captain() and not paused: room.step(now)
+	if retry_input_at and now>=retry_input_at and not paused: _resend(first_unsent)
 	if emotes:
 		for id: int in emotes.keys():
 			if not room.s.pilots.has(id) or now-emotes[id].at>=EMOTE_MS: emotes.erase(id)
-	if captain(): _broadcast()
+	if captain():
+		_broadcast()
+		if not unsent.is_empty() and now>=retry_state_at and not holding_damage(): _deliver()
 	_pulse()
 
 func leave() -> void:
@@ -317,9 +354,14 @@ func leave() -> void:
 		room.leave(self_id)
 		radio._signal(["host",room.s.host])
 		_broadcast(true)
-	else: _send(room.s.host,["leave"])
+	else:
+		unsent.assign([room.s.host])
+		_deliver()
 
 func close() -> void:
+	unsent.clear()
+	pending.clear()
+	_retry_from(0)
 	emotes.clear()
 	radio.close()
 	closed = true

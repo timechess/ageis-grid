@@ -167,7 +167,7 @@ static func receipt(c: Node2D,g: Growth,item: Dictionary,p: Vector2) -> void:
 
 static func draw(c: Node2D,fx: Variant) -> void:
 	var g: Growth = fx.growth
-	if g.r.endless or g.lab.sector.intro: return
+	if g.r.p.lock_layers or g.r.endless or g.lab.sector.intro: return
 	var p: Vector2 = g.lab.hull.position
 	progress(c,g,fx,p)
 	for item in g.seals: receipt(c,g,item,p)

@@ -34,8 +34,45 @@ func phase_attack(d: Variant, pilot: Vector2) -> void:
 	var zone_radius := pilot.length()
 	zone_radius += -310 if zone_radius>620 else 270
 	zone_radius = clampf(zone_radius,310.0,arena.length()*0.79)
-	forecast(d,"深海潮压","停留在青色环带内",Zone.Shape.BAND,Z,X,zone_radius,1.75)
+	forecast(d,"深海潮压","留在青环，或触碰气泡带走庇护",Zone.Shape.BAND,Z,X,zone_radius,1.75)
 	phase_field.breach = 133
+	phase_field.b = phase_field.refuge(pilot,arena,Duel.HIT_RADIUS)
+	center = core.p
+
+func phase_cues(frame: int, play: Callable) -> void:
+	super.phase_cues(frame,play)
+	if frame==beat(1): play.call("lantern_jet",phase_field.b)
+	elif frame==beat(3): play.call("lantern_jet",-phase_field.b)
+
+func phase_step(d: Variant, ship: Model, frame: int) -> void:
+	var z := phase_field
+	breath = cos(TAU*frame/beat(1))
+	core.p = center.lerp(Z,smoothstep(0,beat(2),frame))
+	pupil = lerp_angle(pupil,axis(core.p,ship.pos).angle(),0.08)
+	if frame<beat(1) or frame>=z.windup or z.spent: return
+	if minf(ship.pos.distance_squared_to(z.b),ship.pos.distance_squared_to(-z.b))<97*97:
+		z.spent = true
+		z.carried = true
+		ship.refuel(12)
+		phase_hint = "已携气泡，可以离开青环"
+		signal_fx(d,"bloom",ship.pos,axis(Z,ship.pos))
+
+# A pair of travelling tentacle curtains. Their two halves leave a real
+# channel all the way across the arena. No tracking after the first tell.
+func current(d: Variant, side: int, split: float, delay: int) -> void:
+	var across := clampf(split,325-arena.x,arena.x-325)
+	var distance := arena.y+48
+	var span := ceili(2*distance/22.0)+1
+	length = maxi(length,delay+span+14)
+	for i: int in [-1,1]:
+		var base := Vector2(across+i*(212 if phase==1 else 182),-side*distance)
+		var z: Zone = d.zone("tide",core,Zone.Shape.RAIL,base,Vector2(i*(arena.x+95),base.y),31,delay,span)
+		z.slide = Vector2.DOWN*side*2.0*distance/(span-1)
+		z.visible_from = maxi(0,delay-80)
+		z.hurt_scale = 0.93
+		if i==side:
+			z.rail_cue = "undertow"
+			z.voice_at = Vector2(across,base.y*0.7)
 
 func next_skill(d: Variant) -> void:
 	cleanup(d)
@@ -61,12 +98,12 @@ func next_skill(d: Variant) -> void:
 					destination = pos
 			deep = true
 		"tide":
-			cast(key,"潮汐回声","沿青色豁口穿浪，留意回潮",70,264)
-			# Place the first breach ahead of a circling pilot. The return
-			# breach then crosses back against that orbit, rewarding a cut.
+			cast(key,"翻涌帘幕","穿过触须间的水道，再横移接下一浪",70,264,"")
 			if orbit_sign(): turn = -orbit_sign()
-			gate = gate.rotated(-turn*0.53 if orbit_sign() else turn*0.53)
-			ripple(d,core.p,gate,windup,87,0.82,1660)
+			var side := 1 if focus.y>=0 else -1
+			var channel := clampf(focus_point.x,-arena.x*0.49,arena.x*0.49)
+			current(d,side,channel+turn*196,windup)
+			current(d,-side,channel-turn*196,windup+96)
 		"thread":
 			cast(key,"牵魂丝","击碎光丝上的两颗金色灯珠可断招",96,228)
 			var normal := axis(core.p,focus_point).orthogonal()
@@ -88,6 +125,9 @@ func next_skill(d: Variant) -> void:
 				u.face = axis(core.p,knot)
 				var z: Zone = d.zone("silk",core,Zone.Shape.RAIL,core.p,knot+u.face*300,17,windup+i*13,35)
 				z.anchor = u
+				if i>0:
+					z.rail_cue = "silk_pull"
+					z.voice_at = knot
 
 func execute(d: Variant, _ship: Model) -> void:
 	var t := skill_tick-windup
@@ -130,13 +170,10 @@ func execute(d: Variant, _ship: Model) -> void:
 			if t in [12,63,137]:
 				for side: int in [-1,1]:
 					fan(d,core.p,gate.rotated(side*1.24),5,0.28,425,side*turn*0.012)
-			if t==53:
-				var z := ripple(d,core.p,gate.rotated(0.72*turn),50,85,0.95,1660)
-				z.inward = true
-			if phase==2 and t==86:
-				for i in 3:
-					var target := inside(predict(0.38)+gate*310*(i-1),90)
-					d.zone("ink",core,Zone.Shape.DISK,target,Z,116,76+i*6,18)
+			if phase==2 and t in [64,114]:
+				for i in 5:
+					var v := gate.rotated((i-2)*0.39)
+					d.round_at(core.p+v*79,v,323,d.Path.BLOOM,turn*0.38)
 		"thread":
 			if t>85: slide(destination,230)
 			if t==60:

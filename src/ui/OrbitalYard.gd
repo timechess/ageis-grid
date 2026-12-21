@@ -137,21 +137,21 @@ func ring() -> void:
 		for k in 3:
 			spar(a-0.011,a+0.011,INNER+32+k*7,Color("58717d"),2.4)
 
-func draw(canvas: CanvasItem,at: Vector2,t: float) -> void:
+func structure(canvas: CanvasItem) -> void:
 	if idx.is_empty():
 		ring()
 		bridge_deck()
-	c = canvas
-	c.draw_set_transform(at)
-	# Re-submit immutable mesh data while the scene is visible. No per-frame
-	# vertex generation for the two thousand pieces of the shipyard.
-	RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(),idx,verts,colors,coords,PackedInt32Array(),PackedFloat32Array(),atlas.get_rid())
+	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),idx,verts,colors,coords,PackedInt32Array(),PackedFloat32Array(),atlas.get_rid())
+
+func draw(canvas: CanvasItem,at: Vector2,t: float,include_structure := true) -> void:
+	canvas.draw_set_transform(at)
+	if include_structure: structure(canvas)
 	for j in range(-14,15,4):
 		var point := station(j*SPAN,INNER-19)
 		var shine := NAV if j>2 else AZURE
 		var blink := 0.61+0.24*sin(t*1.7+j)
-		Chart.glow(c,point,Vector2(56,46),Color(shine,blink*0.56))
-		c.draw_line(point-Vector2(15,0),point+Vector2(51,0),Color(shine,0.56*blink),1.7,true)
-	c.draw_set_transform(Vector2.ZERO)
+		Chart.glow(canvas,point,Vector2(56,46),Color(shine,blink*0.56))
+		canvas.draw_line(point-Vector2(15,0),point+Vector2(51,0),Color(shine,0.56*blink),1.7,true)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 const Chart := preload("StarChart.gd")

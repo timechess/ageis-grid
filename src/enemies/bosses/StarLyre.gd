@@ -37,9 +37,44 @@ func hint() -> String:
 	return super.hint()
 
 func phase_attack(d: Variant, pilot: Vector2) -> void:
-	var edge := 370 if pilot.length()<540 else 567
-	forecast(d,"驻波","移入明亮的同心环带",Zone.Shape.BAND,Z,X,edge,1.38)
-	phase_field.breach = 135
+	# First sound isolated strings. The entire chord then rings at once.
+	# On the final shell the two banks answer at right angles.
+	axis_note = Vector2.from_angle(turn*(0.19 if phase==2 else 0.47))
+	anchor = inside(pilot*0.51,280)
+	if phase==2:
+		# Four unequal ranks. Keep both outside strings on the board.
+		var n := axis_note.orthogonal()*turn
+		var edge := arena.dot(n.abs())-157
+		var offset := anchor.dot(n)
+		anchor += n*(clampf(offset,654-edge,edge-327)-offset)
+	var v := axis_note*arena.length()*1.8
+	forecast(d,"四拍齐奏" if phase==2 else "双手终止式","试音后四弦齐响，停在弦间" if phase==2 else "两组弦交替试音，停在网格空隙",Zone.Shape.RAIL,anchor-v,anchor+v,0,1.18)
+	phase_field.width = 42
+	phase_field.duration = 14
+	phase_field.visible_from = phase_field.windup-beat(1.7)
+	phase_field.voice_at = anchor
+
+func phase_step(d: Variant, _ship: Model, frame: int) -> void:
+	var total := 4 if phase==2 else 6
+	if frame==1:
+		var chord := phase_field.windup
+		for i in total:
+			var axis_ := axis_note.orthogonal() if phase==3 and i%2 else axis_note
+			var rank: int = [-1,1,-2,0][i] if phase==2 else [-1,1,1,-1,0,0][i]
+			var p := anchor+axis_.orthogonal()*rank*327*turn
+			var end := axis_*arena.length()*1.8
+			if i<total-1:
+				var note: String = NOTES.invert[i] if phase==3 else NOTES.line[i]
+				var line := phase_rail(d,"prelude",p-end,p+end,25,beat(i+1.25),9,43,0.46,note)
+				line.voice_at = p
+			if not rank and axis_==axis_note: continue
+			var string := phase_rail(d,"unison",p-end,p+end,42,chord,14,beat(1.7),1.18)
+			string.voice_at = p
+	var progress := clampf(frame/float(phase_field.windup),0,1)
+	slide(inside(anchor-axis_note.orthogonal()*410+axis_note*(progress-0.5)*1100,174),452)
+	for i in total-1:
+		if frame==beat(i+1.25): pluck = 1.0
+	if frame==phase_field.windup: pluck = 1.0
 
 func observe(_d: Variant, _ship: Model) -> void:
 	pluck = maxf(0,pluck-0.047)
@@ -78,14 +113,19 @@ func next_skill(d: Variant) -> void:
 				z.visible_from = maxi(0,z.windup-83)
 				z.hurt_scale = 1.12
 		"coda":
-			cast(key,"远星断奏","每次拨弦后变向，避开下一组音符",62,217,"")
+			cast(key,"远星断奏","连线顺次绷紧，转向避开下一组音符",62,217,"")
 		"chord":
-			cast(key,"逆向和弦","两轮音波缺口错位，先逆行再转向",70,236,"")
+			cast(key,"逆向和弦","琴弦两侧向内扫动，留在中缝再让开",70,236,"")
 			for i in 2:
-				var p := inside(core.p+axis_note.orthogonal()*220*(1 if i else -1),120)
-				var z := ripple(d,p,axis(p,focus).rotated((0.59 if i else -0.28)*turn),70+i*62,90,0.92,1550)
-				z.inward = i==0
-				z.visible_from = 37*i
+				# The first pair leaves 77 units on either side for the hull.
+				# Let the second opening overlap it before the return stroke.
+				var p := anchor+axis_note*i*84*turn
+				var along := axis_note.orthogonal()*arena.length()*1.8
+				for side: int in [-1,1]:
+					var q := p+axis_note*side*(853 if i==0 else 157)
+					var z: Zone = d.zone("chord",core,Zone.Shape.RAIL,q-along,q+along,28,70+i*62,59)
+					z.slide = axis_note*side*(-12 if i==0 else 16)
+					z.visible_from = 66*i
 				key_points.append(p)
 		"invert":
 			cast(key,"倒放琶音","沿弦缝飞行，最后一拍逆向扫回",65,206,"")
@@ -124,8 +164,12 @@ func execute(d: Variant, _ship: Model) -> void:
 		"coda":
 			if f<=146 and (f-1)%36==0:
 				var p := predict(0.37)
+				var old: Vector2 = core.p if key_points.is_empty() else key_points.back()
+				if old.distance_to(p)<195: old = p+Vector2.from_angle(turn*f*0.024)*309
+				# The moving pick reaches its peg on the audible attack.
+				var line: Zone = d.zone("tremolo",core,Zone.Shape.RAIL,old,p,37,windup-18,19)
+				line.flight = true
 				key_points.append(p)
-				d.zone("tremolo",core,Zone.Shape.DISK,p,Z,125+phase*12,61,12)
 				d.cue_at("lyre_touch",p)
 			if f>=windup and (f-windup)%36==0:
 				var index := floori((f-windup)/36.0)

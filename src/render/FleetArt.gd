@@ -3,6 +3,7 @@ extends Node2D
 const L := preload("res://src/ui/FlightText.gd")
 
 const Sector := preload("res://src/combat/Sector.gd")
+const PhaseStrike := preload("res://src/render/bosses/PhaseStrike.gd")
 const Z := Vector2.ZERO
 const X := Vector2.RIGHT
 const WHITE := Color("fff5da")
@@ -25,13 +26,24 @@ var pen := preload("VectorInk.gd").new()
 var wing := preload("EliteArt.gd").new()
 var portraits := preload("res://src/render/bosses/Portraits.gd").new()
 var signals := preload("res://src/render/bosses/Signals.gd").new()
+var contact_light: PhaseStrike
 
 var reflections: ShaderMaterial
 var lights := PackedVector4Array()
 
+func set_economy(value: bool) -> void:
+	pen.economy = value
+	wing.economy = value
+	portraits.economy = value
+	signals.economy = value
+	if contact_light: contact_light.light.set_shader_parameter("economy",value)
+
 func _ready() -> void:
 	# Portraits, silhouettes and hostile telegraphs never flash.
 	if top or not lab: return
+	contact_light = PhaseStrike.new()
+	contact_light.light.set_shader_parameter("economy",pen.economy)
+	add_child(contact_light)
 	reflections = ShaderMaterial.new()
 	reflections.shader = preload("res://assets/shaders/ContactLight.gdshader")
 	lights.resize(4)
@@ -62,13 +74,14 @@ func glow(p: Vector2, r: float, ink: Color) -> void:
 
 # A folded armour plate with a raised keel, dark bevel and fine engraved edge.
 func plate(a: Vector2,b: Vector2,c: Vector2,d: Vector2,ink: Color) -> void:
-	var edge := PackedVector2Array([a,b,c,d,a])
-	pen.stroke(edge,INK,4)
+	if not pen.economy:
+		pen.bevel_outline(a,b,c,d,INK,4)
 	var rim := ink.lerp(WHITE,0.46)
 	pen.tri(a,b,c,rim,ink,ink.darkened(0.24))
 	pen.tri(a,c,d,ink.darkened(0.18),ink.darkened(0.73),IRON.lerp(ink,0.31))
 	pen.edge(a,c,ink.lightened(0.25),1.3)
 	pen.edge(a,b,BONE,1.5)
+	if pen.economy: return
 	pen.edge(a,a.lerp(b,0.42),WHITE,1.75)
 	pen.edge(a.lerp(d,0.27),d,Color(BRASS,0.58),1.5)
 	pen.edge(a.lerp(b,0.2),c.lerp(b,0.2),INK,1.2)
@@ -384,6 +397,7 @@ func paint() -> void:
 		hull(sample,preview_clock,1)
 		return
 	var d: Sector = lab.sector
+	if contact_light: contact_light.show_contact(d,lab.fraction,lab.steady)
 	if not d: return
 	signals.steady = lab.steady
 	signals.draw(self,d,top,lab.fraction)

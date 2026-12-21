@@ -93,7 +93,7 @@ func skill_sounds() -> void:
 			for e: Array in record.events:
 				if e[1]=="forge_lock": marks[e[0]+63] = e.slice(2,4)
 				if e[1]=="forge_hit":
-					check(marks.get(e[0])==e.slice(2,4),stamp+" strike follows the marked pool")
+					check(marks.get(e[0])==e.slice(2,4),stamp+" strike follows the locked die")
 		if record.skill=="veil":
 			check(sounds.count("lantern_jet")==2 and sounds.count("cast")==1,stamp+" lantern jets")
 		if record.key=="Y" and record.has("visuals"):
@@ -146,7 +146,7 @@ func _ready() -> void:
 	skill_sounds()
 	stunned_strings()
 	check(Audio.SIGNALS.has("vent") and sound.cues.has("vent"),"blackout vent is available to notify")
-	check(sound.voices.size()==21 and sound.motors.size()==3 and sound.alerts.size()==12,"voice reservations")
+	check(sound.voices.size()==21 and sound.motors.size()==3 and sound.alerts.size()==14,"voice reservations")
 	var resources := {}
 	for id: String in sound.cues:
 		var stream: AudioStream = sound.cues[id]
@@ -154,7 +154,14 @@ func _ready() -> void:
 		if stream is AudioStreamOggVorbis:
 			resources[stream.resource_path] = true
 			check(not stream.loop,"single play "+id)
-	check(resources.size()==93,"independent positional tells, weapon impacts and clock variants")
+	check(resources.size()==133,"independent positional tells, weapon impacts and clock variants")
+	for i in range(1,4):
+		var short_hit: AudioStream = sound.cues["weak%d"%i]
+		check(short_hit.get_length()<0.09 and sound.cues.weak.get_length()>0.14,"short breach response "+str(i))
+	for i in 4:
+		for group: String in ["hit","gun","pulse"]:
+			var one_shot: AudioStream = sound.cues[group+str(i)]
+			check(one_shot.get_length()<0.125,"short contact "+group+str(i))
 	for id: String in ["warn","pin","laser","launch","shield","break","armor","pulse","cool"]:
 		check(sound.cues[id] is AudioStreamOggVorbis,"flight bank "+id)
 	var first := sound._fire_level(1000000,false)
@@ -163,7 +170,7 @@ func _ready() -> void:
 	check(sound._fire_level(2420000,false)==first,"trigger recovers between bursts")
 	sound.silence()
 	for key: String in Music.SCORES:
-		for kind: String in ["arrival_","invoke_","cast_"]:
+		for kind: String in ["arrival_","invoke_","cast_","rise_","climax_"]:
 			var tell: AudioStream = sound.cues[kind+key]
 			check(tell is AudioStreamOggVorbis and tell.get_length()>=0.4,"dedicated tell "+kind+key)
 	if DisplayServer.get_name()!="headless":
@@ -209,6 +216,13 @@ func priorities() -> void:
 	sound.last_weak -= 125000
 	sound.cue("weak")
 	check(sound.voices[11].volume_db<level-1,"repeated weak hits recede")
+	for index: int in [1,2,3,1]:
+		check(sound.voices[11].stream==sound.cues["weak%d"%index],"cycle clipped weak hits "+str(index))
+		sound.last_weak -= 100000
+		sound.cue("weak")
+	sound.last_weak -= 270000
+	sound.cue("weak")
+	check(sound.voices[11].stream==sound.cues.weak,"an isolated weak hit restores the open resonance")
 	sound.source_pos = Vector2(430,230)
 	sound.cue("pin")
 	var origin := sound.source_pos
@@ -229,9 +243,54 @@ func priorities() -> void:
 	sound.silence()
 	check(sound.warning_until==0 and sound.burst_count==0 and sound.deadlines.is_empty(),
 		"no suppression carried across scenes")
+	await accents()
+
+func accents() -> void:
+	var half := get_viewport().get_visible_rect().size*0.5
+	sound.source_pos = half*Vector2(0.16,1)
+	sound.cue("hit")
+	sound.source_pos.x += 16
+	sound.cue("hit")
+	check(sound.hit_channel==1 and sound.voices[7].bus==Audio.PORT,"merge nearby pellets")
+	sound.source_pos = half*Vector2(1.87,1)
+	sound.cue("hit")
+	sound.source_pos.x += 782
+	sound.cue("hit")
+	check(sound.hit_channel==2 and sound.voices[8].bus==Audio.STARBOARD,"one extra separated hit")
+	sound.silence()
+	sound.cue("rise_K")
+	sound.cue("climax_K")
+	for i in 11: sound.cue("feather")
+	var accent := sound.alerts[Audio.DOWNBEAT]
+	check(accent.stream==sound.cues.climax_K and sound.alerts[Audio.RISE].stream==sound.cues.rise_K,"casts cannot steal either phase voice")
+	var bank := AudioServer.get_bus_index(Audio.ACCENTS)
+	check(AudioServer.get_bus_send(bank)=="Effects","accent honors Effects slider")
+	sound._foreground(16)
+	check(is_equal_approx(AudioServer.get_bus_volume_db(bank),12.5),"return presence during pickup")
+	sound.set_levels([100,100,0])
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Effects")),"muting Effects includes accents")
+	sound.set_levels([100,100,100])
+	sound._hold_accents(true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	sound._hold_accents(true)
+	check(accent.stream_paused,"pause freezes accent tail")
+	sound._hold_accents(false)
+	check(not accent.stream_paused,"resume accent")
+	var line := Moves.Sector.Zone.new("phase_K",null,0,Vector2.LEFT*700,Vector2.RIGHT*700,82,10,12)
+	line.rail_cue = "climax_K"
+	line.flight = true
+	line.age = 11
+	sound.pan_pass([line],Vector2(1000,500),1)
+	check(accent.global_position.x<0,"sound enters from marked edge")
+	line.age = 19
+	sound.pan_pass([line],Vector2(1000,500),1)
+	check(accent.global_position.x>0,"sound follows the opposite exit")
+	sound.silence()
+	check(not sound.crossing and AudioServer.get_bus_volume_db(bank)==0,"scene releases accent gain and pan")
 
 func mixed() -> void:
-	priorities()
+	await priorities()
 	sound.boss = "K"
 	sound.source_pos = Vector2(375,240)
 	sound.music_enabled = true
@@ -293,8 +352,11 @@ func mixed() -> void:
 		if phases<=phase:
 			phases += 1
 			sound.cue("invoke")
+			sound.cue("rise_"+sound.boss)
 			sound.notify("phase")
-		if tick%90==21: sound.cue("cast")
+		if tick%90==21:
+			sound.cue("cast")
+			sound.cue("climax_"+sound.boss)
 		if tick%30==14: sound.cue("launch")
 		if tick%28==8: sound.notify("gain")
 		if tick%60==10: sound.cue("boost")
