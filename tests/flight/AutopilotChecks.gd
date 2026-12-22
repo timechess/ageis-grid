@@ -1,5 +1,7 @@
 extends Node
 
+const Trait := preload("res://src/build/Modules.gd").Trait
+const Goal := preload("res://src/build/Modules.gd").Goal
 const Lab := preload("res://src/app/Game.gd")
 const Fixture := preload("res://tests/fixtures/BuildFixture.gd")
 const Auto := Lab.AutoPilot
@@ -189,6 +191,38 @@ func passages() -> void:
 			check(not d.taken,label+" clears the marked attacks")
 			lab.flow.title()
 
+func loadout_changes() -> void:
+	# A new pilot is created for each launch. Keep a partner in both slots
+	# so a retired "must be alone" rule cannot hide behind this test.
+	for fitted: bool in [false,true]:
+		var r := Run.new()
+		r.slots[0] = r.card(12 if fitted else 41)
+		r.slots[1] = r.card(85)
+		r.slots[2] = r.card(41 if fitted else 12)
+		r.slots[3] = r.card(1)
+		r.rebuild()
+		var plan := Auto.Brain.new()
+		plan.setup(r,lab.ship.tune)
+		check(plan.drift_fit==fitted and plan.swivel==fitted,"only active equipment changes flight priorities")
+
+	# Observe the real growth controller before and after it spends its cap.
+	start(Run.Mode.AUTO,0,Run.P.HEAT)
+	var sector := lab.sector
+	sector.intro = 0
+	var brain := lab.pilot.brain
+	var previous: Sight
+	for stage in 3:
+		if stage==1: lab.campaign.award(1,lab.campaign.trigger_limit(1))
+		if stage==2: lab.campaign.p.lock_layers = true
+		var v := Sight.new()
+		v.sample(sector,lab.ship,stage+1,previous)
+		brain.route.view = v
+		brain.growth.read(brain.route)
+		check(v.wants(Goal.FIRE)==(stage==0) and brain.growth.fire==(stage==0),"stop seeking gun-hit stacks when unavailable")
+		if stage==2: check(v.goals.is_empty(),"locked growth cannot drive the pilot")
+		previous = v
+	lab.flow.title()
+
 func ram_run() -> void:
 	# Put a shielded ram build on course for a visible hull. The target
 	# will intersect a long projection, but there is time to ignite.
@@ -243,6 +277,12 @@ func ram_run() -> void:
 	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,gauges)
 	check(not brain.can_dash and brain.choice!="approach","reserve ignition fuel before closing")
 	v.frame += 24
+	v.last_impact = v.frame-5
+	gauges.fuel = Auto.Brain.Model.IGNITION*brain.pact.cost-1
+	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,gauges)
+	check(not brain.can_dash and not brain.ignite,"do not budget a free fuel refund after contact")
+	v.last_impact = -999
+	v.frame += 24
 	hull.speed = Vector2.UP*1770
 	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,v)
 	check(brain.choice not in ["ram","approach"],"wait for an overtaking flyby to pass")
@@ -264,10 +304,10 @@ func cool_down() -> void:
 	brain.route.view = v
 	v.armor = 100
 	v.cool = 20
-	v.goals = {31:true,46:true}
+	v.goals = {Goal.COOL:true,Goal.HOT_COMBO:true}
 	growth.read(brain.route)
 	var waits := not growth.coast(v,false)
-	v.goals.erase(46)
+	v.goals.erase(Goal.HOT_COMBO)
 	growth.read(brain.route)
 	var turns := not growth.coast(v,true) and growth.coast(v,false)
 	v.urgent = true
@@ -298,7 +338,7 @@ func cool_down() -> void:
 	check(warm and peak and not brain.pulse,"use visible overdrive charge at peak before full heat")
 	brain.target = null
 	brain.pact.pieces[Run.P.TIME] = 6
-	brain.modules[76] = 1
+	brain.capabilities[Trait.DEFER_DAMAGE] = 1
 	v.rapid = true
 	v.pulse_left = 1
 	brain._fire()
@@ -385,6 +425,7 @@ func _ready() -> void:
 	limits()
 	sight()
 	passages()
+	loadout_changes()
 	ram_run()
 	cool_down()
 	replay()

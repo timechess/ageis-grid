@@ -28,9 +28,6 @@ static func draw(c: Node2D,fx: Variant) -> void:
 			var v := exhaust.rotated(TAU*progress+j*TAU/6)
 			c.draw_line(center+v*6,center+v*15,ink,2.6,true)
 		if progress<1.0: Mark.gem(c,center.lerp(pos+exhaust*34,progress),exhaust,WHITE,6.2)
-	for i: int in fx.pulse_ignitions:
-		var v := exhaust.rotated((i-(fx.pulse_ignitions-1)*0.5)*0.44)
-		Face.plate(c,pos+v*55,pos+v*86,8,PEARL)
 	if ship.bridge_active:
 		var slide := smoothstep(0,12,now-fx.bridge_at)
 		for side: int in [-1,1]:
@@ -130,7 +127,7 @@ static func ray(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 	var v := a.direction_to(b)
 	var ink := Color(f.color,alpha)
 	match int(f.kind):
-		27,115:
+		115:
 			var front := a.lerp(b,1-alpha)
 			Face.plate(c,front-v*20,front+v*6,4.2,ink)
 		52:

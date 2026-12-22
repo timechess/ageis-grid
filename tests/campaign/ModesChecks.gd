@@ -33,10 +33,13 @@ func pool() -> void:
 	run.wave = 1
 	var unlocked := []
 	var gated := []
-	for n in range(1,Run.DATA.size()):
+	for n: int in Run.DATA:
 		if S.eligible(n,run.p): unlocked.append(n)
 		elif Run.DATA[n].kind=="战力": gated.append(n)
-	check(unlocked.size()==42 and gated.size()==13,"55 combat modules")
+	check(not unlocked.is_empty() and not gated.is_empty(),"both unconditional and conditional rewards exist")
+	for n: int in gated:
+		check(Run.DATA[n].has("requires") or Run.DATA[n].has("needs_layers"),"gate is declared by the plugin %d"%n)
+	check(23 in unlocked and 102 in unlocked and 164 in gated and 166 in gated and 169 in gated,"support equipment needs its actual combat trigger")
 	check(91 in unlocked and 108 in unlocked and 114 in gated and 56 in gated,"real prerequisites")
 	for t: int in S.FACTIONS:
 		run.p.pieces[t] = P.FIRST[t]
@@ -76,9 +79,7 @@ func growth() -> void:
 	data.rewards[0].amount = 999
 	check(not Snapshot.valid(data),"reject altered stack reward")
 	data.rewards[0].erase("amount")
-	data.promotion_misses = 2
-	var legacy := Snapshot.restore(data)
-	check(legacy!=null and legacy.survival.choose(legacy,0) and legacy.p.layers[t]==30 and not legacy.p.advanced(t),"old pending stack still grants thirty")
+	check(Snapshot.restore(data)==null,"a pending grant requires its actual amount")
 	check(r.survival.choose(r,0) and not r.p.advanced(t) and r.p.layers[t]==30 and r.p.extra==0,"stacks alone never promote")
 	deal(r,S.PROMOTE,t)
 	data = Snapshot.capture(r,"reward")
@@ -215,8 +216,13 @@ func circuit() -> void:
 			check(boss in V.Stats.BOSSES and boss not in seen and plan.groups.size()==1,"one of each boss")
 			seen.append(boss)
 			check(plan.id==4 and plan.difficulty==V.NORMAL and not plan.enhanced and not plan.endless,"base arena")
-			check(plan.hp(boss)==V.Stats.ROWS[boss][V.Stats.HP] and plan.total==plan.hp(boss),"unscaled hull")
-			check(is_equal_approx(plan.hit_scale,1+0.05*lap),"only attack scales")
+			var hp := roundi(V.Stats.ROWS[boss][V.Stats.HP]*(1.0+0.30*lap))
+			check(plan.hp(boss)==hp and plan.total==hp,"hull grows after seven wins")
+			var damage: float = V.Stats.ROWS[boss][V.Stats.DAMAGE]*(1.0+0.10*(7*lap+i))
+			check(is_equal_approx(plan.damage(boss),damage),"damage grows after every win")
+			var retry := Run.new()
+			Run.BossRush.new().start(retry,boss,r.rush.cleared)
+			check(retry.voyage.hp(boss)==hp and is_equal_approx(retry.voyage.damage(boss),damage),"practice matches the fight")
 			r.rush.cleared += 1
 			r.rush.next_fight(r)
 

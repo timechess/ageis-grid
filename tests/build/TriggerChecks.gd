@@ -25,8 +25,9 @@ func check(ok: bool, label: String) -> void:
 	failures += 1
 	push_error(label)
 
-func equip(cards: Array, elite := false) -> void:
+func equip(cards: Array, elite := false, plan := 0) -> void:
 	run = Run.new()
+	if plan: check(run.choose_strategy(plan),"strategy selected before first wave")
 	run.wave = 3
 	run.voyage = Run.Voyage.new(3,run.fleet_rng)
 	run.voyage.groups = PackedStringArray(["SS"])
@@ -153,7 +154,7 @@ func thermal() -> void:
 		check(fx.exposure(b)==1 and not fx.ready(88),"88 four seconds")
 		jump(60)
 		check(fx.ready(88),"88 five second cooldown")
-		equip([88,27,52,38,33,64,56,103],elite)
+		equip([88,109,52,38,33,64,56,103],elite)
 		d.charge = 100
 		d._timers(s,true)
 		fx.pulse(true)
@@ -170,7 +171,7 @@ func thermal() -> void:
 		d._timers(s,true)
 		fx.pulse(false)
 		check(d.bridge_ticks==0 and not s.bridge_active,"56 never extends a pulse")
-		equip([56,23],elite)
+		equip([56,23,31,84],elite)
 		var base_shot := p.shot(true)
 		var base_rate := p.fire_rate(true)
 		p.layers[P.COOL] = 8
@@ -187,23 +188,22 @@ func thermal() -> void:
 	s.energy = 0
 	fx.recovery()
 	check(p.advanced(P.HEAT) and not s.locked,"full heat is payable with advanced Redline")
-	check(run.uses[19]==1,"19 full heat is counted on contact")
-	jump(60)
-	fx.recovery()
-	check(run.uses[19]==1,"19 no second award for staying at max heat")
-	s.energy = p.heat*0.49
-	fx.recovery()
-	check(not run.gains.has(68),"68 requires a full cooling stroke")
-	s.energy = p.heat*0.50
-	fx.recovery()
-	fx.recovery()
-	check(run.gains.get(68,0)==8,"68 pays once exactly at half heat")
-	s.energy = 0
-	fx.recovery()
-	check(run.gains[19]==6,"19 another crossing grants three more Redline stacks")
+	fx.growth.thermometer(false)
+	check(not run.uses.has(19),"19 never pays for a full reactor")
+	s.energy = p.heat*0.10
+	fx.growth.thermometer(false)
+	s.energy = p.heat*0.39
+	s.cooled = 1
+	fx.growth.thermometer(false)
+	check(not run.gains.has(19),"19 waits through 61%")
+	s.energy = p.heat*0.4
+	s.cooled = 2
+	fx.growth.thermometer(false)
+	fx.growth.thermometer(false)
+	check(run.gains.get(19,0)==5 and not run.gains.has(68),"19 pays once at 60%, no lock required")
 
 func graze() -> void:
-	equip([0,0,117,20,102,112])
+	equip([0,0,117,84,102,112])
 	s.vel = R*440
 	s.fuel = 38
 	d.spawn(d.Kind.ROW,Vector2(-5,83),R*600,9,12,40)
@@ -236,16 +236,16 @@ func graze() -> void:
 	jump(300)
 	fx.step()
 	check(flight.bubbles.is_empty(),"112 expiry")
-	equip([5,78,105,117])
+	equip([5,78,105,117,84,10])
 	s.fuel = 21
 	s.vel = R*510
 	s.pos = R*(d.half_size.x+3)
 	lab._wrap_player(true)
 	check(flight.bubbles.is_empty() and s.fuel==39,"105 actual wrap refunds immediately")
-	check(p.layers[P.FLAME]==4 and p.layers[P.FUEL]==4 and p.layers[P.ASH]==4,"117 on wrap")
+	check(p.layers[P.FLAME]==4 and p.layers[P.FUEL]==4 and p.layers[P.ASH]==0,"117 on wrap feeds its partner, never its own Ash badge")
 	flight.log_action("wrap")
 	for name_: String in ["graze","drift","ram","block"]: flight.log_action(name_)
-	check(run.uses[117]==4 and p.layers[P.FLAME]==16 and p.layers[P.ASH]==16 and p.layers[P.FUEL]==16 and not p.layers[P.RAM],"117 five distinct actions capped at four, partner is 105")
+	check(run.uses[117]==4 and p.layers[P.FLAME]==16 and p.layers[P.ASH]==0 and p.layers[P.FUEL]==16 and not p.layers[P.RAM],"117 five distinct actions capped at four, partner is 105")
 	d.mirror = true
 	jump(240)
 	s.pos = R*(d.half_size.x+4)
@@ -409,11 +409,12 @@ func hull_modules() -> void:
 		check(s.fuel==(26 if elite else 20) and not flight.eligible(114),"114 immediate fuel on a precision ram")
 
 func comet_lock() -> void:
-	equip([111])
+	equip([5,78])
 	s.perfect_turn = true
 	s.vel = R*500
+	s.fuel = 0.49*p.fuel
 	fx.drift(false)
-	check(flight.eligible(111),"111 empty arc preserves cooldown")
+	check(run.uses.get(5)==1 and not run.uses.has(78),"perfect turn below half fuel earns only 5")
 	equip([97])
 	fx.wake_hit(a,0)
 	jump(36)
@@ -476,16 +477,14 @@ func motion() -> void:
 	jump(90)
 	flight.impact(b,30)
 	check(s.fuel==60,"114 refund recovers")
-	equip([120,0,111,5])
+	equip([120,0,78,5])
 	s.vel = R*490
 	s.perfect_turn = true
 	s.drift_ready = true
 	s.drift_count = 1
-	var front := d.spawn(d.Kind.ROW,R*200,U*30,8,10,10)
-	var back := d.spawn(d.Kind.ROW,-R*200,U*30,8,10,10)
-	var pierce := d.spawn(d.Kind.DIRECT,R*160,U*50,35,10,10,true)
+	s.fuel = p.fuel*0.5
 	fx.drift(false)
-	check(front.remaining==0 and back.remaining>0 and pierce.remaining>0 and not p.layers[P.TIME],"111 forward arc only")
+	check(run.uses.get(78)==1 and run.uses.get(5)==1,"a half-full perfect drift earns both awards")
 	s.exhaust_dir = -R
 	lab.trail.advance(s,d,1)
 	var plume := lab.trail.clouds[0]
@@ -532,7 +531,7 @@ func port() -> void:
 	r.leave()
 	check(not r.uses.has(115) and r.p.layers[P.ETCH]==30,"115 has no port award")
 	r = Run.new()
-	r.slots[8] = r.card(13,true)
+	r.slots[8] = r.card(160,true)
 	r.slots[6] = r.card(118,true)
 	r.slots[0] = r.card(12)
 	r.slots[1] = r.card(30)
@@ -540,11 +539,11 @@ func port() -> void:
 	r.p.funds = 8
 	r.rebuild()
 	r.leave()
-	check(r.p.funds==0 and r.saved==2 and r.saved_bonus==2 and r.p.layers[P.FOLD]==23 and r.p.active(P.SHARE) and not r.p.layers[P.REPAIR],"118 bank first, max two plus one active cargo research bonus")
+	check(r.p.funds==0 and r.events.payments[118]==4 and r.p.layers[P.FOLD]==23 and r.p.active(P.SHARE) and not r.p.layers[P.REPAIR],"118 max two plus one active cargo research bonus")
 	# Clear two actual formations on every wave with an advanced major,
 	# several live minors and Share. No stacker means no layers of any kind.
 	r = Run.new()
-	for j in 8: r.slots[j] = r.card([88,95,27,109,115,73,52,99][j])
+	for j in 8: r.slots[j] = r.card([88,95,132,109,103,73,52,99][j])
 	lab.campaign = r
 	var blank := r.p.layers.duplicate()
 	for i in range(1,16):
@@ -558,7 +557,11 @@ func port() -> void:
 		for batch in 2:
 			d.intro = 0
 			for u in d.units: d.kill(u)
+			d.shield = 10
+			d.armor = 20
+			lab.ship.fuel = 25
 			d.resolve(lab.ship,lab.ship.pos)
+			check(d.shield==10 and d.armor==20 and lab.ship.fuel==25,"no refill between formations")
 			check(r.p.layers==blank and r.gains.is_empty(),"no formation stipend")
 		check(d.finished and d.armor>0,"cleared without growth %d"%i)
 		r.reset_battle()
@@ -621,7 +624,7 @@ func top_tier() -> void:
 		check(not flight.eligible(75),"75 cooldown persists")
 		jump(1)
 		check(flight.eligible(75),"75 cooldown ends after five seconds")
-		equip([76,23],elite)
+		equip([76,31],elite)
 		d.pulse = 180
 		fx.pulse(false)
 		p.layers[P.COOL] = 4
@@ -784,26 +787,25 @@ func limited_ash() -> void:
 	var r := Run.new()
 	r.set_bans([P.HEAT,P.RAM,P.FOLD,P.ASH,P.VOLLEY,P.PAY,P.REPAIR])
 	r.enter()
-	# 5 and 105 are Comet modules. 10 has no major, but Fuel is open.
-	for i in 4: r.slots[i] = r.card([5,44,105,10][i])
+	# Three retained Ash badges on unrestricted major modules.
+	for i in 5: r.slots[i] = r.card([5,44,105,10,71][i])
 	r.rebuild()
 	r.leave()
 	lab.campaign = r
 	lab.flow.launch(lab.campaign.voyage)
 	check(r.p.advanced(P.ASH) and r.p.active(P.FLAME),"retained minor ready for flight")
-	var target: Sector.Unit = lab.sector.units[0]
 	var cold := r.p.trail
-	for i in 8: lab.fx.wake_hit(target,0)
-	check(r.p.layers[P.ASH]==2 and r.p.trail>cold and lab.fx.gains.has(P.ASH),"restricted Ash gains and modifies real stats")
+	lab.fx.drift(true)
+	check(r.p.layers[P.ASH]==3 and r.p.trail>cold and lab.fx.gains.has(P.ASH),"restricted Ash gains and modifies real stats")
 	r.exchange(0,8)
 	r.exchange(1,9)
-	r.exchange(2,10)
-	check(not r.p.active(P.ASH) and r.p.layers[P.ASH]==2,"swaps park earned minor layers")
-	r.exchange(2,10)
-	check(r.p.active(P.ASH) and r.p.layers[P.ASH]==2,"reactivation reuses earned layers")
+	r.exchange(3,10)
+	check(not r.p.active(P.ASH) and r.p.layers[P.ASH]==3,"swaps park earned minor layers")
+	r.exchange(1,9)
+	check(r.p.active(P.ASH) and r.p.layers[P.ASH]==3,"reactivation reuses earned layers")
 
 func slot_effects() -> void:
-	equip([35,1,48,30])
+	equip([35,1,33,30])
 	var pod := d.make("pod",a.p+U*88,2000,a)
 	fx.drift(false)
 	var carried: Dictionary = fx.fire(Z,R,true,true,false,p.base)
@@ -848,27 +850,20 @@ func slot_effects() -> void:
 
 func finishers() -> void:
 	for elite: bool in [false,true]:
-		var reward := 9 if elite else 6
-		equip([77,43,34],elite)
-		for i in 3: a.etch.apply()
-		hit(a)
-		hit(a)
-		check(not p.layers[P.ETCH],"77 waits for a second marked hull")
-		b.etch.apply()
-		hit(b)
-		check(not p.layers[P.ETCH],"77 does not pay on the first mark")
-		b.etch.apply()
-		hit(a)
-		hit(a)
-		hit(b)
-		check(p.layers[P.ETCH]==reward,"77 two marks suffice, reversing the same pair shares cooldown")
-		jump(180)
-		hit(a)
-		check(p.layers[P.ETCH]==reward*2,"77 unordered pair can pay again after three seconds")
-		a.hp = 0
-		hit(b)
-		check(p.layers[P.ETCH]==reward*2,"77 cannot reuse a dead hull")
-		reward = 9 if elite else 6
+		var r := Run.new()
+		r.enter()
+		r.slots[0] = r.card(77,elite)
+		r.slots[8] = r.card(1)
+		r.rebuild()
+		r.sell(8)
+		check(not r.uses.has(77),"77 ignores cargo from previous visits")
+		for j in 4:
+			r.acquire(5,0,8,false)
+			r.sell(8)
+		check(r.uses.get(77)==4 and r.p.layers[P.ETCH]==(28 if elite else 16),"77 rewards every fresh sale")
+		r.sell(0)
+		check(r.uses.get(77)==4,"77 cannot pay for itself")
+		var reward := 8 if elite else 5
 		equip([92,80,85],elite)
 		fx.ignite()
 		check(not p.layers[P.HEAT] and s.heat==0,"80 only works in overdrive")
@@ -907,17 +902,16 @@ func finishers() -> void:
 		p.shard_rank = 0
 		check(is_equal_approx(impulse-p.ram(p.shield),126+p.shield*0.35 if elite else 90+p.shield*0.25),"63 adds only the stored ram damage")
 		check(is_equal_approx(p.ram(p.shield,2.0),p.ram_base(p.shield)*2.0),"20 does not change damage")
-		equip([38,64,48,27,0,0,33,52],elite)
+		equip([38,64,48,3,0,0,33,52],elite)
 		d.pulse = 480
 		s.fuel = 0
 		for i in 240: fx.pulse(true)
-		check(s.fuel==0 and run.uses[64]==1 and run.uses[33]==1,"27 never wastes fuel at pulse start")
-		for j in 4: fx.ignite()
-		check(s.fuel==(36 if elite else 24),"27 refunds first two or three ignitions")
+		check(run.uses.get(64)==1 and not run.uses.has(33) and run.events.chronos,"33 is reserved for the next port")
+		var bank := p.layers[P.TIME]
 		for i in 24:
 			var shot: Dictionary = fx.fire(Z,R,true,true,false,10.0)
 			fx.hit(a,0,a.p,shot)
-		check(run.uses[38]==3 and run.uses[48]==1,"38 and 48 count hits and distinct targets separately")
+		check(run.uses.get(38)==1 and run.uses.get(48)==1 and p.layers[P.TIME]==bank,"38 and 48 settle before battle only")
 		p.layers[P.TIME] = 60
 		p.compile_stats()
 		d.pulse = 0
@@ -935,14 +929,16 @@ func finishers() -> void:
 		fx.pulse(false)
 		d.pulse = 0
 		fx.pulse(false)
-		check(not fx.lances and not s.fuel,"27 and 52 cannot be farmed by rapid toggles")
+		check(not fx.lances and not s.fuel,"52 cannot be farmed by rapid toggles")
 		jump(240)
 		d.pulse = 150
 		for i in 180: fx.pulse(false)
 		fx.ignite()
 		d.pulse = 0
 		fx.pulse(false)
-		check(fx.lances==3 and s.fuel==12,"27 and 52 timers recover independently")
+		check(fx.lances==3 and not s.fuel,"52 resumes with new pulse time")
+		run.enter()
+		check(run.uses.get(33)==1 and p.layers[P.TIME]==60+(9 if elite else 6),"33 pays on arrival for the previous pairing")
 		equip([52],elite)
 		d.pulse = 240
 		for i in 180: fx.pulse(true)
@@ -1083,41 +1079,38 @@ func joint_defense() -> void:
 	check(fx.growth.earn(1) and run.uses[1]==int(uses[1])+1,"normal flight can earn again")
 
 func growth_windows() -> void:
-	equip([49,1,32,45,30,6,84])
+	equip([24,1,32,45,30,6,84])
 	fx.ignite()
 	flight.dodge(false)
 	flight.dodge(true)
-	check(run.uses.get(32)==1 and not run.uses.has(45),"32 counts once per shielded ignition, graze still sampling")
-	jump(54)
-	fx.hurt(40,35,null,false,R)
-	jump(6)
-	fx.growth.step()
-	check(not run.uses.has(45),"45 damage cancels the pending safe graze")
-	jump(174)
-	flight.dodge(false)
-	jump(60)
-	fx.growth.step()
-	check(run.uses[45]==1,"45 a safe second counts without losing shield")
+	check(run.uses.get(32)==1 and not run.uses.has(45),"32 counts once per shielded ignition, no reuse before first flight")
 	hit(a)
-	hit(b)
+	hit(a)
 	fx.miss()
 	hit(a)
-	check(not run.uses.has(49),"49 a miss resets progress")
+	check(not run.uses.has(24),"24 resets after a miss")
 	hit(b)
 	hit(a)
-	check(run.uses[49]==1,"49 hits may alternate between targets")
-	jump(180)
-	check(run.uses[49]==1,"49 time alone never counts")
+	hit(a)
+	check(not run.uses.has(24),"24 cannot alternate hulls")
+	hit(a)
+	check(run.uses.get(24)==1,"24 pays on the third consecutive hit")
+	run.enter()
+	run.leave()
+	check(run.gains.get(45)==8,"45 recognizes both shield slots on the next departure")
 	equip([46,1,19,15])
-	for i in 120: fx.growth.fire_clock(true,true)
-	var shot: Dictionary = fx.fire(Z,R,false,false,true,10)
-	check(run.uses.get(46)==1,"46 exact two-second fire window")
+	for i in 2: fx.hit(a,0,a.p,fx.fire(Z,R,false,true,true,10,true))
+	fx.miss()
+	var shot: Dictionary = fx.fire(Z,R,false,true,true,10,true)
 	fx.hit(a,0,a.p,shot)
-	check(run.uses[46]==1,"46 hits alone never duplicate an award")
-	for i in 119: fx.growth.fire_clock(true,true)
-	fx.growth.fire_clock(false,false)
-	fx.growth.fire_clock(true,true)
-	check(run.uses[46]==2,"46 adds firing time across separate overloads in one wave")
+	check(not run.uses.has(46),"46 needs three consecutive hot hits")
+	for i in 5: fx.hit(b,0,b.p,fx.fire(Z,R,false,true,true,10,true))
+	check(run.uses.get(46)==1 and p.layers[P.VOLLEY]==4,"46 only pays one streak before cooling")
+	s.energy = p.heat*0.4
+	s.cooled = 2
+	fx.growth.thermometer(false)
+	for i in 3: fx.hit(a,0,a.p,fx.fire(Z,R,false,true,true,10,true))
+	check(run.uses.get(46)==2 and p.layers[P.VOLLEY]==8,"46 refreshes after natural cooling")
 	equip([43,65,34])
 	for i in 12: d.hit_unit(a,a.p,R,false,1,P.Source.MAIN)
 	a.etch.stacks = 5
@@ -1173,11 +1166,48 @@ func entry_shield() -> void:
 			check(cruiser.load==int(dir==R) and cruiser.cap-cruiser.hp==(1 if dir==R else 10)
 				and d.impacts[0].point.is_equal_approx(point),"shield uses entry side and keeps impact "+str(dir))
 
+func boss_transition() -> void:
+	for stage: int in Run.Voyage.BOSS:
+		var run := Run.new()
+		run.enter()
+		run.wave = stage
+		run.voyage = Run.Voyage.new(stage,run.fleet_rng)
+		lab.campaign = run
+		run.leave()
+		lab.flow.launch(run.voyage)
+		var sector := lab.sector
+		sector.intro = 0
+		for unit in sector.units: sector.kill(unit)
+		sector.shield = 10
+		sector.armor = 20
+		lab.ship.fuel = 25
+		sector.resolve(lab.ship,lab.ship.pos)
+		check(sector.boss!=null and sector.shield==10 and sector.armor==20 and lab.ship.fuel==25,"no free boss supplies at wave %d"%stage)
+
+func event_rewards() -> void:
+	equip([5,78])
+	s.perfect_turn = true
+	s.fuel = p.fuel*0.49
+	fx.drift(false)
+	check(run.uses.get(5)==1 and not run.uses.has(78),"one turn, different fuel requirements")
+	s.fuel = p.fuel*0.5
+	fx.drift(false)
+	check(run.uses.get(5)==2 and run.uses.get(78)==1,"both listeners receive the same turn")
+	equip([1,30,15])
+	for i in 5:
+		fx.growth.record(Run.Catalog.Event.DIRECT_HIT)
+		fx.growth.record(Run.Catalog.Event.SHIELDED_HIT)
+	check(run.uses.get(30)==1 and not run.uses.has(1) and not run.uses.has(15),"independent hit counters never synthesize a shot")
+	fx.growth.record(Run.Catalog.Event.DIRECT_HIT)
+	check(run.uses.get(1)==1 and run.uses.get(30)==1,"sixth direct hit pays only its own listener")
+
 func _ready() -> void:
 	add_child(lab)
 	lab.audio.muted = true
 	lab.manual = false
 	lab.set_physics_process(false)
+	event_rewards()
+	boss_transition()
 	entry_lance()
 	entry_shield()
 	limited_ash()

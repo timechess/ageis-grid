@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Goal := preload("res://src/build/Modules.gd").Goal
 # Turn the pilot's own reward opportunities into preferences. These can
 # choose between playable lines. They never assign a layer or a combat hit.
 const Route := preload("PilotRoute.gd")
@@ -9,7 +10,6 @@ const COAST_AT := 0.24 # remaining heat capacity
 const RESUME_AT := 0.61
 var focus := false
 var strict := false
-var sustain := 0
 var weave := false
 var intercept := false
 var trail_hit := false
@@ -20,7 +20,6 @@ var conserve := false
 var cool := false
 var annealing := false
 var fire := false
-var diversify := false
 var safe := false
 
 func read(route: Route) -> void:
@@ -33,30 +32,29 @@ func read(route: Route) -> void:
 			break
 	var last := v.ships.size()==1 and v.ships[0].hull<=0.2
 	safe = not committed and not last and not v.goals.is_empty()
-	focus = safe and (v.wants(24) or v.wants(43) or v.wants(65))
-	strict = safe and (v.wants(24) or v.wants(49))
-	diversify = safe and v.rapid and v.wants(48)
-	sustain = 240 if safe and v.wants(33) else (180 if safe and v.wants(64) else 0)
-	cool = safe and v.wants(31)
+	focus = safe and (v.wants(Goal.FOCUS) or v.wants(Goal.MARK) or v.wants(Goal.FINISH_MARKED))
+	strict = safe and (v.wants(Goal.FOCUS) or v.wants(Goal.HOT_COMBO))
+	cool = safe and (v.wants(Goal.COOL) or v.wants(Goal.DEEP_COOL) or v.wants(Goal.HOT_COMBO) or v.wants(Goal.DRIFT_COOL))
 	if not cool or v.locked or v.rapid or v.cool>=RESUME_AT*v.heat_max: annealing = false
-	fire = safe and (v.wants(1) or v.wants(15) or (v.wants(30) and v.shield>0)
-			or (v.wants(38) and v.rapid) or (v.wants(46) and v.hot) or v.wants(67))
+	fire = safe and (v.wants(Goal.FIRE) or (v.wants(Goal.SHIELDED_FIRE) and v.shield>0)
+			or (v.wants(Goal.HOT_COMBO) and v.cool<=v.heat_max*0.25))
 	conserve = safe and v.recovering
 	var spare := safe and v.fuel>=39
-	impact = spare and v.shield>=24 and (v.wants(47) or (v.wants(69) and v.drifted) or v.new_trick("ram"))
-	dash = spare and v.shield>8 and (v.wants(2) or (v.wants(32) and threats>0))
-	intercept = spare and threats>0 and (v.wants(17) or v.wants(29) or v.wants(39) or v.wants(66) or v.new_trick("block"))
-	trail_hit = spare and (v.wants(10) or v.wants(34))
-	weave = spare and (v.wants(5) or (v.wants(78) and v.fuel>v.fuel_max*0.5+23) or v.new_trick("drift")
-			or (v.wants(44) and v.trail) or (v.wants(54) and v.rapid) or (v.wants(57) and v.shield<v.shield_max*0.5)
-			or (v.wants(60) and v.wrapped) or (v.wants(80) and v.hot) or intercept)
-	cross = safe and not v.mirror and (v.new_trick("wrap") or (v.wants(11) and spare) or (v.wants(53) and v.rammed)
-			or (v.wants(60) and not v.wrapped and spare) or (v.wants(84) and v.trail) or (v.wants(113) and v.cool<=0.25*v.heat_max))
+	impact = spare and v.shield>=24 and (v.wants(Goal.RAM) or (v.wants(Goal.DRIFT_RAM) and v.drifted) or v.new_trick("ram"))
+	dash = spare and v.shield>8 and (v.wants(Goal.SHIELDED_DASH) or (v.wants(Goal.DODGE) and threats>0))
+	intercept = spare and threats>0 and (v.wants(Goal.INTERCEPT) or v.new_trick("block"))
+	trail_hit = spare and v.trail_reward
+	weave = spare and (v.wants(Goal.DRIFT) or (v.wants(Goal.FUEL_DRIFT) and v.fuel>v.fuel_max*0.5+23) or v.new_trick("drift")
+			or (v.wants(Goal.CHAIN_DRIFT) and v.trail) or (v.wants(Goal.RAPID_DRIFT) and v.rapid) or (v.wants(Goal.LOW_SHIELD_DRIFT) and v.shield<v.shield_max*0.5)
+			or (v.wants(Goal.WRAP_DRIFT) and v.wrapped) or (v.wants(Goal.HOT_DRIFT) and v.cool<=v.heat_max*0.25) or (v.wants(Goal.DRIFT_COOL) and v.cool<=v.heat_max*0.7) or intercept)
+	cross = safe and not v.mirror and (v.new_trick("wrap")
+			or (v.wants(Goal.WRAP_DRIFT) and not v.wrapped and spare) or (v.wants(Goal.HOT_WRAP) and v.cool<=0.25*v.heat_max))
 
 # During Redline, catch a turn between bursts. Leave heat for a late
 # round and finish any full-heat or sustained-fire payout first.
 func coast(v: Sight,steady: bool) -> bool:
-	if cool and not steady and v.cool>=7 and v.cool<=v.heat_max*COAST_AT and not v.wants(19) and not v.wants(46):
+	if cool and v.heat_cycle and not v.full_heat and v.cool<0.4*v.heat_max: annealing = true
+	if cool and not steady and v.cool>=7 and v.cool<=v.heat_max*COAST_AT and not v.wants(Goal.DEEP_COOL) and not v.wants(Goal.HOT_COMBO):
 		annealing = true
 	return annealing
 
@@ -64,14 +62,8 @@ func preference(v: Sight,c: Sight.Contact) -> float:
 	if not safe or not c.main: return 0.0
 	var points := 0.0
 	if c.key==v.focus and focus: points += 1.1
-	if v.wants(43) and c.marks in [4,5,8,9]: points += 1.35
-	if v.wants(65) and c.marks>0 and c.hull<0.4: points += 1.8
-	if diversify and not c.timed: points += 1.7
-	if v.wants(77) and c.marks>=2 and c.key!=v.focus:
-		for other in v.ships:
-			if other.key==v.focus and other.marks>=2:
-				points += 2.0
-				break
+	if v.wants(Goal.MARK) and c.marks in [4,5,8,9]: points += 1.35
+	if v.wants(Goal.FINISH_MARKED) and c.marks>0 and c.hull<0.4: points += 1.8
 	return points
 
 # Take an exit already on course. Never circle back to farm a boundary.

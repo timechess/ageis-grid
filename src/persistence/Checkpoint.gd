@@ -6,13 +6,12 @@ const Fields := preload("StateFields.gd")
 const Run := preload("res://src/campaign/DockRun.gd")
 const P := preload("res://src/build/Pacts.gd")
 const Plan := preload("res://src/campaign/Voyage.gd")
+# Save archives keep their versioned histories. Only in-progress voyages
+# created under the current module and strategy rules can be continued.
+const RULESET := 3
 const STOPS := ["opening","dock","battle","won","rescue","draft","fitting","overtime","reward","breach"]
-const PORT := ["wave","run_id","schedule","fitting","endless","transition","rescues","tier","cost",
-	"upgraded","pool","slots","offers","badges","frozen","keep","orders","saved","saved_bonus",
-	"spent","rolls","triples","discounts","pending","config","uses","progress","note","opening",
-	"receipts","echoes","frequency","changes","shared","gains","income","refunds","paid_rolls"]
-const FACTIONS := ["pieces","layers","lock_layers","promoted",
-	"shard_rank","lens_rank","spark_cost","funds","free","pay_this_wave"]
+const PORT := Run.PORT_STATE
+const FACTIONS := ["pieces","layers","lock_layers","promoted","honor_mask","funds","free","pay_this_wave"] + P.MODIFIERS
 const CONTRACT := ["choices","history","hull","power","received","score_rate","next_funds"]
 const LOGBOOK := ["bosses","dealt","taken","extra_bosses","extra_dealt","extra_taken",
 	"extra_wave","awards","score","campaign_score"]
@@ -29,19 +28,11 @@ static func rewind_rng(rng: RandomNumberGenerator, pair: Array) -> void:
 static func pack_pacts(p: P) -> Dictionary:
 	var value := Fields.capture(p,FACTIONS)
 	value.random = seed_of(p.rng)
-	value.honor_mask = p.honor_mask
-	value.bridge_rank = p.bridge_rank
-	value.fuse_rank = p.fuse_rank
-	value.ember_rank = p.ember_rank
 	return value
 
 static func restore_pacts(data: Dictionary) -> P:
 	var p := P.new()
 	Fields.restore(p,data,FACTIONS)
-	p.honor_mask = data.get("honor_mask",0x3f)
-	p.bridge_rank = data.get("bridge_rank",0)
-	p.fuse_rank = data.get("fuse_rank",0)
-	p.ember_rank = data.get("ember_rank",0)
 	rewind_rng(p.rng,data.random)
 	p.compile_stats()
 	return p
@@ -83,20 +74,24 @@ static func _rush_valid(d: Dictionary) -> bool:
 	for timer: String in ["quiet","base_ticks","bridge_ticks","pulse","duration",
 			"borrowed","safe","draw","fire_cd","boost_cd","fuel_delay","protection"]:
 		if state.get(timer) is not int: return false
-	return state.armor>0 and state.armor<=100 and state.shield>=0 and state.shield<=50
+	return state.armor>0 and state.armor<=P.ARMOR and state.shield>=0 and state.shield<=P.SHIELD
 
 static func capture(run: Run, stop: String) -> Dictionary:
 	if run.rush:
 		assert(not run.rush.practice and stop==("interval" if run.rush.finished else "battle"))
-		return {"mode":run.mode,"run_id":run.run_id,"stop":stop,"fleet":seed_of(run.fleet_rng),
+		return {"ruleset":RULESET,"mode":run.mode,"run_id":run.run_id,"stop":stop,"fleet":seed_of(run.fleet_rng),
 			"cleared":run.rush.cleared,"order":run.rush.order.duplicate(),"losses":run.rush.losses.duplicate(),
 			"transition":run.transition.duplicate(true)}
 	assert(stop in STOPS)
 	var result := Fields.capture(run,PORT)
 	result.stop = stop
+	result.ruleset = RULESET
+	result.strategy = run.strategy
+	result.tactics = run.tactics.duplicate(true)
+	result.events = run.events.duplicate(true)
 	if run.mode!=Plan.Mode.STANDARD: result.mode = run.mode
 	if run.mode==Plan.Mode.AUTO:
-		result.defense = run.defense
+		if run.strategy or run.wave: result.defense = run.defense
 		result.pilot_ticks = run.pilot_ticks
 		result.pilot_since = run.pilot_since
 	if run.survival:
@@ -120,6 +115,7 @@ static func complete(data: Dictionary, names: Array) -> bool:
 	return true
 
 static func valid(d: Dictionary) -> bool:
+	if d.get("ruleset")!=RULESET: return false
 	if d.get("mode")==Plan.Mode.RUSH: return _rush_valid(d)
 	if not complete(d,PORT) or not d.get("stop","") in STOPS: return false
 	if d.get("mode",Plan.Mode.STANDARD) not in [Plan.Mode.STANDARD,Plan.Mode.AUTO,Plan.Mode.SURVIVAL]: return false
@@ -130,24 +126,37 @@ static func valid(d: Dictionary) -> bool:
 	if d.has("pilot_since"):
 		if d.pilot_since is not int or d.pilot_since<0 or d.pilot_since>d.get("pilot_ticks",-1): return false
 		if d.pilot_ticks-d.pilot_since>600: return false
+	var id: Variant = d.get("strategy",0)
+	if id is not int or (id!=0 and (survival or not Run.Strategy.valid(id))): return false
+	if d.get("tactics",{}) is not Dictionary or d.get("events",{}) is not Dictionary: return false
 	if d.has("defense"):
-		if not auto or d.defense is not int or d.defense<1 or d.defense>Run.Rules.RESCUE: return false
+		if not auto or d.defense is not int or d.defense<1 or d.defense>Run.Strategy.limit(id): return false
 		if d.stop=="rescue" or d.rescues!=0: return false
 	if d.stop=="breach":
 		if not auto or not d.has("defense"): return false
 		if not d.endless and d.wave==15 and d.get("berth",{}).is_empty(): return false
 	if not complete(d,["p","fleet","stock","bans","burden","ledger","berth","before","plan"]): return false
-	if d.has("difficulty") and (d.difficulty is not int or d.difficulty<Plan.EASY or d.difficulty>Plan.HARD): return false
-	if d.has("waiting"):
-		if d.waiting is not Array: return false
-		for item: Variant in d.waiting:
-			if item is not Dictionary or item.get("stock") is not bool or item.get("id") is not int: return false
-			if item.id<1 or item.id>=Run.DATA.size() or Run.DATA[item.id].get("instant",false): return false
-	if d.wave<0 or d.wave>15 or d.slots.size()!=18 or d.bans.size()!=(0 if survival else 7) or d.rescues not in [0,1,2]: return false
-	if d.p.layers.size()!=18 or d.tier<1 or d.tier>6: return false
+	if d.get("difficulty") is not int or d.difficulty<Plan.EASY or d.difficulty>Plan.HARD: return false
+	if d.get("waiting") is not Array: return false
+	for item: Variant in d.waiting:
+		if item is not Dictionary or item.get("stock") is not bool or item.get("id") is not int: return false
+		if not Run.DATA.has(item.id) or Run.DATA[item.id].get("instant",false): return false
+	if d.wave<0 or d.wave>15 or d.slots.size()!=18 or d.rescues not in [0,1,2]: return false
+	if d.bans is not Array: return false
+	if survival and not d.bans.is_empty(): return false
+	if not survival and not Run.Stock.valid_bans(d.bans): return false
+	if d.p.layers.size()!=P.NAMES.size() or d.tier<1 or d.tier>6: return false
 	if not complete(d.p,FACTIONS) or not complete(d.burden,CONTRACT) or not complete(d.ledger,LOGBOOK): return false
 	if d.wave and (not complete(d.plan,FORMATION) or d.plan.id!=d.wave or d.plan.groups.is_empty()): return false
 	if survival and not Run.Survival.valid_save(d): return false
+	for task: Dictionary in d.pending:
+		if task.get("type") not in [0,4,9,59] or task.get("choices") is not Array: return false
+		if task.get("left") is not int or task.left<1 or task.left>task.choices.size(): return false
+		for n: int in task.choices:
+			if not Run.DATA.has(n): return false
+		if task.type==59:
+			var slot: int = task.get("slot",-1)
+			if slot<8 or slot>=d.slots.size() or not d.slots[slot].has("id"): return false
 	if d.stop=="opening": return d.wave==0 and d.plan.is_empty()
 	if d.wave==0 or d.schedule.size()!=4: return false
 	if d.stop in ["battle","rescue"] and not d.endless and d.before.is_empty(): return false
@@ -156,28 +165,8 @@ static func valid(d: Dictionary) -> bool:
 	if d.stop=="overtime" and (not d.endless or d.burden.choices.size()!=3): return false
 	if d.endless and d.stop not in ["battle","breach","overtime"]: return false
 	for slot: Dictionary in d.slots:
-		if slot.size() and (slot.get("id",0)<=0 or slot.id>=Run.DATA.size()): return false
+		if slot.size() and not Run.DATA.has(slot.get("id",0)): return false
 	return true
-
-# Six models lost a badge that used to keep them in the draw. A campaign
-# already in progress keeps its copies, including stock and reserved offers.
-# The same evidence survives a second save, without a new file format.
-static func restore_stock(run: Run,data: Dictionary) -> void:
-	var pools := [data.pool]
-	if data.berth.has("pool"): pools.append(data.berth.pool)
-	for n: int in [15,17,36,58,84,101]:
-		if n not in run.blocked: continue
-		if data.pool.get(n,0)<=0 and n not in data.offers and not data.slots.any(
-				func(slot: Dictionary) -> bool: return slot.get("id",0)==n):
-			continue
-		run.blocked.erase(n)
-		for ids: Array in run.excluded.values(): ids.erase(n)
-	for pool: Dictionary in pools:
-		# Anneal used to be excluded by Redline. A zero from that ban
-		# is different from a zero left by buying the final copy.
-		if not pool.has(122) and P.HEAT in data.bans and 101 not in run.blocked:
-			pool.erase(101)
-		pool.merge(run.pool)
 
 static func restore(saved: Dictionary) -> Run:
 	if not valid(saved): return null
@@ -200,20 +189,18 @@ static func restore(saved: Dictionary) -> Run:
 		run.survival.choices.assign(data.rewards)
 	else:
 		run.set_bans(data.bans)
-		restore_stock(run,data)
 	Fields.restore(run,data,PORT)
+	run.strategy = data.get("strategy",0)
+	run.tactics = data.get("tactics",{})
+	run.events = data.get("events",{})
 	if run.mode==Plan.Mode.AUTO:
-		# Legacy voyages had two rescues. Each spent one maps to a boss loss.
-		var spent := 0 if run.endless else Run.RESCUES-run.rescues
 		run.pilot_ticks = data.get("pilot_ticks",0)
 		run.pilot_since = data.get("pilot_since",run.pilot_ticks)
-		run.defense = data.get("defense",Run.Rules.RESCUE-spent*Run.Rules.LOSS_CAP)
+		if run.wave or run.strategy:
+			run.defense = data.get("defense",Run.Strategy.limit(run.strategy))
 		run.rescues = 0
-	run.difficulty = clampi(data.get("difficulty",Plan.HARD),Plan.EASY,Plan.HARD)
-	run.config.erase(28)
-	for task: Dictionary in run.pending:
-		if not task.has("left"): task.left = 1
-	run.waiting.assign(data.get("waiting",[]))
+	run.difficulty = data.difficulty
+	run.waiting.assign(data.waiting)
 	Fields.restore(run.burden,data.burden,CONTRACT)
 	Fields.restore(run.ledger,data.ledger,LOGBOOK)
 	run.p = restore_pacts(data.p)

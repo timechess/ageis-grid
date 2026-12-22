@@ -111,6 +111,10 @@ func open_run() -> void:
 	lab.campaign.stock_rng.seed = 7350883
 	lab.campaign.fleet_rng.seed = 94650
 	key(KEY_ENTER)
+	check(f.bans.selecting and not lab.campaign.strategy and not f.dock.visible,"strategy precedes the first dock")
+	key(KEY_RIGHT)
+	key(KEY_ENTER)
+	check(lab.campaign.strategy==2 and f.dock.visible,"choosing a strategy opens the first dock")
 	var dock := f.dock
 	dock.arrival.finish()
 	dock.execute("offer 0")
@@ -123,7 +127,7 @@ func open_run() -> void:
 	var gear := run.slots.duplicate(true)
 	restart_at("dock")
 	run = lab.campaign
-	check(run.frozen and run.slots==gear and run.p.funds==funds and run.offers==shelf,"no duplicate purchases, reroll or income")
+	check(run.strategy==2 and run.frozen and run.slots==gear and run.p.funds==funds and run.offers==shelf,"no duplicate purchases, reroll or income")
 	dock.execute("launch")
 	var stage := lab.sector
 	var group := stage.voyage.groups[0]
@@ -298,6 +302,8 @@ func resume_and_finish() -> void:
 	lab.advance(Z,X,true,X)
 	check(not f.dock.visible and lab.duel.finished and lab.tick==win_tick and lab.feedback.finish_delay>0,"collapse keeps the battlefield, ignores input and freezes combat")
 	lab._process(0.6)
+	check(f.wave_cue.clearing and lab.feedback.finish_delay>0 and not f.dock.visible,"finish the boss crest after the debris")
+	lab._process(lab.feedback.finish_delay+0.01)
 	check(f.dock.visible and f.dock.drafting and lab.campaign.burden.choices==options,"open the saved contract after the finale")
 	restart_at("overtime")
 	check(lab.campaign.burden.choices==options and lab.campaign.ledger.awards.size()==16,"no repeated endless points")

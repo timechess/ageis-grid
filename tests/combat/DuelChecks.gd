@@ -373,7 +373,33 @@ func check_arena() -> void:
 	check(lab.duel.arena_size.y==1440 and lab.halted and lab.tick==0,"arena height restarts safely")
 	lab.change_view(true,1260)
 
+func mechanic_boundaries() -> void:
+	reset()
+	d.style.normal = R
+	var front := d.spawn(Duel.Kind.DIRECT,R*119,Z,5,1,60)
+	var rear := d.spawn(Duel.Kind.DIRECT,-R*40,Z,5,1,60)
+	var far := d.spawn(Duel.Kind.DIRECT,R*121,Z,5,1,60)
+	var piercing := d.spawn(Duel.Kind.DIRECT,R*40,Z,5,1,60,true)
+	d.shock(Z,0)
+	check(not front.remaining and rear.remaining and far.remaining and piercing.remaining,"precise ram clears blockable shots ahead only")
+	d.pulse = 1
+	ship.energy = 8.0
+	d.begin(ship,0,false)
+	check(d.pulse==0 and ship.energy==8.0,"overdrive ends without cooling")
+	ship.fuel = 20
+	d.intercepts(ship,2,3,10)
+	check(ship.fuel==20,"no Comet intercept reward before activation")
+	d.pacts.pieces[Duel.Pacts.FLAME] = 3
+	d.intercepts(ship,2,3,10)
+	d.intercepts(ship,5,6,39)
+	check(ship.fuel==24,"no replay during cooldown")
+	d.intercepts(ship,6,7,40)
+	check(ship.fuel==24,"no delayed reward")
+	d.intercepts(ship,7,12,41)
+	check(ship.fuel==28,"one payout per step even with two thresholds")
+
 func _ready() -> void:
+	mechanic_boundaries()
 	boost_under_fire()
 	tap_and_pulse()
 	collision()

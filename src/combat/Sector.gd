@@ -1,6 +1,5 @@
 extends "Duel.gd"
 
-const L := preload("res://src/ui/FlightText.gd")
 
 const Wing := preload("res://src/enemies/EliteWing.gd")
 const Tactics := preload("res://src/enemies/FleetTactics.gd")
@@ -109,6 +108,7 @@ func setup(plan: Voyage) -> void:
 	_install_wave()
 
 func _install_wave() -> void:
+	if mods: mods.terminal.next_barrier = 0
 	waves = voyage.groups
 	total_hull = voyage.total
 	health = total_hull
@@ -323,11 +323,11 @@ func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _hal
 		var dot: float = ink.advance(pacts)
 		if dot>0 and victim.guard<=0:
 			var hp := victim.hp
-			var shared_before := shared_damage
+			var shared_before := shared_damage+(boss.part_total if boss else 0)
 			var clock: Variant = boss if victim.k=="O" and boss and boss.core==victim else null
 			var pending: int = clock.pending if clock else 0
 			apply_damage(victim,maxi(1,roundi(dot*(mods.exposure(victim) if mods else 1.0))),false,Source.DOT)
-			if hp>victim.hp or shared_damage>shared_before: ink.contact(marks)
+			if hp>victim.hp or shared_damage+(boss.part_total if boss else 0)>shared_before: ink.contact(marks)
 			elif clock and clock.pending>pending: ink.contact(marks,true)
 	steer_rounds()
 	for u: Unit in units.duplicate():
@@ -782,7 +782,10 @@ func burn(trail: Trail) -> void:
 		var normal := u.p.direction_to(c.center)
 		if hit_unit(u,u.p+normal*u.radius,normal,true,pacts.trail*trail.stacked(found),Source.TRAIL):
 			for cloud in found: trail.on_damage(cloud)
-			if mods: mods.wake_hit(u,u.etch.stacks)
+			if mods:
+				mods.wake_hit(u,u.etch.stacks)
+				for cloud in found:
+					if cloud.segment.drifted: mods.terminal.trail_contact(cloud.segment.id,u.p,u)
 			if ignition(u.scorch,u.p,normal): detonate(u,normal)
 		u.trail_cd = TrailRules.HIT_INTERVAL
 
@@ -795,9 +798,6 @@ func hurt(amount: float, kind: int, direction: Vector2) -> bool:
 		audit.row.enemy_shield += maxf(0,old-shield)
 		audit.row.enemy_armor += maxf(0,old_armor-armor)
 	if success and mods: mods.hurt(old,shield,ram_unit if kind==Kind.CONTACT and (ram_ok or not pacts.active(Pacts.RAM)) else null,ramming,direction)
-	if success and mods and armor<old_armor:
-		if shield==old: mods.growth.damaged()
-		mods.hull.armor_hit(direction)
 	return success
 
 func kill(u: Unit, derived := false) -> void:
@@ -876,7 +876,7 @@ func apply_damage(u: Unit, amount: int, derived := false, source := -1) -> void:
 	amount = adjusted(u,amount)
 	if amount<=0: return
 	var start := u.hp
-	var pending := shared_damage
+	var pending := shared_damage+(boss.part_total if boss else 0)
 	if boss and (u==boss.core or u.owner==boss.core):
 		var previous := secondary_break
 		secondary_break = previous or derived
@@ -887,7 +887,7 @@ func apply_damage(u: Unit, amount: int, derived := false, source := -1) -> void:
 		if source>=0: ledger.damage(mini(start,amount),voyage!=null and voyage.endless>0)
 		if u.hp<=0: kill(u,derived)
 	if source>=0:
-		var actual := clampi(start-u.hp+shared_damage-pending,0,amount)
+		var actual := clampi(start-u.hp+shared_damage+(boss.part_total if boss else 0)-pending,0,amount)
 		dealt[source] += actual
 		if audit and source==Source.TRAIL and boss and u==boss.core: audit.trail_contact(actual,derived)
 
@@ -899,7 +899,7 @@ func shield_side(u: Unit, point: Vector2, muzzle: Vector2) -> Vector2:
 		if at>0 and at<=1: point = muzzle.lerp(point,at)
 	return u.p.direction_to(point)
 
-func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := 10.0, kind := Source.MAIN,
+func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := Pacts.CANNON, kind := Source.MAIN,
 		derived := false, extra := 0.0, imprint := false, muzzle := Vector2.INF) -> bool:
 	if u.hp<=0 or not u.vulnerable: return false
 	var side := u.p.direction_to(point)
@@ -930,6 +930,7 @@ func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := 10.
 	if amount<=0: return false
 	if u.k=="H" and u.link and not derived and kind!=Source.SIDE: u.load += 1
 	if (kind==Source.MAIN and pacts.active(Pacts.ETCH)) or (kind==Source.TRAIL and not derived and pacts.advanced(Pacts.ETCH)):
+		if mods and kind==Source.MAIN: mods.terminal.begin_etch(u,side)
 		u.etch.apply(side,pacts.etch_limit())
 		if mods: mods.growth.etched(u)
 	if not rapid and kind==Source.MAIN: power(hit_charge())
@@ -977,11 +978,6 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 		health = total
 		units = units.filter(func(u: Unit) -> bool: return u.hp>0)
 		if total==left and armor>0 and not finished and not relay:
-			if voyage and mods and left>0:
-				var confrontation := waves[wave+1] in BOSSES
-				shield = minf(pacts.shield,shield+pacts.shield*(0.50 if confrontation else 0.30))
-				if confrontation: armor = minf(pacts.armor,armor+pacts.armor*0.08)
-				ship.refuel(18)
 			if left>0: _next()
 			elif voyage and not boss:
 				if voyage.endless and voyage.mode!=Voyage.Mode.SURVIVAL: next_endless()
@@ -1012,34 +1008,3 @@ func thermal(ship: Model,firing: bool) -> bool:
 func objective_ratio() -> float:
 	if finished and armor>0: return 0
 	return clampf(health/float(maxi(1,total_hull)),0,1)
-
-func hint() -> String:
-	if boss: return boss.hint()
-	if intro>0:
-		var names := PackedStringArray()
-		for k in waves[wave]: names.append(L.t(Stats.caption(k)))
-		return "    ·    ".join(names)
-	for z in zones:
-		if z.spent or z.expired() or z.age>=z.windup+z.duration: continue
-		match z.tag:
-			"wire": return "击破任一端，切断雷索"
-			"seam": return "离开折跃裂隙，或击毁施术舰"
-			"recoil": return "从盾后青色缺口穿过反击波"
-			"pincer": return "钳卫正在合围，转向离开夹击线"
-			"glass": return "击碎镜片，切断折射"
-			"tide": return "从青色缺口逆向穿过潮环"
-			"needle": return "锁定后横穿射线"
-			"choir": return "击破共鸣浮标，瓦解回声"
-	for u in units:
-		if u.jump>0: return "占据折跃信标可阻止敌舰折跃"
-		if u.k=="V" and u.alarm>0: return "高速穿过金环，回收燃料并打断飞梭"
-		if u.k=="knot": return "击破两枚网结，截断光网"
-		if u.k=="mote": return "摧毁螺壳周围的弹仓，打断齐射"
-	if live("C").size()>1: return "引诱冲锋舰聚集，击破一艘引发连锁"
-	if live("H").size(): return "连击修补舰三次，或高速穿过修复线"
-	if live("M").size() and live("pod").size(): return "击破雷舱削弱布雷艇，再歼灭本体"
-	if live("B").size(): return "绕至盾后，或正面连击引出反击与破绽"
-	if live("L").size(): return "摧毁等离子球可打断光束"
-	if live("g").size(): return "从青色豁口穿过引力波"
-	if live("T").size(): return "热蚀环命中时增加热量"
-	return "消灭本批敌舰"

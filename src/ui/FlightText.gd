@@ -9,19 +9,20 @@ static var english := false
 static var bindings := {"move_up":"W","dash":"Shift","overdrive":"空格","fire":"左键","roll":"R","freeze":"F"}
 static var card_text := {}
 
-static func _index_cards() -> void:
-	for i in range(1,DATA.size()):
-		var d: Dictionary = DATA[i]
-		var entry: Array = CARDS[d.name]
-		card_text[d.name] = entry[0]
-		card_text[d.normal] = entry[2]
-		card_text[d.elite] = entry[3]
-		card_text[d.note] = entry[4]
-		card_text[d.story] = entry[5]
+const FIELDS := {"name":0,"normal":1,"elite":2,"note":3,"story":4}
 
-static func brief(d: Dictionary) -> String:
-	# Two shelf blurbs can use the same Chinese with different English.
-	return CARDS[d.name][1] if english else d.brief
+static func module_text(id: int, field: String) -> String:
+	var body: String = CARDS[id][FIELDS[field]] if english else DATA[id][field]
+	return body.format(bindings) if "{" in body else body
+
+static func effect(id: int, elite := false) -> String:
+	return module_text(id,"elite" if elite else "normal")
+
+# Names also appear inside transaction summaries. Longer text always uses
+# the model ID and field, so identical source sentences can differ in English.
+static func _index_cards() -> void:
+	for i: int in DATA:
+		card_text[DATA[i].name] = CARDS[i][0]
 
 static func list(names: PackedStringArray) -> String:
 	return (", " if english else "、").join(names)

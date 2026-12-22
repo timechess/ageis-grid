@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Trait := preload("res://src/build/Modules.gd").Trait
+const Goal := preload("res://src/build/Modules.gd").Goal
 # Decisions use a snapshot plus the last few buttons the pilot pressed.
 # Only an ace sees instantaneous trajectories. Equipment is frozen at launch.
 const Run := preload("res://src/campaign/DockRun.gd")
@@ -17,7 +19,7 @@ const Z := Vector2.ZERO
 var route := Route.new()
 var growth := preload("PilotGrowth.gd").new()
 var pact: P
-var modules := {}
+var capabilities := {}
 var coast_side: int
 var rhythm: Rhythm
 var drift_fit := false
@@ -56,10 +58,9 @@ func setup(run: Run,tuning: Dictionary) -> void:
 	route.tune = tuning.duplicate()
 	pact = run.p.snapshot()
 	coast_side = 1
-	for n: int in run.owners:
-		if run.owners[n]<8 and run.effect_enabled(n): modules[n] = run.quality(n)
-	drift_fit = pact.active(P.FLAME) or modules.has(41) or modules.has(35) or modules.has(97) or modules.has(87)
-	swivel = modules.has(12)
+	capabilities = run.capabilities()
+	drift_fit = pact.active(P.FLAME) or capabilities.has(Trait.DRIFT)
+	swivel = capabilities.has(Trait.SWIVEL)
 	profile_ram = pact.active(P.RAM)
 	advanced_ram = pact.advanced(P.RAM)
 
@@ -89,7 +90,7 @@ func _select() -> Sight.Contact:
 		if c.threat==2 and c.hull<0.25: value += 2.6
 		if c.key==focus_id:
 			value += 1.3 if now-focus_start<96 else 0.85
-			if modules.has(85) or (pact.active(P.ETCH) and not route.view.wants(77)): value += 1.6
+			if capabilities.has(Trait.PIERCE) or pact.active(P.ETCH): value += 1.6
 		value -= dist/530.0+absf(route.heading.angle_to(delta))*0.75
 		# Prefer a clear shot over dumping more heat into an intervening hull.
 		if c.main:
@@ -317,10 +318,6 @@ func _routes() -> void:
 		var exit := growth.shortcut(route,target.point,hand)
 		if exit!=Z:
 			_try("cross",exit,true,false,-2.4)
-			if view.wants(11) and view.fuel>=39:
-				var boost := route.velocity+exit*float(route.tune.impulse)
-				var jump := Model.Tuning.crossing(route.origin+boost*Route.DT,boost,view.span)
-				if jump!=Z: _try("boost_exit",exit,false,true,-4.9)
 	if growth.dash and can_dash:
 		var sweep := line.rotated(coast_side*(1.02 if close else 0.52))
 		_try("ignition",sweep,false,true,-3.6)
@@ -362,7 +359,7 @@ func _routes() -> void:
 		_try("flank",tangent,true,false,bias)
 		if can_dash and (threatened or drifting or close or exposed_front):
 			var burn := -1.7 if drifting else (0.15 if boss or threatened else 1.6)
-			if modules.has(23) and view.cool<pact.heat*0.4: burn -= 1.2
+			if capabilities.has(Trait.DASH_COOL) and view.cool<pact.heat*0.4: burn -= 1.2
 			if pact.advanced(P.FLAME) and close: burn -= 2.7
 			_try("drift",tangent,false,true,bias+burn)
 	if close or threatened:
@@ -394,6 +391,7 @@ func _allow_fire(v: Sight,steady: bool,spare: bool) -> bool:
 	if v.full_heat: return spare and steady and not exposed_front
 	if v.rapid or pulse: return true
 	var red := pact.active(P.HEAT)
+	if growth.cool and v.heat_cycle and v.cool<0.4*v.heat_max: venting = true
 	var resume := 0.42 if red and not growth.cool else growth.RESUME_AT
 	if venting and v.cool>=v.heat_max*resume: venting = false
 	if red:
@@ -401,13 +399,13 @@ func _allow_fire(v: Sight,steady: bool,spare: bool) -> bool:
 		# we may instead cash in a peak trigger or fire through the limit.
 		var shots := ceili(v.peak_rate*(now-v.frame+Rhythm.STEP)/60.0)
 		var through := pact.advanced(P.HEAT)
-		var peak := v.wants(19) or v.wants(68) or modules.has(92)
+		var peak := (v.wants(Goal.DEEP_COOL) and not v.heat_cycle) or v.wants(Goal.RECOVERY_SHOT) or capabilities.has(Trait.FAST_RESTART)
 		var can_peak := peak and (not through or v.shield-v.reserved>6.0)
 		var finish := steady and (can_peak or (through and spare))
 		if not finish and v.cool<Model.SHOT_HEAT*(shots+1): venting = true
 		if growth.coast(v,steady): return false
 	else:
-		if not modules.has(92) and v.cool<=15.0 and v.charge<96: venting = true
+		if not capabilities.has(Trait.FAST_RESTART) and v.cool<=15.0 and v.charge<96: venting = true
 		if growth.cool and v.cool<=v.heat_max*growth.COAST_AT: venting = true
 	return not venting
 
@@ -421,20 +419,18 @@ func _fire(gauges: Sight = null) -> void:
 	var expiring := time and v.rapid and v.pulse_left<=now-v.frame+Rhythm.STEP+1
 	if not target or v.intro or v.locked:
 		if time and v.rapid and now-last_pulse>=30:
-			pulse = expiring or (now-last_pulse>=growth.sustain and not modules.has(76))
+			pulse = expiring or not capabilities.has(Trait.DEFER_DAMAGE)
 		return
 	var margin := atan2(target.radius+12.0,maxf(range_,110.0))+0.044
-	if modules.has(106): margin += 0.11 if modules[106]==1 else 0.18
+	if capabilities.has(Trait.GUIDANCE): margin += 0.11 if capabilities[Trait.GUIDANCE]==1 else 0.18
 	var angle := absf(gun_line.angle_to(route.gun if route.precise else route.heading))
 	var steady := angle<margin+0.10 and absf(gun_line.angle_to(direction))<0.34
 	if route.precise or growth.strict:
 		margin = atan2(target.radius+6.0,maxf(range_+target.radius,100.0))+0.026
-		if modules.has(106): margin += 0.08
+		if capabilities.has(Trait.GUIDANCE): margin += 0.08
 		steady = angle<margin+0.03 and absf(gun_line.angle_to(direction))<0.18
-	var rush := route.nearby>=4 and modules.has(95)
+	var rush := route.nearby>=4 and capabilities.has(Trait.PULSE_CLEAR)
 	var ready := v.charge>=100 or (time and v.charge>=P.TIME_MIN and (v.cool<28 or v.charge>=52 or rush))
-	if growth.sustain and not rush and v.cool>18:
-		ready = v.charge*pact.duration>=growth.sustain*100
 	var spare := _can_spend(v)
 	if now-last_pulse>=30:
 		if not v.rapid and not v.full_heat and ready and (steady or rush):
@@ -442,7 +438,7 @@ func _fire(gauges: Sight = null) -> void:
 			pulse = not red or v.hot
 		elif expiring:
 			pulse = not steady or not spare or exposed_front
-		elif time and v.rapid and route.shelter and not modules.has(76):
+		elif time and v.rapid and route.shelter and not capabilities.has(Trait.DEFER_DAMAGE):
 			pulse = true
 	if not _allow_fire(v,steady,spare): return
 	if not v.rapid and not pulse and pact.active(P.FOLD) and not pact.advanced(P.FOLD) and can_ram and v.shield<=5 and range_<250: return

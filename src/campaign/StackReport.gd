@@ -17,13 +17,24 @@ class Gain:
 	static func largest(a: Gain, b: Gain) -> bool:
 		return a.id<b.id if a.amount==b.amount else a.amount>b.amount
 
+var wave := 0
+var discarded := false
+var equipped := false
 var combat := 0
 var launch := 0
 var factions: Array[Gain] = []
 var modules: Array[Gain] = []
 
+func empty_hint() -> String:
+	return "查看插件的触发条件和层数上限" if equipped else "未装配战斗叠层插件"
+
 func _init(run: Run) -> void:
 	if not run or run.endless or run.before.is_empty(): return
+	wave = run.wave
+	for n: int in run.owners:
+		if run.counts_growth(n) and not Run.DATA[n].has("when"):
+			equipped = true
+			break
 	var base: Run.P = run.before.p
 	var dock: PackedInt32Array = run.before.get("start_layers",base.layers)
 	for t in base.layers.size():

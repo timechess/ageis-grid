@@ -44,6 +44,8 @@ func _process(_delta: float) -> bool:
 	var now := Time.get_ticks_msec()
 	if step!=1 or busy.received.size()>=4: a.pump(now)
 	b.pump(now)
+	select_strategy(a)
+	select_strategy(b)
 	if now-start>15000 or a.problem!="" or b.problem!="":
 		print("Party step ",step," failed after ",now-start,"ms")
 		for p: Party in [a,b]:

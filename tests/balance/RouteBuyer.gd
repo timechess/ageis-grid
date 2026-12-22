@@ -11,12 +11,12 @@ var cores := 0
 var producers := 0
 
 const PLANS := [
-	{"start":[1,92,85,128],"grow":[80,62,68,46,19,1],"fight":[96,72,128,107,92,85,101],"assist":[100,106,81,112,76,25],"minor":[6,10,7],"tiers":[2,4,6,8,11]},
-	{"start":[2,20,32,14],"grow":[69,53,47,2,32],"fight":[63,20,91,108,114,75],"assist":[105,23,102,112,86,100],"minor":[11,14,8],"tiers":[2,4,6,8,10]},
-	{"start":[3,103,88,27],"grow":[38,64,48,33,3],"fight":[99,52,88,103,109,95,27],"assist":[56,23,76,115,119,74],"minor":[7,6,10],"tiers":[2,4,6,8,10]},
-	{"start":[104,16,10,28],"grow":[77,65,43,34,16],"fight":[55,116,71,90,104],"assist":[100,106,94,81,112,35],"minor":[6,9,7],"tiers":[2,4,6,8,11]},
-	{"start":[5,105,87,11],"grow":[78,60,44,39,5],"fight":[97,35,87,93,129,120,105],"assist":[111,102,23,74,112,41],"minor":[9,11,6],"tiers":[2,4,6,8,10]},
-	{"start":[6,106,89,24],"grow":[79,67,61,45,30,6],"fight":[12,51,98,106,89],"assist":[100,81,94,112,76,115],"minor":[6,14,10],"tiers":[2,4,5,8,11]}]
+	{"start":[1,92,85,128],"grow":[80,62,68,46,19,1],"fight":[96,72,128,107,92,85,101],"assist":[146,106,81,112,76,150],"minor":[6,10,7],"tiers":[2,4,6,8,11]},
+	{"start":[2,20,32,14],"grow":[69,53,47,131,2,32],"fight":[63,20,91,108,114,75],"assist":[105,23,102,112,86,100],"minor":[11,14,8],"tiers":[2,4,6,8,10]},
+	{"start":[3,103,132,88],"grow":[38,64,48,33,132,3],"fight":[99,52,88,103,109,95],"assist":[56,23,76,115,119,74],"minor":[7,6,10],"tiers":[2,4,6,8,10]},
+	{"start":[104,16,10,28],"grow":[77,65,43,34,16],"fight":[55,116,71,166,90,104],"assist":[100,106,146,81,112,35],"minor":[6,9,7],"tiers":[2,4,6,8,11]},
+	{"start":[5,105,87,11],"grow":[78,60,44,39,5],"fight":[97,35,87,93,129,120,105],"assist":[149,102,23,74,112,41],"minor":[9,11,6],"tiers":[2,4,6,8,10]},
+	{"start":[6,106,89,24],"grow":[79,67,61,45,30,6],"fight":[12,51,98,169,106,89],"assist":[100,81,154,112,76,115],"minor":[6,14,10],"tiers":[2,4,5,8,11]}]
 var plan: Dictionary
 var boss := false
 var swaps := 0
@@ -146,7 +146,6 @@ func market_value(n: int) -> float:
 		9: return 10.3 if r.p.funds>=4 and r.orders.is_empty() and r.rolls<4 else -99
 		7: return 12.4 if r.wave<10 else -99
 		8: return 9.8 if r.wave<=6 else -99
-		13: return 8.1 if r.wave<=6 else -99
 		14: return 8.8 if own or r.wave<=6 else -99
 		21: return 7.4 if not r.uses.has(21) and r.p.funds>=4 and r.wave<=4 else -99
 		22:
@@ -184,7 +183,7 @@ func reserve_value(i: int) -> float:
 	var n := r.at(i)
 	if not n: return -90
 	if n in [40,26,59] and r.wave<=11: return 20.0
-	if n in [13,22,42] and r.wave<=8: return 11.0
+	if n in [22,42] and r.wave<=8: return 11.0
 	if r.has(n) and r.owners[n]!=i:
 		return 5.0 if r.wave<13 and held.get(n,0)==2 else -2.0
 	var val := utility(n,true)
@@ -477,7 +476,7 @@ func shop() -> void:
 				r.frozen = true
 				record("freeze")
 				break
-			var save := 3 if r.has(13) and r.wave<15 else (1 if r.wave<=2 else 2)
+			var save := 1 if r.wave<=2 else 2
 			if r.has(118) and r.p.active(route) and r.wave<14: save = 4
 			if not r.p.free and r.p.funds<=save: break
 			restock()

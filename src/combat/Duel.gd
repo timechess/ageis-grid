@@ -40,8 +40,8 @@ func fire_cost(ship: Model) -> float:
 	if pulse>0 or not pacts.active(Pacts.FOLD): return 0.0
 	var prior := shield
 	for i in ship.salvo.size():
-		if pacts.advanced(Pacts.FOLD) and shield<pacts.shield*0.5: break
-		shield = maxf(0,shield-1)
+		if pacts.advanced(Pacts.FOLD) and shield<pacts.shield*Pacts.FOLD_FREE_BELOW: break
+		shield = maxf(0,shield-Pacts.FOLD_COST)
 		safe_ticks = 0
 	return prior-shield
 
@@ -61,9 +61,19 @@ func ram_target(amount: float) -> bool:
 	damage_target(amount,Source.IMPACT)
 	return true
 
+# An interception crossing inside the cooldown is spent, never queued.
+func intercepts(ship: Model, before: int, after: int, tick: int) -> void:
+	if not pacts.active(Pacts.FLAME) or tick-style.last_block<30: return
+	if floori(after/3.0)<=floori(before/3.0): return
+	ship.refuel(4)
+	style.last_block = tick
+	style.add("拦截回能",55)
+
 func shock(at: Vector2, _id: int) -> void:
 	for b in active:
-		if b.trail_blockable and b.pos.distance_squared_to(at)<14400: b.remaining = 0
+		if not b.trail_blockable: continue
+		var offset: Vector2 = b.pos-at
+		if offset.dot(style.normal)>0 and offset.length_squared()<120*120: b.remaining = 0
 
 # Four successful damage ticks in a rolling 1.6 s. No splash / DoT feedback.
 class HeatLoad:
@@ -152,8 +162,8 @@ var strikes: Array[Strike] = []
 var impacts: Array[Strike] = []
 var serial := 0
 var health := HEALTH
-var armor := 100.0
-var shield := 50.0
+var armor := Pacts.ARMOR
+var shield := Pacts.SHIELD
 var protected_ticks := 0
 var safe_ticks := 0
 var draw_ticks := 0
@@ -235,7 +245,7 @@ func power(points: float) -> void:
 	if charge==100:
 		cues.append("ready")
 
-func strike_target(_pos: Vector2, rapid := false, base := 10.0, kind := Source.MAIN, derived := false) -> void:
+func strike_target(_pos: Vector2, rapid := false, base := Pacts.CANNON, kind := Source.MAIN, derived := false) -> void:
 	if health<=0: return
 	damage_target(base,kind)
 	if (kind==Source.MAIN and pacts.active(Pacts.ETCH)) or (kind==Source.TRAIL and not derived and pacts.advanced(Pacts.ETCH)):
@@ -248,7 +258,7 @@ func strike_target(_pos: Vector2, rapid := false, base := 10.0, kind := Source.M
 	power(hit_charge())
 
 func hit_charge() -> int:
-	return 3 if pacts.active(Pacts.TIME) else HIT_CHARGE
+	return Pacts.TIME_PER_HIT if pacts.active(Pacts.TIME) else HIT_CHARGE
 
 func _timers(ship: Model, activate: bool) -> void:
 	craft = ship
@@ -271,7 +281,7 @@ func _timers(ship: Model, activate: bool) -> void:
 	if pulse>0 and activate and pacts.advanced(Pacts.TIME):
 		# The previous simulation step already used one tick of the displayed
 		# duration. Keep fractional charge so toggling cannot create free ticks.
-		charge = (pulse-1)*100.0/pulse_duration
+		charge = mini(pulse-1,base_ticks)*100.0/pulse_duration
 		pulse = 1
 		activate = false
 	elif pulse==1 and pacts.advanced(Pacts.TIME) and borrowed_ticks<Pacts.TIME_LIMIT and shield+armor>=1.0+Pacts.TIME_DRAIN*Model.DT:
@@ -283,7 +293,6 @@ func _timers(ship: Model, activate: bool) -> void:
 		pulse -= 1
 		if pulse==0:
 			sustaining_time = false
-			if not ship.full_heat() and not ship.locked: ship.energy = maxf(pacts.heat*0.25,ship.energy)
 			cues.append("cool")
 	if activate and ship.can_overdrive() and enabled and (charge==100 or (charge>=Pacts.TIME_MIN and pacts.advanced(Pacts.TIME))) and pulse==0:
 		borrowed_ticks = 0
@@ -435,7 +444,7 @@ func hurt(amount: float, kind: int, direction: Vector2) -> bool:
 			shield = minf(pacts.shield,shield+pacts.shield*repair)
 		amount *= 0.0 if ramming else 1.0-pacts.ram_resistance()
 	if offensive and ramming:
-		if ram_ok: protected_ticks = maxi(protected_ticks,6 if craft and style.repeat_contact else 24)
+		if ram_ok: protected_ticks = maxi(protected_ticks,24)
 		return true
 	if shield>0 and pacts.roll(pacts.immune): amount = 0
 	if mods and amount>0:
@@ -459,7 +468,7 @@ func hurt(amount: float, kind: int, direction: Vector2) -> bool:
 	return true
 
 # Store t and world coordinates in arrival order. Equal times retain shot order.
-func queue_strike(t: float, at: Vector2, normal := Vector2.LEFT, rapid := false, base := 10.0, kind := Source.MAIN, derived := false) -> void:
+func queue_strike(t: float, at: Vector2, normal := Vector2.LEFT, rapid := false, base := Pacts.CANNON, kind := Source.MAIN, derived := false) -> void:
 	var info := Strike.new()
 	info.time = t
 	info.point = at

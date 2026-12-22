@@ -69,7 +69,7 @@ func receipt() -> void:
 	var info := Report.Stacks.new(r)
 	check(info.combat==11 and info.factions.size()==3 and info.modules.size()==2,"count both printed recipients once and clamp at 999")
 	check(info.factions[0].id==3 and info.factions[2].total==999 and info.factions[2].amount==1,"stable sort and applied amounts")
-	check(info.modules[0].amount==10 and info.modules[0].total==1 and info.modules[1].total==4,"one trigger can earn multiple stacks")
+	check(info.modules[0].amount==10 and info.modules[0].total==1 and info.modules[1].total==3,"one trigger can earn multiple stacks")
 	sink()
 	check(flow.can_refit() and lab.instruments.report.data.combat==11,"loss has a receipt before rolling back")
 	debrief()
@@ -94,7 +94,7 @@ func receipt() -> void:
 	key(KEY_RIGHT)
 	check(flow.selected==0,"right highlights dock")
 	click(Report.button(flow.size,true).get_center())
-	check(flow.dock.visible and r.wave==2 and r.p.layers[3]==9 and r.p.layers[0]==998,"right click target advances exactly once with actual earnings")
+	check(flow.dock.visible and r.wave==2 and r.p.layers[3]==8 and r.p.layers[0]==998,"right click target advances exactly once with actual earnings")
 	flow.dock.arrival.finish()
 	flow.dock.execute("launch")
 	flow.gate.finish()
@@ -106,7 +106,7 @@ func receipt() -> void:
 	check(lab.menu and not flow.dock.visible,"left click target returns to title")
 	reopen()
 	flow.session.resume()
-	check(flow.dock.visible and lab.campaign.wave==3 and lab.campaign.p.layers[3]==9,"save and resume advances only one wave")
+	check(flow.dock.visible and lab.campaign.wave==3 and lab.campaign.p.layers[3]==8,"save and resume advances only one wave")
 	flow.title()
 
 func group() -> void:
@@ -175,33 +175,35 @@ func voyage() -> void:
 	key(KEY_ENTER)
 	check(lab.campaign.mode==Mode.AUTO and flow.bans.visible and not lab.preferences.tutorial_seen,"same shop, independent onboarding")
 	key(KEY_ENTER)
+	check(flow.bans.selecting and lab.campaign.defense==0 and lab.campaign.defense_limit()==0,"defense is unassigned before selection")
+	key(KEY_ENTER)
 	flow.dock.arrival.finish()
 	check(flow.dock.visible and not lab.pilot,"human port")
 	flow.dock.execute("launch")
 	check(lab.pilot!=null and lab.current_plan.mode==Mode.AUTO,"autopilot at launch")
 	var start := lab.campaign.run_id
-	check(lab.campaign.defense==30 and lab.campaign.rescues==0,"start with a full defense line")
+	check(lab.campaign.strategy==1 and lab.campaign.defense==29 and lab.campaign.rescues==0,"start with a full defense line")
 	lab.campaign.pilot_ticks = 659
 	lab.pilot.rhythm.sample(659)
 	var since := lab.pilot.rhythm.start
 	lab.campaign.pilot_since = since
 	sink()
-	check(lab.campaign.defense==27 and not flow.can_refit() and not lab.campaign.redeem(),"lose the first hull plus both reserves")
+	check(lab.campaign.defense==26 and not flow.can_refit() and not lab.campaign.redeem(),"lose the first hull plus both reserves")
 	reopen()
 	flow._choose(11)
 	key(KEY_2)
 	key(KEY_ENTER)
-	check(flow.dock.visible and lab.campaign.run_id==start and lab.campaign.pilot_ticks==659 and lab.campaign.pilot_since==since and lab.campaign.defense==27 and lab.campaign.wave==2,"return to the next dock once")
+	check(flow.dock.visible and lab.campaign.run_id==start and lab.campaign.pilot_ticks==659 and lab.campaign.pilot_since==since and lab.campaign.defense==26 and lab.campaign.wave==2,"return to the next dock once")
 	flow.dock.arrival.finish()
 	flow.dock.execute("launch")
 	reopen()
 	flow.session.resume(Mode.AUTO)
-	check(lab.pilot!=null and lab.campaign.defense==27 and lab.tick==0,"reopen the flight without another penalty")
+	check(lab.pilot!=null and lab.campaign.defense==26 and lab.tick==0,"reopen the flight without another penalty")
 	group()
 	group()
 	check(lab.duel.finished and lab.campaign.ledger.awards.size()==1,"AUTO scores a wave")
 	flow.post_battle()
-	check(flow.dock.visible and not lab.pilot and lab.campaign.wave==3 and lab.campaign.defense==27,"clear for no cost")
+	check(flow.dock.visible and not lab.pilot and lab.campaign.wave==3 and lab.campaign.defense==26,"clear for no cost")
 	flow.dock.execute("launch")
 	group()
 	lab.sector.kill(lab.sector.units[0])
@@ -210,13 +212,13 @@ func voyage() -> void:
 	check(lab.campaign.timed_out and lab.duel.finished,"timed out in the last group")
 	lab.feedback.finish_delay = 0
 	key(KEY_ENTER)
-	check(flow.dock.visible and lab.campaign.wave==4 and lab.campaign.defense==25,"only two active hulls remain")
+	check(flow.dock.visible and lab.campaign.wave==4 and lab.campaign.defense==24,"only two active hulls remain")
 	flow.dock.execute("launch")
 	check(not lab.campaign.timed_out and lab.campaign.clock_left(0)==180000,"boss clock starts with escorts")
 	sink()
 	lab.feedback.finish_delay = 0
 	key(KEY_ENTER)
-	check(lab.campaign.defense==15 and lab.campaign.wave==5 and not flow.dock.drafting and lab.campaign.ledger.awards.size()==1,"boss wave costs ten even in the escort phase, without loot")
+	check(lab.campaign.defense==14 and lab.campaign.wave==5 and not flow.dock.drafting and lab.campaign.ledger.awards.size()==1,"boss wave costs ten even in the escort phase, without loot")
 	reopen()
 
 func survival() -> void:
@@ -325,7 +327,8 @@ func rush() -> void:
 		if i<7:
 			check(boss.core.k not in visited,"unique boss in a circuit")
 			visited.append(boss.core.k)
-		else: check(run.rush.circuit()==2 and is_equal_approx(d.voyage.hit_scale,1.05),"second circuit")
+		else: check(run.rush.circuit()==2 and is_equal_approx(d.voyage.hull_scale,1.30),"second circuit")
+		check(is_equal_approx(d.voyage.hit_scale,1+0.10*i),"damage follows wins across saves and shuffles")
 		check(d.armor==armor and d.intro==72,"no armor refill")
 		var state := [d.shield,d.charge,d.pulse,d.protected_ticks,d.safe_ticks,lab.ship.fuel,lab.ship.energy,lab.ship.boost_cd,lab.ship.fire_cd]
 		for tick in 72: lab.advance(Vector2.UP,Vector2.DOWN,true,X,true)

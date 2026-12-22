@@ -1,4 +1,6 @@
 extends Control
+const Hints := preload("res://src/ui/CombatHints.gd")
+const CampaignText := preload("res://src/ui/CampaignText.gd")
 
 # Shared by combat, port and deep-space supplies. Only a solo flight pauses.
 const Run := preload("res://src/campaign/DockRun.gd")
@@ -8,7 +10,7 @@ const Dial := preload("DefenseDial.gd")
 const L := Chart.L
 const Text := preload("EffectText.gd")
 const Effects := preload("PactEffects.gd")
-const ICONS := preload("res://src/build/Modules.gd").BADGES
+const ICONS := preload("res://src/render/FactionBadges.gd").BADGES
 const WHITE := Chart.WHITE
 const DIM := Chart.DIM
 const MINT := Chart.MINT
@@ -253,15 +255,15 @@ func _status(slot: int,n: int) -> String:
 
 func _ratio(n: int) -> String:
 	var used: int = run.uses.get(n,0)
-	if Run.DATA[n].get("when","")=="obtain": return L.t("%d 次")%used
+	if run.unlimited(n): return L.t("%d 次")%used
 	return "%d / %d"%[used,run.trigger_limit(n)]
 
 func _counter(at: Vector2,n: int,ink: Color) -> void:
 	var timing: String = Run.DATA[n].get("when","")
-	var port := timing in ["arrive","refresh","sale","obtain"]
+	var port := not timing.is_empty()
 	_label(at.x+94,at.y+69,"本港触发" if port else "本波触发",19,DIM,98)
 	_label(at.x+193,at.y+69,_ratio(n),22,ink,68,HORIZONTAL_ALIGNMENT_RIGHT)
-	if timing=="obtain": return
+	if run.unlimited(n): return
 	var limit := run.trigger_limit(n)
 	var used: int = run.uses.get(n,0)
 	var step := 170.0/limit
@@ -356,10 +358,10 @@ func _details() -> void:
 		art.paint(self,offset,n,icon,109,[])
 		title = card.name
 		rank = _status(focus,n)
-		body = L.t(card.elite if run.slots[focus].elite else card.normal)
+		body = L.effect(n,run.slots[focus].elite)
 		if run.owns_slot(focus) and run.counts_growth(n):
 			_label(324,763,rank,20,ink,316)
-			rank = run.trigger_status(n)
+			rank = CampaignText.trigger_status(run,n)
 			row += 15
 	_label(324,row,title,30,WHITE,312)
 	_label(324,row+39,rank,21,ink,319)
@@ -379,7 +381,7 @@ func _footer() -> void:
 	if flow.lab.halted:
 		if run and not flow.lab.pilot and flow.lab.sector:
 			var field: Variant = flow.lab.sector
-			tip = field.boss.regalia.tip if field.boss and field.boss.regalia.left>0 else field.hint()
+			tip = field.boss.regalia.tip if field.boss and field.boss.regalia.left>0 else Hints.describe(field)
 		if run and flow.session.warning()!="": tip = flow.session.warning()
 		if tip: _label(453,943,tip,L.fitted(Chart.FONT,L.t(tip),596,21),GOLD,597)
 	var saved := "保存并返回标题" if run else "返回标题"

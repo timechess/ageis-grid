@@ -90,7 +90,7 @@ func phase_attack(d: Variant, pilot: Vector2) -> void:
 	var index := roundi(pilot.angle()/hour)
 	var step := 1 if phase==2 else -2
 	var direction := Vector2.from_angle((index+step)*hour)
-	forecast(d,"逆拨合针" if phase==2 else "零时日蚀","双针向内合拢，进入青色扇区" if phase==2 else "避开交替报时的刻度，进入青色扇区",Zone.Shape.SHUTTER,Z,direction,arena.length()+180,2.0)
+	forecast(d,"逆拨合针" if phase==2 else "零时日蚀","双针向内合拢，进入青色扇区" if phase==2 else "避开交替报时的刻度，进入青色扇区",Zone.Shape.SHUTTER,Z,direction,arena.length()+180)
 	phase_field.breach = 0.31 if phase==2 else 0.26
 
 func phase_step(d: Variant, _ship: Model, frame: int) -> void:
@@ -101,7 +101,7 @@ func phase_step(d: Variant, _ship: Model, frame: int) -> void:
 			# outside the refuge, even allowing for the thickness of a hand.
 			for side: int in [-1,1]:
 				var v := z.b.rotated(side*2.16)
-				var arm := phase_rail(d,"pendulum",v*327,v*z.reach,24,beat(2),52,64,0.74)
+				var arm := phase_rail(d,"pendulum",v*327,v*z.reach,24,beat(2),52,64)
 				arm.spin = -side*1.67/(arm.duration-1)
 		else:
 			# The lamps strike in mirrored pairs, from the far side of
@@ -109,7 +109,7 @@ func phase_step(d: Variant, _ship: Model, frame: int) -> void:
 			for j in 5:
 				for side: int in [-1,1]:
 					var v := z.b.rotated((5-j)*side*TAU/12)
-					phase_rail(d,"hour_mark",v*267,v*z.reach,33,beat(2+j*0.75),14,52,0.61)
+					phase_rail(d,"hour_mark",v*267,v*z.reach,33,beat(2+j*0.75),14,52)
 	if hammer(frame): chime = 10
 
 func hammer(frame: int) -> int:
@@ -344,13 +344,17 @@ func destroyed(d: Variant, u: Unit) -> void:
 	if u.k=="bell" and sealed: settle(d,1 if d.live("bell").is_empty() else 2)
 	# Turning the clock against itself gives a route through the sealed
 	# phase even to a close-range ship. The reward requires a part kill.
-	if d.voyage and d.armor>0: d.shield = minf(d.pacts.shield,d.shield+d.pacts.shield*0.22)
+	if not remote_break and d.voyage and d.armor>0: d.shield = minf(d.pacts.shield,d.shield+d.pacts.shield*0.22)
 	if u.k=="pendulum":
-		sever_feedback(d,u,axis(u.p,core.p),0.032,109)
+		sever_feedback(d,u,axis(u.p,core.p),Parts.RECOIL.pendulum,109)
 		return
-	super.receive(d,core,d.adjusted(core,ceili(part_basis*0.025)))
+	if not d.voyage or not d.voyage.cooperative:
+		super.receive(d,core,d.adjusted(core,ceili(part_basis*Parts.RECOIL.bell)))
 	pending = clampi(pending,0,maxi(0,core.hp))
 	sever_part(d,u,axis(u.p,core.p),109 if d.live("bell").is_empty() else 0)
+
+const MIRROR_HINT := "边界即将反弹    ·    "
+const BELL_HINT := "第 %02d 响    ·    "
 
 func hint() -> String:
 	if stun or transition: return super.hint()
@@ -359,8 +363,8 @@ func hint() -> String:
 		return "钟芯脉冲    ·    青色环带避开钟芯和秒针"
 	if second_hand and second_hand.age<second_hand.windup+second_hand.duration:
 		return "星弹停住时秒针会反扫，切进青色内圈"
-	if mirror_in>0: return L.t("边界即将反弹    ·    ")+L.t(advice)
+	if mirror_in>0: return MIRROR_HINT
 	if sealed and pending>=core.hp: return "破塔结清伤害，或撑到最后一响"
 	if action=="midnight" and not sealed: return "钟芯解封，当心回波"
-	if chime>0 and toll>0: return L.t("第 %02d 响    ·    ")%toll+L.t(advice)
+	if chime>0 and toll>0: return BELL_HINT
 	return super.hint()

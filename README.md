@@ -36,7 +36,7 @@ Linux 解压工具若丢失执行权限，先执行 `chmod +x AegisGrid.x86_64`�
 
 ## 联机航程
 
-Windows 和 Linux 桌面版可在同一局域网内组队。每人独立装配和作战，各防区的残敌会合并进入实时联防。联防期间保留已有的阵营效果，无法获得新层数。观战画面在本机实时绘制。四场首领战各共享一条血量，战后可查[全队伤害排名](docs/images/coop-ranking.png)。第 15 波合并全队防线，三分钟后每点再撑一秒。单人航程、评分、通关记录与联机分开。
+Windows 和 Linux 桌面版可在同一局域网内组队。每人独立装配和作战，各防区的残敌会合并进入实时联防。联防期间保留已有的阵营效果，无法获得新层数。观战画面在本机实时绘制。四场首领战的本体和部位耐久全队共享。战后可查[全队伤害排名](docs/images/coop-ranking.png)和本舰的叠层明细。第 15 波合并全队防线，三分钟后每点再撑一秒。联机独立记录编队通关，不影响单人航程进度和评分。
 
 在「联机航程」点「对局域网开放」。端口可留空自动分配，也可自行指定。好友在右侧「局域网房间」点「加入」，找不到房间时可粘贴 `IP:端口` 直连。房间没有密码，请在可信网络中开放。全员准备好后由房主开航，联机固定困难。请保留程序旁的 WebRTC 库。详见[组队与部署](docs/0.9/组队与部署.md)。
 
@@ -95,7 +95,9 @@ Windows 和 Linux 桌面版可在同一局域网内组队。每人独立装配�
   </tr>
 </table>
 
-**用八个槽位改变飞法。** 图鉴收录 18 个阵营、129 款插件，每局开放的货池不同。集齐三件同型号的普通插件即可合成精锐，再从三件奖励中挑一件。装配位和货舱里的精锐都有金框。想靠漂移输出，可以让彗尾航社的焰流反复扫过敌舰，引发聚爆。想贴身作战，可以用破阵舰团在撞开后重新点火，最多连撞五次。
+**先选策略，再进休整港。** 主航程和自律航程可从 24 项策略中任选一项。联机随机排定选择顺序，每人选择不同策略。选择时可查看累计通关次数，队友能认出你常用的策略旗帜。详见[局前策略](docs/试玩说明.md#局前策略)。
+
+**用八个槽位改变飞法。** 图鉴收录 18 个阵营、153 款插件，每局开放的货池不同。集齐三件同型号的普通插件即可合成精锐，再从三件奖励中挑一件。装配位和货舱里的精锐都有金框。想靠漂移输出，可以让彗尾航社的焰流反复扫过敌舰，引发聚爆。想贴身作战，可以用破阵舰团在撞开后重新点火，最多连撞五次。
 
 **离港前查看敌情。** 在休整港右侧悬停查看下一波敌舰。打开[敌人图鉴](docs/images/enemies.jpg)可以看交战示意，按空格对照同类敌舰的属性。首领页会标出换相时的剩余耐久。
 
@@ -108,7 +110,7 @@ Windows 和 Linux 桌面版可在同一局域网内组队。每人独立装配�
 | 航线 | 驾驶 | 玩法 |
 | --- | --- | --- |
 | 深空远征 | 单人手动 | 每波三选一。三张补给可能同为战力插件，也可能都强化阵营 |
-| 自律航程 | 星舰自主作战 | 你负责整备。初始防线 30 点，可单人出航或局域网组队 |
+| 自律航程 | 星舰自主作战 | 你负责整备。防线强度由所选策略决定，可单人出航或局域网组队 |
 | 王牌试炼 | 单人手动 | 初始星舰连战七位首领，护甲不恢复。每轮重新抽签，可随时保存离开 |
 
 ## 驾驶
@@ -148,11 +150,13 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 
 网页版使用浏览器站点存储，与桌面存档独立。Linux 设置了 XDG_DATA_HOME 时，使用该目录代替 ~/.local/share。
 
-尚无 0.9.2 存档时，按 0.9.1、0.9.0、0.8.0、0.7.1、0.7.0 的顺序尝试读取航程、通关记录和遭遇图鉴。新进度另存，旧版文件保留。
+升级至航程规则第 3 版时，四种模式中未完成的旧航程都会清空。已有通关记录、图鉴和设置保留。请在升级前结束想打完的旧航程。
 
 </details>
 
 ## 从源码运行
+
+规则分层与扩展入口见[代码架构](docs/架构.md)。
 
 用 **Godot 4.7.1 标准版**导入 [project.godot](project.godot)，等待资源导入完成后按 <kbd>F5</kbd>。工程使用 GL Compatibility 渲染器。主场景是 [Game.tscn](src/app/Game.tscn)。
 
@@ -162,11 +166,19 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 在 PowerShell 7 中进入项目根目录。将 Godot 控制台程序加入 PATH，或给脚本传入 `-Godot` 和程序的完整路径。打包需要 Python 3.9 或更高版本，以及所选平台的 Godot 4.7.1 导出模板。
 
 ```powershell
-# 只检查教程和视觉反馈
-./tools/Test-FlightLab.ps1 -Suite Pilot,Visual
+# 查看分组，日常回归运行 Core、Coop 和 AI
+./tools/Test-FlightLab.ps1 -List
+./tools/Test-FlightLab.ps1
 
-# 有图形设备时运行完整回归
+# 改动插件后，单独验证基础规则和自律驾驶
+./tools/Test-FlightLab.ps1 -Group Core,AI
+
+# 联机回归，或启用图形设备跑日常回归
+./tools/Test-FlightLab.ps1 -Group Coop
 ./tools/Test-FlightLab.ps1 -Graphics
+
+# 单独研究平衡，导出逐波样本
+./tools/Test-FlightLab.ps1 -Group Balance -Runs 60 -Seed 20261222 -CurveCsv ./curve.csv
 
 # 真实双进程联机，完整跑过 15 波
 python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --players 2
@@ -178,7 +190,7 @@ python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --player
 ./tools/Export-FlightLab.ps1 -Platforms Linux -Itch -OutputDirectory ./build/itch
 ```
 
-[Test-FlightLab.ps1](tools/Test-FlightLab.ps1) 不带参数时执行无界面回归。[Export-FlightLab.ps1](tools/Export-FlightLab.ps1) 支持用 `-OutputDirectory` 指定输出目录。在 Linux 上可直接执行 `python3 tools/export.py --godot godot --platforms linux web`。省略平台参数时导出三端。详见[测试与发布约定](docs/架构.md#测试与发布约定)。
+[Test-FlightLab.ps1](tools/Test-FlightLab.ps1) 默认无界面运行，平衡组需单独选择。用 `-Suite Pilot,Visual` 仍可单独运行教程与视觉检查。[Export-FlightLab.ps1](tools/Export-FlightLab.ps1) 支持用 `-OutputDirectory` 指定输出目录。在 Linux 上可直接执行 `python3 tools/export.py --godot godot --platforms linux web`。省略平台参数时导出三端。详见[测试与发布约定](docs/架构.md#测试与发布约定)。
 
 </details>
 

@@ -126,6 +126,7 @@ func advance(ship: Model, duel: Duel, tick: int) -> void:
 		segment.durability = durability
 		if drift and flame:
 			segment.power = PERFECT_POWER if ship.perfect_turn else 1.25
+			if segment.perfect and duel.mods and duel.mods.terminal.is_forecast: segment.power *= 1.5
 			segment.width = 1.28 if ship.perfect_turn else 1.0
 		segments.append(segment)
 		if segments.size()>MAX_SEGMENTS:

@@ -32,6 +32,7 @@ func _process(_dt: float) -> bool:
 	var now := Time.get_ticks_msec()
 	for p: Party in [a,b,c,replacement]:
 		if not p.radio.label.is_empty(): p.pump(now)
+		select_strategy(p)
 		if p.problem!="" or now-start>18000:
 			finish(false)
 			return false

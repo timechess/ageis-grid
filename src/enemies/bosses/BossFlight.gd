@@ -1,18 +1,25 @@
 extends RefCounted
 
-const L := preload("res://src/ui/FlightText.gd")
+const STUN_HINT := "失衡   ·   全力进攻  %.1f s"
 
 # Shared combat clock. Subclasses own navigation, casts, counterplay and parts.
 # No reference back to the sector is retained on a boss, unit or warning.
+const Parts := preload("res://src/enemies/BossParts.gd")
 const Unit := preload("res://src/enemies/FleetUnit.gd")
 const Duel := preload("res://src/combat/Duel.gd")
 const Model := Duel.Model
 const Zone := preload("res://src/combat/ThreatZone.gd")
 const X := Vector2.RIGHT
 const Z := Vector2.ZERO
+const PHASE_DAMAGE := 2.0
 var regalia := preload("Crown.gd").new()
 var core: Unit
 var part_basis := 0
+var sockets := 0
+var part_hits := {}
+var part_total := 0
+var part_lethal := false
+var remote_break := false
 var phase := 1
 var deflect := 0
 var deflect_at := X
@@ -103,7 +110,7 @@ func title() -> String:
 
 func hint() -> String:
 	if transition>0: return phase_hint if field_live() else title()
-	if stun>0: return L.t("失衡   ·   全力进攻  %.1f s")%(stun/60.0)
+	if stun>0: return STUN_HINT
 	return advice
 
 func inside(p: Vector2, inset := 140.0) -> Vector2:
@@ -162,6 +169,7 @@ func cast(key: String, name_: String, counter: String, warning: int, total: int,
 	skill_tick = 0
 	last[key] = sequence
 	sequence += 1
+	sockets = 0
 	stats[key] = int(stats.get(key,0))+1
 	turn = -turn
 
@@ -180,6 +188,10 @@ func sever_part(d: Variant, u: Unit, dir: Vector2, stun_ticks := 0) -> void:
 func sever_feedback(d: Variant, u: Unit, dir: Vector2, portion: float, stun_ticks: int) -> void:
 	# Price the hit before exposure. Award a break on the outgoing shell
 	# before feedback can change phase and clear its marks and counters.
+	if d.voyage and d.voyage.cooperative:
+		# Recoil has already been awarded once by the captain.
+		sever_part(d,u,dir,stun_ticks)
+		return
 	var amount: int = d.adjusted(core,ceili(part_basis*portion))
 	if stun_ticks>0 and phase<=thresholds.size():
 		sever_part(d,u,dir,stun_ticks)
@@ -191,8 +203,11 @@ func sever_feedback(d: Variant, u: Unit, dir: Vector2, portion: float, stun_tick
 
 const Stats := preload("res://src/enemies/EnemyStats.gd")
 func summon(d: Variant, key: String, p: Vector2, portion := 0.0) -> Unit:
-	if portion==0.0: portion = Stats.PART_SHARE[key]
-	var u: Unit = d.make(key,p,maxi(12,roundi(part_basis*portion)))
+	var slot := Parts.socket(core.k,key,sequence,sockets) if d.voyage and d.voyage.cooperative else -1
+	var hp := Parts.capacity(part_basis,key,slot) if slot>=0 else maxi(12,roundi(part_basis*(portion if portion else Stats.PART_SHARE[key])))
+	var u: Unit = d.make(key,p,hp)
+	u.part_slot = slot
+	sockets += 1
 	u.owner = core
 	u.attack = d.attack(core)
 	u.solid = false
@@ -206,17 +221,20 @@ func fan(d: Variant, p: Vector2, dir: Vector2, n: int, spacing: float, speed: fl
 
 func interrupt(d: Variant, duration: int, at: Vector2) -> void:
 	if stun>0 or transition>0 or core.hp<=0: return
-	if d.mods:
+	if d.mods and not remote_break:
 		d.mods.growth.decode(core)
 		if not d.secondary_break: d.mods.flight.break_skill()
 	regalia.cancel()
 	stun = duration
 	deflect = 0
 	# Successful interventions buy room for riskier glass-cannon loadouts.
-	d.shield = minf(d.pacts.shield,d.shield+0.22*d.pacts.shield)
-	if d.voyage and d.armor>0 and d.voyage.mode!=d.Voyage.Mode.RUSH:
-		d.armor = minf(d.pacts.armor,d.armor+minf(18,(d.pacts.armor-d.armor)*0.14))
-	d.protected_ticks = maxi(18,d.protected_ticks)
+	if not remote_break:
+		d.shield = minf(d.pacts.shield,d.shield+0.22*d.pacts.shield)
+		if d.voyage and d.armor>0 and d.voyage.mode!=d.Voyage.Mode.RUSH:
+			d.armor = minf(d.pacts.armor,d.armor+minf(18,(d.pacts.armor-d.armor)*0.14))
+		d.protected_ticks = maxi(18,d.protected_ticks)
+		d.style.add("击破架势",160)
+		d.power(8)
 	breaks += 1
 	skill_tick = length
 	recovery = 0
@@ -227,8 +245,6 @@ func interrupt(d: Variant, duration: int, at: Vector2) -> void:
 	for i in range(d.zones.size()-1,-1,-1):
 		var owner := d.zones[i].owner as Unit
 		if not owner or owner==core or owner.owner==core: d.zones.remove_at(i)
-	d.style.add("击破架势",160)
-	d.power(8)
 	signal_fx(d,"stagger",at,core.face)
 	cleanup(d)
 
@@ -250,10 +266,10 @@ func phase_cues(frame: int, play: Callable) -> void:
 func beat(index: float) -> int:
 	return roundi(Stats.pickup(core.k,phase)*index/(4.0 if phase==2 else 6.0))
 
-func phase_rail(d: Variant, tag: String, a: Vector2, b: Vector2, width: float, on: int, live: int, notice: int, damage: float, sound := "") -> Zone:
+func phase_rail(d: Variant, tag: String, a: Vector2, b: Vector2, width: float, on: int, live: int, notice: int, sound := "") -> Zone:
 	var z: Zone = d.zone(tag,core,Zone.Shape.RAIL,a,b,width,on,live)
 	z.visible_from = maxi(0,on-notice)
-	z.hurt_scale = damage
+	z.hurt_scale = PHASE_DAMAGE
 	z.passage = true
 	z.rail_cue = sound
 	return z
@@ -280,12 +296,12 @@ func clear_of(warning: Zone, zones: Array, p: Vector2) -> bool:
 func transition_ticks() -> int:
 	return Stats.pickup(core.k,phase)+Stats.recovery(core.k)
 
-func forecast(d: Variant, label: String, message: String, shape: int, a: Vector2, b: Vector2, reach: float, power: float) -> void:
+func forecast(d: Variant, label: String, message: String, shape: int, a: Vector2, b: Vector2, reach: float) -> void:
 	phase_call = label
 	phase_hint = message
 	phase_field = d.zone("phase_"+core.k,core,shape,a,b,0.0,Stats.pickup(core.k,phase),7)
 	phase_field.reach = reach
-	phase_field.hurt_scale = power
+	phase_field.hurt_scale = PHASE_DAMAGE
 	phase_field.passage = true
 	phase_field.rail_cue = "climax_"+core.k
 	phase_field.voice_at = Z
@@ -406,8 +422,29 @@ func resistance(u: Unit, kind: int, side: Vector2, derived: bool) -> float:
 		deflect = 40
 	return factor
 
+func clear_hits() -> void:
+	part_hits.clear()
+	part_total = 0
+	part_lethal = false
+
+# Queue only effective contact. Destruction and its consequences wait for
+# the same authoritative receipt on every lane, including the sender.
+func queue_hit(u: Unit, amount: int, derived: bool) -> int:
+	var row: Array = part_hits.get(u.part_slot,[0,0,false])
+	var accepted := mini(amount,u.hp-row[0])
+	if accepted<=0: return 0
+	row[0] += accepted
+	row[2] = derived
+	part_hits[u.part_slot] = row
+	part_total += accepted
+	if row[0]>=u.hp: part_lethal = true
+	return accepted
+
 func receive(d: Variant, u: Unit, amount: int) -> void:
 	if u.hp<=0 or amount<=0 or transition>0: return
+	if u.part_slot>=0:
+		queue_hit(u,amount,d.secondary_break)
+		return
 	if u==core and d.voyage and d.voyage.cooperative:
 		# Includes reflected damage, destruction of parts and deferred clock
 		# damage. Only the room can break a shell or finish this boss.

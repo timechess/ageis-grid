@@ -55,7 +55,7 @@ func follow(room: Room) -> void:
 		total = 0
 		for id: int in active:
 			var pilot: Dictionary = room.s.pilots[id]
-			pilots.append({"id":id,"name":pilot.name,"life":pilot.life})
+			pilots.append({"id":id,"name":pilot.name,"life":pilot.life,"strategy":pilot.strategy,"frame":pilot.get("frame",0)})
 			total += pilot.life
 	if not linked: _begin(room.head(),true)
 	_seek(DURATION-ms*0.001)
@@ -142,7 +142,7 @@ func _pilot(i: int, hub: Vector2, radius: float, t: float) -> void:
 	var head := a.bezier_interpolate(control,end,b,join)
 	for j in 33: lane.append(a.bezier_interpolate(control,end,b,j/32.0))
 	draw_polyline(lane,Color(ink,alpha*(0.35+0.25*join)),1.7,true)
-	if not flow.comms.sticker(self,pilot.id,pos,103,alpha): Crew.crest(self,pos,pilot.id,36,ink,alpha)
+	if not flow.comms.sticker(self,pilot.id,pos,103,alpha): Crew.portrait(self,pos,pilot.id,pilot.strategy,36,ink,alpha,pilot.frame)
 	var pt := L.fitted(Chart.FONT,pilot.name,166,25)
 	draw_string(Chart.FONT,pos+Vector2(55,9),pilot.name,HORIZONTAL_ALIGNMENT_LEFT,176,pt,Color(WHITE,alpha))
 	Chart.label(self,pos+Vector2(233,12),str(pilot.life),36,Color(ink,alpha),54,HORIZONTAL_ALIGNMENT_RIGHT)

@@ -34,11 +34,11 @@ var last_view := -1
 # inventory and no input. No exported screenshots can drift out of date.
 const LESSONS := [
 	["战前情报",OPEN,[
-		[Rect2(355,10,810,72),"波次与敌舰","出击前查看下一波的敌舰批数。"],
-		[Rect2(1073,622,111,62),"可用资金","用资金买插件、刷新或升阶。出击前花掉余款。"],
+		[Rect2(355,10,810,72),"波次与策略","查看敌舰批数。点策略旗帜查看效果、指定目标或发动策略。"],
+		[Rect2(1073,622,111,62),"可用资金","用资金买插件、刷新或升阶。离港时，部分插件能利用余款。"],
 		[Rect2(1496,536,374,275),"敌舰编队","右侧按出场顺序列出敌舰，重试时编队相同。"]]],
 	["购买插件",BUY,[
-		[Rect2(360,687,269,304),"选择商品","点一下查看，再点购买。金光表示已持有，三枚金菱表示买下就能三连。"],
+		[Rect2(360,687,269,304),"选择商品","移到商品上查看效果，点选后再点购买。金光表示已持有，三枚金菱表示买下就能三连。"],
 		[Rect2(1490,115,392,484),"阅读效果","右栏显示效果、冷却和可用次数。"],
 		[Rect2(1501,782,365,64),"查看档案","右键打开档案，对照精锐效果或查术语。"]]],
 	["管理市场",FROZEN,[
@@ -54,14 +54,17 @@ const LESSONS := [
 		[Rect2(35,424,294,344),"未激活阵营","提前存下的层数会在阵营激活时生效。"],
 		[Rect2(354,160,407,276),"构筑与成长","换下插件仍保留层数。按 Esc 查看星舰配置。"]]],
 	["调度与出击",ORDERS,[
-		[Rect2(354,478,121,135),"货舱调度","在货舱点选定向遗迹，选一个已激活的大阵营。"],
-		[Rect2(1501,566,366,70),"指定目标","下次付费刷新时，就能买到这个阵营的商店同阶插件。"],
+		[Rect2(354,478,121,135),"货舱调度","在货舱点选定向遗迹，选一个已激活的阵营。"],
+		[Rect2(1501,566,366,70),"指定目标","下次付费刷新时，优先上架该阵营有货的最高阶插件。"],
 		[Rect2(1480,866,413,116),"出击","单人主航程有两次救援。打完 15 波可进入无尽。"]]]
 ]
 
 var flow: Control
 var guide := false
 var page := 0
+const TOPICS := preload("FlightGlossary.gd").TOPICS
+var glossary := false
+var topic := 0
 var modules := false
 var faction := 0
 var filter := -1
@@ -81,6 +84,8 @@ func _ready() -> void:
 func open(lesson: bool) -> void:
 	flow._start(-1,false)
 	flow.hero.hide()
+	glossary = false
+	topic = 0
 	guide = lesson
 	if guide: show_example(OPEN)
 	page = 0
@@ -98,7 +103,7 @@ func fill(t: int) -> void:
 	filter = t
 	items.clear()
 	for tier in range(1,7):
-		for i in range(1,DATA.size()):
+		for i: int in DATA:
 			if i==Run.TRANSFER or DATA[i].tier!=tier: continue
 			if t<0 or t in DATA[i].tags: items.append(i)
 	if t<0: items.append(Run.TRANSFER)
@@ -118,6 +123,7 @@ func flip(step: int) -> void:
 			return
 		page = maxi(0,page+step)
 		show_example(LESSONS[page][1])
+	elif glossary: topic = posmod(topic+step,TOPICS.size())
 	elif modules:
 		if items.size()<=PER_PAGE: return
 		page = posmod(page+step,module_pages())
@@ -129,7 +135,11 @@ func flip(step: int) -> void:
 func action(key: String) -> void:
 	if key!="terms": show_terms = false
 	if key!="choose": choosing = false
+	if key in ["pacts","modules"]: glossary = false
 	match key:
+		"glossary":
+			glossary = true
+			modules = false
 		"choose": choosing = not choosing
 		"terms": show_terms = not show_terms
 		"exit": flow.title()
@@ -147,7 +157,8 @@ func action(key: String) -> void:
 		"zero": layers = 0
 		_:
 			var i := key.get_slice(" ",1).to_int()
-			if key.begins_with("slide "):
+			if key.begins_with("topic "): topic = i
+			elif key.begins_with("slide "):
 				page = i
 				show_example(LESSONS[page][1])
 			elif key.begins_with("filter "): fill(i)
@@ -173,7 +184,7 @@ func handle(event: InputEvent) -> void:
 			KEY_ENTER,KEY_KP_ENTER,KEY_SPACE:
 				if guide: flip(1)
 			KEY_TAB:
-				if not guide: action("pacts" if modules else "modules")
+				if not guide: action("pacts" if glossary else ("glossary" if modules else "modules"))
 	if event is InputEventMouse:
 		pointer = event.position-offset
 		queue_redraw()
@@ -197,7 +208,7 @@ func para(x: float,y: float,w: float,s: String,sz := 24,c := TEXT) -> void:
 func button(x: float,y: float,w: float,s: String,key: String,on := false) -> void:
 	var rect := Rect2(x,y,w,60)
 	zones.append([rect,key])
-	if key in ["pacts","modules"] and x<700:
+	if key in ["pacts","glossary"] or (key=="modules" and x<700):
 		Chart.tab(self,rect,MINT,on,rect.has_point(pointer))
 	else:
 		Chart.control(self,rect,MINT,on,rect.has_point(pointer))
@@ -211,7 +222,7 @@ func badge(t: int,x: float,y: float,d: float) -> void:
 			draw_line(center+dir*d*0.43,center+dir.rotated(PI/3)*d*0.43,GOLD,3,true)
 		label(x,y+d*0.66,"+",roundi(d*0.55),GOLD,d,HORIZONTAL_ALIGNMENT_CENTER)
 		return
-	draw_texture_rect(Modules.BADGES[t],Rect2(x,y,d,d),false,Color(EffectText.ACCENT[t]))
+	draw_texture_rect(preload("res://src/render/FactionBadges.gd").BADGES[t],Rect2(x,y,d,d),false,Color(EffectText.ACCENT[t]))
 
 func _draw() -> void:
 	if not visible: return
@@ -226,25 +237,50 @@ func _draw() -> void:
 		return
 	draw_line(Vector2(66,137),Vector2(214,137),MINT,2.3)
 	label(66,94,"图鉴",46)
-	button(253,47,208,"阵营    18","pacts",not modules)
+	button(253,47,208,"阵营    18","pacts",not modules and not glossary)
 	var limited := modules and filter>=0
-	var total := DATA.size()-1
+	var total := DATA.size()
 	var count := "%d / %d"%[items.size(),total] if limited else str(total)
 	button(478,47,208,L.t("插件    ")+count,"modules",modules)
+	index_art.c = self
+	button(703,47,200,"Glossary" if L.english else "术语","glossary",glossary)
+	if glossary:
+		glossary_page()
+		return
 	if modules:
 		var title := L.t("按阵营筛选") if filter<0 else L.t(P.NAMES[filter])
 		if choosing: title = L.t("收起筛选")
-		button(721,47,254,title+"   F","choose",choosing or limited)
-		if limited: button(989,47,176,"显示全部  ×","modules")
-		var hint := L.t("←  →   翻页     ·     ") if items.size()>PER_PAGE and not choosing else ""
-		label(1190,87,hint+L.t("Tab   返回阵营"),21,DIM,413)
+		button(930,47,240,title+"   F","choose",choosing or limited)
+		if limited: button(1184,47,166,"显示全部  ×","modules")
+		label(1370,87,"Tab   Glossary" if L.english else "Tab   查看术语",21,DIM,246)
 	else:
-		label(737,87,"←  →   切换阵营     ·     Tab   查看插件",21,DIM)
+		label(945,87,"←  →   切换阵营     ·     Tab   查看插件",21,DIM)
 	var col := ModuleArt.fleet(DATA[selected].tags,ModuleArt.NEUTRAL) if modules else Color(EffectText.ACCENT[faction])
-	index_art.c = self
 	index_art.page(Rect2(1074,175,779,837),col)
 	if modules: module_page()
 	else: pact_page()
+
+func glossary_page() -> void:
+	var lang := int(L.english)
+	label(946,87,"←  →   Browse     ·     Tab   Factions" if L.english else "←  →   切换术语     ·     Tab   返回阵营",21,DIM)
+	for i in TOPICS.size():
+		var rect := Rect2(66,175+i*84,515,76)
+		zones.append([rect,"topic "+str(i)])
+		index_art.entry(rect,MINT,i==topic,rect.has_point(pointer))
+		label(107,rect.position.y+49,"%02d"%(i+1),21,GOLD if topic==i else DIM)
+		label(178,rect.position.y+50,TOPICS[i][lang][0],27,MINT if topic==i else TEXT,364)
+	var entry: Array = TOPICS[topic][lang]
+	index_art.page(Rect2(627,175,1226,837),MINT)
+	label(698,278,entry[0],47,TEXT,827)
+	label(1634,282,"%02d / %02d"%[topic+1,TOPICS.size()],24,GOLD,160,HORIZONTAL_ALIGNMENT_CENTER)
+	for j in 2:
+		var y := 398+j*292
+		var ink := MINT if j==0 else GOLD
+		draw_line(Vector2(699,y-24),Vector2(699,y+1),ink,4)
+		label(719,y,(["Mechanics","In practice"] if L.english else ["机制","实战"])[j],25,ink)
+		var lines := EffectText.effect_lines(entry[1+j],1060,28)
+		for k in lines.size():
+			EffectText.amounts(self,Vector2(699,y+59+k*42),lines[k],28,TEXT,ink)
 
 func number(at: Vector2,n: int,c: Color) -> void:
 	draw_circle(at,21,c,true,-1,true)
@@ -265,7 +301,8 @@ func show_example(state: int) -> void:
 		sample.flow = flow
 	var r := Run.new()
 	r.fleet_rng.seed = 118
-	r.set_bans([2,3,5,9,12,14,15] if state in [FULL,ORDERS] else [1,2,5,9,12,14,15])
+	r.set_bans([2,3,5,9,10,12,14] if state in [FULL,ORDERS] else [1,2,5,9,10,12,14])
+	r.choose_strategy(Run.Strategy.TRAIN)
 	r.wave = [1,3,3,9,1,12][state]
 	r.tier = [1,1,2,4,1,6][state]
 	r.cost = maxi(0,Run.COST[r.tier]-(r.wave-1 if state==BUY else 0))
@@ -274,7 +311,7 @@ func show_example(state: int) -> void:
 	r.income["拨款"] = r.base_pay()
 	r.spent = r.base_pay()-r.p.funds
 	r.frozen = state==FROZEN
-	if state==FIT: r.offers.assign([0,0,104,17])
+	if state==FIT: r.offers.assign([0,0,104,122])
 	elif state==FULL: r.offers.assign([46,40,37,50,44])
 	elif state==ORDERS: r.offers.assign([11,40,37,50,44,114])
 	else: r.offers.assign([5,1,8,105])
@@ -286,7 +323,7 @@ func show_example(state: int) -> void:
 		r.slots[3] = r.card(105)
 		r.slots[8] = r.card(1)
 	elif state in [FULL,ORDERS]:
-		var ids := [1,85,5,105,32,86,19,92,82 if state==ORDERS else 26,13]
+		var ids := [1,85,5,105,32,86,19,92,82 if state==ORDERS else 26,22]
 		for j in ids.size(): r.slots[j] = r.card(ids[j],j==0)
 		r.p.layers[0] = 68
 		r.p.layers[10] = 31
@@ -365,7 +402,7 @@ func faction_grid(picking: bool) -> void:
 		if P.SECOND[t]: threshold = L.t("%d / %d 件")%[P.FIRST[t],P.SECOND[t]]
 		if picking:
 			var count := 0
-			for d: Dictionary in DATA.slice(1):
+			for d: Dictionary in DATA.values():
 				if t in d.tags: count += 1
 			threshold = L.t("%d 件")%count
 		label(x+117,y+92,tag+"   ·   "+threshold,19,accent.lerp(DIM,0.53),184)
@@ -381,7 +418,7 @@ func pact_page() -> void:
 	label(1120,250,P.NAMES[faction],40)
 	var category := L.t("大阵营" if faction<6 else "小阵营")
 	if faction<6: category += "   ·   "+L.t(preload("BanPanel.gd").METHODS[faction])
-	else: category += L.t("   ·   %d 款关联插件")%DATA.slice(1).filter(func(d: Dictionary) -> bool: return faction in d.tags).size()
+	else: category += L.t("   ·   %d 款关联插件")%DATA.values().filter(func(d: Dictionary) -> bool: return faction in d.tags).size()
 	label(1121,298,category,22,DIM)
 	if faction not in [P.SOLO,P.SEAT]:
 		button(1119,333,95,"-","less")
@@ -488,7 +525,7 @@ func module_page() -> void:
 		label(1137,y,"一次性" if instant else ("精锐" if i else "普通"),24,ink)
 		if not instant and (i==0 or d.has("elite_cd") or d.has("elite_cap")):
 			label(1320,y,limit if not i else EffectText.limits(d,-1,true),21,DIM,482,HORIZONTAL_ALIGNMENT_RIGHT)
-		var lines := EffectText.effect_lines(d.elite if i else d.normal,680,23)
+		var lines := EffectText.effect_lines(L.effect(selected,i==1),680,23)
 		for j in lines.size():
 			EffectText.amounts(self,Vector2(1120,y+44+j*34),lines[j],23,TEXT,ink)
 	var divider := 605 if instant else 779
@@ -505,13 +542,13 @@ func module_page() -> void:
 			label(1120,divider+36+i*29,names[i],19,MINT,122 if L.english else 102)
 			label(1255 if L.english else 1224,divider+36+i*29,EffectText.TERMS[names[i]],19,TEXT,548 if L.english else 577)
 	else:
-		var note := EffectText.rule_text(d)
+		var note := EffectText.rule_text(selected)
 		var notes := EffectText.effect_lines(note,680,22)
 		var sz := 22 if instant or notes.size()<=3 else 19
 		if sz<22: notes = EffectText.effect_lines(note,680,sz)
 		for i in notes.size(): label(1120,divider+39+i*(sz+7),notes[i],sz,Color("d3e1ec"))
 	# Keep the quiet logbook fragment below every functional restriction.
-	var story := EffectText.effect_lines(d.story,675,19)
+	var story := EffectText.effect_lines(L.module_text(selected,"story"),675,19)
 	index_art.rule(1120,914,659,Color(GOLD,0.52))
 	index_art.tick(Vector2(1124,914),3,5,GOLD)
 	index_art.flush()

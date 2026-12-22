@@ -27,11 +27,11 @@ func prepare_ship(run: Variant) -> void:
 	run.rebuild()
 	run.cache_launch(run.p.layers.duplicate())
 
-func start(run: Variant,opponent := "",round_number := 1) -> void:
+func start(run: Variant,opponent := "",wins := 0) -> void:
 	prepare_ship(run)
 	practice = opponent in BOSSES
 	if practice:
-		cleared = (maxi(1,round_number)-1)*BOSSES.size()
+		cleared = maxi(0,wins)
 		order.append(opponent)
 	next_fight(run)
 
@@ -43,7 +43,7 @@ func next_fight(run: Variant) -> void:
 		while not bag.is_empty():
 			order.append(bag.pop_at(run.fleet_rng.randi_range(0,bag.size()-1)))
 	hull_at_entry = run.transition.get("armor",run.p.armor)
-	run.voyage = Plan.new(4,run.fleet_rng,order[position()],null,0,circuit()-1,{},Plan.NORMAL,Plan.Mode.RUSH)
+	run.voyage = Plan.new(4,run.fleet_rng,order[0 if practice else position()],null,0,cleared,{},Plan.NORMAL,Plan.Mode.RUSH)
 	finished = false
 
 func finish(run: Variant,ship: Variant,duel: Variant) -> void:

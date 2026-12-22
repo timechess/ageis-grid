@@ -10,7 +10,7 @@ const L := preload("FlightText.gd")
 const Chart := preload("StarChart.gd")
 const Text := preload("EffectText.gd")
 const Effects := preload("PactEffects.gd")
-const Icons := preload("res://src/build/Modules.gd").BADGES
+const Icons := preload("res://src/render/FactionBadges.gd").BADGES
 const Stats := Run.Voyage.Stats
 const Supply := preload("SupplyArt.gd")
 const Art := preload("RouteArt.gd")
@@ -219,7 +219,7 @@ func choose(i: int) -> void:
 					if r.redeem(): flow.launch(r.voyage)
 				&"new": flow.begin_survival(r.difficulty)
 				&"rush": flow.begin_rush()
-				&"practice",&"again": flow.begin_rush(r.voyage.boss_key,r.rush.circuit())
+				&"practice",&"again": flow.begin_rush(r.voyage.boss_key,r.rush.cleared)
 				_: flow.title()
 
 func box(i: int) -> Rect2:
@@ -514,7 +514,7 @@ const OPENING := [
 
 const UPGRADE := [
 	"过热后可消耗护盾、护甲继续射击。",
-	"额外护盾上限等于护甲上限的 25%。",
+	"额外护盾上限等于护甲上限的 {0}%。",
 	"25 能量可超频。能量耗尽后消耗盾甲续时，最多 3 秒。",
 	"尾迹也能叠刻痕，刻痕伤害 +30%。",
 	"点火即喷焰，焰流伤害 +5%。",
@@ -545,9 +545,11 @@ static func _stats(p: P,id: int) -> Dictionary:
 
 static func description(r: Run,choice: Dictionary) -> String:
 	var id: int = choice.id
-	if choice.kind==S.FIT: return L.t(Run.DATA[id].normal)
+	if choice.kind==S.FIT: return L.effect(id)
 	if choice.kind==S.OPEN: return L.t(OPENING[id]) if id<6 else Effects.describe(r.p,id)[0]
-	if choice.kind==S.PROMOTE: return L.t(UPGRADE[id]) if id<6 else Effects.describe(r.p,id)[1]
+	if choice.kind==S.PROMOTE:
+		if id==P.RAM: return L.t(UPGRADE[id]).format([Effects.pct(P.RAM_SHIELD)])
+		return L.t(UPGRADE[id]) if id<6 else Effects.describe(r.p,id)[1]
 	var p := r.p.snapshot()
 	var before := _stats(p,id)
 	p.layers[id] += S.amount(choice)
@@ -620,7 +622,7 @@ func _loadout() -> void:
 		if n>0: art.paint(self,(size-VIEW)*0.5,n,rect.get_center(),73,[])
 	if hover:
 		_text(x,863,Run.DATA[hover].name,26,GOLD,259)
-		_body(Vector2(x+283,860),1328,Run.DATA[hover].normal,WHITE,2,23)
+		_body(Vector2(x+283,860),1328,L.effect(hover),WHITE,2,23)
 		return
 	for t: int in S.FACTIONS:
 		if not run.p.active(t): continue
@@ -643,7 +645,7 @@ func _swap() -> void:
 		Chart.glow(self,p+Vector2(109,122),Vector2(124,129),Color(color,0.22))
 		art.paint(self,(size-VIEW)*0.5,n,p+Vector2(109,122),151,[])
 		_text(p.x+215,p.y+67,L.t("换下    %s" if i==0 else "装上    %s")%L.t(Run.DATA[n].name),32,color,516)
-		_body(p+Vector2(215,115),511,Run.DATA[n].normal,WHITE,4,23)
+		_body(p+Vector2(215,115),511,L.effect(n),WHITE,4,23)
 	Chart.chevron(self,Vector2(953,342),22,Chart.LINE,6)
 	Chart.chevron(self,Vector2(976,342),22,MINT,6)
 	for i in 8:

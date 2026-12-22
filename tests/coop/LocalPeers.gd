@@ -7,6 +7,13 @@ const COOKIE := [0x21,0x12,0xa4,0x42]
 var _binding := PacketPeerUDP.new()
 var _url := ""
 
+# Ordinary room commands on the real channel. Avoid retries while another
+# input is waiting for the captain to acknowledge it.
+func select_strategy(p: Variant) -> void:
+	if not p.joined() or p.paused or p.room.s.stage!="strategy": return
+	if p.room.strategy_turn()==p.self_id and p.pending.is_empty():
+		p.action("strategy",[[0,1,7,10,14][p.self_id]])
+
 func local_peer(radio: RefCounted) -> void:
 	if not _binding.is_bound():
 		if _binding.bind(0,"127.0.0.1")!=OK:

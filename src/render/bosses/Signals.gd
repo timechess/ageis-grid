@@ -356,20 +356,6 @@ func wyrm(w: Wyrm) -> void:
 				if u.hp<=0 or not u.weak: continue
 				dash(u.at(weight),u.at(weight)+u.lock*1280,Color(AMBER,0.47),2,22)
 				sigil(u.at(weight),u.radius+24*(1-progress),CHERRY,t)
-	for i in range(0,w.joints.size(),2):
-		if w.joints[i].hp>0: continue
-		var p := w.spine[i+1].lerp(w.spine[i+2],0.5)
-		if w.action=="coil" and w.lap_time>=w.LAP-7:
-			var axis := w.halo.direction_to(p)
-			var across := axis.orthogonal()
-			for j in 3:
-				var q := p+axis*(j*48-45)
-				stroke(PackedVector2Array([q+across*24,q+axis*18,q-across*24]),Color(SEA,0.90-j*0.16),6)
-			continue
-		for side: int in [-1,1]:
-			var n := (w.spine[i+1]-w.spine[i+2]).normalized()*side
-			var q := p+n*100
-			stroke(PackedVector2Array([q+n.orthogonal()*19,q-n*12,q-n.orthogonal()*19]),Color(SEA,0.57),3)
 
 func tentacles(j: Jelly, d: Variant) -> void:
 	for u: Unit in d.units:

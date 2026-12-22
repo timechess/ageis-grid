@@ -1,4 +1,5 @@
 extends Control
+const Hints := preload("res://src/ui/CombatHints.gd")
 
 const L := preload("res://src/ui/FlightText.gd")
 var settings := preload("res://src/ui/Settings.gd").new()
@@ -58,6 +59,8 @@ var lab: Node2D
 var hero := Ship.new()
 var shipyard := Node2D.new()
 var gate := preload("res://src/ui/VoyageGate.gd").new()
+var wave_cue := preload("res://src/ui/WaveCue.gd").new()
+var last_report: Report.Stacks
 var font := FontVariation.new()
 var frame := 0
 var complete := false
@@ -84,11 +87,12 @@ func _ready() -> void:
 		view.flow = self
 		add_child(view)
 		view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(gate)
-	gate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	comms.crew = coop
 	add_child(comms)
 	comms.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for overlay: Control in [wave_cue,gate]:
+		add_child(overlay)
+		overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hero.scale = Vector2.ONE*7.05
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	hero.rotation = 0.97
@@ -115,9 +119,9 @@ func begin_survival(level: int) -> void:
 	session.start(run)
 	launch(run.voyage)
 
-func begin_rush(opponent := "",circuit := 1) -> void:
+func begin_rush(opponent := "",wins := 0) -> void:
 	var run := Run.new()
-	Run.BossRush.new().start(run,opponent,circuit)
+	Run.BossRush.new().start(run,opponent,wins)
 	lab.campaign = run
 	session.start(run)
 	launch(run.voyage)
@@ -139,6 +143,7 @@ func rest(start := false) -> void:
 	var final := run.wave==14 and run.mode==Mode.AUTO and not run.cooperative
 	dock.open(run)
 	if final and run.wave==15: approach.solo(run.voyage.boss_key,run.defense)
+	dissolve()
 
 func exhausted() -> bool:
 	if not lab.campaign or not lab.duel.finished or lab.duel.armor>0: return false
@@ -173,6 +178,7 @@ func post_battle() -> void:
 	_start(-1,false)
 	hero.hide()
 	dock.open(run,true)
+	dissolve()
 
 func retry() -> void:
 	if lab.campaign:
@@ -180,6 +186,7 @@ func retry() -> void:
 		session.depart()
 		if lab.campaign.ledger.audit: lab.campaign.ledger.audit.rescue("retry",lab.campaign.wave)
 	_start(lab.lesson,false,drift_demo)
+	if lab.campaign: announce_launch(lab.campaign.voyage)
 
 func can_refit() -> bool:
 	return lab.campaign!=null and lab.duel.finished and lab.duel.armor<=0 and not lab.campaign.uses_defense() and not lab.campaign.endless and lab.campaign.rescues>0 and not lab.campaign.berth.is_empty()
@@ -190,12 +197,14 @@ func refit() -> void:
 	_start(-1,false)
 	hero.hide()
 	dock.open(lab.campaign,true)
+	dissolve()
 
 func show_ordeal(run: RefCounted) -> void:
 	if lab.campaign!=run: return
 	_start(-1,false)
 	hero.hide()
 	dock.open(run,true)
+	dissolve()
 
 func show_enemies() -> void:
 	selected = 4
@@ -208,6 +217,7 @@ func show_records() -> void:
 	records.open()
 
 func title() -> void:
+	last_report = null
 	if lab.campaign and lab.sector and lab.sector.audit:
 		lab.sector.audit.finish(lab.sector,"abandoned")
 		lab.sector.audit = null
@@ -228,6 +238,7 @@ func title() -> void:
 
 func _start(stage: int, showing: bool, example := DriftDemo.BOTH) -> void:
 	gate.finish()
+	wave_cue.finish()
 	approach.finish()
 	builds.close()
 	modes.hide()
@@ -324,12 +335,18 @@ func _process(dt: float) -> void:
 
 func combat_finished() -> void:
 	if lab.manual: Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	if lab.campaign and lab.sector:
+		if not lab.sector.relay: capture_stacks()
+		if lab.manual and not lab.campaign.cooperative and lab.duel.armor>0:
+			var boss_clear: bool = lab.sector.boss!=null
+			var label := "首领击破" if boss_clear else "本波肃清"
+			lab.feedback.finish_delay = wave_cue.clear_field(label,boss_clear,lab.steady)
 	if not _wave_report(): return
 	# A cursor left over the exit during combat must not steal Enter.
 	selected = 0
 	option_focus = -1
 	last_mouse = get_local_mouse_position()
-	lab.instruments.report.data = Report.Stacks.new(lab.campaign)
+	lab.instruments.report.data = last_report
 
 func _place_yard() -> void:
 	shipyard.position = Title.offset(size)
@@ -369,7 +386,7 @@ func _button_rect(i: int) -> Rect2:
 	return Rect2(size*0.5+Vector2(-330+342*i,109),Vector2(318,68))
 
 func _wave_report() -> bool:
-	return lab.duel.finished and Report.shown(lab.campaign)
+	return lab.duel.finished and Report.shown(lab.campaign,lab.duel.armor>0)
 
 # Keep the action IDs stable for Enter, Escape, retry and save restoration.
 func _right_action() -> int:
@@ -476,6 +493,7 @@ static func menu_step(current: int,key: Key,saved: bool) -> int:
 	return MENU_ORDER[2*row+side]
 
 func handle(event: InputEvent) -> bool:
+	if coop.visible and coop.port_locked(): return true
 	if coop.visible and comms.handle(event): return true
 	if approach.visible:
 		approach.handle(event)
@@ -491,7 +509,7 @@ func handle(event: InputEvent) -> bool:
 		modes.handle(event)
 		return true
 	if lab.campaign and (lab.campaign.survival or lab.campaign.rush) and lab.duel.finished: return true
-	if gate.visible and (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed():
+	if gate.manifest and (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed():
 		gate.finish()
 	if lab.campaign and lab.campaign.endless and lab.duel.finished and lab.duel.armor>0 and not dock.visible: return true
 	if notes.visible:
@@ -548,8 +566,8 @@ func handle(event: InputEvent) -> bool:
 		lab.hits = 0
 		return true
 	if key==KEY_ESCAPE and not lab.menu:
-		# A pause pressed on the fatal tick must not spend a rescue before the choices appear.
-		if lab.campaign and lab.duel.finished and lab.duel.armor<=0 and lab.feedback.finish_delay>0: return true
+		# Neither spend a rescue nor skip the receipt on the last combat tick.
+		if lab.campaign and lab.duel.finished and lab.feedback.finish_delay>0: return true
 		if can_refit(): refit()
 		elif lab.duel.finished and lab.campaign: _choose(0)
 		elif lab.duel.finished or complete: title()
@@ -904,12 +922,33 @@ func _training() -> void:
 	_center(size.y-87,tip,25,WHITE)
 	_center(size.y-39,"V  演示       R  重试       PgUp / PgDn  换课       Esc  暂停",20,MUTED)
 
-func launch(plan: Sector.Voyage) -> void:
+func capture_stacks() -> void:
+	var run: Run = lab.campaign
+	if not run or run.before.is_empty(): return
+	# A downed pilot may still win with the crew. Wait for the room's
+	# outcome before dropping that pilot's last-wave data.
+	if not run.cooperative and not Report.shown(run,lab.duel.armor>0):
+		last_report = null
+		return
+	last_report = Report.Stacks.new(run)
+	if not run.cooperative and lab.duel.armor<=0:
+		last_report.discarded = run.mode!=Mode.AUTO or run.defense<=0
+
+func dissolve(seconds := 0.26) -> void:
+	if lab.manual: gate.dissolve(0.16 if lab.steady else seconds)
+
+func announce_launch(plan: Sector.Voyage, from_port := false) -> void:
+	last_report = null
+	if not lab.manual: return
+	gate.release(lab,dock.ship if from_port and dock.ship.visible else null)
+	wave_cue.enter(plan,lab.steady)
+
+func launch(plan: Sector.Voyage, from_port := false) -> void:
 	session.depart()
 	lab.current_plan = plan
 	_start(0,false)
 	lab.audio.notify("ui_launch")
-	if not lab.steady and lab.manual: gate.release()
+	announce_launch(plan,from_port)
 
 func _coach() -> void:
 	var point: Vector2 = size/2+lab.camera.relative(lab.duel.sentry)
@@ -1072,7 +1111,7 @@ func _draw() -> void:
 			_button(0,primary)
 			if can_refit():
 				_button(1,"返港改装")
-				_center(size.y/2+320,L.t("两项均消耗 1 次救援    ·    剩余 %d 次")%lab.campaign.rescues,21,MUTED)
+				_center(size.y/2+(320 if _wave_report() else 218),L.t("两项均消耗 1 次救援    ·    剩余 %d 次")%lab.campaign.rescues,21,MUTED)
 			else: _button(1,"保存并返回标题" if lab.campaign else "返回标题")
 		return
 	if lab.halted or complete:
@@ -1092,7 +1131,7 @@ func _draw() -> void:
 			Chart.flare(self,pt,7,Chart.DIM)
 			draw_line(pt+R*side*15,pt+R*side*149,Color(Chart.DIM,0.50),1.4,true)
 		if lab.sector and lab.sector.boss:
-			var tip: String = lab.sector.boss.regalia.tip if lab.sector.boss.regalia.left>0 else lab.sector.hint()
+			var tip: String = lab.sector.boss.regalia.tip if lab.sector.boss.regalia.left>0 else Hints.describe(lab.sector)
 			_center(origin.y-150,tip,maxi(16,L.fitted(font,L.t(tip),760,21)),GOLD)
 		_center(size.y/2-65,"已暂停",62,WHITE)
 		_draw_options()

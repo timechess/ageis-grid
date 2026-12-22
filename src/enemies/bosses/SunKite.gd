@@ -42,7 +42,7 @@ func phase_attack(d: Variant, pilot: Vector2) -> void:
 	focus_point = inside(pilot,145)
 	var v := Vector2(-0.87,turn*0.49).normalized()
 	var p := focus_point*0.53
-	forecast(d,"四掠追日","横切金色航迹，连避四次掠袭",Zone.Shape.RAIL,outside(p,-v),outside(p,v),0,1.0)
+	forecast(d,"四掠追日","横切金色航迹，连避四次掠袭",Zone.Shape.RAIL,outside(p,-v),outside(p,v),0)
 	phase_field.width = 101
 	phase_field.duration = 12
 	phase_field.flight = true
@@ -61,7 +61,7 @@ func phase_step(d: Variant, _ship: Model, frame: int) -> void:
 			var p := focus_point*(1.0-i*0.31)
 			if i>0: p = inside(p+v.orthogonal()*turn*(224 if i==1 else -214),174)
 			var cue: String = ["flyby","flyby_bank","flyby_dive"][i]
-			var z := phase_rail(d,"sun_pass",outside(p,-v),outside(p,v),76,beat(i+1),14-i,37,0.58,cue)
+			var z := phase_rail(d,"sun_pass",outside(p,-v),outside(p,v),76,beat(i+1),14-i,37,cue)
 			z.flight = true
 			z.voice_at = z.a.lerp(p,0.62).clamp(-arena*0.80,arena*0.80)
 			passes.append(z)

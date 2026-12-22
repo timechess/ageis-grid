@@ -14,7 +14,7 @@ static func fleet(tags: Array, fallback := Color.TRANSPARENT) -> Color:
 		if tag>=0 and tag<6: return Color(TONES[tag])
 	return fallback
 
-func paint(canvas: Control, offset: Vector2, n: int, center: Vector2, side: float, _tags: Array) -> void:
+func paint(canvas: Control, offset: Vector2, n: int, center: Vector2, side: float, _tags: Array,recorded_tier := 0) -> void:
 	canvas.draw_set_transform(offset)
-	Marks.paint(canvas,DATA[n].tier,center,side,true)
+	Marks.paint(canvas,recorded_tier if recorded_tier else DATA[n].tier,center,side,true)
 	Marks.paint(canvas,n,center,side*0.86)

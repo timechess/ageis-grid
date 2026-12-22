@@ -27,6 +27,8 @@ def rendezvous(args, work):
         command = [str(args.signal_bin.resolve()), "--headless", "--", str(port)]
     else:
         command = [args.godot, "--headless", "--path", str(ROOT), "--script", "res://tools/SignalServer.gd", "--", str(port)]
+    if getattr(args, "autopilot", False):
+        command.append("--autopilot")
     with (user / "signal.log").open("wb") as output:
         server = subprocess.Popen(command, env=env, stdout=output, stderr=subprocess.STDOUT,
                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -76,6 +78,10 @@ def run_crew(args, work, launcher, signal):
                 cmd.append("visual")
             if getattr(args, "attrition", False):
                 cmd.append("attrition")
+            if getattr(args, "autopilot", False):
+                cmd.append("autopilot")
+            if getattr(args, "final_loss", False):
+                cmd.append("final-loss")
             log = (work / f"pilot-{i}.log").open("wb")
             logs.append(log)
             children.append(subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env,
@@ -122,6 +128,8 @@ def main():
     parser.add_argument("--signal-bin", type=Path, help="Use an exported service instead of the Godot editor")
     parser.add_argument("--attrition", action="store_true",
                         help="Eliminate the captain, spectate, transfer and finish with fewer pilots")
+    parser.add_argument("--autopilot", action="store_true", help="Enter co-op through the Autopilot route")
+    parser.add_argument("--final-loss", action="store_true", help="Lose all ships before overtime and check terminal standings")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
     if args.signal_bin:

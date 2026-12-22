@@ -74,7 +74,7 @@ func setup() -> void:
 	local_peer(incompatible.radio)
 	incompatible.open("Manual","127.0.0.1:%d"%a.party.radio.port)
 	# Check an older ruleset on manual hosts and a manual pilot on auto hosts.
-	if not automatic: incompatible.radio.protocol = "ag09-4"
+	if not automatic: incompatible.radio.protocol = "ag09-9"
 	started = Time.get_ticks_msec()
 	step = 0
 
@@ -136,9 +136,19 @@ func _process(_dt: float) -> bool:
 				started = now
 				step += 1
 		5:
+			for ui: Session in [a,b]:
+				if ui.state.stage!="strategy" or ui.serial!=ui.state.seq or not ui.party.pending.is_empty(): continue
+				if ui.party.room.strategy_turn()!=ui.me: continue
+				if not ui.flow.bans.visible or not ui.flow.bans.selecting: return fail("missing strategy selector")
+				var key := InputEventKey.new()
+				key.pressed = true
+				key.keycode = KEY_P if ui.party.room.can_pass(ui.me) else KEY_ENTER
+				ui.flow.bans.plans.focus = 18 if ui.me==1 else 13
+				ui.handle(key)
 			if a.state.stage=="dock" and b.state.stage=="dock" and observer.rooms.is_empty():
 				if not b.directory.senders.is_empty() or not b.party.radio.locked: return fail("open after launch")
 				for ui: Session in [a,b]:
+					if ui.lab.campaign.strategy!=(18 if ui.me==1 else 13) or ui.lab.campaign.defense!=(32 if ui.me==1 else 26): return fail("strategy mismatch")
 					if ui.state.auto!=automatic or (ui.lab.campaign.mode==Session.Run.Mode.AUTO)!=automatic: return fail("changed room mode")
 				if incompatible.problem!="version" or incompatible.joined(): return fail("incompatible pilot admitted")
 				if not automatic:

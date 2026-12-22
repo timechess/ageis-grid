@@ -4,12 +4,10 @@ extends RefCounted
 # sequence, and a full rack isn't touched until the owner chooses a discard.
 const Plan := preload("Voyage.gd")
 const P := preload("res://src/build/Pacts.gd")
-const DATA := preload("res://src/build/Modules.gd").DATA
-const FACTIONS := [P.HEAT,P.RAM,P.TIME,P.ETCH,P.FLAME,P.FOLD,P.AIM,P.VOLLEY,P.REPAIR,P.ASH,P.COOL,P.FUEL,P.WAVE]
-const REQUIRED := {72:P.HEAT,96:P.HEAT,107:P.HEAT,128:P.HEAT,63:P.RAM,75:P.RAM,114:P.RAM,
-	55:P.ETCH,71:P.ETCH,116:P.ETCH,129:P.FLAME,51:P.FOLD}
-const CAP := 999
-const LEGACY_STACK := 30
+const Catalog := preload("res://src/build/Modules.gd")
+const DATA := Catalog.DATA
+const FACTIONS := P.COMBAT
+const CAP := P.LAYER_CAP
 const SLOTS := 8
 # Tier odds apply to the tier, not to each item in it. Losing a prerequisite
 # must not make an unrelated tier more common unless the whole tier runs out.
@@ -33,7 +31,7 @@ const WEIGHTS := [
 ]
 const MINOR_UNLOCK := 4
 const MAJOR_UNLOCK := 8
-enum { OPEN, GROW, FIT, PROMOTE } # The first three values are in existing saves.
+enum { OPEN, GROW, FIT, PROMOTE }
 var choices: Array[Dictionary] = []
 
 func start(run: Variant) -> void:
@@ -69,9 +67,8 @@ func _launch(run: Variant,number: int) -> void:
 	run.cache_launch(run.p.layers.duplicate())
 
 static func eligible(n: int,p: P) -> bool:
-	if n<=0 or n>=DATA.size() or DATA[n].kind!="战力": return false
-	if n==56: return p.active_layers(P.COOL)+p.active_layers(P.FUEL)>0
-	return not REQUIRED.has(n) or p.active(REQUIRED[n])
+	if not DATA.has(n) or DATA[n].kind!="战力": return false
+	return Catalog.prerequisites_met(n,p)
 
 static func can_promote(p: P,t: int,number: int) -> bool:
 	if number<(MAJOR_UNLOCK if t<6 else MINOR_UNLOCK): return false
@@ -90,7 +87,7 @@ static func stack_size(number: int) -> int:
 	return 60+15*mini(2,(number-15)/Plan.ENDLESS_PERIOD)
 
 static func amount(card: Dictionary) -> int:
-	return card.get("amount",LEGACY_STACK)
+	return card.amount
 
 static func valid_save(data: Dictionary) -> bool:
 	if data.stop not in ["battle","rescue","reward"] or data.endless or data.fitting: return false
@@ -130,10 +127,9 @@ static func valid_save(data: Dictionary) -> bool:
 				growth = card.kind
 				if card.kind==PROMOTE:
 					if not can_promote(p,card.id,number): return false
-				elif card.has("amount"):
+				else:
 					var n := mini(stack_size(number),CAP-p.layers[card.id])
-					if card.amount is not int or card.amount!=n or n<=0: return false
-				elif p.layers[card.id]+LEGACY_STACK>CAP: return false
+					if card.get("amount") is not int or card.amount!=n or n<=0: return false
 			_: return false
 	return true
 
@@ -168,7 +164,7 @@ static func pool(run: Variant) -> Array[Dictionary]:
 	var odds: Array = TIER_ODDS[stage]
 	var per_tier := [0,0,0,0,0,0]
 	var total := 0
-	for n in range(1,DATA.size()):
+	for n: int in DATA:
 		var tier: int = DATA[n].tier-1
 		if tier+1<floor_tier or odds[tier]==0 or run.has(n) or not eligible(n,run.p): continue
 		if per_tier[tier]==0: total += odds[tier]

@@ -2,10 +2,14 @@ extends RefCounted
 
 const Chart := preload("res://src/ui/StarChart.gd")
 const Dial := preload("res://src/ui/DefenseDial.gd")
+const Table := preload("res://src/ui/StackTable.gd")
 const Sortie := preload("res://src/ui/SortieArt.gd")
 const Archive := preload("res://src/ui/archive/Bestiary.gd")
 const Arrival := preload("res://src/ui/Arrival.gd")
 const Module := preload("res://src/ui/ModuleArt.gd")
+const Effect := preload("res://src/ui/EffectText.gd")
+const Badges := preload("res://src/render/FactionBadges.gd").BADGES
+const Files := preload("res://src/enemies/EnemyFiles.gd")
 const L := preload("res://src/ui/FlightText.gd")
 const Room := preload("Room.gd")
 const Rules := Room.Rules
@@ -79,6 +83,22 @@ func _time() -> String:
 func _timer_ink() -> Color:
 	var ms: int = c.relay_left if c.tail_epoch>=0 else c.party.room.remaining()
 	return Dial.timer_ink(ms)
+
+static func portrait(canvas: Control, p: Vector2, id: int, plan: int, radius: float, hue: Color, alpha := 1.0,frame := 0) -> void:
+	if not Room.Plans.valid(plan):
+		crest(canvas,p,id,radius,hue,alpha)
+		return
+	var mark := preload("res://src/ui/StrategyMarks.gd")
+	var tint := Color.WHITE if hue!=DIM else Color("88939e")
+	mark.paint(canvas,plan,p,radius*2.15,Color(tint,alpha),frame)
+	# Keep the seat colour on the pennant rod, even for identical names.
+	var top := p-Vector2(0,radius*0.9)
+	canvas.draw_line(top-Vector2.RIGHT*radius,top+Vector2.RIGHT*radius,Color(hue,alpha),maxf(2.0,radius*0.13),true)
+
+func _portrait(id: int,p: Vector2,radius: float,hue: Color,alpha := 1.0) -> void:
+	var plan: int = s.pilots.get(id,{}).get("strategy",s.core.get("plans",{}).get(id,0))
+	var frame: int = s.pilots.get(id,{}).get("frame",s.core.get("frames",{}).get(id,0))
+	portrait(c,p,id,plan,radius,hue,alpha,frame)
 
 static func crest(canvas: CanvasItem, p: Vector2, index: int, radius: float, hue: Color, alpha := 1.0) -> void:
 	# Seat-specific flight badges, with the same cut metal and glass as the dock.
@@ -253,21 +273,26 @@ func _draft() -> void:
 		var box := Rect2(x,y,560,234)
 		var taken: int = card.taken
 		var pick := "pick %d"%i
-		var hot: bool = i==c.preview
+		var selected: bool = i==c.preview
+		var hot: bool = selected or c.focus in [pick,"inspect %d"%i]
 		var selectable: bool = not taken and active==me
-		var hue: Color = COLORS[taken-1] if taken else (GOLD if selectable else MINT)
+		var hue: Color = COLORS[taken-1] if taken else (GOLD if selected and selectable else MINT)
 		deck.station(box,hue,hot,taken!=0)
 		c.zones[pick if selectable else "inspect %d"%i] = box
 		_text(x+22,y+43,"0%d"%(i+1),22,hue if hot else DIM)
 		if is_module:
 			var n: int = card.module
 			var item: Dictionary = Rules.DATA[n]
-			var tags: Array = c.lab.campaign.available_tags(n)
+			var tags: Array = item.tags
 			module.paint(c,c.offset,n,Vector2(x+97,y+112),118,tags)
-			_text(x+184,y+67,L.t(item.name),30,WHITE,351)
-			var lines := L.brief(item).split("\n")
-			for j in mini(lines.size(),3):
-				_text(x+185,y+109+j*31,lines[j],22,DIM,346)
+			_text(x+184,y+61,L.t(item.name),30,WHITE,351)
+			for j in tags.size():
+				var faction: int = tags[j]
+				var tint := Color(Effect.ACCENT[faction])
+				var top := y+(78 if tags.size()>1 else 91)+j*41
+				c.draw_texture_rect(Badges[faction],Rect2(x+185,top,34,34),false,tint)
+				_text(x+230,top+25,L.t(Effect.P.NAMES[faction]),23,tint,298)
+			if tags.is_empty(): _text(x+185,y+119,tr_("无阵营","Unaffiliated"),23,DIM,335)
 		else:
 			var keys: String = card.ships
 			_text(x+193,y+58,tr_("赏金  +%d","Bounty  +%d")%card.amount,30,GOLD,315)
@@ -286,70 +311,102 @@ func _draft() -> void:
 				icon.queue_redraw()
 				_text(x+195,y+105+j*36,L.t(Rules.Stats.caption(keys[j])),22,WHITE,342)
 		if taken:
-			crest(c,Vector2(x+46,y+204),taken,18,hue)
+			_portrait(taken,Vector2(x+46,y+204),18,hue)
 			_text(x+82,y+212,_name(taken),21,hue,296)
 			_text(x+339,y+212,tr_("已选定","Picked"),21,hue,123,RIGHT)
 		else:
-			var hint := tr_("选择","Select") if selectable else tr_("待选","Available")
-			_text(x+24,y+212,hint,22,hue if hot and selectable else DIM,480,RIGHT)
-	var chosen: Dictionary = s.draft.cards[c.preview]
+			var hint := tr_("查看详情","View details")
+			if selected:
+				hint = tr_("再次点击确认","Select again to confirm") if selectable else tr_("查看中","Viewing")
+				if c.pick_sent: hint = tr_("已确认","Confirmed")
+			_text(x+24,y+212,hint,22,hue if hot else DIM,497,RIGHT)
+	_draft_detail(is_module)
+	_text(100,1031,tr_("点击卡片或按 1 至 6 查看详情，再选一次确认。","Select a card or press 1–6 to inspect. Select it again to confirm."),21,DIM,1200)
+	_text(1320,1031,tr_("每人 10 秒，超时自动选择","10 s per pilot  ·  Auto-pick on timeout"),21,DIM,500,RIGHT)
+
+func _draft_detail(is_module: bool) -> void:
+	var panel := Rect2(96,844,1728,146)
+	Chart.plate(c,panel,Color("101e27"),LINE,13)
+	if c.preview<0:
+		var prompt := tr_("选择卡片查看插件效果","Select a card to see its full effect") if is_module else tr_("选择卡片查看敌舰招式和赏金","Select a card to see enemy tactics and payout")
+		_mid(925,prompt,25,DIM)
+		return
+	var card: Dictionary = s.draft.cards[c.preview]
+	c.draw_line(Vector2(451,869),Vector2(451,965),LINE,2)
 	if is_module:
-		var card_data: Dictionary = Rules.DATA[chosen.module]
-		_text(106,898,L.t(card_data.name),26,GOLD,292)
-		c.draw_multiline_string(Chart.FONT,Vector2(425,898),L.t(card_data.normal),HORIZONTAL_ALIGNMENT_LEFT,1376,22,4,WHITE)
+		var data: Dictionary = Rules.DATA[card.module]
+		var limit := Effect.limits(data)
+		_text(130,925 if limit=="" else 906,L.t(data.name),27,GOLD,289)
+		if limit!="": _text(130,947,limit,21,DIM,289)
+		var lines := Effect.effect_lines(L.effect(card.module),1290,25)
+		for i in lines.size():
+			_text(487,926+(i-(lines.size()-1)*0.5)*36,lines[i],25,WHITE,1296)
 	else:
-		_text(102,900,tr_("赏金可在第 %d 波休整时使用。若目标进入联防，赏金归击破最后一艘的队友。","Clear the group to earn funds at port %d. Unfinished targets carry into joint defense.")%(s.wave+2),25,GOLD,1696)
-	_text(104,1022,tr_("按 1 至 6 选择    ·    每人 10 秒，超时自动选择","Press 1–6 to pick    ·    Automatic pick after 10 seconds"),21,DIM,1400)
+		_text(130,906,tr_("赏金  +%d","Bounty  +%d")%card.amount,27,GOLD,288)
+		_text(130,947,tr_("第 %d 波休整时到账","Paid at port %d")%(s.wave+2),21,DIM,290)
+		var ships: String = card.ships
+		for j in ships.length():
+			var key := ships[j]
+			var y := 925+(j-(ships.length()-1)*0.5)*54
+			_text(487,y,L.t(Rules.Stats.caption(key)),23,WHITE,278)
+			_text(790,y,L.t(Files.SKILLS[key][0][0]),22,MINT,241)
+			_text(1050,y,L.t(Files.cue(key)),22,WHITE,733)
+
+# The relay announcement precedes live control. A real settlement instead
+# leaves both columns visible, without a second full-screen dial or tabs.
+func _relay_intro() -> void:
+	c.draw_set_transform(Vector2.ZERO)
+	c.draw_rect(Rect2(Vector2.ZERO,c.size),Color("050e1af2"))
+	c.draw_set_transform(c.size/2)
+	var reveal := Arrival.dial(c,c.clock-c.since,not c.lab.steady,MINT)
+	_text(-220,-97,tr_("第 %d 波    /    15","Wave %d    /    15")%s.wave,27,MINT,440,CENTER)
+	_text(-231,21+17*(1-reveal),tr_("联防阶段","Joint defense"),72,WHITE,462,CENTER)
+	_text(-210,105,tr_("接手    %s","Pilot    %s")%_name(s.pilot),32,MINT,420,CENTER)
+	_text(-208,157,tr_("联防期间不叠层","No stacks during joint defense"),25,GOLD,416,CENTER)
+	c.draw_set_transform(c.offset)
+	_mid(904,tr_("场上 %d 艘    ·    后备 %d 艘","%d in play    ·    %d in reserve")%[mini(5,s.field.size()),maxi(0,s.field.size()-5)],24,DIM)
+
+func _result_header(title: String,subtitle: String,hue: Color,compact := false) -> void:
+	_sky()
+	var origin := Vector2(960,77 if compact else 102)
+	Chart.glow(c,origin+Vector2(0,83),Vector2(823,327),Color(hue,0.10))
+	c.draw_set_transform(c.offset+origin,0,Vector2.ONE*(0.64 if compact else 0.82))
+	Sortie.insignia(c,Vector2.ZERO,hue,hue==ROSE)
+	c.draw_set_transform(c.offset)
+	_mid(178 if compact else 227,title,54 if compact else 62,hue)
+	_mid(225 if compact else 283,subtitle,25 if compact else 27,WHITE)
+
+func _advance_note(note: String,hue: Color,duration: int) -> void:
+	_mid(988,note+"    ·    "+_time(),24,hue)
+	var remaining := clampf(c.party.room.remaining()/float(duration),0,1)
+	c.draw_line(Vector2(737,1016),Vector2(1183,1016),LINE,3)
+	c.draw_line(Vector2(737,1016),Vector2(737+446*remaining,1016),hue,3)
+
+func _result_body() -> void:
+	if c.receipt:
+		Table.paint(c,Rect2(182,328,1556,373),c.receipt)
+		_roster(740,true)
+	else:
+		_roster(457)
 
 func _report() -> void:
-	var incoming: bool = s.stage=="relay_intro"
-	var verdict: String = s.report.get("result","") if not incoming else "relay"
 	var hue := MINT
-	var caption := tr_("本波肃清","Wave clear")
+	var caption := L.t("本波肃清")
 	var detail := tr_("全队安全","All pilots safe")
-	match verdict:
-		"relay":
-			caption = tr_("联防阶段","Joint defense")
-			detail = tr_("接手    %s","Pilot    %s")%_name(s.pilot)
+	match s.report.result:
 		"perfect":
 			caption = tr_("完美作战","Perfect defense")
 			detail = tr_("全队防线未受损","Defense intact")
 			hue = GOLD
 		"breach":
 			hue = ROSE
-			caption = tr_("防线失守","Breach")
+			caption = tr_("防区失守","Breach")
 			var loss: int = s.report.loss.get(me,0)
 			detail = tr_("防线强度  −%d","Defense  −%d")%loss if loss else tr_("防线未受损","Defense intact")
-	c.draw_set_transform(Vector2.ZERO)
-	c.draw_rect(Rect2(Vector2.ZERO,c.size),Color("050e1af2"))
-	c.draw_set_transform(c.size/2)
-	var reveal := Arrival.dial(c,c.clock-c.since,not c.lab.steady,hue)
-	_text(-220,-97,tr_("第 %d 波    /    15","Wave %d    /    15")%s.wave,27,hue,440,CENTER)
-	_text(-231,21+17*(1-reveal),caption,72,WHITE,462,CENTER)
-	if not incoming and c.combat_stacks>=0:
-		_text(-215,90,tr_("本舰战斗叠层   +%d","Stacks gained   +%d")%c.combat_stacks,36,MINT,430,CENTER)
-		_text(-196,146,detail,27,hue,392,CENTER)
-	else:
-		_text(-210,105,detail,32,hue,420,CENTER)
-		if incoming: _text(-208,157,tr_("联防期间不叠层","No stacks during joint defense"),25,GOLD,416,CENTER)
-	c.draw_set_transform(c.offset)
-	if verdict=="relay":
-		_mid(904,tr_("场上 %d 艘    ·    后备 %d 艘","%d in play    ·    %d in reserve")%[mini(5,s.field.size()),maxi(0,s.field.size()-5)],24,DIM)
-	elif verdict=="breach":
-		var w: float = 1600.0/s.order.size()
-		for i: int in s.order.size():
-			var id: int = s.order[i]
-			var cost: int = s.report.loss.get(id,0)
-			var message := tr_("%s    −%d    剩余 %d","%s    −%d    %d left")%[_name(id),cost,s.pilots[id].life]
-			_text(160+w*i,918,message,23,ROSE if cost else MINT,w-16,CENTER)
-	elif verdict=="perfect":
-		for i: int in s.order.size():
-			var id: int = s.order[i]
-			var tone: Color = GOLD if c.lab.steady or c.clock-c.since>0.18+i*0.1 else DIM
-			crest(c,Vector2(960+(i-(s.order.size()-1)/2.0)*93,855),id,29,tone)
-		if s.report.earned.get(me,0): _mid(934,tr_("编队赏金    +%d","Bounty    +%d")%s.report.earned[me],24,GOLD)
-	elif s.report.earned.get(me,0):
-		_mid(904,tr_("编队赏金    +%d","Bounty    +%d")%s.report.earned[me],26,GOLD)
+	if s.report.earned.get(me,0): detail += tr_("    ·    编队赏金  +%d","    ·    Bounty  +%d")%s.report.earned[me]
+	_result_header(caption,tr_("第 %d 波    ·    %s","Wave %d    ·    %s")%[s.wave,detail],hue)
+	_result_body()
+	_advance_note(tr_("返回休整港","Returning to port"),MINT,Room.REPORT_MS)
 
 # One quiet chart per encounter. The same chart stays on the voyage result
 # for the final boss. A seat stays identifiable after a departure.
@@ -357,50 +414,48 @@ func _ranking() -> void:
 	var won: bool = s.report.result=="boss_won"
 	var terminal: bool = s.stage=="end"
 	var hue := GOLD if won else ROSE
-	var title := tr_("首领击破","Boss defeated") if won else tr_("首领逃逸","Boss escaped")
-	if terminal: title = tr_("航程完成","Voyage complete") if won else tr_("航程终止","Voyage ended")
+	var title := L.t("首领击破") if won else tr_("首领逃逸","Boss escaped")
+	if terminal: title = tr_("航程完成","Voyage complete") if won else tr_("航程失败","Voyage failed")
 	var rows: Array = c.party.room.ranking()
 	var elapsed: float = c.clock-c.since-(Room.BREAK_MS*0.001 if won else 0.0)
 	var boss := L.t(Rules.Stats.caption(s.core.key))
 	var subtitle := tr_("第 %d 波    ·    %s","Wave %d    ·    %s")%[s.wave,boss]
-	if terminal: subtitle += tr_("    ·    已击破","    ·    Defeated") if won else tr_("    ·    未击破","    ·    Boss escaped")
-	if c.combat_stacks>=0: subtitle += tr_("    ·    本舰战斗叠层   +%d","    ·    Stacks gained   +%d")%c.combat_stacks
-	_sky()
-	Chart.glow(c,Vector2(960,203),Vector2(843,374),Color(hue,0.14))
-	Sortie.insignia(c,Vector2(960,119),hue,not won)
-	_mid(276,title,66,hue)
-	_mid(337,subtitle,27,WHITE)
-	var header := 405.0+39.0*(4-rows.size())
+	if terminal:
+		if won: subtitle += tr_("    ·    已击破","    ·    Defeated")
+		elif s.wave<15: subtitle += tr_("    ·    防线耗尽","    ·    Defense depleted")
+		elif s.report.get("strength",0)<=0: subtitle += tr_("    ·    加时耗尽","    ·    Overtime expired")
+		else: subtitle += tr_("    ·    全员阵亡","    ·    All ships lost")
+	_result_header(title,subtitle,hue,true)
+	var header := (275.0 if c.receipt else 362.0)+32.0*(4-rows.size())
 	_text(312,header,tr_("排名","Rank"),21,DIM,90,CENTER)
 	_text(448,header,tr_("驾驶员","Pilot"),21,DIM,242)
 	var tally := tr_("首领伤害占比","Share of boss HP")
 	_text(781,header,tally,22,WHITE,414)
 	_text(1160,header,"%d / %d"%[s.core.cap-s.core.hp,s.core.cap],21,DIM,211,RIGHT)
-	_text(1384,header,tr_("防线强度","Defense"),21,DIM,180,RIGHT)
+	_text(1384,header,tr_("本波扣减","Defense lost"),21,DIM,180,RIGHT)
 	c.draw_line(Vector2(304,header+18),Vector2(1616,header+18),LINE,1.5)
 	for j in rows.size():
 		var progress := 1.0 if c.lab.steady else smoothstep(0,0.40,maxf(0,elapsed-j*0.06))
-		_rank_row(rows[j],header+76+j*90,progress)
+		_rank_row(rows[j],header+55+j*(68 if c.receipt else 91),progress)
+	if c.receipt: Table.paint(c,Rect2(182,575,1556,343),c.receipt)
 	if terminal:
-		_button(Rect2(715,903,490,88),tr_("离开房间","Leave room"),"exit",true)
+		_button(Rect2(715,951,490,82),tr_("离开房间","Leave room"),"exit",true)
 	else:
 		var note := tr_("即将轮选插件","Module draft next") if won else tr_("未击破首领，跳过奖励","No boss reward this wave")
-		_mid(938,note+"    ·    "+_time(),26,hue)
-		var remaining := clampf(c.party.room.remaining()/float(Room.RANK_MS),0,1)
-		c.draw_line(Vector2(737,973),Vector2(1183,973),LINE,3)
-		c.draw_line(Vector2(737,973),Vector2(737+446*remaining,973),hue,3)
+		_advance_note(note,hue,Room.RANK_MS)
 
 func _rank_row(row: Dictionary, y: float, progress: float) -> void:
 	var id: int = row.seat
 	var active: bool = s.pilots.has(id)
 	var ink: Color = COLORS[id-1]
 	var first: bool = row.rank==1 and row.amount>0
-	var box := Rect2(304,y-39,1312,78)
+	var box := Rect2(304,y-31,1312,62)
 	deck.film(box,Color("3d3324") if first else Color("1c2a33"),Color("10191f"),true)
 	if first: deck.lamp(box.position,box.position+Vector2(0,box.size.y),GOLD,4)
 	deck.flush()
 	_text(310,y+10,"%02d"%row.rank,29,GOLD if first else DIM,94,CENTER)
-	crest(c,Vector2(447,y),id,25,ink)
+	if active: _badge(id,Vector2(439,y-5),21)
+	else: _portrait(id,Vector2(447,y),25,ink)
 	_text(496,y+9,row.name,26,WHITE if active else DIM,228)
 	if id==me: _text(720,y+7,tr_("我","You"),18,MINT,46,CENTER)
 	var start := Vector2(783,y)
@@ -416,22 +471,16 @@ func _rank_row(row: Dictionary, y: float, progress: float) -> void:
 	_text(1221,y+10,"%.1f%%"%(row.share/10.0),30,ink,150,RIGHT)
 	var lost: int = s.report.loss.get(id,0)
 	var cost := tr_("已离队","Left")
-	if active:
-		cost = str(s.pilots[id].life)
-		if lost: cost = "−%d    →    %s"%[lost,cost]
+	if active: cost = "−%d"%lost if lost else "—"
 	_text(1384,y+8,cost,23,ROSE if lost else (WHITE if active else DIM),180,RIGHT)
 
 func _briefing() -> void:
 	var won: bool = s.win
 	var hue := GOLD if won else ROSE
-	_sky()
-	Chart.glow(c,Vector2(960,291),Vector2(911,422),Color(hue,0.16))
-	Sortie.insignia(c,Vector2(960,169),hue,not won)
-	_mid(337,tr_("航程完成","Voyage complete") if won else tr_("航程终止","Voyage ended"),76,hue)
 	var result := tr_("第 15 波首领已击破","Wave 15 boss defeated") if won else tr_("第 %d 波    ·    舰队未能继续航行","Wave %d    ·    The fleet could not continue")%s.wave
-	_mid(414,result,29,WHITE)
-	_roster(520)
-	_button(Rect2(715,881,490,93),tr_("离开房间","Leave room"),"exit",true)
+	_result_header(tr_("航程完成","Voyage complete") if won else tr_("航程终止","Voyage ended"),result,hue)
+	_result_body()
+	_button(Rect2(715,957,490,82),tr_("离开房间","Leave room"),"exit",true)
 
 func _leaks(id: int) -> int:
 	if c.party.watching>0 and c.live.span and c.live.span.a.tally.size()==Rules.CAPACITY and Time.get_ticks_msec()-c.live.received<=850:
@@ -452,43 +501,83 @@ func _status(id: int) -> String:
 		"clear": return tr_("已清场","Clear")
 	return tr_("等待中","Waiting")
 
-func _roster(y: float) -> void:
+func _badge(id: int, pos: Vector2, radius: float, alpha := 1.0) -> void:
+	var pilot: Dictionary = s.pilots[id]
+	var report: bool = s.stage in ["report","end"] and s.report.get("loss",{}).has(id) and not c.defeating
+	var age: float = c.clock-c.since if report else c.clock-c.fallen_at.get(id,-100.0)
+	if report and s.report.result=="boss_won": age -= Room.BREAK_MS*0.001
+	var loss: int = s.report.loss[id] if report else 0
+	var elapsed := 2.0 if c.lab.steady else maxf(0,age)
+	var out: bool = pilot.life==0
+	var fallen: bool = pilot.get("fallen",false)
+	var burst := (loss>0 if out else fallen) and elapsed<0.8
+	var hue: Color = DIM if out or fallen else COLORS[id-1]
+	if out or fallen or not c.flow.comms.sticker(c,id,pos,radius*2.55,alpha):
+		_portrait(id,pos,radius,hue,alpha)
+	if burst:
+		var u := elapsed/0.8
+		var fade := (1-u)*alpha
+		c.draw_circle(pos,radius,Color(ROSE,fade*0.65))
+		c.draw_arc(pos,radius*(1+u*(1.2 if out else 0.65)),0,TAU,36,Color(ROSE,fade),3,true)
+		for j in (14 if out else 8):
+			var ray := Vector2.from_angle(j*2.4)
+			var tip := pos+ray*radius*(0.5+sqrt(u)*(1.9 if out else 1.15)*(1+0.15*(j%3)))
+			var base := tip-ray*radius*0.45
+			c.draw_colored_polygon(PackedVector2Array([tip,base,base+ray.orthogonal()*radius*0.2]),Color(ROSE,fade))
+	if fallen or out:
+		for sign_: int in ([-1,1] if out else [-1]):
+			var v := Vector2(0.6,sign_*0.6)*radius
+			c.draw_line(pos-v,pos+v,Color(ROSE,alpha),4,true)
+	var pulse := 1.0-smoothstep(0.55,1.3,elapsed) if loss and not c.lab.steady else 0.0
+	var value := int(pilot.life)+roundi(loss*(1.0-smoothstep(0.12,0.68,elapsed)))
+	var color := Color(WHITE.lerp(Color("ff5357"),1.0 if out or (loss and c.lab.steady) else pulse),alpha)
+	var chip := pos+Vector2(0,radius)
+	Chart.plate(c,Rect2(chip-Vector2(21,12),Vector2(42,25)),Color(PANEL,alpha),Color(color,0.65*alpha),7)
+	_text(chip.x-20,chip.y+8,str(value),20+roundi(3*pulse),color,40,CENTER)
+	if loss and (c.lab.steady or elapsed<1.75):
+		var fade := 1.0 if c.lab.steady else 1.0-smoothstep(1.15,1.75,elapsed)
+		var lift := 0.0 if c.lab.steady else 21*smoothstep(0,1.4,elapsed)
+		_text(pos.x+radius+3,pos.y+8-lift,"−%d"%loss,21 if radius<30 else 29,Color(ROSE,fade),30 if radius<30 else 65)
+
+func _roster(y: float,compact := false) -> void:
 	embedded = true
 	var n: int = s.order.size()
 	var width := minf(385,1536.0/n)
-	deck.stations(Rect2(960-width*n/2,y,width*n,235),n)
+	deck.stations(Rect2(960-width*n/2,y,width*n,190 if compact else 235),n)
 	for i in n:
 		var id: int = s.order[i]
 		var p: Dictionary = s.pilots[id]
 		var h: Color = COLORS[id-1] if p.life>0 else DIM
 		var x := 960-width*n/2+width*i
-		var badge := Vector2(x+width/2,y+52)
-		if not c.flow.comms.sticker(c,id,badge,95): crest(c,badge,id,33,h)
-		_text(x+24,y+123,_name(id),26,h,width-48,CENTER)
-		if s.stage!="boss" or s.wave!=15:
-			_text(x+24,y+166,tr_("防线强度   %d","Defense   %d")%p.life,23,WHITE,width-48,CENTER)
-		_text(x+24,y+208,_status(id),21,DIM,width-48,CENTER)
+		var badge := Vector2(x+width/2,y+(43 if compact else 52))
+		_badge(id,badge,29 if compact else 33)
+		_text(x+24,y+(125 if compact else 145),_name(id),25,h,width-48,CENTER)
+		var status := _status(id)
+		if s.stage in ["report","end"]:
+			var loss: int = s.report.loss.get(id,0)
+			if loss: status = tr_("防线强度  −%d","Defense  −%d")%loss if p.life else tr_("已淘汰","Out")
+			elif p.life>0: status = tr_("防线未受损","Defense intact")
+		_text(x+24,y+(164 if compact else 193),status,21,DIM,width-48,CENTER)
 
 func _wait() -> void:
-	_sky()
 	var out: bool = s.pilots[me].life==0
 	var lost: bool = s.pilots[me].status=="down"
-	var title := tr_("防区告急","Lane breached") if lost else tr_("防区肃清","Lane clear")
-	if out: title = tr_("观战中","Spectating")
-	Sortie.insignia(c,Vector2(960,187),ROSE if lost else MINT,lost)
-	_mid(332,title,61,WHITE)
-	if s.stage=="boss" and s.wave==15:
-		Dial.draw(c,Vector2(847,417),c.party.room.remaining(),c.party.room.reserve())
-	elif out and s.stage=="dock": _mid(417,tr_("队友休整中","Crew at port")+"    "+_time(),30,DIM)
-	else: _mid(417,tr_("等待其他防区结束战斗","Waiting for the crew")+"    "+_time(),30,DIM)
-	_roster(490)
+	var title := tr_("防区告急","Lane breached") if lost else L.t("防区肃清")
+	var detail := tr_("等待其他防区结束战斗","Waiting for the crew")
+	if out:
+		title = tr_("观战中","Spectating")
+		if s.stage=="dock": detail = tr_("队友休整中","Crew at port")
 	if s.stage=="battle" and not out:
 		var left := 0
 		for member: int in s.order:
 			if c.party.room.playing(member): left += 1
-		if lost: _mid(831,tr_("我的防区    残敌 %d 艘    ·    等待联防","My lane    %d left    ·    Awaiting defense")%c.party.room.count(me),28,GOLD)
-		elif me in s.queue: _mid(831,tr_("还有 %d 人在战斗    ·    我排第 %d 位接防","%d still flying    ·    Defense order %d")%[left,s.queue.find(me)+1],28,MINT)
-	if out: _button(Rect2(758,883,404,80),tr_("离开房间","Leave room"),"exit")
+		if lost: detail = tr_("我的防区    残敌 %d 艘    ·    等待联防","My lane    %d left    ·    Awaiting defense")%c.party.room.count(me)
+		elif me in s.queue: detail = tr_("还有 %d 人在战斗    ·    我排第 %d 位接防","%d still flying    ·    Defense order %d")%[left,s.queue.find(me)+1]
+	_result_header(title,detail+"    ·    "+_time(),ROSE if lost else MINT)
+	_result_body()
+	if s.stage=="boss" and s.wave==15:
+		Dial.draw(c,Vector2(847,355),c.party.room.remaining(),c.party.room.reserve())
+	if out: _button(Rect2(758,903,404,80),tr_("离开房间","Leave room"),"exit")
 
 func _bar(finished := false) -> void:
 	var relay: bool = s.stage=="relay" or c.tail_epoch>=0
@@ -507,17 +596,16 @@ func _bar(finished := false) -> void:
 		var tag := tr_("正在恢复画面    %s","Restoring feed    %s") if stalled else tr_("实时观战    %s","Live    %s")
 		_text(57,62,tag%_name(c.party.watching),25,GOLD if stalled else MINT,450)
 		_text(57,94,tr_("护甲  %d     护盾  %d","Hull  %d     Shield  %d")%[c.live.armor,c.live.shield],20,WHITE,450)
+	if finished and c.clock-c.since>=1.25: return
 	if boss and (finished or watching or not c.lab.sector or not c.lab.sector.boss):
 		var fraction: float = c.party.published_hp()/float(s.core.cap)
 		var y := 56.0 if watching or finished else 135.0
-		Chart.plate(c,Rect2(668,y-31,584,61),Color(PANEL,0.94),LINE)
-		_text(694,y+2,tr_("共享耐久","Shared HP")+"   %d%%"%ceili(fraction*100),21,GOLD,527,CENTER)
-		c.draw_line(Vector2(697,y+15),Vector2(1223,y+15),LINE,6)
+		var alpha := 1.0-smoothstep(0.81,1.25,c.clock-c.since) if finished else 1.0
+		Chart.plate(c,Rect2(668,y-31,584,61),Color(PANEL,0.94*alpha),Color(LINE,alpha))
+		_text(694,y+2,tr_("共享耐久","Shared HP")+"   %d%%"%ceili(fraction*100),21,Color(GOLD,alpha),527,CENTER)
+		c.draw_line(Vector2(697,y+15),Vector2(1223,y+15),Color(LINE,alpha),6)
 		if fraction>0: c.draw_line(Vector2(697,y+15),Vector2(697+526*fraction,y+15),GOLD,6)
-	if finished:
-		var fade := smoothstep(1.14,Room.BREAK_MS*0.001,c.clock-c.since)
-		if fade>0: c.draw_rect(Rect2(-c.offset,c.size),Color("071424",fade))
-		return
+	if finished: return
 	embedded = true
 	var pool: int = c.party.room.reserve() if boss else 0
 	var top := 105 if not watching else 148
@@ -528,12 +616,9 @@ func _bar(finished := false) -> void:
 		var box := Rect2(37,y,298,64)
 		var alpha := _visibility(box,watching)
 		Chart.plate(c,box,Color(PANEL,0.85*alpha),Color(hue,0.35*alpha),10)
-		var reaction: bool = c.flow.comms.sticker(c,id,Vector2(73,y+32),74,alpha)
-		if not reaction: crest(c,Vector2(71,y+32),id,23,hue,alpha)
-		var x := 119 if reaction else 107
-		_text(x,y+28,_name(id),19,Color(hue,alpha),147)
-		_text(x,y+53,_status(id),17,Color(DIM,alpha),140)
-		if not pool: _text(239,y+29,"%d"%s.pilots[id].life,21,Color(WHITE,alpha),72,RIGHT)
+		_badge(id,Vector2(73,y+24),22,alpha)
+		_text(119,y+28,_name(id),19,Color(hue,alpha),198)
+		_text(119,y+53,_status(id),17,Color(DIM,alpha),140)
 		if not boss and s.pilots[id].earned:
 			_text(224,y+53,"+%d"%s.pilots[id].earned,18,Color(GOLD,alpha),87,RIGHT)
 		if watching and c.party.room.playing(id): c.zones["switch %d"%id] = box
@@ -578,7 +663,26 @@ func _visibility(rect: Rect2, watching: bool) -> float:
 		fade = minf(fade,c.lab.instruments.clearance(p,radius,rect))
 	return fade
 
+func _watch_port() -> void:
+	_sky()
+	_text(98,59,tr_("休整观战   ·   只读","Dock   ·   View only"),26,MINT,300)
+	var x := 405
+	for id: int in c.party.room.active():
+		var key := "switch %d"%id
+		var box := Rect2(x,12,326,78)
+		var hot: bool = id==c.party.watching
+		c.zones[key] = box
+		Chart.control(c,box,COLORS[id-1],hot,c.focus==key)
+		_badge(id,Vector2(x+42,43),24)
+		_text(x+88,46,_name(id),23,WHITE,224)
+		_text(x+88,73,_status(id),18,MINT if s.pilots[id].ready else DIM,224)
+		x += 342
+	_text(1445,62,_time(),32,_timer_ink(),135,CENTER)
+	_button(Rect2(1600,22,222,59),tr_("离开房间","Leave room"),"confirm",false,DIM)
+	if not c.port_view or not c.port_view.r: _mid(552,tr_("正在同步休整港","Syncing dock"),30,DIM)
+
 func _port() -> void:
+	if c.port_locked(): return
 	var run: Variant = c.lab.campaign
 	if s.pilots[me].ready:
 		_veil()
@@ -638,16 +742,20 @@ func draw() -> void:
 		_mid(535,tr_("正在离开房间","Leaving room"),38,MINT)
 	elif c.party.problem!="" or not c.party.joined(): _connection()
 	elif s.stage=="lobby": _lobby()
+	elif s.stage=="strategy": pass # BanPanel underneath draws the shared selector.
 	elif c.defeating: _bar(true)
+	elif c.clearing and s.stage in ["battle","relay","relay_intro","report"]: pass
 	elif s.stage in ["report","end"] and s.report.get("result","") in ["boss_won","boss_lost"]: _ranking()
 	elif s.stage=="end": _briefing()
 	elif c.tail_epoch>=0: _bar()
-	elif s.stage in ["relay_intro","report"]: _report()
+	elif s.stage=="relay_intro": _relay_intro()
+	elif s.stage=="report": _report()
 	elif s.pilots[me].life==0 and not c.observer:
 		_sky()
 		_modal(tr_("防线已崩溃","Defense breached"),tr_("队友仍在作战，可以留下观战或离开房间。","Your crew is still flying. You can stay and watch."),tr_("离开房间","Leave room"),"exit",tr_("继续观战","Spectate"),"watch")
 	elif s.stage in ["module","bounty"]: _draft()
 	elif s.stage=="dock" and s.pilots[me].life>0: _port()
+	elif s.stage=="dock": _watch_port()
 	elif (c.party.room.playing(me) and not c.local_done) or c.party.watching>0: _bar()
 	else: _wait()
 	if c.party and c.party.paused:
@@ -655,6 +763,6 @@ func draw() -> void:
 	if c.confirm_leave:
 		for node: Node2D in c.previews: node.hide()
 		_modal(tr_("离开房间？","Leave room?"),tr_("离开后无法返回本局。倒计时仍在继续。","Leaving is final. The clock is still running."),tr_("离开房间","Leave room"),"exit",tr_("继续航行","Continue"),"cancel")
-	if c.toast!="" and c.clock<c.toast_until:
+	if c.toast!="" and c.clock<c.toast_until and s.get("stage","") not in ["report","end"]:
 		Chart.plate(c,Rect2(565,956,790,70),PANEL,MINT)
 		_mid(1001,c.toast,24,MINT,736)

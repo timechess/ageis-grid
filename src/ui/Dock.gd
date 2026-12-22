@@ -1,4 +1,7 @@
 extends Control
+const CampaignText := preload("res://src/ui/CampaignText.gd")
+
+const StackTable := preload("StackTable.gd")
 
 const L := preload("res://src/ui/FlightText.gd")
 
@@ -9,6 +12,7 @@ const Forecast := preload("DockForecast.gd")
 const PortFX := preload("DockLight.gd")
 var art := Inlay.new()
 var lights := PortFX.new()
+var orders := preload("DockStrategy.gd").new()
 var radar := preload("IncomingFleet.gd").new()
 var hangar := preload("HangarArt.gd").new()
 var award := preload("DiscoveryArt.gd").new()
@@ -21,7 +25,7 @@ const P := Run.P
 const D := Run.DATA
 # Effects whose own physical position is checked by DockRun or ModuleFX.
 # An item type alone never restricts placement. Pair conditions still apply.
-const ICON := preload("res://src/build/Modules.gd").BADGES
+const ICON := preload("res://src/render/FactionBadges.gd").BADGES
 const FONT := preload("res://assets/fonts/Dock.otf")
 const BG := Color("090f14")
 const PANEL := Color("131f27")
@@ -32,6 +36,7 @@ const AQUA := Color("88dce4")
 const YELLOW := Color("ffc16b")
 var flow: Control
 var r: Run
+var read_only := false
 var drafting := false
 var reward_index := 0
 var keyboard_choice := -1
@@ -219,7 +224,7 @@ func available_factions() -> void:
 		row += 1
 	hangar.observatory()
 
-func faction_rows() -> void:
+func faction_rows(preview := -1) -> void:
 	label(49,148,"阵营羁绊",25)
 	btn(215,116,97,42,"收起" if show_all else "全部","all",DIM)
 	var list := faction_order()
@@ -230,16 +235,17 @@ func faction_rows() -> void:
 	var step := minf(89,792.0/list.size())
 	var key_y := minf(997,213+step*list.size())
 	if key_y<797: hangar.observatory()
-	var slot := inspect_slot()
-	var n := r.at(slot) if slot>=0 else (r.offers[offer] if offer>=0 else 0)
+	var index := preview if preview>=0 else offer
+	var slot := inspect_slot(preview)
+	var n := inspected_module(slot,index)
 	for i in list.size():
 		var t: int = list[i]
 		var active := r.p.active(t)
 		var y := 178+i*step
 		var rect := Rect2(48,y,278,step-4)
 		var over := zone(rect,"tag %d"%t)
-		var linked: bool = n>0 and (r.belongs(slot,t) if slot>=0 else t in r.offer_tags(offer))
-		if slot>=0 and n in [73,82]: linked = t==r.config.get(n,-1)
+		var linked: bool = n>0 and (r.belongs(slot,t) if slot>=0 else t in r.offer_tags(index))
+		if slot>=0 and n in [73,82,152]: linked = t==r.config.get(n,-1)
 		var accent := Color(EffectText.ACCENT[t])
 		var c := accent if active else DIM
 		hangar.manifest_line(rect,c,over or focus==t,linked)
@@ -311,7 +317,7 @@ func market_gauges() -> void:
 		for i in ticks:
 			draw_rect(Rect2(x+label_span+10*i,647,7,15),YELLOW if i<done else LINE)
 		x += label_span+13+10*ticks
-	for n: int in [73,82]:
+	for n: int in [73,82,152]:
 		if not r.eligible_economy(n): continue
 		var t: int = r.config.get(n,-1)
 		if t<0: continue
@@ -334,7 +340,12 @@ static func offer_rect(index: int,count: int) -> Rect2:
 
 static func offer_center(index: int,count: int) -> Vector2:
 	var rect := offer_rect(index,count)
-	return Vector2(rect.get_center().x-20,rect.position.y+76)
+	return Vector2(rect.get_center().x-20,rect.position.y+88)
+
+static func shelf_label(n: int,shown: Array) -> String:
+	if n==Run.TRANSFER and shown.size(): return L.t(P.NAMES[shown[0]])
+	if Run.EFFECT_SLOT.has(n): return L.t(Run.PART[Run.EFFECT_SLOT[n]]+"位")
+	return L.t(D[n].kind)
 
 func shelf() -> void:
 	label(364,665,"补给市场",28)
@@ -357,11 +368,11 @@ func shelf() -> void:
 		draw_line(hub,hub+v*16,ice,2,true)
 		for side: int in [-1,1]:
 			draw_line(hub+v*8,hub+v*12+v.orthogonal()*side*4,ice,2,true)
-	label(1255,661,"{freeze}",19,ice,31)
+	if not read_only: label(1255,661,"{freeze}",19,ice,31)
 	btn(1302,627,155,52,"","roll",TEXT)
 	draw_arc(Vector2(1332,653),12,-0.3,4.7,30,TEXT,2.5,true)
 	stroke_at(Vector2(1332,653),[-4,-18,2,-12,-4,-6],TEXT)
-	label(1359,661,"{roll}",19,DIM,28)
+	if not read_only: label(1359,661,"{roll}",19,DIM,28)
 	if r.p.free: label(1398,661,"免费",19,AQUA,52)
 	else:
 		coin(Vector2(1404,653),YELLOW)
@@ -385,20 +396,13 @@ func shelf() -> void:
 		var use_ink := YELLOW if d.get("consume",false) else DIM
 		label(x+10,y+28,L.t("%d阶")%d.tier,18,YELLOW if d.tier>=5 else DIM)
 		if not use.is_empty(): label(x+w-12-EffectText.text_width(use,18),y+28,use,18,use_ink)
-		var center := Vector2(x+w*0.5-20,y+76)
-		art.paint(self,offset,n,center,87,shown)
+		var center := offer_center(j,r.offers.size())
+		art.paint(self,offset,n,center,98,shown)
 		var side := 26.0 if shown.size()>2 else 32.0
 		for k in shown.size():
-			var t: int = shown[k]
-			fleet_icon(t,x+w*0.5+33,y+76+(k-(shown.size()-1)*0.5)*(side+2)-side/2,side)
-		mid(x,y+147,w,d.name,24)
-		var face := EffectText.face_lines(n,w-16)
-		if n==Run.TRANSFER and shown.size():
-			face = {"top":354,"font":21,"pitch":30,"lines":["追加阵营",P.NAMES[shown[0]]]}
-		var line_y: float = y+face.top-174
-		for line: String in face.lines:
-			mid(x+6,line_y,w-12,line,face.font,Color("c3d2d8"))
-			line_y += face.pitch
+			fleet_icon(shown[k],x+w*0.5+33,center.y+(k-(shown.size()-1)*0.5)*(side+2)-side/2,side)
+		mid(x+5,y+168,w-10,d.name,25)
+		mid(x+6,y+205,w-12,shelf_label(n,shown),18,DIM)
 		var own := r.normals(n).size()
 		lights.market.cards.append(rect)
 		lights.market.copies.append(own)
@@ -442,16 +446,15 @@ func delivery_slot() -> int:
 	var dest := r.space()
 	return dest if dest>=8 else -1
 
-func placement() -> int:
-	var slot := inspect_slot()
-	var n := r.at(slot) if slot>=0 else (r.offers[offer] if offer>=0 else 0)
+func placement(preview := -1) -> int:
+	var n := inspected_module(inspect_slot(preview),preview if preview>=0 else offer)
 	return Run.EFFECT_SLOT.get(n,-1)
 
-func fittings() -> void:
+func fittings(preview := -1) -> void:
 	label(365,137,"舰体装配",27)
 	label(1070,137,L.t("护甲 %d     护盾 %d     燃料 %d")%[r.p.armor,r.p.shield,r.p.fuel],20,AQUA,387,HORIZONTAL_ALIGNMENT_RIGHT)
 	var dragging := r.at(drag_from)
-	var part_hint := placement()
+	var part_hint := placement(preview)
 	if part_hint>=0: label(508,137,L.fmt("装入%s位生效",[Run.PART[part_hint]]),19,YELLOW,237)
 	ship.position = offset+PortFX.CENTER+Vector2(0,8)
 	ship.visible = not modal_open()
@@ -537,7 +540,7 @@ func fittings() -> void:
 			mid(x+72,y+39,w-76,d.name,L.fitted(FONT,L.t(d.name),w-76,21),TEXT)
 			strip(n,x+71,y+50,w-79,28,tags)
 			if not r.owns_slot(i): label(x+24,y+86,"重复",15,DIM)
-		if n in [73,82] and r.owns_slot(i) and r.config.has(n) and not r.fitting:
+		if n in [73,82,152] and r.owns_slot(i) and r.config.has(n) and not r.fitting:
 			var t: int = r.config[n]
 			var medallion := Vector2(x+16,y+13)
 			var ready := r.eligible_economy(n) and r.p.active(t)
@@ -550,15 +553,20 @@ func fittings() -> void:
 	lights.overflow = not r.waiting.is_empty()
 	var alert := Color("ff8272")
 	label(365,473,L.t("货舱    %d / 10")%(10-r.slots.slice(8).count({})),23,alert if lights.overflow else TEXT)
+	var review: bool = not r.fitting and not read_only and flow!=null and flow.dock==self and flow.last_report!=null
 	if lights.overflow:
 		Chart.frame(self,Rect2(361,489,1100,112),alert,15,2)
-		label(566,473,L.t("待入舱 %d 件    腾出空位自动领取，出击时清空余件")%r.waiting.size(),21,alert,705)
-	if not r.fitting:
+		label(566,473,L.t("待入舱 %d 件    腾出空位自动领取，出击时清空余件")%r.waiting.size(),21,alert,530 if review else 705)
+	if not r.fitting and not read_only:
+		if review: btn(1114,442,164,43,"战斗回顾","receipt",AQUA)
 		btn(1292,442,165,43,"本轮账单","ledger",YELLOW)
 	var key := key_at(pointer)
 	var hint := ""
 	if dragging and key.begins_with("slot "):
 		hint = Forecast.refit(r,drag_from,key.get_slice(" ",1).to_int())
+	elif key=="strategy" and r.strategy:
+		var plan: Dictionary = Run.Strategy.CARDS[r.strategy]
+		hint = plan.upgrade if r.tactics.get("flipped",false) else plan.effect
 	elif key=="roll": hint = Forecast.roll_hint(r)
 	elif key=="lock" and not r.frozen and lights.market.elapsed>=0.55: hint = "冻结至下次休整"
 	elif key.begins_with("slot "):
@@ -575,7 +583,7 @@ func fittings() -> void:
 		return
 	if not hint: hint = r.note
 	if hint: label(365,1026,hint,20,AQUA,1080)
-	elif r.frozen and not r.fitting: label(365,1026,"货架已冻结    ·    {freeze} 解冻",20,AQUA,1080)
+	elif r.frozen and not r.fitting and not read_only: label(365,1026,"货架已冻结    ·    {freeze} 解冻",20,AQUA,1080)
 
 # Show receivers for this exact card, with the current partner and any
 # added badges. Use the same snapshot as award(), never a separate rule.
@@ -607,13 +615,26 @@ func draw_drag() -> void:
 	L.draw(drag_badge,FONT,x+Vector2(72,33),D[n].name,HORIZONTAL_ALIGNMENT_LEFT,126,20,TEXT)
 	L.draw(drag_badge,FONT,x+Vector2(72,61),caption,HORIZONTAL_ALIGNMENT_LEFT,126,17,AQUA)
 
-func inspect_slot() -> int:
+func inspect_slot(preview := -1) -> int:
+	if preview>=0: return -1
 	return drag_from if drag_from>=0 else selected
 
-func inspector() -> void:
+func inspected_module(slot: int,index: int) -> int:
+	if slot>=0: return r.at(slot)
+	return r.offers[index] if index>=0 else 0
+
+# Hover never arms a purchase or changes the selected fitting.
+func preview_offer() -> int:
+	if r.fitting or drag_from>=0 or modal_open(): return -1
+	for j in r.offers.size():
+		if r.offers[j] and offer_rect(j,r.offers.size()).has_point(pointer): return j
+	return -1
+
+func inspector(preview := -1) -> void:
 	var x := 1508
-	var slot := inspect_slot()
-	var n := r.at(slot) if slot>=0 else (r.offers[offer] if offer>=0 else 0)
+	var index := preview if preview>=0 else offer
+	var slot := inspect_slot(preview)
+	var n := inspected_module(slot,index)
 	if not n:
 		var contact := false
 		if not r.fitting and not modal_open():
@@ -647,11 +668,11 @@ func inspector() -> void:
 			label(x,819,"护卫与首领共用 180 秒",18,TEXT,356)
 		elif r.burden.history.size():
 			label(x,778,L.t("苦难    × %d")%r.burden.history.size(),19,Color("ff9d89"))
-			label(x,818,r.burden.summary(),17,TEXT)
+			label(x,818,CampaignText.summary(r.burden),17,TEXT)
 		return
 	var d: Dictionary = D[n]
 	var elite: bool = slot>=0 and r.slots[slot].elite
-	var a: Array = r.tags(slot) if slot>=0 else r.offer_tags(offer)
+	var a: Array = r.tags(slot) if slot>=0 else r.offer_tags(index)
 	label(x,148,L.t("%d 阶")%d.tier,20,tint(n,a))
 	label(x,198,d.name,33)
 	art.paint(self,offset,n,Vector2(1822,163),88,a)
@@ -668,8 +689,8 @@ func inspector() -> void:
 	var grade := L.t("一次性" if d.get("instant",false) else ("精锐" if elite else "普通"))
 	var usage := EffectText.usage(d)
 	label(x+13,350,grade if usage.is_empty() else grade+"    /    "+usage,19,mark)
-	effect_text(x,383,354,d,elite,19)
-	var spent: bool = slot<0 and n in DIRECTED and n!=28 and r.uses.get(n,0)>=d.cap
+	effect_text(x,383,354,n,elite,19)
+	var spent: bool = slot<0 and n in DIRECTED and r.uses.get(n,0)>=d.cap
 	if slot>=0 and n==73 and not r.fitting:
 		label(x,493,L.t("本港剩余 %d 次")%(d.cap-int(r.uses.get(n,0))),18,DIM)
 		if r.gains.get(n,0): label(x,493,L.t("+%d 层")%r.gains[n],20,YELLOW,352,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -682,7 +703,12 @@ func inspector() -> void:
 		label(x+13,546,"普通" if elite else "精锐",19,other)
 		if d.has("elite_cd") or d.has("elite_cap"):
 			label(x+75,546,EffectText.limits(d,-1,not elite),18,DIM,277,HORIZONTAL_ALIGNMENT_RIGHT)
-		effect_text(x,579,354,d,not elite,19)
+		effect_text(x,579,354,n,not elite,19)
+	if slot<0:
+		var note_y := 550 if d.get("instant",false) else 706
+		var notes := EffectText.effect_lines(L.module_text(n,"note"),352,17)
+		for i in notes.size(): label(x,note_y+i*22,notes[i],17,DIM)
+	if read_only or (preview>=0 and preview!=offer): return
 	if slot>=0:
 		if not r.fitting and drag_from<0 and Rect2(x,789,168,50).has_point(pointer):
 			var lines := EffectText.effect_lines("\n".join(Forecast.sale(r,slot)),352,17)
@@ -703,7 +729,7 @@ func _slot_status(x: float,slot: int,n: int,d: Dictionary) -> void:
 	if r.fitting and d.kind in ["经济","叠层","调度"]:
 		label(x,717,"保留阵营羁绊",19,DIM)
 	elif d.get("when","")=="obtain":
-		label(x,717,r.trigger_status(n),19,TEXT,352)
+		label(x,717,CampaignText.trigger_status(r,n),19,TEXT,352)
 	elif owner>=0 and owner!=slot:
 		label(x,717,L.fmt("同款生效位置    %s",[berth(owner)]),19,AQUA,352)
 	elif n in DIRECTED and drag_from<0:
@@ -711,7 +737,7 @@ func _slot_status(x: float,slot: int,n: int,d: Dictionary) -> void:
 		var target := Forecast.target_name(r,n)
 		var ready := r.can_assign(n) and (target!="" or not r.dispatch_targets(n).is_empty())
 		var inset := 0
-		if target and n in [73,82]:
+		if target and n in [73,82,152]:
 			fleet_icon(r.config[n],x,674,34)
 			inset = 43
 		elif target and n==21:
@@ -726,12 +752,12 @@ func _slot_status(x: float,slot: int,n: int,d: Dictionary) -> void:
 	elif d.kind=="经济" and owner==slot:
 		var profit := int(r.income.get(d.name,0))
 		if n==7: label(x,706,L.t("已送 %d 次刷新")%r.uses.get(n,0),19,TEXT,352)
-		elif n not in [13,50]: label(x,706,L.t("获得 %d 资金")%profit,19,TEXT,352)
-		label(x,706 if n in [13,50] else 743,Forecast.economy(r,n),18,AQUA,352)
+		elif n!=50: label(x,706,L.t("获得 %d 资金")%profit,19,TEXT,352)
+		label(x,706 if n==50 else 743,Forecast.economy(r,n),18,AQUA,352)
 	elif d.has("target") and owner==slot:
-		label(x,702,r.trigger_status(n),19,TEXT,352)
+		label(x,702,CampaignText.trigger_status(r,n),19,TEXT,352)
 		var targets := L.t("结算对象    ")+receivers(n)
-		if n==118: targets = Forecast.yard(r,Forecast.departure(r))
+		if n==118: targets = Forecast.yard(Forecast.departure(r))
 		var lines := EffectText.effect_lines(targets,352,17)
 		if lines.size()<=2:
 			for i in lines.size(): label(x,735+22*i,lines[i],17,AQUA)
@@ -741,8 +767,8 @@ func _slot_status(x: float,slot: int,n: int,d: Dictionary) -> void:
 			for i in badges.size(): icon(badges[i],x+86+(i%8)*32,714+31*(i>>3),27,AQUA)
 
 # The trigger and the outcome use the same words in every view.
-func effect_text(x: float,y: float,w: float,d: Dictionary,elite: bool,sz: int,measure := false) -> float:
-	var body := L.t(d.elite if elite else d.normal)
+func effect_text(x: float,y: float,w: float,n: int,elite: bool,sz: int,measure := false) -> float:
+	var body := L.effect(n,elite)
 	var lines := EffectText.effect_lines(body,w,sz)
 	for line: String in lines:
 		if not measure:
@@ -795,13 +821,16 @@ const DIRECTED := Run.DIRECTED
 # previously filtered unavailable protocols out of this panel altogether.
 func unavailable(n: int) -> String:
 	if n in r.blocked: return "本局已移出"
-	if not r.has(n): return "未持有"
+	if not r.has(n): return "需装配" if r.normals(n).size() else "未持有"
 	if not r.can_assign(n): return "本港次数已用完"
 	return ""
 
 func protocols() -> void:
 	var available := DIRECTED.duplicate()
-	if not r.has(28): available.erase(28)
+	available.sort_custom(func(a: int,b: int) -> bool:
+		var left := 0 if r.has(a) else (2 if a in r.blocked else 1)
+		var right := 0 if r.has(b) else (2 if b in r.blocked else 1)
+		return left<right if left!=right else a<b)
 	for i in available.size():
 		var n: int = available[i]
 		var data: Dictionary = D[n]
@@ -810,22 +839,23 @@ func protocols() -> void:
 		if not reason and not assigned and r.dispatch_targets(n).is_empty():
 			reason = Forecast.dispatch_status(r,n)
 		var ready := reason.is_empty()
-		var b := Rect2(297,213+i*735.0/available.size(),1322,735.0/available.size()-16)
+		var b := Rect2(297,213+i*741.0/available.size(),1322,741.0/available.size()-6)
 		var hot := ready and zone(b,"config %d"%n)
 		var tone := art.fleet(data.tags,art.NEUTRAL)
 		var ink := AQUA if ready else DIM
 		Chart.row(self,b,AQUA,ready,hot)
 		var c := b.get_center()
 		var center := Vector2(369,c.y)
-		if ready: Plate.dial(self,center,47,tone)
-		art.paint(self,offset,n,center,77,data.tags)
-		if not ready: draw_rect(Rect2(center-Vector2.ONE*46,Vector2.ONE*92),Color(BG,0.46))
-		label(449,c.y-4,data.name,27,TEXT if ready else DIM)
+		var side := minf(67,b.size.y-12)
+		if ready: Plate.dial(self,center,side*0.53,tone)
+		art.paint(self,offset,n,center,side,data.tags)
+		if not ready: draw_rect(Rect2(center-Vector2.ONE*side/2,Vector2.ONE*side),Color(BG,0.46))
+		label(439,c.y-4,data.name,24,TEXT if ready else DIM,194)
 		var tier := "精锐" if r.quality(n)==2 else L.t("%d 阶")%data.tier
-		label(449,c.y+33,tier,19,YELLOW if r.quality(n)==2 else DIM)
-		var lines := EffectText.effect_lines(data.elite if r.quality(n)==2 else data.normal,704,21)
+		label(439,c.y+24,tier,18,YELLOW if r.quality(n)==2 else DIM)
+		var lines := EffectText.effect_lines(L.effect(n,r.quality(n)==2),710,20)
 		for j in lines.size():
-			label(650,c.y+8+(j-(lines.size()-1)*0.5)*32,lines[j],21,TEXT if ready else DIM)
+			label(650,c.y+7+(j-(lines.size()-1)*0.5)*(22 if lines.size()>2 else 27),lines[j],20,TEXT if ready else DIM)
 		if ready:
 			var button := Rect2(1390,c.y-28,198,56)
 			Chart.control(self,button,ink,not assigned.is_empty(),hot)
@@ -852,23 +882,28 @@ func configure(n: int) -> void:
 	var assigned: int = r.config.get(n,-1)
 	# Keep a resting target in the picker so it can still be changed.
 	if r.can_assign(n) and assigned>=0 and assigned not in targets:
-		if (n in [73,82] and assigned<P.NAMES.size()): targets.push_front(assigned)
+		if (n in [73,82,152] and assigned<P.NAMES.size()): targets.push_front(assigned)
+	if n==137: option(L.t("连珠"),"set -1",137)
 	for j: int in targets:
 		match n:
+			18: option(L.t("活甲" if j==0 else "原搭档"),"set %d"%j,n)
+			137:
+				var id := r.at(j)
+				option(berth(j)+"    "+L.t(D[id].name),"set %d"%j,id)
 			21:
 				var id := r.offers[j]
 				option("%02d    %s"%[j+1,L.t(D[id].name)],"keep "+str(j),id)
-			28,59:
+			59:
 				var id := r.at(j)
-				var key := "legacy " if n==28 else "trade "
+				var key := "trade "
 				option(berth(j)+"    "+L.t(D[id].name),key+str(j),id)
 			73: option(L.t(P.NAMES[j])+"    ·    "+L.t("%d 层")%r.p.layers[j],"set %d"%j)
-			82: option(L.t(P.NAMES[j]),"set %d"%j)
+			82,152: option(L.t(P.NAMES[j]),"set %d"%j)
 
 func picked(key: String) -> bool:
 	var j := key.get_slice(" ",1).to_int()
 	if key.begins_with("keep "): return j in r.keep
-	return key.begins_with("set ") and j==r.config.get(current,-1)
+	return key.begins_with("set ") and j==r.config.get(current,0 if current==18 else -1)
 
 const CHOICE_BADGE_Y := 465
 const CHOICE_BADGE_SIZE := 34
@@ -904,11 +939,11 @@ static func choice_inset(columns: int) -> float:
 func choice_baseline(sz: int) -> float:
 	return CHOICE_BADGE_Y+CHOICE_BADGE_SIZE+32+FONT.get_ascent(sz)
 
-func choice_size(columns: int,d: Dictionary) -> int:
+func choice_size(columns: int,n: int) -> int:
 	var width := choice_hit(0,columns).size.x-2*choice_inset(columns)
 	var sz := 25 if columns<=3 else 20
 	while sz>16:
-		var rows := EffectText.effect_lines(L.t(d.normal),width,sz).size()
+		var rows := EffectText.effect_lines(L.effect(n),width,sz).size()
 		var end := choice_baseline(sz)+(rows-1)*(sz+8)+FONT.get_descent(sz)
 		if end<=684.0: break
 		sz -= 1
@@ -976,9 +1011,9 @@ func discovery(j: int) -> void:
 	reward_badges(n,x,CHOICE_BADGE_Y,w)
 	draw_line(Vector2(x+inset,519),Vector2(hit.end.x-inset,519),LINE,1.5)
 	if hot: draw_line(Vector2(mid_x-42,519),Vector2(mid_x+42,519),YELLOW,3)
-	var sz := choice_size(options.size(),d)
+	var sz := choice_size(options.size(),n)
 	# A single baseline across the bay makes different lengths comparable.
-	effect_text(x+inset,choice_baseline(sz),width,d,false,sz)
+	effect_text(x+inset,choice_baseline(sz),width,n,false,sz)
 	var use := EffectText.usage(d)
 	var limits := EffectText.limits(d)
 	if use.is_empty():
@@ -987,6 +1022,7 @@ func discovery(j: int) -> void:
 		label(x+inset,711,use,20,DIM,width)
 		if wide: label(x+inset,711,limits,20,DIM,width,HORIZONTAL_ALIGNMENT_RIGHT)
 		else: label(x+inset,746,limits,18,DIM,width)
+	if read_only: return
 	var action := "领取" if task==0 else "确定置换"
 	if task in [4,9]:
 		action = L.t("上架" if task==4 else "预订")+L.t("  ·  预计 %d 资金")%r.quoted(n,int(task==4))
@@ -1013,7 +1049,7 @@ func discovery_header(title: String,task: int) -> void:
 		label(645,66,L.t("还可领取 %d 件")%left,24,YELLOW,575)
 	if task==59: btn(1550,26,213,54,"返回   Esc","reselect",DIM)
 	else: label(1298,65,L.t("候选    %02d")%options.size(),22,DIM,472,HORIZONTAL_ALIGNMENT_RIGHT)
-	label(146,959,"单击选择    /    ←  →  切换目标    /    Enter  确认",22,DIM,790)
+	if not read_only: label(146,959,"单击选择    /    ←  →  切换目标    /    Enter  确认",22,DIM,790)
 	if task==0 and promotion_slot>=0 and r.slots[promotion_slot].get("elite",false):
 		var promoted := L.fmt("%s 已升为精锐    /    %s",[D[r.at(promotion_slot)].name,berth(promotion_slot)])
 		label(953,959,promoted,22,YELLOW,812,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -1032,9 +1068,23 @@ func popup() -> void:
 			option(D[n].name,"choice %d"%i,n)
 		discovery_header(title,task.type)
 	else:
+		if modal=="战斗回顾" and flow.last_report:
+			var data: StackTable.Stacks = flow.last_report
+			var lines := maxi(data.modules.size(),data.factions.size())
+			var height := clampf(138.0+lines*60,325,667)
+			var y := 540-(height+179)*0.5
+			Chart.console(self,Rect2(238,y,1444,height+179),103)
+			label(295,y+73,title,34,AQUA,310)
+			label(670,y+72,L.t("第 %d 波")%data.wave,26,DIM,720,HORIZONTAL_ALIGNMENT_RIGHT)
+			btn(1450,y+27,163,54,"关闭   Esc","close")
+			StackTable.paint(self,Rect2(281,y+141,1358,height),data)
+			return
 		Chart.console(self,Rect2(238,99,1444,882),103)
 		label(295,174,title,34,AQUA)
 		btn(1450,130,163,54,"返回   Esc" if focus>=0 else "关闭   Esc","close")
+	if modal=="局前策略":
+		orders.draw(self)
+		return
 	if modal=="调度协议":
 		protocols()
 		return
@@ -1049,11 +1099,11 @@ func popup() -> void:
 		mid(270,555,292,d.name,38)
 		strip(current,270,588,292,49,shown)
 		label(601,253,EffectText.limits(d) if d.get("instant",false) else L.t("普通    ")+EffectText.limits(d),23,DIM)
-		effect_text(601,300,970,d,false,23)
+		effect_text(601,300,970,current,false,23)
 		if not d.get("instant",false):
 			label(601,453,"精锐",23,YELLOW)
 			if d.has("elite_cd") or d.has("elite_cap"): label(700,453,EffectText.limits(d,-1,true),23,DIM)
-			effect_text(601,500,970,d,true,23)
+			effect_text(601,500,970,current,true,23)
 		elif current==Run.TRANSFER and shown.size():
 			label(601,453,L.t("可能追加    " if focus>=0 else "本次追加    ")+L.t(P.NAMES[shown[0]]),23,YELLOW)
 		var names := EffectText.terms(d)
@@ -1066,13 +1116,13 @@ func popup() -> void:
 		else:
 			label(601,642,"备注",22,AQUA)
 			draw_line(Vector2(679,634),Vector2(1574,634),LINE,1.4)
-			var notes := EffectText.effect_lines(EffectText.rule_text(d),970,21)
+			var notes := EffectText.effect_lines(EffectText.rule_text(current),970,21)
 			for i in notes.size(): label(601,686+i*31,notes[i],21,TEXT)
 			var status := Forecast.mode(r,current)
 			if current==72 and not r.has(72): status = Forecast.spark_preview(r,false)
 			if status and not r.fitting:
 				label(601,699+notes.size()*31,status,20,DIM,970)
-		para(300,871,1270,d.story,23,AQUA)
+		para(300,871,1270,L.module_text(current,"story"),23,AQUA)
 		return
 	if options.is_empty():
 		no_target()
@@ -1110,6 +1160,7 @@ func popup() -> void:
 			else: icon(part,center.x-65,center.y-65,130,hue)
 			mid(tile.position.x+9,562,tile.size.x-18,entry[0],22 if options.size()==4 else 24,TEXT)
 			var action := ("取消指定" if over else "已指定") if assigned else "指定目标"
+			if assigned and ((current==137 and part==-1) or (current==18 and part==0)): action = "默认"
 			if entry[1].begins_with("trade"): action = "查看候选"
 			if over or assigned: mid(tile.position.x,606,tile.size.x,action,20,YELLOW if assigned else hue)
 			continue
@@ -1142,7 +1193,7 @@ func popup() -> void:
 			stroke_at(Vector2(end-37,cy),[-4,-8,4,0,-4,8],AQUA)
 
 	var parts: PackedStringArray = options[active][1].split(" ")
-	if parts[0] in ["transfer","recast","legacy","trade","set","keep"]:
+	if parts[0] in ["transfer","recast","trade","set","keep"]:
 		var lines := Forecast.option(r,current,parts[0],parts[1].to_int(),offer)
 		var frame := Rect2(300,696,1290,234)
 		draw_rect(frame,BG)
@@ -1150,7 +1201,7 @@ func popup() -> void:
 		var n: int = options[active][2] if options[active][2] else current
 		var at := Vector2(433,812)
 		var target := parts[1].to_int()
-		var faction := parts[0]=="set" and current in [73,82]
+		var faction := parts[0]=="set" and current in [73,82,152]
 		var hue := Color(EffectText.ACCENT[target]) if faction else tint(n)
 		Plate.dial(self,at,73,hue)
 		if faction: icon(target,at.x-46,at.y-46,92,hue)
@@ -1204,34 +1255,38 @@ func _draw() -> void:
 		return
 	label(83,61,"最终整备" if r.fitting else "休整港",29 if r.fitting else 33)
 	if r.bans.size(): btn(211,19,120,54,"本局阵营","bans",DIM)
+	orders.header(self)
 	if r.fitting:
 		label(365,57,"第 15 波已完成",28,AQUA)
 	else:
 		if not r.endless: hangar.route(r.wave,Run.Voyage.BOSS)
-		label(365,46 if not r.endless else 57,L.fmt("第 %d 波    %s",[r.wave,r.voyage.title()]),27,TEXT,406)
-		label(790,57,L.t("敌舰 %d 批")%r.voyage.groups.size(),21,DIM,140)
-		if r.burden.history.size(): label(968,57,L.t("苦难  × %d")%r.burden.history.size(),21,Color("ff9d89"))
+		label(365,46 if not r.endless else 57,L.fmt("第 %d 波    %s",[r.wave,CampaignText.title(r.voyage)]),27,TEXT,406)
+		if not r.strategy or not r.cooperative:
+			var left := 1015 if r.strategy else 790
+			if not r.strategy or r.burden.history.is_empty(): label(left,57,L.t("敌舰 %d 批")%r.voyage.groups.size(),20,DIM,115)
+			if r.burden.history.size(): label(1015,57,L.t("苦难  × %d")%r.burden.history.size(),20,Color("ff9d89"),118)
 		btn(1484,19,218,54,"调度协议","dispatch",AQUA)
 	if r.cooperative:
 		var left: int = ceili(flow.coop.party.room.remaining()/1000.0)
-		label(963,57,r.reserve_text(),23,AQUA,250,HORIZONTAL_ALIGNMENT_RIGHT)
+		label(1008,57,CampaignText.reserve(r),22,AQUA,215,HORIZONTAL_ALIGNMENT_RIGHT)
 		label(1220,61,"%02d:%02d"%[left/60,left%60],35,Color("ff9d89") if left<=10 else YELLOW,232,HORIZONTAL_ALIGNMENT_RIGHT)
 	else:
 		label(1120,57,Run.Voyage.LEVELS[r.difficulty],21,DIM,145,HORIZONTAL_ALIGNMENT_RIGHT)
 		label(1266,58,L.t("%d 分")%r.ledger.score,23,AQUA,185,HORIZONTAL_ALIGNMENT_RIGHT)
 	btn(1716,19,174,54,"离开房间" if r.cooperative else "返回标题","exit",DIM)
-	faction_rows()
+	var preview := preview_offer()
+	faction_rows(preview)
 	if r.fitting: staging()
 	else: shelf()
-	fittings()
-	inspector()
+	fittings(preview)
+	inspector(preview)
 	departure()
 	if not r.waiting.is_empty():
 		mid(1484,1018,406,L.t("出击将放弃 %d 件奖励")%r.waiting.size(),20,Color("ff8272"))
 	elif not r.fitting and key_at(pointer)=="launch":
-		var loss := r.p.funds-2*r.deposits()
-		var summary := r.reserve_text()
-		if loss>0: summary += L.t("    ·    离港扣除余款 %d")%loss
+		var loss := int(Forecast.departure(r).events.balance)
+		var summary := CampaignText.reserve(r)
+		if loss>0: summary += L.t("    ·    离港清零 %d")%loss
 		mid(1484,1018,406,summary,19,DIM)
 	elif r.cooperative:
 		var crew: Array = flow.coop.party.room.active()
@@ -1240,7 +1295,7 @@ func _draw() -> void:
 			if flow.coop.state.pilots[member].ready: ready_count += 1
 		mid(1484,1017,406,L.t("队伍就绪    %d / %d")%[ready_count,crew.size()],20,AQUA)
 	elif not r.fitting:
-		mid(1484,1018,406,r.reserve_text(),20,AQUA if r.uses_defense() else DIM)
+		mid(1484,1018,406,CampaignText.reserve(r),20,AQUA if r.uses_defense() else DIM)
 	if modal=="阵营羁绊": faction_popup()
 	elif modal=="退出航程": exit_popup()
 	elif modal_open(): popup()
@@ -1259,7 +1314,7 @@ func account_pair(y: int,caption: String,value: String,ink := TEXT) -> void:
 	label(1270,y,value,22,ink,314,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func ledger() -> void:
-	const SOURCE_COLORS := {"拨款":AQUA,"利息":Color("a4b8d2"),"本金":Color("809ab6"),"出售":Color("c9d8e2"),
+	const SOURCE_COLORS := {"拨款":AQUA,"出售":Color("c9d8e2"),
 		"分红":YELLOW,"本轮分红":Color("d8b376"),"苦难奖励":Color("de9d83"),"编队赏金":YELLOW}
 	var lines := income_sources()
 	var total := r.p.funds+r.spent
@@ -1301,21 +1356,19 @@ func ledger() -> void:
 	account_pair(429,"手动刷新",L.t("%d 次    /    付费 %d 次")%[r.rolls,r.paid_rolls])
 	account_pair(476,"剩余免费刷新",L.t("%d 次")%r.p.free)
 	var report := Forecast.departure(r)
-	var deposit := report.saved>0
 	label(998,544,"本次离港",25,YELLOW)
 	draw_line(Vector2(998,562),Vector2(1587,562),LINE,1.5)
-	account_pair(604,"存款",L.t("本金 %d    /    净息 +%d")%[report.saved,report.saved_bonus] if deposit else "本轮无存款")
-	var leftover := r.p.funds-report.saved
-	account_pair(650,"未存余款",L.t("%d    /    其中赏金 %d" if r.cooperative else "%d    /    其中苦难奖励 %d")%[leftover,r.temporary_balance()],YELLOW)
-	if r.has(118): account_pair(696,D[118].name,Forecast.yard(r,report),AQUA)
+	account_pair(604,"离港前余额",str(r.p.funds))
+	account_pair(650,"离港清零",str(report.events.balance),YELLOW)
+	if r.has(118): account_pair(696,D[118].name,Forecast.yard(report),AQUA)
 	elif r.has(8): account_pair(696,D[8].name,Forecast.economy(r,8),AQUA)
 	var top := 841-21*int(maxi(0,r.changes.size()-1)/6.0)
 	label(322,841,"上波新增层数",22,AQUA)
 	if r.changes.is_empty(): label(519,841,"暂无新增层数",21,DIM)
 	for i in r.changes.size():
-		label(519+i%6*183,top+42*int(i/6.0),r.changes[i],20,TEXT,175)
+		label(519+i%6*183,top+42*int(i/6.0),L.fmt("%s +%d",[P.NAMES[r.changes[i].x],r.changes[i].y]),20,TEXT,175)
 	draw_line(Vector2(298,902),Vector2(1620,902),LINE,1.5)
-	label(316,948,"赏金优先使用，不可存入金库。离港时未存余款与本轮优惠清空。" if r.cooperative else "苦难奖励优先使用，不可存入金库。离港时未存余款与本轮优惠清空。",21,DIM)
+	label(316,948,"赏金优先使用。离港结算后，余款与本轮优惠清空。" if r.cooperative else "苦难奖励优先使用。离港结算后，余款与本轮优惠清空。",21,DIM)
 
 func exit_popup() -> void:
 	zones.clear()
@@ -1328,7 +1381,7 @@ func exit_popup() -> void:
 	stroke_at(center,[17,-17,17,15,-20,15],AQUA,3)
 	stroke_at(center,[-7,2,-20,15,-7,28],AQUA,3)
 	label(769,436,"离开房间？" if r.cooperative else "返回标题？",37)
-	label(769,481,r.voyage.title() if r.endless else L.fmt("第 %02d 波    /    %s",[r.wave,r.voyage.title()]),22,AQUA)
+	label(769,481,CampaignText.title(r.voyage) if r.endless else L.fmt("第 %02d 波    /    %s",[r.wave,CampaignText.title(r.voyage)]),22,AQUA)
 	if r.cooperative: label(646,560,"离开后无法重返本局。",24,TEXT)
 	draw_line(Vector2(646,596),Vector2(1274,596),LINE)
 	btn(646,625,288,65,"离开房间" if r.cooperative else "保存并返回标题","title",AQUA)
@@ -1349,11 +1402,34 @@ func key_at(pt: Vector2) -> String:
 		if zones[j][0].has_point(pt): return zones[j][1]
 	return ""
 
+func seal_market() -> void:
+	# Discard half a click or drag. Only committed orders travel with the ship.
+	arrival.finish()
+	modal = ""
+	options.clear()
+	pressed = ""
+	drag_from = -1
+	armed_id = 0
+	keyboard_choice = -1
+	pointer = Vector2.INF
+	selected = -1
+	offer = -1
+	focus = -1
+	r.finish_orders()
+	queue_redraw()
+
+func _locked() -> bool:
+	return read_only or (r and r.cooperative and flow and flow.dock==self and flow.coop.port_locked())
+
 func handle(event: InputEvent) -> void:
+	if _locked(): return
 	if arrival.visible:
 		arrival.handle(event)
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if modal=="局前策略" and pressed=="":
+			orders.key(self,event.keycode)
+			return
 		if event.keycode==KEY_ESCAPE and pressed=="" and not modal_open():
 			flow.builds.open()
 			return
@@ -1447,12 +1523,15 @@ func handle(event: InputEvent) -> void:
 	pressed = ""
 
 func checkpoint() -> void:
-	if flow and flow.dock==self: flow.session.dock_changed()
+	if flow and flow.dock==self:
+		if r.cooperative: flow.coop.publish_port()
+		else: flow.session.dock_changed()
 
 static func berth(i: int) -> String:
 	return L.fmt("%s %d",[Run.PART[i>>1],i%2+1]) if i<8 else L.t("货舱 %d")%(i-7)
 
 func execute(key: String) -> void:
+	if _locked(): return
 	if key=="terms" and modal=="插件档案":
 		show_terms = not show_terms
 		flow.lab.audio.notify("ui_detent")
@@ -1484,22 +1563,27 @@ func execute(key: String) -> void:
 				break
 	if visible and flow:
 		match key.get_slice(" ",0):
-			"ledger","dispatch","bans","info","model","config","tag","reward","trade":
+			"ledger","receipt","dispatch","bans","info","model","config","tag","reward","trade":
 				flow.lab.audio.notify("ui_page")
 			"close","reselect": flow.lab.audio.notify("ui_page",0.86)
 			"slot","all": flow.lab.audio.notify("ui_detent",1.0 if selected>=0 else 0.84)
 			"keep","set": flow.lab.audio.notify("ui_clasp")
 			"lock": flow.lab.audio.notify("freeze" if r.frozen else "thaw")
-	if visible and key.get_slice(" ",0) in ["offer","take","claim","set","keep","transfer","choice","trade","reselect","legacy","recast","lock","roll","up","sell"]:
+	if visible and key.get_slice(" ",0) in ["offer","take","claim","set","keep","transfer","choice","trade","reselect","recast","lock","roll","up","sell","order_apply","order_clear"]:
 		checkpoint()
 
 func _action(key: String) -> void:
 	var a := key.split(" ")
 	var j := a[1].to_int() if a.size()>1 else -1
 	if drafting and a[0] not in ["exit","close","title","reward","claim","take","choice"]: return
-	if r.fitting and a[0] not in ["exit","close","title","info","model","slot","tag","all","launch","bans"]: return
+	if r.fitting and a[0] not in ["strategy","exit","close","title","info","model","slot","tag","all","launch","bans"]: return
 	if r.endless and a[0] not in ["exit","close","title","claim","reward"]: return
 	queue_redraw()
+	if a[0]=="strategy" or a[0].begins_with("order_"):
+		armed_id = 0
+		focus = -1
+		orders.action(self,a[0],j)
+		return
 	if a[0]=="close" and modal=="插件档案" and focus>=0:
 		modal = "阵营羁绊"
 		return
@@ -1534,6 +1618,7 @@ func _action(key: String) -> void:
 			else: flow.title()
 			return
 		"ledger": modal = "本轮账单"
+		"receipt": modal = "战斗回顾"
 		"dispatch": modal = "调度协议"
 		"config": configure(j)
 		"model":
@@ -1561,12 +1646,13 @@ func _action(key: String) -> void:
 			if r.back_from_trade(): configure(59)
 		"transfer":
 			if r.transfer(offer,j):
+				r.note = L.fmt("%s 已追加 %s",[D[r.at(j)].name,P.NAMES[r.slots[j].added.back()]])
 				lights.deliver(slot_rect(j))
 				flow.lab.audio.notify("upgrade")
 				selected = j
 				offer = -1
-		"recast","legacy":
-			if r.recast(offer if a[0]=="recast" else -1,j):
+		"recast":
+			if r.recast(offer,j):
 				flow.lab.audio.notify("buy")
 				lights.deliver(slot_rect(j))
 			offer = -1
@@ -1596,7 +1682,7 @@ func _action(key: String) -> void:
 				elif armed_id==28: select_recast(j)
 				else:
 					r.buy(j)
-					if not r.offers[j]:
+					if r.offers[j]!=armed_id:
 						flow.lab.audio.notify("buy")
 						if armed_id in DIRECTED: selected = r.owners.get(armed_id,-1)
 					offer = -1
@@ -1663,7 +1749,7 @@ func _action(key: String) -> void:
 				if not r.seal(): return
 			else: r.leave()
 			hide()
-			flow.launch(r.voyage)
+			flow.launch(r.voyage,true)
 			return
 	r.rebuild()
 
@@ -1740,10 +1826,10 @@ func ordeals() -> void:
 		var ready := a.filter(func(t: int) -> bool: return r.p.active(t))
 		mid(x+17,493,w-34,reward_affiliations(a,ready),20,ink.lerp(TEXT,0.24) if ready.size() else DIM)
 		draw_line(Vector2(x+30,516),Vector2(x+w-30,516),LINE)
-		effect_text(x+36,552,w-72,d,false,20)
+		effect_text(x+36,552,w-72,n,false,20)
 		label(x+36,671,EffectText.limits(d),18,DIM)
 		draw_rect(Rect2(x+11,696,w-22,56),Color(warm,0.087))
-		mid(x+23,733,w-46,L.fmt("%s   %s     ·     %s",[r.burden.KINDS[choice.kind],["I","II","III"][choice.grade],r.burden.text(choice)]),21,warm)
+		mid(x+23,733,w-46,L.fmt("%s   %s     ·     %s",[r.burden.KINDS[choice.kind],["I","II","III"][choice.grade],CampaignText.ordeal(choice)]),21,warm)
 		mid(x,796,w,L.t("资金 +%d      后续分数 +%d%%")%[choice.grade+1,r.burden.bonus(choice.grade)],25,YELLOW)
 		var select := "领取插件"
 		if choice.id==Run.TRANSFER: select = "指定转职目标"
@@ -1751,7 +1837,7 @@ func ordeals() -> void:
 		claim_button(i,rect,select,hot)
 		if r.normals(n).size()>=2:
 			for j in 3: Chart.flare(self,Vector2(center.x-32+j*32,829),9,YELLOW)
-	label(184,978,L.t("当前苦难    /    ")+r.burden.summary(),21,warm,884)
+	label(184,978,L.t("当前苦难    /    ")+CampaignText.summary(r.burden),21,warm,884)
 	label(1124,978,L.fmt("航程 %d 分     ·     计分 ×%s",[r.ledger.score,r.ledger.multiplier(r.burden.score_rate)]),22,AQUA,610,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func begin_claim(i: int) -> void:
@@ -1793,7 +1879,7 @@ func staging() -> void:
 	var armor := minf(r.p.armor,r.transition.armor)
 	var shield := minf(r.p.shield,r.transition.shield)
 	label(405,911,L.t("带入无尽    /    护甲 %.1f     护盾 %.1f     燃料 %.1f")%[armor,shield,minf(r.p.fuel,r.transition.fuel)],22,YELLOW)
-	label(405,954,L.t("当前苦难    /    ")+r.burden.summary(),20,warm)
+	label(405,954,L.t("当前苦难    /    ")+CampaignText.summary(r.burden),20,warm)
 
 func challenges() -> void:
 	ship.hide()

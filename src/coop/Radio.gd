@@ -307,6 +307,9 @@ func all_connected() -> bool:
 func writable(k: int, picture := false) -> WebRTCDataChannel:
 	if not connected(k): return null
 	var link: Dictionary = links[k]
+	# A native channel can report OPEN for one poll after its peer has
+	# disconnected. Let the existing retry queue handle that interval.
+	if link.pc.get_connection_state()!=WebRTCPeerConnection.STATE_CONNECTED: return null
 	var channel: WebRTCDataChannel = link.view if picture else link.control
 	if channel.get_ready_state()!=OPEN: return null
 	if picture and channel.get_buffered_amount()>MAX_VIEW: return null

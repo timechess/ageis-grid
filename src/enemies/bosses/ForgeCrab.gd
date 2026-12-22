@@ -35,7 +35,7 @@ func phase_attack(d: Variant, pilot: Vector2) -> void:
 	aim = Vector2.DOWN if phase==2 else X
 	var limit := arena.dot(aim)-246
 	var offset := clampf(pilot.dot(aim)*0.49-turn*210,-limit,limit)
-	forecast(d,"千吨合模" if phase==2 else "十字连铸","避开上下压板，进入青色铸道" if phase==2 else "先避上下压板，再转入纵向铸道",Zone.Shape.LANE,aim*offset,aim,183,1.35)
+	forecast(d,"千吨合模" if phase==2 else "十字连铸","避开上下压板，进入青色铸道" if phase==2 else "先避上下压板，再转入纵向铸道",Zone.Shape.LANE,aim*offset,aim,183)
 	phase_field.voice_at = aim*offset
 	if phase==3:
 		phase_field.visible_from = beat(2.5)
@@ -51,7 +51,7 @@ func press(d: Variant, field: Zone) -> void:
 		var edge := v*side
 		var start := edge*(arena.dot(v.abs())+65)
 		var finish := field.a+edge*(field.reach+51)
-		var wall := phase_rail(d,"piston",start-tangent*span,start+tangent*span,51,field.windup-21,21,23,field.hurt_scale)
+		var wall := phase_rail(d,"piston",start-tangent*span,start+tangent*span,51,field.windup-21,21,23)
 		wall.slide = (finish-start)/(wall.duration-1)
 		wall.plate = field
 		if side==1:
@@ -65,7 +65,7 @@ func phase_step(d: Variant, _ship: Model, frame: int) -> void:
 			var first: Zone = d.zone("lateral_press",core,Zone.Shape.LANE,heart,Vector2.DOWN,0,beat(2.5),7)
 			first.passage = true
 			first.reach = 218
-			first.hurt_scale = 0.85
+			first.hurt_scale = PHASE_DAMAGE
 			first.rail_cue = "forge_hit"
 			first.voice_at = heart
 			press(d,first)

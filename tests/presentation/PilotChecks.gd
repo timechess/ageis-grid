@@ -168,6 +168,9 @@ func _ready() -> void:
 	check(flow.bans.visible and not flow.dock.visible and lab.campaign.wave==0,"bans before shopping")
 	await snap("bans")
 	key(KEY_ENTER)
+	check(flow.bans.selecting and not lab.campaign.strategy,"pick a strategy before the first rest")
+	await snap("strategy")
+	key(KEY_ENTER)
 	check(flow.dock.visible and lab.campaign.wave==1,"start opens market")
 	var intro := flow.dock.arrival
 	check(intro.visible and intro.funds==4,"intro")
@@ -188,7 +191,7 @@ func _ready() -> void:
 	await snap("pacts")
 	var by_tag := {}
 	for tier in range(1,7):
-		for id in range(1,book.DATA.size()):
+		for id: int in book.DATA:
 			if book.DATA[id].tier!=tier: continue
 			for tag: int in book.DATA[id].tags:
 				by_tag.get_or_add(tag,[]).append(id)
@@ -200,10 +203,10 @@ func _ready() -> void:
 		book.action("filter "+str(t))
 		check(book.items==by_tag[t],"filter %d expected %s, found %s"%[t,by_tag[t],book.items])
 	book.action("modules")
-	check(book.items.size()==book.DATA.size()-1,"all modules")
+	check(book.items.size()==book.DATA.size(),"all modules")
 	await snap("modules")
 	# Transfer has a dedicated chart after all fitted and instant models.
-	var rows := ceili((book.DATA.size()-2)/float(book.PER_PAGE))
+	var rows := ceili((book.DATA.size()-1)/float(book.PER_PAGE))
 	check(book.module_pages()==rows+1,"the chart has its own page")
 	for page in range(1,rows):
 		key(KEY_RIGHT)

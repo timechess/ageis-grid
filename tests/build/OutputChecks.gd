@@ -1,7 +1,8 @@
 extends Node
-# Read the real port, damage and hull rules. This check never advances a flight.
+# Algebraic comparisons plus a real launch step for each simulated loadout.
 const D := preload("res://tests/balance/DamageBudget.gd")
-const V := D.Run.Voyage
+const Run := D.Run
+const V := Run.Voyage
 const P := D.P
 const CASES := [[0,0],[80,0],[150,0],[200,0],[200,20],[200,40],[400,40],[500,40]]
 const SWAPS := [[96,1],[63,53],[88,103],[116,65],[35,39],[51,67]]
@@ -19,21 +20,47 @@ func check(ok: bool, label: String) -> void:
 	push_error(label)
 	failures += 1
 
-func hull_checks() -> Array:
+func supply_mix() -> void:
+	var pure := 0
+	var widths := [0,0,0,0]
+	var early := 0
+	var gain := [0,0]
+	var matrix := PackedInt32Array()
+	matrix.resize(36)
+	var single_minors := {}
+	var finishers := [0,0,0,0,0,0]
+	for n: int in Run.DATA:
+		var d: Dictionary = Run.DATA[n]
+		var tags: Array = d.tags
+		var key: int = tags[0] if tags.size() else -1
+		widths[tags.size()] += 1
+		if key<0: continue
+		if tags.size()==1 and key>=6: single_minors[key] = true
+		if d.kind=="战力" and key<6: finishers[key] += 1
+		if d.has("target"):
+			var limit: int = maxi(1,d.cap)
+			if d.tier<=2:
+				check(d.amount*limit<=(6 if n==5 else (4 if d.tier==1 else 7)),"small opener "+str(n))
+				if d.target>=0 and d.target<6: early += 1
+			if (d.target>=0 and d.target<6) or (d.target==Run.OWN_ACTIVE and key<6): gain[int(d.tier>=4)] += d.amount*limit
+		if key<6: matrix[6*key+d.tier-1] += 1
+		else: pure += 1
+	check(finishers.min()>=6,"each major can retain six pieces after retiring all growth modules")
+	check(single_minors.size()>=6,"single-badge designs span multiple minor pacts")
+	check(widths==[1,103,49,0],"one dynamic credential, no model with three printed badges")
+	check(pure==74 and early==11 and gain==[95,196],"supply curve")
+	var supply := [[2,2,3,2,2,2],[2,2,3,2,2,2],[2,2,2,2,2,2],[2,2,2,3,2,2],[2,3,2,2,2,2],[2,4,2,2,2,2]]
+	for i in matrix.size():
+		check(matrix[i]==supply[i/6][i%6],"faction distribution includes the tier-four Recast")
+
+func boss_rows() -> Array:
 	var rows := []
 	var rng := RandomNumberGenerator.new()
-	for stage in range(1,16):
+	for stage: int in V.BOSS:
 		var v := V.new(stage,rng)
-		for k: String in V.Stats.ROWS:
+		for k: String in V.Stats.BOSSES:
 			var base: Array = V.Stats.ROWS[k]
-			var life := roundi(base[V.Stats.HP]*V.HULL_CURVE[stage])
-			var power: float = base[V.Stats.DAMAGE]*V.HIT_CURVE[stage]
-			check(v.hp(k)==life,"template life %d %s"%[stage,k])
-			check(is_equal_approx(v.damage(k),power),"template attack %d %s"%[stage,k])
-			if stage not in V.BOSS or k not in V.Stats.BOSSES: continue
-			var fixture := D.Fixture.loadout(V.Stats.BOSSES.find(k),P.HEAT,V.BOSS.find(stage))
-			check(fixture.voyage.total==life and fixture.voyage.boss_key==k and fixture.voyage.enhanced==(stage==15),"fixture %d %s"%[stage,k])
-			rows.append([stage,base[V.Stats.NAME],base[V.Stats.HP],life,power])
+			rows.append([stage,base[V.Stats.NAME],base[V.Stats.HP],v.hp(k),v.damage(k)])
 	return rows
 
 func line(route: int) -> Dictionary:
@@ -101,25 +128,26 @@ const Model := preload("res://tests/balance/RouteOutput.gd")
 
 func progression() -> void:
 	var r := D.Run.new()
+	check(is_equal_approx(D.chain_time(r),7.3),"five 18-fuel ignitions with normal regeneration and no free refund")
 	r.slots[0] = r.card(43)
 	r.slots[1] = r.card(65)
 	r.slots[2] = r.card(2)
 	r.slots[3] = r.card(67)
 	r.slots[4] = r.card(80)
-	r.slots[5] = r.card(47)
+	r.slots[5] = r.card(83)
 	r.slots[6] = r.card(22)
 	r.slots[7] = r.card(77)
 	r.enter()
-	# Disable Etch; the displaced 77 is in storage and cannot fire.
+	# Remove the third Etch badge. Its sale effect also needs a real sale.
 	r.exchange(7,8)
 	r.leave()
 	Study.ideal(r)
-	check(r.gains.is_empty(),"no marks before activation, no unshielded collision chain, no off-position 2, no automatic refresh")
+	check(r.gains.is_empty(),"no marks before activation, no sale, no off-position 2, no automatic refresh")
 	r.exchange(8,7)
 	Study.ideal(r)
-	check(r.p.layers[P.ETCH]==38 and r.gains.size()==3,"9+10+18 mark-based awards and one shared layer")
+	check(r.p.layers[P.ETCH]==20 and r.gains.size()==2 and not r.uses.has(77),"9+10 mark-based awards and one shared layer")
 	Study.ideal(r)
-	check(r.p.layers[P.ETCH]==38,"reapplying ideal cannot exceed per-wave caps")
+	check(r.p.layers[P.ETCH]==20,"reapplying ideal cannot exceed per-wave caps")
 	r = D.Run.new()
 	r.enter()
 	var neutral := Model.evaluate(r)
@@ -140,10 +168,54 @@ func progression() -> void:
 			var expected := (r.p.tick_damage()*marks*(2.0+4.0/2.0)+D.FX.Etch.quake_value(r,marks))*r.p.mark_multiplier(marks)
 			check(is_equal_approx(result[4],expected),"natural tick and hit-triggered marks counted exactly once")
 
+const Specialist := preload("res://tests/balance/RouteBuyer.gd")
+
+# A bridge test, not a survival trial: open every real dock, use the
+# specialist's purchases, launch the real sector and execute a flight step.
+# Then credit the ideal trigger budget and move to the next rest without
+# playing the whole encounter or writing a win to the game.
+func port_to_sector() -> void:
+	var lab := preload("res://src/app/Game.gd").new()
+	add_child(lab)
+	lab.audio.muted = true
+	lab.manual = false
+	lab.set_physics_process(false)
+	lab.flow.title()
+	for t in 6:
+		var r := Run.new()
+		var banned := range(6)
+		banned.erase(t)
+		r.set_bans(banned.slice(0,3)+[7,8,12,16])
+		var buyer := Specialist.new(r,t)
+		lab.campaign = r
+		for w in range(1,16):
+			var start := r.p.layers[t]
+			lab.flow.rest()
+			var dock := lab.flow.dock
+			dock.arrival.finish()
+			buyer.shop()
+			check(dock.r==r and Study.inspect(r)=="" and buyer.route==t and r.wave==w,"legal port "+str(t)+"/"+str(w))
+			if w not in Run.Voyage.BOSS: check(not buyer.swaps,"no early boss swap")
+			var ids := r.slots.duplicate(true)
+			dock.execute("launch")
+			check(lab.stage_id==w and lab.ship.pacts==r.p and lab.sector.pacts==r.p and lab.fx.r==r,"real sector uses exactly one live pact set")
+			for i in 8:
+				if ids[i].is_empty(): continue
+				ids[i].sortie = w
+				ids[i].position = i
+			check(r.slots==ids and r.p.layers==r.before.p.layers and r.uses==r.before.uses,"only departure metadata changes on launch")
+			lab.waiting = false
+			lab.advance(Vector2.ZERO,Vector2.RIGHT,false,Vector2.ZERO)
+			Study.ideal(r)
+			check(r.p.layers[t]>=start and r.p.funds>=0 and Study.inspect(r)=="","legal wave awards "+str(w))
+			if w in r.burden.TIER: check(buyer.reward() and Study.inspect(r)=="","real draft after boss "+str(w))
+		lab.flow.title()
+
 func _ready() -> void:
+	supply_mix()
+	port_to_sector()
 	progression()
-	check(V.HULL_CURVE.size()==16 and V.HIT_CURVE.size()==16 and V.HULL_CURVE!=V.HIT_CURVE,"independent tuning tables")
-	var bosses := hull_checks()
+	var bosses := boss_rows()
 	var rows := []
 	for route in 6: rows.append(line(route))
 	var choices := []

@@ -26,8 +26,6 @@ var tether := Vector2.ZERO
 var ignition_point := Vector2.INF
 var anchor_base := 0.0
 var cut := {}
-var plate_dir := Vector2.RIGHT
-var plate_at := -100
 var scales_at := -100
 var scales_max := 0.0
 var scales_life := 0
@@ -74,7 +72,7 @@ func ram(u: Unit,old: float,dir: Vector2) -> void:
 		# Start the cut at the real contact surface, then follow the hull.
 		var point := u.p+u.p.direction_to(ship.pos)*u.radius
 		anchor(point)
-	if fx.ready(91): wave(dir,old*fx.magnitude(r,91)*0.01)
+	if fx.ready(91): wave(dir,old*r.magnitude(91)*0.01)
 	if r.has(63) and p.active(P.RAM) and lab.duel.ram_ok:
 		var point := ship.pos+dir*Ship.Tuning.RAM_RADIUS
 		fx.glow(point,point-dir*100,"e2c492",0,21,63)
@@ -121,19 +119,6 @@ func repair() -> void:
 	fx.flight.start(110)
 	lab.duel.armor = minf(p.armor,lab.duel.armor+fx.flight.level(110,7,11))
 	fx.glow(ship.pos-ship.heading*105,ship.pos,"a9e6d1",0,18,110)
-
-func armor_hit(dir: Vector2) -> void:
-	if lab.duel.armor<=0: return
-	if not fx.flight.eligible(25): return
-	fx.flight.start(25)
-	plate_dir = dir.normalized() if not dir.is_zero_approx() else ship.heading
-	plate_at = now
-	var radius: float = fx.flight.level(25,210,320)
-	for b: Variant in lab.duel.active:
-		if b==lab.duel.contacting or b.remaining<=0 or not b.trail_blockable: continue
-		if b.pos.distance_squared_to(ship.pos)>radius*radius: continue
-		b.remaining = 0
-	fx.glow(ship.pos,ship.pos,"91d6bb",radius,15,25)
 
 func outer(size: float,duration: int) -> void:
 	if now>=fx.until: fx.outer = 0

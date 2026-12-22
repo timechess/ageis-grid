@@ -340,7 +340,46 @@ func anchors() -> void:
 	data[21][0] = data[21][0].slice(2)
 	check(not Live.Frame.new().decode(data,702),"truncated impact record")
 
+func dock_packets() -> void:
+	var port := preload("res://src/coop/PortView.gd").new()
+	add_child(port)
+	var sender := preload("res://src/coop/Party.gd").new()
+	var run := port.Run.new()
+	run.stock_rng.seed = 987
+	run.roll_bans()
+	run.enter()
+	run.progress["7:"] = 1.0000001
+	var sample := port.snapshot(run)
+	var packet := sender.Wire.pack(["dock_view",5,sample])
+	var decoded := sender.Wire.unpack(packet)
+	check(port.valid(decoded[2]),"round trip dock fields")
+	var invalid := sample.duplicate(true)
+	invalid[0][0][0] = 165
+	check(not port.valid(invalid),"unknown plugin rejected")
+	invalid = sample.duplicate(true)
+	invalid[2] = [[0],1]
+	check(not port.valid(invalid),"empty discovery card rejected")
+	sender.room.create("test",1,"A",123)
+	sender.room.add(2,"B")
+	sender.self_id = 1
+	sender.room.s.stage = "dock"
+	for id: int in [1,2]:
+		sender.room.s.pilots[id].strategy = id
+		sender.room.s.pilots[id].life = sender.room.Plans.limit(id)
+	sender.room.s.seq = 5
+	sender.watching = 2
+	sender._message(2,decoded)
+	check(sender.dock_inbox.is_empty(),"living pilot cannot spectate dock")
+	sender.room.s.pilots[1].life = 0
+	sender._message(1,decoded)
+	sender._message(2,["dock_view",4,sample])
+	check(sender.dock_inbox.is_empty(),"unselected pilot or old wave rejected")
+	sender._message(2,decoded)
+	check(sender.dock_inbox.size()==1,"selected pilot accepted")
+	port.free()
+
 func _ready() -> void:
+	dock_packets()
 	graphical = DisplayServer.get_name()!="headless"
 	add_child(lab)
 	lab.set_physics_process(false)

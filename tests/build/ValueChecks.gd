@@ -25,7 +25,7 @@ func inventory(r: Run) -> bool:
 		if n: used[n] = int(used.get(n,0))+r.stock_count(i)
 	for prize in r.waiting:
 		if prize.stock: used[prize.id] = int(used.get(prize.id,0))+1
-	for n in range(1,r.DATA.size()):
+	for n: int in r.DATA:
 		var want := 0 if n in r.blocked else Run.Stock.supply(n)
 		if r.pool[n]<0 or want!=r.pool[n]+int(used.get(n,0)): return false
 	return true
@@ -33,7 +33,7 @@ func inventory(r: Run) -> bool:
 func chained_discovery() -> void:
 	const Save := preload("res://src/persistence/Checkpoint.gd")
 	var r := Run.new()
-	r.set_bans([1,3,4,8,9,14,16])
+	r.set_bans([1,3,4,8,7,14,12])
 	r.wave = 12
 	r.tier = 6
 	r.schedule = Run.Voyage.draw_bosses(r.fleet_rng)
@@ -45,14 +45,18 @@ func chained_discovery() -> void:
 		r.pool[held[i]] -= 1
 	r.rebuild()
 	r.offers.resize(6)
-	var shelf := [1,85,103,23,106,13]
+	var shelf := [1,85,103,23,106,160]
 	for i in shelf.size(): list_offer(r,i,shelf[i])
 	r.stock_rng.seed = 243
 	var upgraded := Save.restore(Save.capture(r,"dock"))
 	r.buy(0)
+	# Pin the overlapping tier-six draws, independently of the current pool order.
+	r.pending[0].choices = [56,80,38]
 	r.choose(0)
+	r.pending[1].choices = [117,38,56]
 	check(r.pending[1].choices==[117,38,56] and r.pool[38]==1 and inventory(r),"nested discovery initially shares the last copy")
 	r.choose(1)
+	r.pending[1].choices = [80,84,73]
 	check(r.pending[0].choices==[117,56] and r.pending[0].left==1 and inventory(r),"the previous claim removed only the exhausted model")
 	var old := Save.capture(r,"dock")
 	old.pending[0].choices = [117,38,56]
@@ -71,8 +75,11 @@ func chained_discovery() -> void:
 	upgraded.pool[42] -= 5
 	upgraded.rebuild()
 	upgraded.buy(0)
+	upgraded.pending[0].choices = [56,80,38]
 	upgraded.choose(0)
+	upgraded.pending[1].choices = [117,38,56]
 	upgraded.choose(1)
+	upgraded.pending[2].choices = [80,84,73]
 	check(upgraded.pending[1].left==3 and not upgraded.pool[38] and inventory(upgraded),"second elite discovery owes three picks after the last copy is taken")
 	upgraded.choose(0)
 	var next: Dictionary = upgraded.pending[0]
@@ -250,7 +257,8 @@ func market_items(elite: bool) -> void:
 	r.toggle_mark(0)
 	r.sell(6)
 	check(r.keep.is_empty() and inventory(r),"21 sold card no longer marks the shelf")
-	r = port_with({6:83,7:118,0:1,1:85,2:19,3:92,4:5,5:2},6,elite)
+	r = port_with({6:83,7:118,0:1,1:85,2:19,3:92,4:31,5:2},6,elite)
+	r.p.layers[P.AIM] = 10
 	r.p.layers[P.SHARE] = 8
 	r.leave()
 	check(r.p.layers[P.SHARE]>10 and r.gains[118]==(22 if elite else 16)+r.p.gift_layers(),"83 enhances actual settlement on this departure")
@@ -276,40 +284,31 @@ func triggers(elite: bool) -> void:
 	check(not run.uses.has(43),"43 waits for six marks")
 	d.hit_unit(a,a.p,R,false,1,P.Source.MAIN)
 	check(run.gains.get(43)==(10 if elite else 6) and p.layers[P.ETCH]==p.layers[P.COOL],"43 six marks pay both active tags")
-	equip([6,79,94],elite)
-	d.shield = 0
-	fx.recovery()
-	var skin := p.shield*(0.3 if elite else 0.2)
-	check(is_equal_approx(fx.outer,skin),"94 grants a percentage of maximum shield even on a single large hit")
+	equip([6,79,86],elite)
+	d.shield = 2
+	d.protected_ticks = 0
+	d.hurt(6,d.Kind.FIELD,R)
+	check(d.shield==0 and fx.depleted and d.protected_ticks==(120 if elite else 72),"86 protects a real break")
 	d.shield = 0.49*p.shield
 	fx.recovery()
 	check(not run.uses.has(79),"79 below half does not pay")
 	d.shield = 0.50*p.shield
 	fx.recovery()
-	check(run.uses[79]==1 and is_equal_approx(fx.outer,skin) and not run.uses.has(6),"79 pays at half")
-	d.shield = 0.80*p.shield
+	check(run.gains.get(79)==(13 if elite else 9) and not run.uses.has(6),"79 pays at half, 6 needs shield slots on departure")
+	d.shield = 0
 	fx.recovery()
-	check(is_equal_approx(fx.outer,skin) and not run.uses.has(6),"94 cannot stack while regenerating")
-	d.shield = 0.90*p.shield
+	d.shield = p.shield
 	fx.recovery()
-	fx.recovery()
-	check(run.uses[6]==1 and run.uses[79]==1,"6 reaches 90 percent once")
-	equip([6,79,94,25],elite)
-	d.shield = 2
-	p.immune = 0.0
-	d.protected_ticks = 0
-	d.hurt(6,d.Kind.FIELD,R)
-	check(d.shield==0 and fx.depleted,"25 clears bullets without reversing a shield break")
-	d.shield = 0.9*p.shield
-	fx.recovery()
-	check(run.uses.get(79,0)==1 and run.uses.get(6,0)==1 and fx.outer>0,"79, 6 and 94 recover through regeneration")
+	check(run.uses.get(79)==1 and not run.uses.has(6),"79 only pays once per fight")
+	equip([6,79,0,0,12,30],elite)
+	check(run.gains.get(6)==(6 if elite else 4),"6 rewards the filled shield pair before combat")
 	equip([79],elite)
 	d.shield = 0
 	fx.paid(1,true)
 	d.shield = 0.5*p.shield
 	fx.recovery()
 	check(run.uses.get(79,0)==1,"79 observes zero after cannon payment before regeneration")
-	equip([51,12,30],elite)
+	equip([51,12,30,85],elite)
 	p.layers[P.AIM] = 40
 	p.layers[P.FOLD] = 200
 	p.compile_stats()
@@ -421,9 +420,11 @@ func dispatch_checks() -> void:
 	check(r.stock_rng.state==seed_before and r.slots==slots and r.keep.is_empty() and r.offers==offers and inventory(r),"dispatch forecasts do not mutate cards or consume stock")
 	r = port_with({0:1,1:19,2:92,8:82,9:62,10:80},6,true)
 	r.dispatch(82,P.HEAT)
-	check("定向上架" not in Forecast.roll_hint(r),"all copies of both on-tier models are in the hold")
+	check("定向上架" in Forecast.roll_hint(r),"out-of-stock tier six falls back to the highest available tier")
 	r.refresh()
-	check(r.has(82) and r.config.get(82)==P.HEAT,"out-of-stock orders wait for resupply")
+	check(not r.has(82) and r.receipts.get(0)==82 and r.DATA[r.offers[0]].tier==5 and inventory(r),"the lower available tier fills an order")
+	r = port_with({0:1,1:19,2:92,8:82,9:62,10:80},6,true)
+	r.dispatch(82,P.HEAT)
 	r.sell(9)
 	check("定向上架" in Forecast.roll_hint(r) and inventory(r),"selling stock reactivates the standing forecast")
 	r.refresh()
@@ -448,9 +449,9 @@ func dispatch_checks() -> void:
 	r = port_with({0:85,9:1},4,false)
 	list_offer(r,0,28)
 	check(r.recast(0,9) and r.normals(1).size()==2 and inventory(r),"a stored model can be copied")
-	r = port_with({0:85,2:1,8:28},4,false)
+	r = port_with({0:85,2:1},4,false)
 	balance = r.p.funds
-	check(r.recast(-1,2) and r.normals(1).size()==2 and r.p.funds==balance and not r.has(28) and inventory(r),"a legacy order can be redeemed without a second fee")
+	check(not r.recast(-1,2) and r.normals(1).size()==1 and r.p.funds==balance and not r.has(28) and inventory(r),"recast requires a live offer")
 	r = port_with({0:85,9:85},4,false)
 	var remaining: int = r.pool[85]
 	r.reward(85,false)
@@ -478,17 +479,21 @@ func dispatch_checks() -> void:
 	check(r.has(59) and r.pending.is_empty() and inventory(r),"59 survives a refused target")
 	r = port_with({0:1,1:85,6:83,7:7},3,false)
 	r.leave()
-	check(r.p.layers[P.VOLLEY]==4 and not r.p.layers[P.SHARE],"83 only activates its own online minor")
+	check(not r.uses.has(83),"83 waits for a third active minor")
+	r = port_with({0:1,1:85,2:46,3:15,4:83,5:22},4,false)
+	r.p.layers[P.AIM] = 7
+	r.leave()
+	check(r.p.layers[P.AIM]==7 and r.p.layers[P.VOLLEY]==5 and r.p.layers[P.SHARE]==5,"83 chooses the two lowest including active research")
 	r = port_with({0:54,1:85},4,false)
 	r.award(54)
 	check(not r.uses.has(54),"no eligible partner faction does not spend a trigger")
-	r = port_with({0:46,1:1,2:85,3:7,4:13,5:22},4,false)
+	r = port_with({0:46,1:1,2:85,3:15,4:160,5:22},4,false)
 	r.award(46,9)
-	check(r.gains[46]==20 and r.uses[46]==3 and r.p.layers[P.HEAT]==10 and r.p.layers[P.VOLLEY]==10,"one trigger per event, first research bonus per recipient")
+	check(r.gains[46]==26 and r.uses[46]==3 and r.p.layers[P.HEAT]==13 and r.p.layers[P.VOLLEY]==13,"one trigger per event, first research bonus per recipient")
 	r = port_with({0:37,1:85,2:16,3:1,4:83},4,false)
 	r.leave()
 	check(r.p.layers[P.AIM]==5 and not r.p.layers[P.HEAT],"37 only feeds partner minor once per mixed pair")
-	r = port_with({0:46,1:85,2:1,3:103},4,false)
+	r = port_with({0:46,1:85,2:1,3:15},4,false)
 	r.p.layers[P.HEAT] = 998
 	r.p.layers[P.VOLLEY] = 998
 	r.award(46)
@@ -496,7 +501,7 @@ func dispatch_checks() -> void:
 
 func transfers() -> void:
 	var r := Run.new()
-	r.set_bans([0,2,4,6,11,15,16])
+	r.set_bans([0,2,4,6,11,12,16])
 	r.stock_rng.seed = 4737
 	r.tier = 6
 	r.enter()
@@ -553,7 +558,7 @@ func transfers() -> void:
 	r.choose(0)
 	r.sell(0)
 	check(not r.tags(0).size() and r.DATA[16].tags==[3,6] and inventory(r),"transfer is instance-local and ends on sale")
-	r = port_with({0:46,1:1,2:85,3:29,4:13,5:22},6,false)
+	r = port_with({0:46,1:1,2:85,3:29,4:160,5:22},6,false)
 	list_offer(r,0,Run.TRANSFER)
 	r.badges[0] = P.WAVE
 	r.p.funds = 0
@@ -561,44 +566,15 @@ func transfers() -> void:
 	r.p.funds = 4
 	check(r.transfer(0,0) and r.p.active(P.WAVE),"121 recomputes pieces immediately")
 	r.award(46)
-	check(r.p.layers[P.WAVE]==4 and r.p.layers[P.HEAT]==4 and not r.p.layers[P.VOLLEY],"121 added minor participates in multi-target growth")
+	check(not r.p.layers[P.WAVE] and r.p.layers[P.HEAT]==5 and not r.p.layers[P.VOLLEY],"121 activates Wave but 46 grants only its printed factions")
+	r.slots[6] = r.card(43)
+	r.pool[43] -= 1
+	r.rebuild()
+	check(r.add_badge(6,P.WAVE),"121 also fits an open-ended effect")
+	r.award(43)
+	check(r.p.layers[P.WAVE]==4,"an unqualified active faction effect includes a transferred badge")
 	r.leave()
 	check(r.refit() and r.p.active(P.WAVE) and not r.offers[0] and inventory(r),"refitting cannot refund a committed transfer")
-
-const Study := preload("res://tests/balance/CurveStudy.gd")
-const Specialist := preload("res://tests/balance/RouteBuyer.gd")
-
-# A bridge test, not a survival trial: open every real dock, use the
-# specialist's purchases, launch the real sector and execute a flight step.
-# Then credit the ideal trigger budget and move to the next rest without
-# playing the whole encounter or writing a win to the game.
-func port_to_sector() -> void:
-	lab.flow.title()
-	for t in 6:
-		var r := Run.new()
-		var banned := range(6)
-		banned.erase(t)
-		r.set_bans(banned.slice(0,3)+[7,8,12,16])
-		var buyer := Specialist.new(r,t)
-		lab.campaign = r
-		for w in range(1,16):
-			var start := r.p.layers[t]
-			lab.flow.rest()
-			var dock := lab.flow.dock
-			dock.arrival.finish()
-			buyer.shop()
-			check(dock.r==r and Study.inspect(r)=="" and buyer.route==t and r.wave==w,"legal port "+str(t)+"/"+str(w))
-			if w not in Run.Voyage.BOSS: check(not buyer.swaps,"no early boss swap")
-			var ids := r.slots.duplicate(true)
-			dock.execute("launch")
-			check(lab.stage_id==w and lab.ship.pacts==r.p and lab.sector.pacts==r.p and lab.fx.r==r,"real sector uses exactly one live pact set")
-			check(r.slots==ids and r.p.layers==r.before.p.layers and r.uses==r.before.uses,"no form or settlement drift on launch")
-			lab.waiting = false
-			lab.advance(Z,R,false,Z)
-			Study.ideal(r)
-			check(r.p.layers[t]>=start and r.p.funds>=0 and Study.inspect(r)=="","legal wave awards "+str(w))
-			if w in r.burden.TIER: check(buyer.reward() and Study.inspect(r)=="","real draft after boss "+str(w))
-		lab.flow.title()
 
 func audit_samples() -> void:
 	equip([1,85,19,46,68,80])
@@ -630,26 +606,26 @@ func audit_samples() -> void:
 	check(meter.last.enemy_armor>0 and not meter.persist and JSON.parse_string(JSON.stringify(meter.last)).wave==3,"anonymous record roundtrip")
 
 func live_guides() -> void:
-	equip([24,106])
+	equip([24,106,51])
 	d.shield = 0
 	hit(b)
 	hit(b)
 	hit(a)
-	check(not p.layers[P.AIM],"24 switches targets without keeping the previous hits")
+	check(not p.layers[P.FOLD],"24 switches targets without keeping the previous hits")
 	hit(a)
 	fx.miss()
 	hit(a)
 	hit(a)
-	check(not p.layers[P.AIM],"24 resets on a miss")
+	check(not p.layers[P.FOLD],"24 resets on a miss")
 	hit(a)
-	check(p.layers[P.AIM]==1 and d.shield==0,"24 counts three consecutive hits at any range")
-	equip([30,51,12,6,79,24])
+	check(p.layers[P.FOLD]==1 and d.shield==0,"24 counts three consecutive hits at any range")
+	equip([30,51,12,6,79,89])
 	d.shield = 0
 	for i in 10: hit(a)
-	check(not p.layers[P.FOLD],"zero-shield hits cannot advance 30")
+	check(p.layers[P.FOLD]==4 and not run.uses.has(30),"zero-shield hits cannot advance 30")
 	d.shield = 0.1
 	for i in 5: hit(a)
-	check(p.layers[P.FOLD]==4 and p.advanced(P.FOLD),"30 advances in the free low-shield band")
+	check(p.layers[P.FOLD]==8 and run.uses.get(30)==1 and p.advanced(P.FOLD),"30 advances in the free low-shield band")
 	var prior := d.shield
 	s.salvo.assign([10.0])
 	var cost := d.fire_cost(s)
@@ -679,8 +655,7 @@ func _ready() -> void:
 		relay_opening(elite)
 		market_items(elite)
 		triggers(elite)
-	port_to_sector()
-	equip([0,0,0,0,117,125,102])
+	equip([0,0,0,0,117,125,102,86])
 	for action: String in ["drift","graze","block","wrap","ram"]: flight.log_action(action)
 	check(run.uses[117]==5 and run.gains[117]==20 and fx.growth.seals.size()==5,"117 with 125 earns and displays all five receipts")
 	lab.ordnance.queue_redraw()

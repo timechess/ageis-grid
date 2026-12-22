@@ -69,15 +69,6 @@ static func draw(c: Node2D,q: Exhaust) -> void:
 			var joint := v.rotated(k*0.56)
 			Face.plate(c,at+v*17,at+joint*(47+48*k),11,BRONZE.lerp(GOLD,1-k))
 		Mark.gem(c,at,Vector2.UP,GOLD,15-remaining*7)
-	if now<q.sail_at+19:
-		var t := clampf((now-q.sail_at)/19.0,0,1)
-		var r: float = q.fx.flight.level(111,320,430)*(1-t*t*0.84)
-		var a := q.sail_dir.angle()-PI/2
-		for j in 6:
-			var from := a+j*PI/6.0
-			c.draw_arc(q.sail_origin,r,from,from+0.5,17,Color(ICE,1-t),3.3,true)
-			var v := Vector2.from_angle(from+0.26)
-			Face.plate(c,q.sail_origin+v*(r-48),q.sail_origin+v*r,5,Color(SILVER,1-t))
 
 static func ray(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 	var a: Vector2 = f.a
@@ -104,5 +95,4 @@ static func ray(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 				Weapon.beam(c,a,b,ink,alpha,steady)
 				Face.plate(c,a,a+v*minf(79,a.distance_to(b)),9,ink)
 			else: Mark.gem(c,a.lerp(b,1-alpha),v,ink,11*alpha)
-		111: Face.plate(c,a,b,6,ink)
 		120: clamp_mark(c,a,f.radius+alpha*42,ink,0.65)

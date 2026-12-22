@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 
 uniform float backstep = 0.0;
+uniform float opacity = 1.0;
 uniform bool steady = false;
 varying vec3 cast;
 
@@ -94,5 +95,5 @@ void fragment() {
 	float glow = 0.45*(1.0-smoothstep(0.92,1.95,d));
 	vec3 tint = mix(alloy,vec3(1.0,1.0,0.93),core);
 	tint = mix(tint,vec3(0.045,0.016,0.066),rim*(1.0-body));
-	COLOR = vec4(tint,max(max(rim,glow),ornament));
+	COLOR = vec4(tint,max(max(rim,glow),ornament)*opacity);
 }

@@ -1,12 +1,20 @@
 extends Control
-# A purely visual continuation of the title pose and a separate launch rail.
-# No timer gates the voyage, steps the combat model or consumes an input.
+# Scene continuity only. WaveCue owns the centred announcements. The shop
+# warning is driven by the room's remaining time even while reconnecting.
+const Rules := preload("res://src/coop/Routes.gd")
 const Title := preload("TitleArt.gd")
-const Chart := preload("StarChart.gd")
 const CYAN := Color("6cd8f0")
-const STEEL := Color("375775")
-const DARK := Color("081526")
 const GOLD := Color("dda66a")
+enum { IDLE, CHART, PORT, BLEND, LAUNCH }
+var art := preload("TransitArt.gd").new()
+var mode := IDLE
+var steady := false
+var seconds := 0.0
+var previous: Texture2D
+var blend_time := 0.0
+var hull: Node2D
+var fading: Array[CanvasItem] = []
+var origin_size := 1.0
 
 var vessel := preload("res://src/render/Starfighter.gd").new()
 var ink := preload("InstrumentCase.gd").new()
@@ -19,11 +27,19 @@ var first := 0.0
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	ink.c = self
+	art.c = self
 	vessel.showroom = true
 	add_child(vessel)
 	finish()
 
 func finish() -> void:
+	mode = IDLE
+	previous = null
+	for node in fading:
+		if is_instance_valid(node): node.modulate.a = 1.0
+	fading.clear()
+	hull = null
+	vessel.modulate.a = 1.0
 	if manifest:
 		manifest.modulate.a = 1.0
 		manifest = null
@@ -35,6 +51,7 @@ func finish() -> void:
 
 func chart(view: Control, hero: Node2D, clock: float) -> void:
 	finish()
+	mode = CHART
 	manifest = view
 	manifest.modulate.a = 0.0
 	first = clock
@@ -47,9 +64,48 @@ func chart(view: Control, hero: Node2D, clock: float) -> void:
 	vessel.set_process(true)
 	begin()
 
-func release() -> void:
+func port(ms: int, reduced: bool) -> void:
+	if ms>Rules.PORT_WARN_MS or ms<0:
+		if mode==PORT: finish()
+		return
+	if mode!=PORT:
+		finish()
+		mode = PORT
+		show()
+	steady = reduced
+	seconds = ms/1000.0
+	queue_redraw()
+
+# Only the game's last rendered frame is retained during a dissolve.
+# The new scene is already interactive. No viewport is copied per frame.
+func dissolve(duration := 0.27) -> void:
 	finish()
+	if DisplayServer.get_name()=="headless" or Engine.get_frames_drawn()<2: return
+	var shot := get_viewport().get_texture().get_image()
+	if not shot or shot.is_empty(): return
+	previous = ImageTexture.create_from_image(shot)
+	blend_time = duration
+	mode = BLEND
 	begin()
+
+func release(lab: Variant=null, berth: Node2D=null) -> void:
+	dissolve(0.25 if berth else 0.22)
+	if not previous or not lab or lab.steady: return
+	mode = LAUNCH
+	if not berth: return
+	# Track the actual combat hull so steering during the reveal never
+	# leaves a second ship behind, even at a different aspect ratio.
+	hull = lab.hull
+	start = berth.position
+	origin_size = berth.scale.x
+	vessel.position = start
+	vessel.scale = berth.scale
+	vessel.rotation = 0
+	vessel.sweep = berth.sweep
+	vessel.modulate.a = 0
+	vessel.show()
+	fading.assign([hull,lab.rings,lab.wake])
+	for node in fading: node.modulate.a = 0
 
 func begin() -> void:
 	time = 0.0
@@ -69,15 +125,33 @@ func _process(delta: float) -> void:
 		manifest.modulate.a = smoothstep(0.457,0.671,time)
 		modulate.a = 1.0-smoothstep(0.316,0.473,time)
 	else:
-		if time>=0.42:
+		if time>=blend_time: previous = null
+		if time>=(0.64 if mode==LAUNCH else blend_time):
 			finish()
 			return
-		modulate.a = 1.0-smoothstep(0.14,0.42,time)
+		if hull:
+			var dest := hull.get_global_transform_with_canvas()
+			# Hold the berth pose while its image dissolves, then bank away.
+			var u := smoothstep(0.17,0.56,time)
+			var handover := smoothstep(0.47,0.60,time)
+			vessel.position = start.lerp(dest.origin,u)+Vector2(-42,-16)*sin(PI*u)
+			vessel.rotation = lerp_angle(0.0,dest.get_rotation(),u)
+			vessel.scale = Vector2.ONE*lerpf(origin_size,dest.x.length(),u)
+			vessel.modulate.a = smoothstep(0,0.15,time)*(1.0-handover)
+			for node in fading: node.modulate.a = handover
 	queue_redraw()
 
 func _draw() -> void:
-	if manifest: crossing()
-	else: rails()
+	match mode:
+		CHART: crossing()
+		PORT:
+			art.warning(size,seconds,steady)
+			if seconds<=Rules.PORT_LOCK_MS/1000.0:
+				art.market(size,1.0-seconds*1000.0/Rules.PORT_LOCK_MS,steady)
+		BLEND,LAUNCH:
+			if previous:
+				draw_texture_rect(previous,Rect2(Vector2.ZERO,size),false,Color(Color.WHITE,1.0-smoothstep(0,blend_time,time)))
+			if mode==LAUNCH: art.launch(size,time)
 
 func crossing() -> void:
 	var push := smoothstep(0,0.23,time)
@@ -101,38 +175,4 @@ func crossing() -> void:
 			ink.tri(jet+h,jet-h,end,color,color,Color(CYAN,0))
 		ink.halo(jet,97,Color(CYAN,push*0.88),1.7)
 		ink.halo(jet,44,Color(Color.WHITE,push))
-	ink.flush()
-
-func rails() -> void:
-	# The central combat area is visible on the first physics step.
-	var u := smoothstep(0,0.40,time)
-	var mid := size*0.5
-	for side: int in [-1,1]:
-		var x := Vector2.RIGHT*side
-		var y := Vector2.DOWN
-		var outside := mid+x*(mid.x+12)
-		var hub := outside-x*(114-236*u)
-		for sy: int in [-1,1]:
-			var v := y*sy
-			var p := hub+v*125
-			var q := p-x*67+v*73
-			var z := q+v*minf(176,mid.y*0.31)
-			var tip := z+x*203+v*36
-			ink.strip(hub,outside,DARK,DARK,true)
-			ink.strip(p,outside+v*125,DARK,DARK,false)
-			ink.strip(q,outside+v*198,STEEL,DARK,false)
-			ink.strip(z,outside+v*absf(z.y-mid.y),DARK,DARK,false)
-			ink.tri(z,outside+v*absf(z.y-mid.y),tip,DARK,DARK,DARK)
-			ink.stroke(PackedVector2Array([hub,p,q,z,tip]),STEEL,13)
-			ink.stroke(PackedVector2Array([hub,p,q,z,tip]),CYAN,2.3)
-			ink.edge(p+x*12,q+x*12,GOLD,2.4)
-			for j in 7:
-				var a := q+x*26+v*(27+j*19)
-				ink.edge(a,a+x*44-v*11,Color(CYAN,0.65-j*0.066),6.0)
-			ink.halo(q,72,Color(CYAN,0.59))
-			ink.tick(q,3.4,9,Chart.WHITE)
-		ink.edge(hub-y*72,hub+y*72,GOLD,3)
-		for j in 17:
-			var p := hub-x*(8+fposmod(j*27.29,137))+y*(fposmod(137.33*j,1041.0)-570+u*275)
-			ink.edge(p,p+y*(35+7*(j%5)),Color(CYAN,0.13+j%4*0.094),1.9)
 	ink.flush()

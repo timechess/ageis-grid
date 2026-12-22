@@ -39,7 +39,7 @@ func _ready() -> void:
 	hide()
 
 func available() -> bool:
-	return crew.visible and crew.party and crew.party.joined() and not crew.party.closing and not crew.party.closed and crew.party.problem==""
+	return crew.visible and crew.party and crew.party.joined() and not crew.port_locked() and not crew.party.closing and not crew.party.closed and crew.party.problem==""
 
 func _process(_dt: float) -> void:
 	if not available():
@@ -69,7 +69,7 @@ func _manual() -> bool:
 	return party and not crew.automatic and party.room.playing(seat) and not crew.local_done and not party.paused and not crew.hands_off()
 
 func _battle() -> bool:
-	return party and not crew.hands_off() and not party.paused and (party.watching>0 or (party.room.playing(seat) and not crew.local_done))
+	return party and not crew.hands_off() and not party.paused and ((party.watching>0 and party.room.s.stage!="dock") or (party.room.playing(seat) and not crew.local_done))
 
 func _market() -> bool:
 	if party.room.s.stage!="dock" or crew.flow.approach.visible or not crew.flow.dock.visible: return false
@@ -79,6 +79,7 @@ func button() -> Rect2:
 	if _battle(): return Rect2(38,984,104,56)
 	if crew.flow.builds.visible: return Rect2(165,900,238,68)
 	if party.room.s.stage=="lobby": return Rect2(145,938,223,63)
+	if party.room.s.stage=="strategy": return Rect2(1016,34,224,58)
 	if party.room.s.stage in Party.Room.PICKS: return Rect2(1601,39,229,61)
 	if _market(): return Rect2(460,1003,204,55)
 	return Rect2(50,979,216,60)

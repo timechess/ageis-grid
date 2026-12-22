@@ -26,6 +26,22 @@ func profile(kind: int) -> Archive:
 func open(directory := "user://") -> void:
 	for kind: int in Mode.values(): profile(kind).open(directory,kind)
 
+# Count wins, not difficulty bands, retries or endless checkpoints.
+# Old records with no recorded strategy remain readable without crediting one.
+func strategy_clears() -> PackedInt32Array:
+	var counts := PackedInt32Array()
+	counts.resize(Run.Strategy.CARDS.size())
+	var counted := {}
+	for kind: int in [Mode.STANDARD,Mode.AUTO]:
+		for record: Dictionary in profile(kind).records:
+			var plan: Variant = record.get("strategy",0)
+			if not plan is int or not Run.Strategy.valid(plan): continue
+			var key: String = record.get("run_id","")
+			if key.is_empty() or counted.has(key): continue
+			counted[key] = true
+			counts[plan] += 1
+	return counts
+
 func known(key: String) -> bool:
 	if archive.seen.has(key): return true
 	for saved: Archive in alternatives.values():

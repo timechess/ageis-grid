@@ -1,4 +1,6 @@
 extends Control
+const Hints := preload("res://src/ui/CombatHints.gd")
+const CampaignText := preload("res://src/ui/CampaignText.gd")
 
 const L := preload("res://src/ui/FlightText.gd")
 
@@ -94,7 +96,7 @@ func _draw() -> void:
 	if lab.training:
 		_text(Vector2(48,size.y-42),"T  装配     C  清空统计     R  重练",19,SOFT)
 
-const BADGES := preload("res://src/build/Modules.gd").BADGES
+const BADGES := preload("res://src/render/FactionBadges.gd").BADGES
 const COLORS := preload("EffectText.gd").ACCENT
 
 func _layer_gains() -> void:
@@ -208,7 +210,9 @@ func _boss(d: Duel) -> void:
 		draw_line(p+v*7,p+v*23,Color(hue,0.5*density),1.6,true)
 	if d.finished: return
 	if intro>0:
-		_arrival(body.k,name_,hue,1.0-intro/72.0,plan.enhanced)
+		# WaveCue names a boss in the opening formation. Keep the later
+		# reveal only when the crew has first cleared a guard formation.
+		if lab.sector.wave>0: _arrival(body.k,name_,hue,1.0-intro/72.0,plan.enhanced)
 		return
 	var span := w*0.30
 	if boss.field_live() or (boss.transition==0 and boss.stun==0 and boss.windup>0 and boss.skill_tick<boss.windup):
@@ -310,7 +314,7 @@ func _debrief(d: Duel) -> void:
 	var tint := (Sortie.GOLD if cleared else Sortie.TEAL) if won else Sortie.RED
 	var grade := L.fmt("最高连段评价  %s    ·    %d",[d.style.GRADES[d.style.peak],d.style.best])
 	var title := "靶舰击破"
-	if lab.sector: title = "星域肃清"
+	if lab.sector: title = "首领击破" if b else "本波肃清"
 	if lab.campaign and lab.stage_id==15: title = "航程完成"
 	var defending: bool = lab.campaign!=null and lab.campaign.uses_defense()
 	if not won:
@@ -319,12 +323,12 @@ func _debrief(d: Duel) -> void:
 			title = "战斗超时" if lab.campaign.timed_out else "舰体损毁"
 			if not lab.campaign.defense: title = "防线失守"
 	var mission := "单舰对练"
-	if lab.sector: mission = L.fmt("第 %d 波    /    %s",[lab.stage_id,lab.sector.voyage.title()])
+	if lab.sector: mission = L.fmt("第 %d 波    /    %s",[lab.stage_id,CampaignText.title(lab.sector.voyage)])
 	if lab.campaign and lab.campaign.endless: mission = L.t("无尽模式    /    第 %02d 波")%lab.sector.voyage.endless
 	if b: mission += L.fmt("     ·     第 %d 相   %s",[b.phase,b.title()])
 	var summary := L.t("本波用时   %.2f 秒")%(lab.tick/60.0)
 	if b: summary = L.t("首领战   %.2f 秒")%(b.time/60.0)
-	var growth := Report.shown(lab.campaign)
+	var growth := Report.shown(lab.campaign,won)
 	var header := cy-96 if growth else cy
 	Sortie.report(self,tint,-364 if growth else -268,not won,358 if growth else 258)
 	_text(Vector2(x,header-153),mission,24,b.color.lerp(WHITE,0.28) if b else SOFT,655)
@@ -338,7 +342,7 @@ func _debrief(d: Duel) -> void:
 	draw_line(Vector2(x,header-47),Vector2(x+974,header-47),Color(SOFT,0.28),1.5)
 	draw_line(Vector2(x,header-47),Vector2(x+128,header-47),tint,2.5,true)
 	if growth:
-		var reset: bool = not won and (not defending or lab.stage_id==15 or lab.campaign.defense==0)
+		var reset: bool = not won and (not defending or lab.campaign.defense==0)
 		report.paint(self,lab.campaign,reset)
 		cy += 122
 	_text(Vector2(x,cy+1),status,22,WHITE)
@@ -348,18 +352,19 @@ func _debrief(d: Duel) -> void:
 	var message := ""
 	if not won:
 		if defending and lab.campaign.last_loss==0:
-			message = lab.campaign.reserve_text()
+			message = CampaignText.reserve(lab.campaign)
 		elif defending:
 			message = L.t("防线强度  %d   −%d   →   %d")%[lab.campaign.defense+lab.campaign.last_loss,lab.campaign.last_loss,lab.campaign.defense]
-		elif b and not b.call.is_empty(): message = L.t(b.call)+"    /    "+L.t(b.hint())
-		elif lab.sector: message = lab.sector.hint()
+		elif b and not b.call.is_empty(): message = L.t(b.call)+"    /    "+Hints.boss_hint(b)
+		elif lab.sector: message = Hints.describe(lab.sector)
 		else: message = "点火配合急转方向，让尾迹拦截来袭弹幕"
 	elif lab.campaign:
 		if lab.stage_id==15: message = "无尽模式    /    保留当前护甲与护盾"
 		elif lab.campaign.burden.required(lab.stage_id):
 			message = L.t("苦难奖励    /    %d 阶插件与资金")%lab.campaign.burden.TIER[lab.stage_id]
-		else: message = L.t("下一波    /    ")+L.t(lab.campaign.stage_name(lab.stage_id+1))
+		else: message = L.t("下一波    /    ")+L.t(CampaignText.stage_name(lab.campaign,lab.stage_id+1))
 	else: message = L.t("剩余护甲  %d      剩余护盾  %d")%[ceilf(d.armor),ceilf(d.shield)]
+	if message.is_empty(): return
 	var pt := 23
 	message = L.t(message)
 	while pt>18 and font.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x>940: pt -= 1
@@ -427,7 +432,7 @@ func _duel(d: Duel) -> void:
 	elif lab.sector and lab.sector.boss:
 		_boss(d)
 	elif lab.sector:
-		var title := L.fmt("%02d    %s",[lab.stage_id,lab.sector.voyage.title()])
+		var title := L.fmt("%02d    %s",[lab.stage_id,CampaignText.title(lab.sector.voyage)])
 		var n: int = lab.sector.voyage.endless
 		if lab.campaign and lab.campaign.survival: title = L.t("远征  %02d")%(lab.stage_id+n)
 		elif n>0: title = L.t("无尽    %02d")%n
@@ -469,7 +474,7 @@ func _duel(d: Duel) -> void:
 		var remaining := d.pulse/float(d.pulse_duration) if active else d.charge/100.0
 		if d.sustaining_time: remaining = 1.0-d.borrowed_ticks/float(Duel.Pacts.TIME_LIMIT)
 		_meter(Vector2(cx-156,clock_y),312,remaining,Color(ROSE if d.sustaining_time else VIOLET,power_alpha),20)
-		if lab.fx: lab.fx.PulseArt.meter(self,lab.fx,Vector2(cx-156,clock_y),power_alpha)
+		if lab.fx: preload("res://src/render/PulseArt.gd").meter(self,lab.fx,Vector2(cx-156,clock_y),power_alpha)
 		if lab.fx and lab.fx.r.has(103) and (lab.sector.battle<=300 or lab.fx.flight.unsettled>0):
 			var origin := Vector2(cx-155,clock_y+14)
 			var unit: float = lab.fx.flight.level(103,7,10)

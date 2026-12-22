@@ -1,4 +1,5 @@
 extends Node
+const CampaignText := preload("res://src/ui/CampaignText.gd")
 const Lab := preload("res://src/app/Game.gd")
 const Sector := preload("res://src/combat/Sector.gd")
 const Voyage := preload("res://src/campaign/Voyage.gd")
@@ -111,7 +112,24 @@ func difficulty_checks() -> void:
 	coop.enter()
 	check(coop.difficulty==Voyage.HARD and coop.voyage.difficulty==Voyage.HARD and coop.voyage.interval(214)==214 and coop.voyage.hp("S")==238,"co-op ignores saved solo preference and retains its own route balance")
 
+func template_checks() -> void:
+	const Fixture := preload("res://tests/fixtures/BuildFixture.gd")
+	check(Voyage.HULL_CURVE.size()==16 and Voyage.HIT_CURVE.size()==16 and Voyage.HULL_CURVE!=Voyage.HIT_CURVE,"independent tuning tables")
+	var rng := RandomNumberGenerator.new()
+	for stage in range(1,16):
+		var v := Voyage.new(stage,rng)
+		for k: String in Voyage.Stats.ROWS:
+			var base: Array = Voyage.Stats.ROWS[k]
+			var life := roundi(base[Voyage.Stats.HP]*Voyage.HULL_CURVE[stage])
+			var power: float = base[Voyage.Stats.DAMAGE]*Voyage.HIT_CURVE[stage]
+			check(v.hp(k)==life,"template life %d %s"%[stage,k])
+			check(is_equal_approx(v.damage(k),power),"template attack %d %s"%[stage,k])
+			if stage not in Voyage.BOSS or k not in Voyage.Stats.BOSSES: continue
+			var fixture := Fixture.loadout(Voyage.Stats.BOSSES.find(k),Lab.Run.P.HEAT,Voyage.BOSS.find(stage))
+			check(fixture.voyage.total==life and fixture.voyage.boss_key==k and fixture.voyage.enhanced==(stage==15),"fixture %d %s"%[stage,k])
+
 func _ready() -> void:
+	template_checks()
 	difficulty_checks()
 	add_child(lab)
 	lab.audio.muted = true
@@ -128,7 +146,7 @@ func _ready() -> void:
 		check(plan.hull_scale>=hull and plan.hit_scale>=hit,"growth")
 		if id in Voyage.BOSS:
 			check(plan.boss_key not in roster and plan.boss_key==r.schedule[roster.size()],"distinct preselected boss")
-			check(plan.enhanced==(id==15) and plan.title()==r.stage_name(id),"boss preview and signature")
+			check(plan.enhanced==(id==15) and CampaignText.title(plan)==CampaignText.stage_name(r,id),"boss preview and signature")
 			roster.append(plan.boss_key)
 		hull = plan.hull_scale
 		hit = plan.hit_scale

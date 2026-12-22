@@ -1,5 +1,6 @@
 extends "res://src/render/FlightCanvas.gd"
 
+const EffectArt := preload("res://src/render/ModuleRenderer.gd")
 const Tuning := preload("res://src/flight/FlightTuning.gd")
 @export var duel_mode := false
 @export var fixed_view := true
@@ -236,6 +237,7 @@ func _wrap_player(travel := false) -> void:
 	previous_pos -= delta
 
 func restart() -> void:
+	restore_fire()
 	pilot = null
 	instruments.report.clear()
 	_clip_threats()
@@ -321,6 +323,7 @@ func restart() -> void:
 		if flow and campaign and campaign.run_id!="" and not campaign.cooperative:
 			sector.encountered.connect(flow.session.profile(campaign.mode).discover)
 		sector.setup(current_plan)
+		if fx: fx.terminal.start()
 		if sortie and sortie.mode==Run.Mode.AUTO: begin_auto_flight()
 		if campaign and not campaign.endless and sector.ledger.audit:
 			sector.audit = sector.ledger.audit
@@ -364,6 +367,7 @@ func restore_endless(state: Dictionary) -> void:
 		duel.protected_ticks = state.protection
 		if fx and state.has("mods"):
 			Run.Fields.restore(fx,state.mods,Run.EFFECTS)
+			if state.has("terminal"): Run.Fields.restore(fx.terminal,state.terminal,fx.terminal.SAVE)
 			if not state.flight.has("deferred"): state.flight.deferred = 0.0
 			Run.Fields.restore(fx.flight,state.flight,Run.TRIGGERS)
 			Run.Fields.restore(fx.guns,state.guns,fx.guns.SAVE)
@@ -688,11 +692,13 @@ func _process(delta: float) -> void:
 	var displacement := feedback.advance_fx(delta,hull.position)
 	if manual and not menu and campaign and (campaign.survival or campaign.rush) and duel.finished and feedback.finish_delay<=0:
 		flow.after_challenge()
+		flow.dissolve()
 		return
 	if ending and feedback.finish_delay<=0:
 		if campaign and campaign.endless and duel.finished and duel.armor>0 and not campaign.burden.choices.is_empty():
 			flow.show_ordeal(campaign)
 			return
+		if flow and campaign and not campaign.cooperative: flow.dissolve()
 		instruments.queue_redraw()
 		if flow: flow.queue_redraw()
 	if demo and lesson==3:
@@ -871,7 +877,10 @@ func advance(drive: Vector2, look: Vector2, fire: bool, push: Vector2, held := f
 		flight_log.command(ship,drive,look,fire,push,held,duel.pulse>0,duel_mode and duel.style.redirected,cursor_turn,activate)
 	var shield_before_fire := duel.shield
 	_apply_flight(pre,fire,reversing,drift_before)
-	if fx: fx.firing_clock(fire,hot)
+	if fx:
+		fx.growth.thermometer(was_locked)
+		fx.terminal.flight_step()
+		fx.firing_clock(fire,hot)
 	if ship.shot: _fire_salvo(pre,shield_before_fire>0,hot)
 	if fx: fx.check_peak()
 	if ship.locked and not was_locked:
@@ -971,15 +980,16 @@ func _fire_salvo(pre: Vector2, shielded: bool, hot: bool) -> void:
 		# A fast multi-shot can cross the heat threshold inside one frame.
 		if i==ship.hot_start and ship.pacts.active(Pacts.HEAT): hot = true
 		var muzzle := pre+ship.gun*MUZZLE_OFFSET
-		var info := fx.fire(muzzle,ship.gun,duel.pulse>0,shielded,hot,value) if fx else {"hot":hot}
-		emit_shot(muzzle,ship.shot_velocity,Round.PULSE if duel.pulse>0 else Round.BASIC,value,info)
+		var info := fx.fire(muzzle,ship.gun,duel.pulse>0,shielded,hot,value,i<ship.high_salvo.size() and ship.high_salvo[i]) if fx else {"hot":hot}
+		var direct := value*fx.terminal.bonus(hot) if fx else value
+		emit_shot(muzzle,ship.shot_velocity,Round.PULSE if duel.pulse>0 else Round.BASIC,direct,info)
 		var volley := duel.pacts.extra+(fx.drift_rounds() if fx else 0)
 		for j in volley+duel.pacts.sparks(hot):
 			var side := (1.0 if j%2 else -1.0)*(7+floorf(j/2.0)*1.6)
 			if j>=volley:
 				var lane := j-volley
 				side = (-1.0 if lane%2==0 else 1.0)*(18+(lane>>1)*9)
-			var scale_ := 0.4 if j<volley else duel.pacts.spark_ratio()
+			var scale_ := Pacts.SIDE_RATIO if j<volley else duel.pacts.spark_ratio()
 			emit_shot(pre+ship.gun*24+ship.gun.orthogonal()*side,ship.shot_velocity,Round.SIDE if j<volley else Round.SPARK,value*scale_)
 
 static func practice_target(at: float) -> Vector2:
@@ -1068,10 +1078,7 @@ func _resolve_combat(pre: Vector2,fire: bool) -> void:
 	var prior_blocks := trail.blocks
 	var previous_plan := sector.voyage if sector else null
 	duel.resolve(ship,pre,trail.blocker(duel.active.size()))
-	if trail.blocks/3.0>=floorf(prior_blocks/3.0)+1 and ship.pacts.active(Pacts.FLAME) and tick-duel.style.last_block>=30:
-		ship.refuel(4)
-		duel.style.last_block = tick
-		duel.style.add("拦截回能",55)
+	duel.intercepts(ship,prior_blocks,trail.blocks,tick)
 	if lesson>=4 and flow: flow.school.after(self)
 	if sector:
 		if sector.thermal(ship,fire): audio.cue("hot")
@@ -1080,6 +1087,7 @@ func _resolve_combat(pre: Vector2,fire: bool) -> void:
 	if campaign and flow and sector and not campaign.cooperative:
 		if campaign.endless and previous_plan!=sector.voyage and not duel.finished:
 			current_plan = sector.voyage
+			if manual: flow.wave_cue.enter(current_plan,steady,true)
 			campaign.capture_resources(ship,duel)
 			flow.session.depart()
 			if pilot: campaign.start_clock(tick,sector.intro)
@@ -1114,6 +1122,7 @@ func _finish_combat() -> void:
 		sector.audit = null
 	threat_layer.layer = 0
 	if campaign and flow and sector: flow.session.finish(campaign,duel,ship)
+	if manual and campaign and duel.armor>0: retire_fire()
 	if flow: flow.combat_finished()
 	if duel.armor<=0:
 		hull.hide()
@@ -1202,7 +1211,7 @@ func _draw() -> void:
 	if lesson==2 or (course and lesson==0): _target()
 
 func _draw_discharge() -> void:
-	if fx: fx.draw_discharge(discharge)
+	if fx: EffectArt.discharge(discharge,fx)
 
 func aim_distance() -> float:
 	if not manual or demo: return 113.0
@@ -1211,7 +1220,7 @@ func aim_distance() -> float:
 
 func _draw_ordnance() -> void:
 	if campaign and campaign.cooperative and duel.finished and sector and sector.boss and sector.boss.core.dead: return
-	if fx: fx.draw(ordnance)
+	if fx: EffectArt.draw(ordnance,fx)
 	var tint := weapons.shot_color(duel.pacts)
 	for i in bullets.size():
 		var axis := speeds[i].normalized()

@@ -14,6 +14,7 @@ var face := Vector2.LEFT
 var home: Vector2
 var hp: int
 var fleet_id := 0 # Only cooperative main hulls have an identity across battlefields.
+var part_slot := -1 # Shared boss socket, independent of this lane’s fleet IDs.
 var prize := 0
 var attack := 0.0
 var fraction := 0.0

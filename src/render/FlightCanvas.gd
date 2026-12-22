@@ -30,6 +30,7 @@ var discharge := Node2D.new()
 var ordnance := Node2D.new()
 var weapons := Weapon.new()
 var economy := false
+var fire_fade: Tween
 
 @abstract func _draw_discharge() -> void
 @abstract func _draw_ordnance() -> void
@@ -48,6 +49,25 @@ func mount_flight(world: Node, threats: Node) -> void:
 		world.add_child(layer)
 	threats.add_child(danger_art)
 	threats.add_child(incoming)
+
+# Final shots are still in the buffers when the simulation stops. Fade
+# only their rendering, leaving the last impact, ship and debris untouched.
+func _fire_opacity(alpha: float) -> void:
+	ordnance.modulate.a = alpha
+	discharge.modulate.a = alpha
+	(incoming.material as ShaderMaterial).set_shader_parameter("opacity",alpha)
+
+func retire_fire() -> void:
+	if not is_inside_tree(): return
+	restore_fire()
+	fire_fade = create_tween()
+	fire_fade.tween_method(_fire_opacity,1.0,0.0,0.23).set_trans(Tween.TRANS_SINE)
+
+func restore_fire() -> void:
+	if not fire_fade: return
+	fire_fade.kill()
+	fire_fade = null
+	_fire_opacity(1.0)
 
 # View-specific camera transforms stay in the caller. A spectator has the
 # current phase and clock, but no AI thresholds or combat simulation.

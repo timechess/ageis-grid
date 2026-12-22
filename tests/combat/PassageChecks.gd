@@ -59,6 +59,7 @@ func phrases() -> void:
 		for n: int in pattern.values(): amount += n
 		check(sim.d.zones.size()==amount,id+" nothing unannounced")
 		for line in sim.d.zones:
+			check(line.hurt_scale==2.0,id+" double damage "+line.tag)
 			check(line.passage and line.windup>line.visible_from and line.windup<=z.windup,id+" warning")
 			check(line.shape not in [Zone.Shape.RIPPLE,Zone.Shape.DISK],id+" no recycled pulses")
 		advance(ticks-1)

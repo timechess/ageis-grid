@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Chart := preload("StarChart.gd")
-const Rules := preload("res://src/coop/Routes.gd")
+const Rules := preload("res://src/rules/DefenseClock.gd")
 const ALERT := Color("ff897c")
 
 static func timer_ink(ms: int) -> Color:

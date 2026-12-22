@@ -20,12 +20,19 @@ func send(id: int, op: String, args: Array = []) -> void:
 	check(Room.readable(room.s,id),"replicable %s"%room.s.stage)
 	check(not room.apply(id,stage,n,op,args),"duplicate %s"%op)
 
-func start(n := 2) -> void:
+func start(n := 2,automatic := false) -> void:
 	room = Room.new()
-	room.create("test",1,"North",1337)
+	room.create("test",1,"North",1337,automatic)
 	for i in range(2,n+1): check(room.add(i,str(i)),"join")
 	for id: int in room.active(): send(id,"ready",[true])
 	send(1,"start")
+	# Four distinct strategies with the same 29-point reserve keep loss
+	# attribution independent of the randomly drawn pick order.
+	var lineup := [0,Run.Strategy.TRAIN,Run.Strategy.CROSS,Run.Strategy.FOCUS,Run.Strategy.LISTENER]
+	for turn in n:
+		var id := room.strategy_turn()
+		send(id,"strategy",[lineup[id]])
+		check(room.s.pilots[id].life==29,"strategy sets defense")
 	check(room.s.stage=="dock" and room.s.wave==1,"open first port")
 	check(room.s.bans.size()==7,"compatible shelves")
 
@@ -144,7 +151,7 @@ func relay() -> void:
 	timeout()
 	check(room.remaining()==120000 and room.s.field.size()==5,"fresh relay clock")
 	hit(2,room.s.field.duplicate())
-	check(room.s.report.result=="perfect" and room.s.pilots[1].life==30,"perfect")
+	check(room.s.report.result=="perfect" and room.s.pilots[1].life==29,"perfect")
 	timeout()
 	battle(9)
 	hit(2,ids(2))
@@ -152,14 +159,14 @@ func relay() -> void:
 	timeout()
 	hit(2,room.s.field.slice(0,5))
 	timeout()
-	check(room.s.pilots[1].life==27 and room.s.pilots[2].life==30,"only outstanding ships")
+	check(room.s.pilots[1].life==26 and room.s.pilots[2].life==29,"only outstanding ships")
 	room.s.pilots[1].life = 3
 	battle(1)
 	hit(1,[],true)
 	hit(2,ids(2))
 	timeout()
 	hit(2,[],true)
-	check(room.active()==[2] and room.s.pilots[2].life==30,"helper survives")
+	check(room.active()==[2] and room.s.pilots[2].life==29,"helper survives")
 	timeout()
 	room.leave(1)
 	check(room.s.host==2 and room.s.term==2,"handoff")
@@ -187,30 +194,44 @@ func bounty() -> void:
 	room.leave(2)
 	check(room.s.core.cap==hp,"locked hp")
 	timeout()
-	check(room.s.pilots[1].life==20,"boss cost")
+	check(room.s.pilots[1].life==19,"boss cost")
 	timeout()
 	check(room.s.stage=="dock" and room.s.wave==5 and room.s.gifts.is_empty(),"skip")
-	start()
-	room.s.auto = true
+
+func final_loss(automatic: bool) -> void:
+	start(2,automatic)
 	room.s.pilots[2].life = 10
 	battle(15)
-	var escort: Array = room.s.lanes[1].groups
 	var twin := preload("res://src/coop/Party.gd").new()
 	twin.self_id = 2
-	twin.automatic = true
+	twin.automatic = automatic
 	twin.room.restore(room.s.duplicate(true),0,0)
 	var packet := twin.Wire.pack(["state",room.s,room.remaining(),0,0])
 	twin._state(1,twin.Wire.unpack(packet))
-	check(twin.room.reserve()==40 and twin.room.remaining()==Room.START_MS+R.BOSS_MS+40000,"combined reserve survives transport")
-	room.step(room.due-37001)
+	check(twin.room.reserve()==39 and twin.room.remaining()==Room.START_MS+R.BOSS_MS+39000,"combined reserve survives transport")
+	room.step(room.due-36001)
+	hit(1,[],true)
+	check(room.s.stage=="boss" and room.playing(2),"last survivor can finish the boss")
+	hit(2,[],true)
+	check(room.s.report.strength==37 and room.s.report.loss=={1:1,2:1},"charge only the two completed overtime seconds")
+	check(room.s.stage=="end" and not room.s.win and room.s.report.result=="boss_lost" and not room.due,"a final wipe ends either crew mode with defense left")
+	var seq: int = room.s.seq
+	room.step(room.now+Room.RANK_MS+R.PORT_MS)
+	check(room.s.stage=="end" and room.s.seq==seq and room.s.draft.is_empty() and room.s.wave==15,"no reward, port or second attempt")
+	twin._state(1,twin.Wire.unpack(twin.Wire.pack(["state",room.s,0,0,0])))
+	check(twin.room.s==room.s and twin.room.due==0,"guest keeps final defeat and standings")
+	var stale := room.s.duplicate(true)
+	stale.stage = "report"
+	check(not Room.readable(stale,2),"reject a nonterminal final report")
+	start(2,automatic)
+	battle(15)
 	hit(1,[],true)
 	hit(2,[],true)
-	check(room.s.report.strength==38 and room.s.pilots[1].life==18,"two full overtime seconds, then ship losses")
+	check(room.s.stage=="end" and not room.s.win and room.s.report.loss=={1:0,2:0},"early final wipe has no extra wave penalty")
+	start(2,automatic)
+	battle(15)
 	timeout()
-	check(room.s.stage=="dock" and room.s.wave==15 and room.active()==[1] and room.s.lanes[1].groups==escort and not room.approach_left(),"same fleet, no duplicate reveal")
-	timeout()
-	timeout()
-	check(room.s.stage=="end" and not room.s.win and room.active().is_empty() and twin.Wire.plain(room.s),"timeout reaches both seats without a retry")
+	check(room.s.stage=="end" and not room.s.win and room.active().is_empty() and twin.Wire.plain(room.s),"timeout ends the voyage without a retry")
 
 func four() -> void:
 	start(4)
@@ -234,7 +255,7 @@ func four() -> void:
 	check(room.count(1)==0 and room.count(2)==2,"personal leak view includes reserve")
 	timeout()
 	for id: int in room.active():
-		check(room.s.pilots[id].life==(28 if id==2 else 30),"per owner")
+		check(room.s.pilots[id].life==(27 if id==2 else 29),"per owner")
 	start(4)
 	for id in range(1,4): room.s.contracts[id] = {"ships":"gE","amount":3}
 	battle(9)
@@ -248,7 +269,7 @@ func four() -> void:
 	room.leave(1)
 	check(room.s.field.size()==20 and room.s.host==2 and room.s.pilots[4].earned==0,"host leave withdraws unpaid bounty")
 	room.leave(4)
-	check(room.s.stage=="report" and room.s.pilots[3].life==20,"last helper leaves")
+	check(room.s.stage=="report" and room.s.pilots[3].life==19,"last helper leaves")
 	start(4)
 	room.s.pilots[1].life = 10
 	battle(13)
@@ -311,7 +332,7 @@ func edge_cases() -> void:
 	battle(13)
 	room.s.ships[199] = {"owner":1,"k":"S","batch":1,"prize":0}
 	timeout()
-	check(room.s.report.remaining[1]==11 and room.s.pilots[1].life==20,"cap an overfull wave at ten")
+	check(room.s.report.remaining[1]==11 and room.s.pilots[1].life==19,"cap an overfull wave at ten")
 	start()
 	battle(4)
 	hit(1,[],true)
@@ -323,7 +344,7 @@ func edge_cases() -> void:
 	send(2,"combat",[[],false,1,hp,{}])
 	check(room.s.core.hp==left and left>0,"old shell cannot erase a new one")
 	hit(2,[],true)
-	check(room.s.pilots[2].life==20 and room.s.pilots[1].life==20,"shared boss penalty")
+	check(room.s.pilots[2].life==19 and room.s.pilots[1].life==19,"shared boss penalty")
 	battle(8)
 	timeout()
 	battle(14)
@@ -372,7 +393,7 @@ func rewards() -> void:
 	for seed_value: int in [0,9,10,12,52,59]:
 		rng.seed = seed_value
 		var bans := R.restrictions(rng)
-		check(bans.size()==7,"restricted factions")
+		check(R.Stock.valid_bans(bans) and R.Stock.P.SEAT not in bans and R.Stock.P.SOLO not in bans,"team draw exempts Honor and Solo")
 		for rank: int in R.TIER.values():
 			check(R.modules(rank,bans).size()>=6,"enough usable modules for all six slots")
 		var cards := R.bounties(rng)
@@ -394,8 +415,8 @@ func rewards() -> void:
 	run.wave = 5
 	run.bounty = 4
 	run.enter()
-	check(run.p.funds==13 and run.temporary_balance()==4 and run.deposit_balance()==9,"next-port bounty")
-	check(run.pay(3) and run.temporary_balance()==1 and run.deposit_balance()==9,"spend bounty first")
+	check(run.p.funds==13 and run.temporary_balance()==4 and run.p.funds-run.temporary_balance()==9,"next-port bounty")
+	check(run.pay(3) and run.temporary_balance()==1 and run.p.funds-run.temporary_balance()==9,"spend bounty first")
 	for j in 18: run.slots[j] = run.card(1,j!=9)
 	var gift: int = R.modules(3,[])[0]
 	run.reward(gift,false)
@@ -417,6 +438,9 @@ func rewards() -> void:
 	run.finish_orders()
 	check(run.pending.is_empty() and run.at(11)==gift,"cancel uncommitted trade preview at launch")
 	var intact := run.slots.duplicate(true)
+	for i in 8:
+		intact[i].sortie = run.wave
+		intact[i].position = i
 	var stock := run.pool.duplicate()
 	run.reward(85,false)
 	run.reward(1)
@@ -458,6 +482,100 @@ func slow_peer() -> void:
 	party.pump(100+party.INPUT_RETRY)
 	check(link.last==["leave"] and party.unsent.is_empty(),"retry guest departure before close")
 	party.close()
+
+const Front := preload("res://src/coop/Front.gd")
+const Sector := Front.Sector
+
+func arena(id: int) -> Sector:
+	var d := Sector.new()
+	d.equip(Sector.Pacts.new())
+	d.arena_size = Vector2(2240,1260)
+	var lane: Dictionary = room.s.lanes[id].duplicate(true)
+	lane.groups = [room.head()]
+	d.setup(Sector.Voyage.new(4,room.rng,room.head(),null,0,0,lane))
+	d.intro = 0
+	return d
+
+func post_parts(d: Sector) -> void:
+	send(d.voyage.seat,"combat",[[],false,d.boss.phase,d.shared_damage,d.boss.part_hits])
+	d.boss.clear_hits()
+	d.shared_damage = 0
+
+func shared_parts() -> void:
+	start()
+	room.s.bosses[0] = "D"
+	battle(4)
+	for id: int in room.active(): hit(id,ids(id))
+	var a := arena(1)
+	var b := arena(2)
+	var x: Variant = a.boss
+	var y: Variant = b.boss
+	x.time = 2
+	y.time = 2
+	var cap: int = x.joints[1].hp
+	check(cap==roundi(x.part_basis*0.075) and x.joints[9].hp==roundi(x.part_basis*0.052),"dragon body and tail HP")
+	a.apply_damage(x.joints[1],31)
+	b.apply_damage(y.joints[1],27)
+	post_parts(a)
+	post_parts(b)
+	for d: Sector in [a,b]:
+		Front.shared(d,room.s.core)
+		check(d.boss.joints[1].hp==cap-58 and d.boss.wound==0,"additive damage, no premature sever")
+	var before: int = room.s.core.hp
+	x.time += 1
+	y.time += 1
+	a.apply_damage(x.joints[1],cap)
+	b.apply_damage(y.joints[0],cap)
+	post_parts(a)
+	post_parts(b)
+	var value := roundi((cap-58)*0.58)+ceili(x.part_basis*0.031)
+	check(room.s.core.hp==before-value,"one transfer and recoil per pair even on opposite simultaneous hits")
+	for d: Sector in [a,b]:
+		for i in 3: Front.shared(d,room.s.core)
+		check(d.boss.joints[0].dead and d.boss.joints[1].dead and d.boss.wound==1 and d.boss.core.exposed==57,"paired death, once")
+		check(not d.shared_damage and not d.boss.part_total,"no damage echo")
+	b.apply_damage(y.joints[3],cap)
+	post_parts(b)
+	for d: Sector in [a,b]:
+		Front.shared(d,room.s.core)
+		check(d.boss.wound==2 and d.boss.stun==74 and d.boss.breaks==1,"remote break cancels casts")
+	var late := arena(2)
+	Front.shared(late,room.s.core)
+	check(late.boss.wound==2 and not late.boss.stun and late.boss.breaks==0,"late join inherits geometry without a free interruption")
+	var bad := room.s.duplicate(true)
+	bad.core.parts.erase(0)
+	check(not Room.readable(bad,2),"no broken half-pair in a snapshot")
+	for bad_hit: Dictionary in [{11:[50,0,false]},{0:[-1,0,false]},{0:[1,2,false]},{0:[30,0,1]},{"x":[]}]:
+		check(not room.apply(1,room.s.seq,room.s.pilots[1].ack+1,"combat",[[],false,1,1,bad_hit]),"invalid socket report")
+	hit(1,[],false,room.shell_left())
+	send(2,"combat",[[],false,1,100,{5:[cap,0,false]}])
+	Front.shared(b,room.s.core)
+	check(y.phase==2 and y.wound==2 and y.joints[3].dead and y.joints[5].hp==cap,"shell boundary keeps permanent breaks, rejects stale hits")
+	start()
+	room.s.bosses[0] = "A"
+	battle(4)
+	for id: int in room.active(): hit(id,ids(id))
+	a = arena(1)
+	b = arena(2)
+	x = a.boss
+	y = b.boss
+	for boss: Variant in [x,y]: boss.time = 1
+	x.next_skill(a)
+	y.next_skill(b)
+	a.apply_damage(x.jaws[0],18)
+	post_parts(a)
+	Front.shared(b,room.s.core)
+	check(y.jaws[0].hp==y.jaws[0].cap-18 and y.jaws[1].hp==y.jaws[1].cap,"claw damage across lanes without a core hit")
+	a.apply_damage(x.jaws[0],100000)
+	post_parts(a)
+	Front.shared(b,room.s.core)
+	check(y.fractured==1 and y.jaws[0].dead and y.core.exposed==68,"remote claw removes its blockade")
+	y.cast("clamp","","",88,199)
+	var next: Sector.Unit = y.summon(b,"vise",Vector2.ZERO)
+	Front.shared(b,room.s.core)
+	check(next.hp==next.cap,"next cast gets a new claw")
+	hit(1,[],false,room.shell_left())
+	check(room.s.core.parts.is_empty(),"temporary sockets retired with shell")
 
 func boss_batches() -> void:
 	start(4)
@@ -540,13 +658,98 @@ func boss_batches() -> void:
 	invalid.core.damage[2] += 1
 	check(not Room.readable(invalid,2),"total contribution must match HP")
 
+func death_report() -> void:
+	start()
+	battle(1)
+	room.s.pilots[1].life = 1
+	hit(1,[],true)
+	check(room.s.stage=="battle" and room.s.pilots[1].fallen and not room.playing(1),"death waits for remaining lanes")
+	timeout()
+	check(room.s.stage=="report" and room.s.report.loss[1]==1 and room.s.pilots[1].life==0,"loss clipped to remaining defense")
+	check(not room.s.pilots[2].fallen and room.s.report.loss[2]>0,"timeout is not death")
+	timeout()
+	check(room.s.stage=="dock" and not room.apply(1,room.s.seq,500,"ready",[true]),"spectator cannot ready")
+	start()
+	battle(1)
+	hit(1,[],true)
+	hit(2,[],true)
+	check(room.s.pilots[2].fallen,"last death survives immediate report")
+	timeout()
+	check(not room.s.pilots[2].fallen,"new dock resets transient death")
+
+func sealed_port() -> void:
+	start()
+	check(R.PORT_WARN_MS==10000 and R.PORT_LOCK_MS==1000,"warning and shop seal deadlines")
+	room.step(room.due-1001)
+	check(not room.port_locked(),"port usable at 1.001 seconds")
+	send(1,"ready",[true])
+	room.step(room.due-1000)
+	check(room.port_locked(),"exact boundary locks the port")
+	var frozen := room.s.duplicate(true)
+	for id: int in room.active():
+		check(not room.apply(id,room.s.seq,room.s.pilots[id].ack+1,"ready",[id==2]),"reject either direction of the ready vote")
+	check(frozen==room.s,"seal does not change readiness or commit a late command")
+	room.step(room.due-1)
+	check(room.s.stage=="dock" and room.port_locked(),"keep the last animation frame")
+	timeout()
+	check(room.s.stage=="battle" and not room.port_locked(),"launch on the original deadline")
+	start()
+	room.step(room.due-1001)
+	for id: int in room.active(): send(id,"ready",[true])
+	check(room.s.stage=="battle","voluntary early launch still works")
+
+func temporary_parts() -> void:
+	for key: String in ["Y","R","J","O"]:
+		for part: String in {"Y":["twin"],"R":["peg"],"J":["pearl","shade"],"O":["bell","pendulum"]}[key]:
+			start()
+			room.s.bosses[0] = key
+			battle(4)
+			for id: int in room.active(): hit(id,ids(id))
+			var a := arena(1)
+			var b := arena(2)
+			var count := 1 if part in ["pendulum","twin"] else 2
+			for d: Sector in [a,b]:
+				d.boss.time = 3
+				d.boss.cast(part,"","",50,130)
+				for i in count:
+					d.boss.summon(d,part,Vector2(81+120*i,0))
+			var first: Sector.Unit = a.live(part)[0]
+			var mirror: Sector.Unit = b.live(part)[0]
+			a.apply_damage(first,8)
+			b.apply_damage(mirror,5)
+			post_parts(a)
+			post_parts(b)
+			for d: Sector in [a,b]:
+				Front.shared(d,room.s.core)
+				check(d.live(part)[0].hp==first.cap-13,"both shots counted on "+part)
+			for i in count:
+				var shooter := a if i==0 else b
+				shooter.apply_damage(shooter.live(part)[0],100000)
+				post_parts(shooter)
+				Front.shared(a,room.s.core)
+				Front.shared(b,room.s.core)
+			for d: Sector in [a,b]:
+				Front.shared(d,room.s.core)
+				check(d.boss.breaks==1 and d.boss.stun>0 and d.live(part).is_empty(),"one shared break on "+part)
+				check(d.shared_damage==0 and not d.boss.part_total,"no return volley on "+part)
+				d.boss.cast(part,"","",50,130)
+				var fresh: Sector.Unit = d.boss.summon(d,part,Vector2.ZERO)
+				Front.shared(d,room.s.core)
+				check(fresh.hp==fresh.cap and fresh.part_slot!=first.part_slot,"no inherited damage on "+part)
+
 func _initialize() -> void:
+	sealed_port()
+	temporary_parts()
+	death_report()
 	slow_peer()
 	boss_batches()
+	shared_parts()
 	voyage()
 	relay_attacks()
 	relay()
 	bounty()
+	final_loss(false)
+	final_loss(true)
 	four()
 	edge_cases()
 	abandoned()

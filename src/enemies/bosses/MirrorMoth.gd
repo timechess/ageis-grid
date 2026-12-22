@@ -34,7 +34,7 @@ func phase_attack(d: Variant, pilot: Vector2) -> void:
 	# near the rim. Limit the distance to the closer wing at the tell.
 	sweep = minf(1.13,0.22+asin(minf(1.0,310.0/maxf(1,pilot.length()))))
 	var v := seam*(arena.length()+90)
-	forecast(d,"对折镜界" if phase==2 else "万花碎影","镜翼向中线合拢，绕到翼背" if phase==2 else "两次折镜后，避开六道放射裂缝",Zone.Shape.RAIL,-v,v,0,1.21)
+	forecast(d,"对折镜界" if phase==2 else "万花碎影","镜翼向中线合拢，绕到翼背" if phase==2 else "两次折镜后，避开六道放射裂缝",Zone.Shape.RAIL,-v,v,0)
 	phase_field.width = 74 if phase==2 else 48
 	phase_field.duration = 15
 	phase_field.visible_from = phase_field.windup-beat(1.6)
@@ -51,12 +51,12 @@ func phase_step(d: Variant, _ship: Model, frame: int) -> void:
 			var crease := seam.orthogonal() if phase==3 and not pair else seam
 			for side: int in [-1,1]:
 				var v := crease.rotated(side*sweep)*z.b.length()
-				var mirror := phase_rail(d,"fold",v,-v,34,when,51,beat(2),0.66,"mirror_wake" if side==1 else "")
+				var mirror := phase_rail(d,"fold",v,-v,34,when,51,beat(2),"mirror_wake" if side==1 else "")
 				mirror.spin = -side*sweep/(mirror.duration-1)
 		if phase==3:
 			for side: int in [-1,1]:
 				var v := z.b.rotated(side*PI/3)
-				phase_rail(d,"prism",-v,v,z.width,z.windup,z.duration,beat(1.6),z.hurt_scale)
+				phase_rail(d,"prism",-v,v,z.width,z.windup,z.duration,beat(1.6))
 	var p := smoothstep(0,z.windup,frame)
 	var arch := seam*minf(arena.x,arena.y)*turn*0.85
 	core.p = origin.bezier_interpolate(arch,-arch,finish,p)
@@ -90,16 +90,16 @@ func next_skill(d: Variant) -> void:
 		core.prev = core.p
 	finish = -origin
 	if path in ["twin","swap"]:
+		if path=="twin": cast(path,"双生折返","击碎冰蓝镜像，使本体失衡",73,232)
+		else: cast(path,"对镜换位","远离互换轨迹，换位后追击金色本体",85,197)
 		twin = summon(d,"twin",finish)
 		twin.face = -bearing
 		twin.guard = 22
 	match path:
 		"twin":
-			cast(path,"双生折返","击碎冰蓝镜像，使本体失衡",73,232)
 			var line: Zone = d.zone("looking",twin,Zone.Shape.RAIL,origin,finish,31,73,68)
 			line.hurt_scale = 1.1
 		"swap":
-			cast(path,"对镜换位","远离互换轨迹，换位后追击金色本体",85,197)
 			var z: Zone = d.zone("looking",twin,Zone.Shape.RAIL,origin,finish,65,85,27)
 			z.hurt_scale = 1.23
 			for p: Vector2 in [origin,finish]:

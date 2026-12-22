@@ -24,11 +24,6 @@ static func draw(c: Node2D,h: Hull) -> void:
 		for i in 4:
 			var angle := s.heading.angle()+i*PI*0.5
 			c.draw_arc(p,62.0,angle-0.62,angle+0.62,13,PALE,2.5+h.blocks,true)
-	if now<h.plate_at+17:
-		var f := (now-h.plate_at)/17.0
-		for i in 3:
-			var v := h.plate_dir.rotated(0.42*(i-1))
-			Face.plate(c,p+v*52,p+v*(56+57*f),11,Color(MINT,1-f))
 	if now<h.anchor_until:
 		var v := h.tether.direction_to(p)
 		if v.is_zero_approx(): v = n
@@ -86,12 +81,6 @@ static func ray(c: Node2D,h: Hull,f: Dictionary,alpha: float) -> void:
 				Face.plate(c,root,front+v*41,5,ink)
 				if f.kind==114 and f.radius>0:
 					Mark.cut(c,root-v*23,root,Color(ICE,alpha),3.4)
-		25:
-			if a==b:
-				for i in 5:
-					var angle := i*TAU/5
-					c.draw_arc(a,f.radius*(1-0.68*alpha*alpha),angle,angle+1,17,ink,4.1,true)
-			else: marker(c,front,v,ink)
 		63:
 			var a0 := v.angle()
 			c.draw_arc(a,76*(1-alpha*0.6),a0-2.2,a0+2.2,38,ink,4,true)

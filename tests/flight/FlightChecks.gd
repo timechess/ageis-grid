@@ -156,7 +156,8 @@ func boost() -> void:
 	m.fuel = 13
 	m.step(Z,R,false,R,true)
 	check(m.boosted and m.fuel==0 and m.fuel_debt==5 and not m.sustaining,"reserve only funds a pulse")
-	for i in 74: m.step(Z,R,false,Z,true)
+	check(m.fuel_delay==30,"reserve ignition has the normal recovery delay")
+	for i in 50: m.step(Z,R,false,Z,true)
 	check(m.fuel_debt==0 and m.fuel==0 and not m.boosted,"reserve repaid before refill")
 	m = Model.new()
 	m.fuel = 18

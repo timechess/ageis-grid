@@ -1,4 +1,5 @@
 extends Control
+const CampaignText := preload("res://src/ui/CampaignText.gd")
 
 const L := preload("res://src/ui/FlightText.gd")
 
@@ -10,7 +11,7 @@ const EffectText := preload("res://src/ui/EffectText.gd")
 const Run := preload("res://src/campaign/DockRun.gd")
 const P := Run.P
 const FONT := preload("res://assets/fonts/Dock.otf")
-const ICON := preload("res://src/build/Modules.gd").BADGES
+const ICON := preload("res://src/render/FactionBadges.gd").BADGES
 const BG := Color("10191f")
 const EDGE := Chart.LINE
 const TEXT := Chart.WHITE
@@ -22,6 +23,9 @@ const BACK := Rect2(1640,34,214,58)
 const TOGGLE := Rect2(1266,34,351,58)
 const METHODS := ["积热过载  ·  主炮增伤","护盾冲撞  ·  定向弹射","命中充能  ·  超频续时","施加刻痕  ·  持续伤害","漂移焰流  ·  尾迹聚爆","提高盾量  ·  以盾开火"]
 var details := false
+var selecting := false
+var team := false
+var plans := preload("StrategyPanel.gd").new()
 var remaining := PackedInt32Array()
 var run: Run
 var flow: Control
@@ -35,17 +39,45 @@ func _ready() -> void:
 func open(current: Run) -> void:
 	run = current
 	details = false
+	team = false
+	selecting = false
+	plans.reset(flow.session.strategy_clears() if flow else PackedInt32Array())
 	# Count designs in the pool, irrespective of how many copies remain.
 	remaining.resize(P.NAMES.size())
 	remaining.fill(0)
-	for n in range(1,Run.DATA.size()):
+	for n: int in Run.DATA:
 		for t: int in run.available_tags(n): remaining[t] += 1
 	offset = (size-Vector2(1920,1080))/2
 	pointer = Vector2.ZERO
 	show()
 	queue_redraw()
 
+func open_team(state: Dictionary) -> void:
+	if not visible or not team or not run:
+		var preview := Run.new()
+		preview.cooperative = true
+		preview.set_bans(state.bans)
+		preview.schedule = state.bosses.duplicate()
+		open(preview)
+		team = true
+		selecting = true
+	if state.draft.turns.front()==flow.coop.me: selecting = true
+	queue_redraw()
+
+func view_pool() -> void:
+	selecting = false
+	details = false
+	plans.hovered = 0
+	flow.lab.audio.notify("ui_page")
+	queue_redraw()
+
 func close(confirm: bool) -> void:
+	if run.wave==0 and (team or (confirm and not run.strategy)):
+		selecting = true
+		plans.hovered = 0
+		flow.lab.audio.notify("ui_page")
+		queue_redraw()
+		return
 	hide()
 	if run.wave==0:
 		if confirm:
@@ -60,6 +92,9 @@ func toggle() -> void:
 	queue_redraw()
 
 func handle(event: InputEvent) -> void:
+	if selecting:
+		plans.handle(self,event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]: close(true)
 		elif event.keycode==KEY_ESCAPE: close(false)
@@ -99,7 +134,7 @@ func supply() -> void:
 	draw_rect(Rect2(66,946,4,82),MINT)
 	label(92,996,"本局卡池",23,MINT)
 	var counts := [0,0,0,0,0,0,0]
-	for n in range(1,Run.DATA.size()):
+	for n: int in Run.DATA:
 		if n not in run.blocked: counts[Run.DATA[n].tier] += 1
 	for rank in range(1,7):
 		var x := 263+197*(rank-1)
@@ -130,10 +165,18 @@ func column(t: int,x: float,w: float) -> void:
 		label(left+34,top+minf(21,side-1),d.name,18,TEXT,w-110)
 		label(left+w-66,top+minf(20,side-2),L.t("%d 阶")%d.tier,16,DIM,42,HORIZONTAL_ALIGNMENT_RIGHT)
 
+func reserve() -> String:
+	if team:
+		var room: Variant = flow.coop.party.room
+		return L.t("选择倒计时  %d 秒")%ceili(room.remaining()/1000.0)
+	if run.uses_defense():
+		return "防线强度由局前策略决定" if run.wave==0 else CampaignText.reserve(run)
+	return L.t("剩余救援 %d 次    ·    重试与改装共用")%run.rescues
+
 func overview() -> void:
 	label(66,178,"常规大阵营",30,TEXT,200)
 	label(292,176,"本局可用的主要打法",22,DIM)
-	label(1240,176,run.reserve_text() if run.uses_defense() else L.t("剩余救援 %d 次    ·    重试与改装共用")%run.rescues,22,TEXT,614,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(1240,176,reserve(),22,TEXT,614,HORIZONTAL_ALIGNMENT_RIGHT)
 	var open_idx := 0
 	var locked_idx := 0
 	for t in 6:
@@ -180,7 +223,7 @@ func excluded_list() -> void:
 	label(66,374,"移出卡池",29,TEXT,146)
 	label(226,372,str(run.blocked.size()) if L.english else L.t("%d 件")%run.blocked.size(),23,DIM)
 	label(355,372,"保留的插件仍可激活受限小阵营并叠层。",21,MINT,907)
-	label(1296,372,run.reserve_text() if run.uses_defense() else L.t("剩余救援 %d 次    重试与改装共用")%run.rescues,21,TEXT)
+	label(1296,372,reserve(),21,TEXT,554,HORIZONTAL_ALIGNMENT_RIGHT)
 	var x := 66
 	for t: int in run.bans:
 		var w := 248 if t<6 else 240
@@ -189,16 +232,20 @@ func excluded_list() -> void:
 
 func _draw() -> void:
 	if not visible or not run: return
+	if team and (not flow.coop.party or flow.coop.state.get("stage")!="strategy"): return
 	offset = (size-Vector2(1920,1080))/2
 	Chart.sky(self,size)
 	draw_set_transform(offset)
 	marks.c = self
 	Chart.header(self,Rect2(-offset,size),Vector2(49,81),118)
+	if selecting:
+		plans.draw(self)
+		return
 	label(109,82,"本局阵营",43)
 	var legend := "受限大阵营的插件移出卡池。仅有小阵营的插件，全部阵营受限时才移出。"
-	label(311,77,legend if details else "本局阵营已确定，进入休整港后可随时查看。",21,DIM,756 if run.cooperative else 922)
+	label(311,77,legend if details else "本局阵营已确定，进入休整港后可随时查看。",21,DIM,671 if run.cooperative else 922)
 	Chart.control(self,BACK,MINT,false,BACK.has_point(pointer))
-	label(1640,72,"返回标题" if run.wave==0 else "关闭",22,TEXT,214,HORIZONTAL_ALIGNMENT_CENTER)
+	label(1640,72,"返回策略" if team else ("返回标题" if run.wave==0 else "关闭"),22,TEXT,214,HORIZONTAL_ALIGNMENT_CENTER)
 	Chart.control(self,TOGGLE,MINT,details,TOGGLE.has_point(pointer))
 	var tab := L.t("返回概览") if details else L.t("移出清单   %d 件")%run.blocked.size()
 	label(1266,72,tab+"     Tab",22,MINT,351,HORIZONTAL_ALIGNMENT_CENTER)
@@ -206,4 +253,4 @@ func _draw() -> void:
 	else: overview()
 	supply()
 	Chart.launch(self,CTA,0.0,false,CTA.has_point(pointer))
-	label(1498,998,"进入休整港" if run.wave==0 else "返回休整港",27,Chart.INK,274,HORIZONTAL_ALIGNMENT_CENTER)
+	label(1498,998,"选择策略" if run.wave==0 else "返回休整港",27,Chart.INK,274,HORIZONTAL_ALIGNMENT_CENTER)

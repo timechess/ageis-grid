@@ -1,780 +1,924 @@
 extends RefCounted
 
-# English catalog. Keys are the original model names, never save IDs.
-# Name, shelf, standard, elite, rule note, flavor text.
+# English catalog. Keys are stable model IDs shared with Modules.DATA.
+# Name, standard, elite, rule note, flavor text.
 const CARDS := {
-	"十二刻盘": [
-		"Star Dial", "6 gun hits\nStack Redline",
-		"Every 6 main gun hits grant 1 Redline stack.",
-		"Every 6 main gun hits grant 2 Redline stacks.",
-		"Hits on parts advance the dial. Progress carries between targets.",
-		"Two ticks per echo. On the twelfth, the barrel whispers a secret from the heart of a star."],
-	"先声壁垒": [
-		"First Light", "Shield dash\nStack Vanguard",
+	1: [
+		"Star Dial",
+		"Every 6 gun hits give +1 Redline. Gain 1 more if the sixth hit was fired at high heat.",
+		"Every 6 gun hits give +2 Redline. Gain 1 more if the sixth hit was fired at high heat.",
+		"Hits carry across targets.",
+		"Two ticks per shot. The gunner can tell when the dial will roll over with her eyes shut."],
+	2: [
+		"First Light",
 		"In a shield slot, dash with shields to gain 3 Vanguard stacks.",
 		"In a shield slot, dash with shields to gain 5 Vanguard stacks.",
-		"Wait for shields to return, then dash through a gap.",
+		"Shields are checked at ignition. Restoring them mid-dash is too late.",
 		"When the first shot arrived, the field had been waiting all night."],
-	"同相钟": [
-		"Twin Clock", "Launch stacks\nChronos pair",
+	3: [
+		"Twin Clock",
 		"On launch, gain 3 Chronos stacks, plus 1 if your partner has a Chronos badge.",
 		"On launch, gain 5 Chronos stacks, plus 1 if your partner has a Chronos badge.",
-		"Only badges on your partner count.",
+		"An added Chronos badge counts. Honor does not.",
 		"Sometimes two hearts beat as one. That is when the fleet sets sail."],
-	"初见星图": [
-		"Star Chart", "Pick stock\nSave 1 credit",
+	4: [
+		"Star Chart",
 		"Choose 1 of up to 2 modules from the shop pool. Stock it for 1 credit less.",
 		"Choose 1 of up to 2 modules from the shop pool. Stock it for 1 credit less.",
-		"Includes lower tiers and instant modules, just like a refresh. Minimum price 1.",
+		"Draws from live stock including low tiers and instant items. Minimum price is 1 credit.",
 		"Each new route on the chart leads to a freighter waiting to dock."],
-	"弯月航标": [
-		"Crescent", "Perfect drift\nStack Comet",
+	5: [
+		"Crescent",
 		"Perfect drifts grant 2 Comet stacks.",
 		"Perfect drifts grant 3 Comet stacks.",
-		"Bank stacks early to fuel your flame as soon as Comet comes online.",
+		"Stacks power up jets once Comet is active.",
 		"The first pilots steered by the moon. We draw our own crescent with the engines."],
-	"复潮仪": [
-		"Tide Gauge", "Shield to 90%\nStack Prism",
-		"After shields fall below 80%, restore them to 90% for 3 Prism stacks.",
-		"After shields fall below 80%, restore them to 90% for 5 Prism stacks.",
-		"Spending shields on gunfire can start the recharge cycle.",
-		"When the field closes, every scattered ray remembers its way home."],
-	"竞价回声": [
-		"Echo Bid", "Pay for 2 rolls\nGet 1 free",
+	6: [
+		"Tide Gauge",
+		"Launch with both shield slots full for +4 Prism.",
+		"Launch with both shield slots full for +6 Prism.",
+		"Each shield slot needs a different active module.",
+		"When the shield halves meet, a ripple runs down the seam from bow to stern."],
+	7: [
+		"Echo Bid",
 		"Gain 1 free reroll after 2 paid rerolls.",
 		"Gain 1 free reroll after 1 paid reroll.",
 		"Free rerolls leave your progress intact.",
 		"By the time a bid comes back, a young city can grow a second port."],
-	"双壳保单": [
-		"Hull Policy", "Fill both shields\nEarn on arrival",
+	8: [
+		"Hull Policy",
 		"Dock with both shield slots filled to earn 1 credit.",
 		"Dock with both shield slots filled to earn 2 credits.",
-		"Fill both shield slots before launch to collect on return.",
+		"The two shield slots may hold the same model.",
 		"One look at the double hull and the guild struck war from its exclusions."],
-	"明日舱单": [
-		"Manifest", "Reserve stock\n1 free reroll",
+	9: [
+		"Manifest",
 		"Reserve a module for your next manual reroll. Gain 1 free reroll.",
 		"Reserve a module for your next manual reroll. Gain 1 free reroll.",
-		"The reservation and its free reroll travel together between docks.",
+		"The reservation and its free reroll carry over together.",
 		"The freight is still in transit. Our receipt has already yellowed with age."],
-	"三重灼痕": [
-		"Triple Burn", "Trail hits\nStack both",
-		"Every 3 direct trail hits grant 1 stack each of Ember and Longburn.",
-		"Every 3 direct trail hits grant 2 stacks each of Ember and Longburn.",
-		"Direct hits add up across trails and targets.",
+	10: [
+		"Triple Burn",
+		"On pickup, +2 Etch and Ember.",
+		"On pickup, +4 Etch and Ember.",
+		"Both factions keep these stacks until activated.",
 		"After three passes, even steel remembers the shape of a flame."],
-	"越界旗": [
-		"Outrider", "Boost wrap\nStack own",
-		"Wrap while burning boost fuel to gain 1 stack for each active faction on this module.",
-		"Wrap while burning boost fuel to gain 2 stacks for each active faction on this module.",
-		"Hold boost all the way through the edge.",
+	11: [
+		"Outrider",
+		"Buy a non-instant module frozen last dock for +5 Comet. Also gain +2 Longburn if active.",
+		"Buy a non-instant module frozen last dock for +8 Comet. Also gain +3 Longburn if active.",
+		"Only items carried over by freezing the entire shop qualify.",
 		"The pennant crossed the edge of the chart. The fleet followed."],
-	"隔舱准线": [
-		"Parallax", "Flank after hit\nCrossfire",
+	12: [
+		"Parallax",
 		"In weapons, circle a target 35° within 4s of a gun hit. Crossfire lasts 3s, dealing 55% base gun damage per beam.",
 		"In weapons, circle a target 35° within 4s of a gun hit. Crossfire lasts 3s, dealing 80% base gun damage per beam.",
 		"Move around the ship in either direction. Every 0.25s of gunfire, a beam fires from the original bearing.",
-		"The gunner's lens and the shield guard's visor came from one flawless crystal."],
-	"冬眠金库": [
-		"Cold Vault", "Leave 2 credits\nBonus next port",
-		"Launch with at least 2 credits left to gain 3 extra credits at the next port.",
-		"Launch with at least 2 credits left to gain 4 extra credits at the next port.",
-		"Uses 2 eligible credits before the shipyard. Temporary credits do not count.",
-		"Stars died. Dynasties fell. The fare for the next passage was still there."],
-	"退役铭牌": [
-		"Nameplate", "Sell Vanguard\nExtra credits",
-		"At each port, the first 1 Vanguard module of another model you sell earns 2 extra credits each.",
-		"At each port, the first 2 Vanguard modules of another model you sell earn 2 extra credits each.",
-		"Works in cargo and stacks with the sale bonus from Return Slip.",
+		"The ship turned to face us. We had left a gun on our old course."],
+	14: [
+		"Nameplate",
+		"Earn 2 extra credits for the first other Vanguard module sold per dock.",
+		"Earn 2 extra credits for each of the first 2 other Vanguard modules sold per dock.",
+		"Stacks with Return Slip.",
 		"Before the furnace takes the old plate, a smith stamps its name into the next."],
-	"十五连星": [
-		"Star Chain", "Gun shots\nStack Volley",
-		"Every 15 main gun shots grant 1 Volley stack.",
-		"Every 15 main gun shots grant 2 Volley stacks.",
-		"Keep firing to build Volley stacks, even between targets.",
+	15: [
+		"Star Chain",
+		"Every 15 main gun shots give +1 Volley.",
+		"Every 15 main gun shots give +2 Volley.",
+		"Shots count even if they miss.",
 		"Leave each shot hanging in space and your course becomes a constellation."],
-	"众声膛室": [
-		"Choir", "On pickup\nStack Etch",
-		"Gain 4 Etch stacks on pickup.",
-		"Gain 7 Etch stacks on pickup.",
-		"Each copy counts. A pickup that forms a triple grants the elite bonus once.",
+	16: [
+		"Choir",
+		"On pickup, +2 Etch and +1 more per shop tier.",
+		"On pickup, +2 Etch and +2 more per shop tier.",
+		"At shop tier 3, gain 5 stacks or 8 with Elite. Replays use the current tier.",
 		"Every visitor brought a different alloy. The first salvo let us hear the chord."],
-	"拾火网": [
-		"Fire Net", "Trail blocks\nStack Ember",
-		"Every 3 enemy bullets stopped by trails grant 1 Ember stack.",
-		"Every 3 enemy bullets stopped by trails grant 2 Ember stacks.",
-		"Interceptions from different drifts add up.",
-		"The captured rounds never fell. In our wake they seeded another generation of stars."],
-	"碎盾档案": [
-		"Shard Log", "Shield breaks\nStack Carapace",
-		"Gain 5 Carapace stacks when enemy damage breaks your shield.",
-		"Gain 8 Carapace stacks when enemy damage breaks your shield.",
-		"Carapace grows the moment an enemy breaks your shields.",
+	18: [
+		"Shard Log",
+		"Sell a veteran for +5 Carapace or +3 to each active combat minor of its old partner.",
+		"Sell a veteran for +8 Carapace or +5 to each active combat minor of its old partner.",
+		"Switch rewards in Dispatch. Selling this module does not count. The old partner must stay in its slot.",
 		"Every shard of light preserves the instant of its destruction."],
-	"熔点公约": [
-		"Melt Pact", "At max heat\nStack Redline",
-		"Reaching maximum heat grants 3 Redline stacks.",
-		"Reaching maximum heat grants 5 Redline stacks.",
-		"Triggers once per overheat.",
+	19: [
+		"Melt Pact",
+		"At 90% heat, stop firing and cool naturally to 60% for +5 Redline.",
+		"At 90% heat, stop firing and cool naturally to 60% for +8 Redline.",
+		"Overheating resets progress. Overdrive pauses it.",
 		"Only when the walls glowed like daylight did the rival labs compare thermometers."],
-	"贯潮锥": [
-		"Wave Spike", "Dash guard\nAll sides",
-		"Block 1 shot from any side for 0.15s on a shielded dash.",
-		"Block 2 shots from any side for 0.15s on a shielded dash.",
+	20: [
+		"Wave Spike",
+		"Block 1 bullet from any side for 0.15s on a shielded dash.",
+		"Block 2 bullets from any side for 0.15s on a shielded dash.",
 		"Vanguard blocks front shots first. Only regular shots count.",
 		"We raced along the hardest ridge of the field and split the sea at first contact."],
-	"泊位留痕": [
-		"Berth Mark", "Hold an offer\nCut its price",
+	21: [
+		"Berth Mark",
 		"Hold up to 1 offer. Your next manual reroll cuts each price by 1.",
 		"Hold up to 2 offers. Your next manual reroll cuts each price by 1.",
-		"Marked offers follow you to the next dock. Minimum price 1.",
-		"After a ship departs, the pier keeps a small piece of that moment for her."],
-	"万箱谱系": [
-		"Registry", "2 cargo models\nLaunch stacks",
-		"Launch with at least 2 different models in cargo to gain 2 stacks each of Dividend and Research.",
-		"Launch with at least 2 different models in cargo to gain 3 stacks each of Dividend and Research.",
-		"Leave this in cargo with one other model to earn both bonuses.",
+		"Marks carry to the next dock. A manual reroll consumes this module. Minimum price 1.",
+		"The ship was gone. Its price tag still hung at the berth."],
+	22: [
+		"Registry",
+		"Launch with 3 different cargo modules for +4 Research.",
+		"Launch with 3 different cargo modules for +6 Research.",
+		"Counts this module in cargo. Duplicates count once.",
 		"Tracing every crate to its origin, we pieced together the history of a lost colony."],
-	"脉动飞轮": [
-		"Flywheel", "Dash to refuel\nand cool",
+	23: [
+		"Flywheel",
 		"Dashing restores 10 fuel and removes 10 heat.",
 		"Dashing restores 20 fuel and removes 20 heat.",
-		"Only restores fuel while Redline holds heat in overdrive.",
-		"The engine finally speaks the language of the gun. They disagree only on which end goes first."],
-	"测距信标": [
-		"Rangefinder", "Hit one ship\nStack Focus",
-		"Every 3 consecutive gun hits on the same ship grant 1 Focus stack.",
-		"Every 3 consecutive gun hits on the same ship grant 2 Focus stacks.",
-		"A miss or hitting a different ship resets the streak.",
+		"Only restores fuel while Redline holds heat in Overdrive.",
+		"The fuel gauge rose a notch on the test run. The engineer tried it again."],
+	24: [
+		"Rangefinder",
+		"Hit a ship 3 times in a row with the gun for +1 Prism if active.",
+		"Hit a ship 3 times in a row with the gun for +2 Prism if active.",
+		"Missing or switching targets breaks the streak.",
 		"Light departs at one end and writes down the distance at the other."],
-	"拟态甲片": [
-		"Mimic Plate", "Armor hit\nClear shots",
-		"When armor takes damage, clear regular shots within 210.",
-		"When armor takes damage, clear regular shots within 320.",
-		"The clear affects nearby rounds. Persistent hazards remain.",
-		"From the crack grew a new plate, bright as a patch of cloudless sky."],
-	"归航凭证": [
-		"Return Slip", "Sell other models\nExtra credit",
-		"At each port, the first 1 module of another model you sell earns 1 extra credit each.",
-		"At each port, the first 2 modules of another model you sell earn 1 extra credit each.",
-		"Copies share the allowance. Works in cargo.",
+	26: [
+		"Return Slip",
+		"Earn 1 extra credit for the first other module sold per dock.",
+		"Earn 1 extra credit for each of the first 2 other modules sold per dock.",
+		"Sell a different model. Stacks with Nameplate.",
 		"Until the last gate closes, there is still time to take back a farewell."],
-	"疾时瓣": [
-		"Time Petal", "Overdrive\nDash refund",
-		"The first 2 dashes per Overdrive each restore 12 fuel.",
-		"The first 3 dashes per Overdrive each restore 12 fuel.",
-		"Refunds cover any fuel debt first.",
-		"Time opens at the bow. In the distance the stars bend astern like flowers in the wind."],
-	"复铸令": [
-		"Recast", "Choose a module\nCopy on purchase",
-		"On purchase, choose a standard module in a fitting slot or cargo to gain a standard copy.",
-		"On purchase, choose a standard module in a fitting slot or cargo to gain a standard copy.",
-		"Copies can complete triples. Extra badges are not copied.",
+	28: [
+		"Recast",
+		"Copy a standard module you own.",
+		"Copy a standard module you own.",
+		"The copy can make a triple. Added badges are not copied.",
 		"Take this die to the next yard. Ten generations on, they will still know what to cast."],
-	"拦星帷幕": [
-		"Star Veil", "Trail blocks\nStack Tides",
-		"Every 4 enemy bullets stopped by trails grant 3 Tides stacks.",
-		"Every 4 enemy bullets stopped by trails grant 5 Tides stacks.",
-		"One interception can power several modules.",
+	29: [
+		"Star Veil",
+		"On arrival, +3 Tides per item frozen last dock. Counts up to 3 items.",
+		"On arrival, +5 Tides per item frozen last dock. Counts up to 3 items.",
+		"Equip before launch. Items held by Berth Mark alone do not count.",
 		"A ray of captured light weighs almost nothing. We wove a sail out of them."],
-	"半月棱镜": [
-		"Half Moon", "5 shielded hits\nStack Prism",
-		"Every 5 gun hits while shielded grant 4 Prism stacks.",
-		"Every 5 gun hits while shielded grant 6 Prism stacks.",
-		"Every gun hit while shielded counts, including free shots.",
+	30: [
+		"Half Moon",
+		"Every 5 gun hits with shields give +4 Prism.",
+		"Every 5 gun hits with shields give +6 Prism.",
+		"Checks shields on impact. Free gun shots count.",
 		"Half a moon on the shield is enough to light the next round's way."],
-	"退火余晖": [
-		"Afterglow", "Cool from 75%\nStack Coolant",
-		"Reach 75% heat, then stop firing and cool naturally to 45% for 4 Coolant stacks.",
-		"Reach 75% heat, then stop firing and cool naturally to 45% for 6 Coolant stacks.",
-		"Release fire before heat lock and let the gun cool naturally.",
-		"The finest crystals form between melting and setting, in a pilot's moment of hesitation."],
-	"接舷圣约": [
-		"Ram Oath", "Dash and graze\nStack own",
-		"Graze or block within 0.4s of a shielded dash to give each active faction on this module 1 stack.",
-		"Graze or block within 0.4s of a shielded dash to give each active faction on this module 2 stacks.",
-		"Aim for the edge of the volley. Once per dash.",
+	31: [
+		"Afterglow",
+		"Cool naturally from 75% to 45% heat for +4 Coolant.",
+		"Cool naturally from 75% to 45% heat for +6 Coolant.",
+		"Release fire before overheating and let the gun cool.",
+		"The smith rested a hand on the barrel. “Two more seconds.”"],
+	32: [
+		"Ram Oath",
+		"Graze or block within 0.4s of a shielded dash for +1 to each active badge here.",
+		"Graze or block within 0.4s of a shielded dash for +2 to each active badge here.",
+		"Once per dash.",
 		"Touch bows. Exchange momentum. The oldest greeting in the Vanguard fleet."],
-	"迟到的钟声": [
-		"Late Bell", "Hold overdrive\nStack Chronos",
-		"After 4s of overdrive, each active faction on this module gains 4 stacks.",
-		"After 4s of overdrive, each active faction on this module gains 6 stacks.",
-		"Triggers once per overdrive.",
-		"Long after overdrive ended, the station received every letter we had sent in those few seconds."],
-	"复写航迹": [
-		"Overprint", "Repeat hits\nStack Etch",
-		"Every 4 direct trail hits on the same target grant 3 Etch stacks.",
-		"Every 4 direct trail hits on the same target grant 5 Etch stacks.",
-		"Each target tracks its own direct trail hits.",
+	33: [
+		"Late Bell",
+		"Launch with a Chronos partner. Next dock, +6 Chronos and +3 Volley if active.",
+		"Launch with a Chronos partner. Next dock, +9 Chronos and +5 Volley if active.",
+		"Uses the launch partner. You can swap it out on arrival. Requires a next dock.",
+		"Long after Overdrive ended, the station received every letter we had sent in those few seconds."],
+	34: [
+		"Overprint",
+		"Gain +2 Etch whenever you get another module.",
+		"Gain +4 Etch whenever you get another module.",
+		"Duplicates of other models count. Instant modules and replayed pickup effects do not.",
 		"Write twice in the same furrow and the thickest plate becomes a sheet of paper."],
-	"彗芯弹匣": [
-		"Comet Clip", "Drift to splash\nGun hits burst",
+	35: [
+		"Comet Clip",
 		"For 4s after drifting, gun hits splash for 75% trail damage, plus 1 percentage point per Ember stack.",
 		"For 4s after drifting, gun hits splash for 75% trail damage, plus 2 percentage points per Ember stack.",
 		"Splash radius is 260 px. Hitting a part counts. Drifting refreshes the window.",
 		"As you turn, load the sparks from the last stretch of your wake back into the gun."],
-	"蓝光索引": [
-		"Blue Index", "Roll a match\nStack Fortune",
-		"Manually reroll into a new offer matching any model in cargo or fitted gear to gain 5 Fortune stacks.",
-		"Manually reroll into a new offer matching any model in cargo or fitted gear to gain 7 Fortune stacks.",
-		"Standard and elite count as the same model. One bonus per reroll.",
+	36: [
+		"Blue Index",
+		"Manually reroll into a model you own for +5 Fortune.",
+		"Manually reroll into a model you own for +7 Fortune.",
+		"Once per reroll. Counts both qualities on the ship or in cargo.",
 		"Each blue dot on the scanner calls up an echo from an old crate in the hold."],
-	"赤铜铆合": [
-		"Brass Rivet", "Launch\nPartner minors",
-		"On launch, grant 5 stacks to each active minor faction on your partner.",
-		"On launch, grant 8 stacks to each active minor faction on your partner.",
-		"Your partner is the working module in the paired slot.",
+	37: [
+		"Brass Rivet",
+		"On launch, +5 to each of your partner’s active minor factions.",
+		"On launch, +8 to each of your partner’s active minor factions.",
+		"Only stackable minor factions qualify. Honor and Solo are excluded.",
 		"One unyielding rivet joins the Redline furnace to the Vanguard ram."],
-	"秒蚀针": [
-		"Time Needle", "Overdrive hits\nStack Chronos",
-		"Every 8 hits from gunshots fired in overdrive grant 6 Chronos stacks.",
-		"Every 8 hits from gunshots fired in overdrive grant 9 Chronos stacks.",
-		"Shots fired in Overdrive count across activations in the same wave.",
+	38: [
+		"Time Needle",
+		"Launch for +4 Chronos per other Chronos model that gave stacks this dock, up to 3.",
+		"Launch for +6 Chronos per other Chronos model that gave stacks this dock, up to 3.",
+		"Each model counts once. Ignores strategy effects and added badges.",
 		"In that stretched second we saw a metal born, tempered and worn to dust."],
-	"余烬偏导": [
-		"Deflector", "Drift & block\nStack Comet",
-		"After each drift, the first trail interception grants 4 Comet stacks.",
-		"After each drift, the first trail interception grants 6 Comet stacks.",
-		"Each drift starts a fresh interception bonus.",
+	39: [
+		"Deflector",
+		"Free rerolls and drift trail blocks give +4 Comet.",
+		"Free rerolls and drift trail blocks give +6 Comet.",
+		"Free rerolls and blocks share 2 uses. Only one block per wave counts.",
 		"Some flames stayed outside the shield. They met the enemy light before the alarm could sound."],
-	"远港账簿": [
-		"Port Ledger", "Spend 6\nGet cash back",
-		"While owned, recover 1 credit per 6 credits spent this dock.",
-		"While owned, recover 2 credits per 6 credits spent this dock.",
-		"Purchases, paid rerolls and shop upgrades fill the ledger.",
+	40: [
+		"Port Ledger",
+		"Get 1 credit back per 6 credits spent.",
+		"Get 2 credits back per 6 credits spent.",
+		"Counts only credits actually paid.",
 		"The original trade routes are gone. The small figures in the ledger still chart new ones."],
-	"虚席引擎": [
-		"Void Drive", "Engine slot\nDrift volleys",
+	41: [
+		"Void Drive",
 		"In engines, fire 2 extra side shots per salvo for 3s after drifting.",
 		"In engines, fire 3 extra side shots per salvo for 3s after drifting.",
-		"Each side shot deals 40% of base gun damage.",
-		"The empty seat beside the engine is for every possibility we have yet to try."],
-	"第二次发现": [
-		"Second Look", "Next triple\nExtra picks",
+		"Each side shot deals 40% of that shot’s damage.",
+		"Under the engine cowling sat two rows of tiny barrels."],
+	42: [
+		"Second Look",
 		"Claim two rewards from the next triple, then consume this module.",
 		"Claim all rewards from the next triple, then consume this module.",
 		"Upgrading this module does not consume it. Only one copy is used per triple.",
 		"We opened the same sealed pod twice. Inside lay two different histories of technology."],
-	"深痕探针": [
-		"Deep Probe", "6 or 10 marks\nStack factions",
-		"The first time each ship reaches 6 and 10 marks, gain 3 stacks for each active faction on this module.",
-		"The first time each ship reaches 6 and 10 marks, gain 5 stacks for each active faction on this module.",
-		"With Etch active, main shots apply marks. At the advanced rank, direct trail hits do too. Each hull counts separately.",
+	43: [
+		"Deep Probe",
+		"When a ship first reaches 6 or 10 marks, +3 to each active faction here.",
+		"When a ship first reaches 6 or 10 marks, +5 to each active faction here.",
+		"Each hull counts separately.",
 		"The probe descends into a bullet hole. A millimeter is a geological age."],
-	"双彗交会": [
-		"Conjunction", "Drift again\nStack factions",
-		"Drift while a trail is still active to gain 3 stacks for each active faction on this module.",
-		"Drift while a trail is still active to gain 5 stacks for each active faction on this module.",
-		"Drift again before the last trail fades.",
+	44: [
+		"Conjunction",
+		"Drift while your last trail remains for +3 to each active faction here.",
+		"Drift while your last trail remains for +5 to each active faction here.",
+		"Both regular and perfect drifts count.",
 		"Before the first comet's tail could fade, a second caught up with its light."],
-	"静水采样": [
-		"Still Water", "Shield graze\nStay safe 1s",
-		"Stay unharmed for 1s after a shielded graze. Each active faction here gains 4 stacks.",
-		"Stay unharmed for 1s after a shielded graze. Each active faction here gains 6 stacks.",
-		"Taking damage cancels the timer.",
+	45: [
+		"Still Water",
+		"Launch for +4 Prism per shield slot keeping last wave’s model.",
+		"Launch for +6 Prism per shield slot keeping last wave’s model.",
+		"Use the same model in the same slot. Ignores empty slots and the first dock.",
 		"Ripples cross the field. If it holds, we can reconstruct the whole wave from a single line."],
-	"赤道弹链": [
-		"Hot Belt", "Overload fire\nStack factions",
-		"Every 2s of overload fire grants 3 stacks to each active faction here.",
-		"Every 2s of overload fire grants 4 stacks to each active faction here.",
-		"Progress carries across bursts within the wave.",
+	46: [
+		"Hot Belt",
+		"Land 3 gun hits in a row at high heat for +4 Redline and Volley if active.",
+		"Land 3 gun hits in a row at high heat for +6 Redline and Volley if active.",
+		"Checks heat on firing. Overdrive or a miss breaks the streak. Cool naturally to 60% to start again.",
 		"Metal stays hot at the reactor's equator. Each passing link gets a sunrise of its own."],
-	"共振舱壁": [
-		"Resonator", "Chain rams\nStack factions",
-		"The 2nd and 4th rams of a valid chain each grant 6 stacks to every active faction here.",
-		"The 2nd and 4th rams of a valid chain each grant 9 stacks to every active faction here.",
-		"Relaunch into the same enemy to keep your chain going.",
-		"A tremor crossed the deck until it found steel at the far end tuned to the same note."],
-	"弧光时差": [
-		"Arc Delay", "New target in\noverdrive",
-		"The first hit on each hull by a shot fired in overdrive grants 4 stacks to each active faction here.",
-		"The first hit on each hull by a shot fired in overdrive grants 6 stacks to each active faction here.",
-		"Switch targets to earn another bonus in the same wave.",
+	47: [
+		"Resonator",
+		"Chain 2 or 4 rams for +6 Vanguard if active.",
+		"Chain 2 or 4 rams for +9 Vanguard if active.",
+		"A single chain can trigger at both the second and fourth ram.",
+		"On the second blow to the bow, an empty crate jumped in the stern."],
+	48: [
+		"Arc Delay",
+		"Launch for +3 Chronos per tier of difference from your partner, up to 3 tiers.",
+		"Launch for +5 Chronos per tier of difference from your partner, up to 3 tiers.",
+		"Elite status does not change tiers.",
 		"We had already turned. The time left on the old heading was enough for one more decision."],
-	"单星锁": [
-		"Star Lock", "3 hits in a row\nMinor stacks",
-		"Every 3 consecutive gun hits grant 3 stacks to each active minor faction on this module.",
-		"Every 3 consecutive gun hits grant 5 stacks to each active minor faction on this module.",
-		"Switching targets is fine. A miss resets the streak.",
-		"Finding the same star among a million lights is the first and last skill a voyager learns."],
-	"引航特许": [
-		"Pilot Pass", "Two discounts\nEach port",
-		"Save 1 credit on each of your first 2 module purchases per port.",
-		"Save 2 credits on each of your first 2 module purchases per port.",
-		"Applies after shelf discounts. Items already at the 1-credit floor do not use a charge.",
+	50: [
+		"Pilot Pass",
+		"Save 1 credit on each of your first 2 purchases per dock.",
+		"Save 2 credits on each of your first 2 purchases per dock.",
+		"Applies after shelf discounts. Minimum 1 credit. Items already at 1 use no charge.",
 		"One beacon, still warm, can turn a line of freighters away from the gate."],
-	"盈月井": [
-		"Moonwell", "Prism boost\nEven at zero",
+	51: [
+		"Moonwell",
 		"Raise Prism damage by 45%, plus 0.8 percentage points per Focus stack. Works at zero shields.",
 		"Raise Prism damage by 70%, plus 1.2 percentage points per Focus stack. Works at zero shields.",
-		"Requires Prism. Always uses maximum shields.",
-		"Half a moon slipped into the well. When it rose, blue light had mended the broken dome."],
-	"双星授时": [
-		"Binary Clock", "Store beams\nAuto-aim",
-		"Store one beam per second of overdrive. On exit, fire guided piercing beams for 2× base gun damage plus 0.05× per Chronos stack.",
-		"Store one beam per second of overdrive. On exit, fire guided piercing beams for 3× base gun damage plus 0.075× per Chronos stack.",
+		"Requires Prism. Bonus damage uses maximum shields.",
+		"The shield went dark. Half a moon still shone at the bottom of the well."],
+	52: [
+		"Binary Clock",
+		"Store one beam per second of Overdrive. On exit, fire guided piercing beams for 2× base gun damage plus 0.05× per Chronos stack.",
+		"Store one beam per second of Overdrive. On exit, fire guided piercing beams for 3× base gun damage plus 0.075× per Chronos stack.",
 		"Stores up to 10 beams. Each beam aims again, prioritizing lines through more untouched ships.",
 		"The gun deck and the reactor each have a sun. When both rise, every shadow on board disappears."],
-	"裂谷龙骨": [
-		"Rift Keel", "Shielded ram\nWrap for stacks",
-		"Your first wrap within 3s of a shielded ram grants 6 Vanguard stacks.",
-		"Your first wrap within 3s of a shielded ram grants 9 Vanguard stacks.",
-		"Carry the momentum of a shielded ram across the edge.",
+	53: [
+		"Rift Keel",
+		"Sell a module from last wave, then buy a different non-instant model for +7 Vanguard.",
+		"Sell a module from last wave, then buy a different non-instant model for +11 Vanguard.",
+		"Checks the last model sold if you sell several. Only shop purchases count.",
 		"The bow followed an old scar. A gap that once held a mote of dust now admits a ship."],
-	"折时帆": [
-		"Time Sail", "Overdrive drift\nStack both",
-		"Drifting in overdrive grants 3 stacks to each active faction on this module or its partner.",
-		"Drifting in overdrive grants 5 stacks to each active faction on this module or its partner.",
-		"Each faction counts once. If both Focus and Volley qualify, Chronos skips this award.",
+	54: [
+		"Time Sail",
+		"Drift in Overdrive for +3 to each active faction on this module and its partner.",
+		"Drift in Overdrive for +5 to each active faction on this module and its partner.",
+		"Counts each faction once.",
 		"When the sail opened, our wake showed us the turn we had yet to finish."],
-	"末层透镜": [
-		"Last Lens", "More marks\nMore damage",
+	55: [
+		"Last Lens",
 		"Raise the mark cap by 4. Each mark increases all damage the marked ship takes by 1.5%.",
 		"Raise the mark cap by 6. Each mark increases all damage the marked ship takes by 2%.",
 		"Requires Etch. Bonuses add together and include damage from marks.",
 		"Ten scars, one atop another, polished a lens. Through it we saw the stars behind the hull."],
-	"量子栈桥": [
-		"Skybridge", "Overdrive\nGun power & rate",
-		"In overdrive, each Coolant or Longburn stack adds 0.8 percentage points to gun damage and 0.5 to fire rate.",
-		"In overdrive, each Coolant or Longburn stack adds 1.2 percentage points to gun damage and 0.8 to fire rate.",
+	56: [
+		"Skybridge",
+		"In Overdrive, each Coolant or Longburn stack adds 0.8 percentage points to gun damage and 0.5 to fire rate.",
+		"In Overdrive, each Coolant or Longburn stack adds 1.2 percentage points to gun damage and 0.8 to fire rate.",
 		"Add the stacks of both active factions. Inactive badges do not contribute.",
 		"Between the two most distant cabins stands a door that exists only when they call each other."],
-	"应力装甲": [
-		"Flex Plate", "Low shield drift\nPartner stacks",
-		"Drift below 50% shields to give each active faction on your partner 4 stacks.",
-		"Drift below 50% shields to give each active faction on your partner 6 stacks.",
-		"Drifting at zero shields also powers your partner.",
+	57: [
+		"Flex Plate",
+		"Drift below half shields for +4 to each active faction on your partner.",
+		"Drift below half shields for +6 to each active faction on your partner.",
+		"Zero shields qualifies.",
 		"The place that almost snapped now bears the scale for our next turn."],
-	"孪生频段": [
-		"Twin Band", "3 distinct peers\nDividend stacks",
-		"When the shop displays 3 different models of one tier, gain 6 Dividend stacks.",
-		"When the shop displays 3 different models of one tier, gain 9 Dividend stacks.",
-		"Kept offers count. Triggers once per restock.",
-		"In the noise of the trading band, two identical replies from the same star."],
-	"异构摇篮": [
-		"Cradle", "Cargo exchange\nOne tier up",
+	58: [
+		"Twin Band",
+		"Stock 3 different models of one tier for +6 Dividend.",
+		"Stock 3 different models of one tier for +9 Dividend.",
+		"Includes held items. Triggers once per restock.",
+		"Three yards quoted at once. Even the trailing zeros matched."],
+	59: [
+		"Cradle",
 		"Select a standard cargo module. It is immediately replaced by a random module from the same faction, one tier higher.",
 		"Select a standard cargo module. Pick one of two replacements from the same faction, one tier higher.",
-		"Major factions take priority. Tier 6 stays at tier 6. Choices depend on stock.",
+		"Consumed on exchange. Cannot replace itself. Match a native major, or a minor if none. Tier 6 stays at 6.",
 		"A brief evolution took place in the sealed crate. Only the family crest survived unchanged."],
-	"回环星门": [
-		"Loop Gate", "Wrap then drift\nStack Comet",
-		"The first drift within 2s of wrapping grants 7 Comet stacks.",
-		"The first drift within 2s of wrapping grants 11 Comet stacks.",
-		"Wrap again to restart the 2s window.",
+	60: [
+		"Loop Gate",
+		"First drift within 2s of a wrap gives +7 Comet.",
+		"First drift within 2s of a wrap gives +11 Comet.",
+		"Wrapping again resets the 2s window.",
 		"On the far side of the boundary the helmsman gave the place we had left a new name. Ahead."],
-	"盾缘抄本": [
-		"Shield Script", "On docking\nShield factions",
-		"On docking, active factions in shield slots gain 7 stacks per major and 4 per minor.",
-		"On docking, active factions in shield slots gain 11 stacks per major and 7 per minor.",
-		"Matching badges count once across both slots. If both Focus and Volley qualify, Chronos skips this award.",
+	61: [
+		"Shield Script",
+		"Dock for +7 per active major and +4 per active minor in the shield slots.",
+		"Dock for +11 per active major and +7 per active minor in the shield slots.",
+		"Counts each faction once.",
 		"Each gun protocol leaves a line inside the shield. In time the shield guard learned to aim."],
-	"群峰议席": [
-		"Summit", "Fit elites\nStack Redline",
-		"On launch, gain 10 Redline stacks per slot pair containing an elite.",
-		"On launch, gain 14 Redline stacks per slot pair containing an elite.",
-		"Two elites in the same section count only once.",
-		"When the best creations of every deck met, even the recorder learned to invent."],
-	"破晓残片": [
-		"Dawn Shard", "Vanguard\nStacking ram",
+	62: [
+		"Summit",
+		"Your first gun hit each time you reach high heat gives +7 Redline.",
+		"Your first gun hit each time you reach high heat gives +10 Redline.",
+		"Checks heat on hit. Each section with an Elite on launch adds 1 use, up to 2 extra.",
+		"Two lamps beside the gauge, one wired to gunnery and one to the engine room."],
+	63: [
+		"Dawn Shard",
 		"Vanguard impacts add 25% of max shields as damage, plus 1 flat damage per Vanguard stack.",
 		"Vanguard impacts add 35% of max shields as damage, plus 1.4 flat damage per Vanguard stack.",
-		"Requires Vanguard. Applies once per collision.",
-		"The shield broke just before dawn. The first ray fell straight on the gunner's sight."],
-	"长昼归档": [
-		"Long Day", "Overdrive time\nStack Chronos",
-		"Every 3s in one overdrive grants 4 Chronos stacks.",
-		"Every 3s in one overdrive grants 6 Chronos stacks.",
-		"A single 9s Overdrive earns three bonuses.",
+		"Only successful Vanguard rams deal this bonus damage.",
+		"A shard of an old shield sits in the ram. The shipwright hammers it back in at every port."],
+	64: [
+		"Long Day",
+		"Launch for +3 Chronos per full section with a Chronos module, up to 3 sections.",
+		"Launch for +5 Chronos per full section with a Chronos module, up to 3 sections.",
+		"Counts each section once. Honor and added badges do not count.",
 		"In six seconds light crosses dozens of worlds. The core folds the journey into a single page."],
-	"遗言译码": [
-		"Last Words", "Marked kill\nor interrupt",
-		"Destroy a marked ship or interrupt its attack to gain 5 stacks each of Etch and Focus.",
-		"Destroy a marked ship or interrupt its attack to gain 8 stacks each of Etch and Focus.",
-		"Interrupt or destroy each marked ship for one bonus.",
+	65: [
+		"Last Words",
+		"Destroy or interrupt a marked ship for +5 Etch and Focus.",
+		"Destroy or interrupt a marked ship for +8 Etch and Focus.",
+		"Once per ship. Main hulls only.",
 		"Through the burn scars came one last signal. In the noise we read the ship's final bid to survive."],
-	"拦潮笛": [
-		"Tide Whistle", "3 intercepts\nin one drift",
-		"Every 3 bullets stopped by the trails of a single drift grant 4 stacks to each active minor faction here.",
-		"Every 3 bullets stopped by the trails of a single drift grant 6 stacks to each active minor faction here.",
-		"Lay one trail across dense fire to earn several bonuses in a drift.",
+	66: [
+		"Tide Whistle",
+		"Every 3 shots blocked in one drift give +4 to each active minor here.",
+		"Every 3 shots blocked in one drift give +6 to each active minor here.",
+		"One trail can trigger repeatedly. Each drift counts its own blocks.",
 		"Each time a third bullet sank into the wake, the shield guard heard a whistle at the bow."],
-	"蓝焰税契": [
-		"Blue Tithe", "Gun spends\nStack Prism",
-		"Every 8 shields spent by the main gun grant 5 Prism stacks.",
-		"Every 8 shields spent by the main gun grant 8 Prism stacks.",
-		"Each shot contributes the shields it spends.",
+	67: [
+		"Blue Tithe",
+		"Every 8 shields spent by the gun give +5 Prism.",
+		"Every 8 shields spent by the gun give +8 Prism.",
+		"Only counts the actual shields spent per gun shot.",
 		"Every shot cuts a fleck of blue from the sky. The smith takes the IOU and goes on mending."],
-	"寒炉铭文": [
-		"Cold Forge", "Cool from max\nStack Redline",
-		"Cool from max heat to 50% or below for 8 Redline stacks.",
-		"Cool from max heat to 50% or below for 12 Redline stacks.",
-		"Venting and natural cooling both work. Once per heat peak.",
+	68: [
+		"Cold Forge",
+		"Hit with the first gun shot after overheating clears for +5 Redline.",
+		"Hit with the first gun shot after overheating clears for +8 Redline.",
+		"If the shot misses, wait for the next overheat to clear.",
 		"Only when the fire dies can we read the second set of instructions deep in the furnace wall."],
-	"切线骑枪": [
-		"Arc Lance", "Drift then ram\nStack Vanguard",
-		"Your first shielded ram within 2s of a drift grants 6 Vanguard stacks.",
-		"Your first shielded ram within 2s of a drift grants 9 Vanguard stacks.",
-		"Follow your drift with a shielded dash into an enemy.",
+	69: [
+		"Arc Lance",
+		"The first shielded ram within 2s of drifting gives +6 Vanguard.",
+		"The first shielded ram within 2s of drifting gives +9 Vanguard.",
+		"Only the first shielded ram after each drift counts.",
 		"We gather speed along the curve and give it all away where the tangent meets the enemy."],
-	"清仓委托": [
-		"Clearance", "Sell tier 3+\nStack partner",
-		"Sell another tier 3 or higher module to give your partner's first major faction 7 stacks.",
-		"Sell another tier 3 or higher module to give your partner's first major faction 10 stacks.",
-		"Read the partner's original major badges first, then its added badges.",
+	70: [
+		"Clearance",
+		"Sell another tier 3+ module for +7 to your partner’s first major faction.",
+		"Sell another tier 3+ module for +10 to your partner’s first major faction.",
+		"Checks printed major badges before added ones.",
 		"Every ticket bears its previous owner's name on the back."],
-	"复燃菌落": [
-		"Rekindle", "Trail hits\nRepeat marks",
+	71: [
+		"Rekindle",
 		"A direct trail or flame hit on a marked ship triggers 2 extra ticks of current mark damage.",
 		"A direct trail or flame hit on a marked ship triggers 4 extra ticks of current mark damage.",
 		"Triggers on every direct hit. Includes newly applied marks and keeps all stacks.",
 		"At first we thought the wound was alive. Then we learned that fire breeds along old paths."],
-	"日蚀计量": [
-		"Eclipse", "Overload\nFire sparks",
+	72: [
+		"Eclipse",
 		"With Redline active, each overload shot fires 1 spark, plus 1 per 60 Redline stacks, up to 6.",
 		"With Redline active, each overload shot fires 1 spark, plus 1 per 45 Redline stacks, up to 6.",
 		"Each spark deals 12% of that shot’s damage. Each active Condenser stack adds 0.25 percentage points.",
-		"We made a tiny eclipse to measure the cost of turning defenses into light."],
-	"联营委托": [
-		"Joint Order", "Pick a minor\nPay to stack",
-		"Each paid reroll gives your chosen minor faction 4 stacks.",
-		"Each paid reroll gives your chosen minor faction 6 stacks.",
-		"Choose an active minor faction that builds stacks.",
+		"Wear dark lenses on the range. Our last apprentice lost count after the third spark."],
+	73: [
+		"Joint Order",
+		"Paid rerolls give +3 to your chosen active minor faction.",
+		"Paid rerolls give +5 to your chosen active minor faction.",
+		"Choose in Dispatch. Free rerolls and automatic restocks do not count.",
 		"In the supply port, every order pays to keep a light on in a distant lab."],
-	"孤脉连星": [
-		"Star Pulse", "Fire to store\nStop to release",
+	74: [
+		"Star Pulse",
 		"Every 0.8s of gunfire banks 1s of follow-up fire. Each shot deals 35% gun damage plus 1 percentage point per Volley stack.",
 		"Every 0.8s of gunfire banks 1s of follow-up fire. Each shot deals 50% gun damage plus 2 percentage points per Volley stack.",
 		"Up to 3 stars. After a 0.2s pause, fire a pair along the barrel every 0.25s.",
 		"Only when the trigger sprang back did the little voices on both wings answer."],
-	"无损勋环": [
-		"Mirror Ring", "Perfect impact\nShockwave",
+	75: [
+		"Mirror Ring",
 		"Perfect impacts release a 320 px shockwave that deals 50% of the impact damage and clears normal bullets.",
 		"Perfect impacts release a 440 px shockwave that deals 75% of the impact damage and clears normal bullets.",
 		"The shockwave hits the rammed ship a second time.",
 		"The shield was spotless after impact. The medals board had to ask the other ship for its log."],
-	"满弦时计": [
-		"Full Draw", "Defer damage\nCoolant guard",
-		"Delay 50% of damage taken in overdrive. When it ends, subtract 0.5 damage per Coolant stack from the total due.",
-		"Delay 75% of damage taken in overdrive. When it ends, subtract 0.75 damage per Coolant stack from the total due.",
-		"Apply the reduction once per overdrive. The amount due cannot drop below zero.",
-		"Draw a whole future taut on the string. Even the slowest gauge hears time fly when you let go."],
-	"双面石版": [
-		"Two Faces", "Swap marks\nStack Etch",
-		"Switch gun targets while both ships have at least 2 marks each to gain 6 Etch stacks.",
-		"Switch gun targets while both ships have at least 2 marks each to gain 9 Etch stacks.",
-		"Alternate between two live ships. The same pair can trigger once every 3s.",
+	76: [
+		"Full Draw",
+		"Delay 50% of damage taken in Overdrive. When it ends, subtract 0.5 damage per Coolant stack from the total due.",
+		"Delay 75% of damage taken in Overdrive. When it ends, subtract 0.75 damage per Coolant stack from the total due.",
+		"Apply the reduction once per Overdrive. The amount due cannot drop below zero.",
+		"When Overdrive ended, every alarm on the ship rang at once."],
+	77: [
+		"Two Faces",
+		"Sell another module acquired this dock for +4 Etch.",
+		"Sell another module acquired this dock for +7 Etch.",
+		"Checks the specific item sold. Items consumed by swaps or triples do not count.",
 		"One face bears the old name. The other waits for the next ship."],
-	"半仓远日": [
-		"Aphelion", "Half fuel left\nPerfect drift",
-		"Finish a perfect drift with at least half fuel to gain 6 Comet stacks.",
-		"Finish a perfect drift with at least half fuel to gain 9 Comet stacks.",
-		"Checks your fuel after ignition and the perfect drift refund.",
+	78: [
+		"Aphelion",
+		"Finish a perfect drift with at least half fuel for +6 Comet.",
+		"Finish a perfect drift with at least half fuel for +9 Comet.",
+		"Checks fuel after ignition and the perfect drift refund.",
 		"Our pilot turned at half a tank. The other half could turn a strange sky into a way home."],
-	"海退之后": [
-		"Low Tide", "From zero to\nhalf shields",
-		"Restore shields from zero to 50% or higher for 10 Prism stacks.",
-		"Restore shields from zero to 50% or higher for 14 Prism stacks.",
-		"Enemy hits and shield spending can both start the cycle.",
+	79: [
+		"Low Tide",
+		"Launch with 2+ credits for +8 Prism. Refill broken shields to half for +9 Prism.",
+		"Launch with 2+ credits for +12 Prism. Refill broken shields to half for +13 Prism.",
+		"Once at launch and once in combat. Ballast costs come first.",
 		"When the last blue light went out, we mapped the seabed. The next tide began there."],
-	"遍野星火": [
-		"Wildfire", "Overload drift\nStack Redline",
-		"With Redline active, drift during overload for 6 Redline stacks.",
-		"With Redline active, drift during overload for 9 Redline stacks.",
-		"Cold Fuse starts Overload earlier. Drift before the gun locks.",
-		"Only the engines spoke fire at first. Then every light on the bridge learned to answer."],
-	"同源编钟": [
-		"Chime Pair", "Close hit\nRestore shield",
+	80: [
+		"Wildfire",
+		"Drift at high heat for +5 Redline if active.",
+		"Drift at high heat for +8 Redline if active.",
+		"Checks heat at the end of the drift. Cold Fuse does not lower the threshold.",
+		"On a hard turn, fire runs a lap around the furnace wall."],
+	81: [
+		"Chime Pair",
 		"Close-range gun hits on a hull restore 24 shields.",
 		"Close-range gun hits on a hull restore 36 shields.",
-		"Stay within 220 of the hull edge at impact.",
+		"Stay within 220 pixels of the enemy’s edge at impact.",
 		"Two bells hang side by side. Strike one and the other sings in the scale of home."],
-	"定向遗迹": [
-		"Relic Hunt", "Pick a major\nPay to restock",
-		"Your next paid reroll stocks up to 1 module from your chosen major faction at shop tier.",
-		"Your next paid reroll stocks up to 2 modules from your chosen major faction at shop tier.",
-		"Choose an active major faction. The shop draws from its current tier.",
+	82: [
+		"Relic Hunt",
+		"Choose an active faction. Next paid reroll stocks 1 top-tier module from it.",
+		"Choose an active faction. Next paid reroll stocks 2 top-tier modules from it.",
+		"Reservations first. Uses unlocked stock. Consumed on stocking. You still pay for the offer.",
 		"Slot a faction seal into the scope. A shipyard appears in the empty ruins."],
-	"双院公报": [
-		"Joint Paper", "Every 2 minors\nStack minors",
-		"On launch, each 2 distinct active minor factions grant 4 stacks to each active minor faction here.",
-		"On launch, each 2 distinct active minor factions grant 6 stacks to each active minor faction here.",
-		"Resolves first on launch. Research, Honor and Solo all count toward the total.",
+	83: [
+		"Joint Paper",
+		"Launch with at least 3 active stackable minors. The 2 with fewest stacks get +4 each.",
+		"Launch with at least 3 active stackable minors. The 2 with fewest stacks get +6 each.",
+		"Handbook order breaks ties. Repeats compare the current counts again.",
 		"One team asks questions of the universe. The other flies out to test them. On every return they trade seats."],
-	"门后余光": [
-		"Gate Glow", "Wrap with trail\nStack Longburn",
-		"Wrap while your trail is active to gain 7 Longburn stacks.",
-		"Wrap while your trail is active to gain 10 Longburn stacks.",
-		"Wrap while your trail or flame can still block fire or deal damage.",
-		"We are through the gate. The last light of our old route is still feeding the shield on this side."],
-	"第五条直线": [
-		"Fifth Line", "Hit twice\nFire through",
+	84: [
+		"Gate Glow",
+		"Launch for +3 Longburn per frozen item. Counts up to 3 items.",
+		"Launch for +5 Longburn per frozen item. Counts up to 3 items.",
+		"Freeze the entire shop. Empty slots do not count.",
+		"Astern, a row of cargo lights still burned on the quay."],
+	85: [
+		"Fifth Line",
 		"Hit a ship twice in 3s to pierce for 3.5s. The next ship behind takes 100% gun damage plus 1.5 percentage points per Focus stack.",
 		"Hit a ship twice in 3s to pierce for 3.5s. The next ship behind takes 150% gun damage plus 2 percentage points per Focus stack.",
 		"Starting on the second hit, each shot travels through its target to hit one more ship directly behind it.",
 		"On the second shot the five rulers snapped together and the space behind our target lit up."],
-	"碎冕": [
-		"Split Crown", "Shield break\nInvulnerability",
+	86: [
+		"Split Crown",
 		"When a hit breaks your shield, become invulnerable for 1.2s.",
 		"When a hit breaks your shield, become invulnerable for 2s.",
 		"Spending shields does not trigger this effect.",
 		"When the crown broke, each fragment remembered the direction it once guarded."],
-	"回收轨道": [
-		"Return Arc", "Leave & return\nStrike a ship",
+	87: [
+		"Return Arc",
 		"Return to the drift ring within 4s for 6× trail damage plus 0.1× per Longburn stack.",
 		"Return to the drift ring within 4s for 9× trail damage plus 0.15× per Longburn stack.",
-		"Leave the ring before returning. The blast hits the nearest ship. Ring radius 140, blast radius 290.",
+		"Drifting leaves a ring of radius 140 at your position. Blast radius 290.",
 		"The last drop of fuel we lost in the turn took a shortcut through time and met us ahead."],
-	"停摆刻印": [
-		"Time Seal", "Overdrive\nExpose",
-		"The first 4s of Overdrive shots expose targets for 8% plus 0.6 points per Volley stack.",
-		"The first 4s of Overdrive shots expose targets for 12% plus 0.9 points per Volley stack.",
-		"Exposed targets take more damage for 4s. Hits refresh exposure.",
+	88: [
+		"Time Seal",
+		"Shots fired in the first 4s of Overdrive increase damage taken by 8% plus 0.6 points per Volley stack.",
+		"Shots fired in the first 4s of Overdrive increase damage taken by 12% plus 0.9 points per Volley stack.",
+		"Vulnerability lasts 4s. Hits refresh its duration.",
 		"The hand stopped at the instant of impact. Every crack since has begun at that point."],
-	"棱星": [
-		"Star Prism", "Gun hits arc\nto a neighbor",
+	89: [
+		"Star Prism",
 		"Gun hits ricochet to a nearby ship for 140% of base gun damage plus Prism damage combined.",
 		"Gun hits ricochet to a nearby ship for 220% of base gun damage plus Prism damage combined.",
 		"Targets the nearest hull within 360 px. Cooldown begins on a successful ricochet.",
 		"A ray changed its mind at the surface of a ship. It found a second destination."],
-	"第十道刻痕": [
-		"Tenth Mark", "Gun hit\nMark tremor",
+	90: [
+		"Tenth Mark",
 		"Gun hits trigger a tremor every 0.5s for 3s around the target for 60% base gun damage.",
 		"Gun hits trigger a tremor every 0.5s for 3s around the target for 90% base gun damage.",
 		"Deals double at 10 or more marks. The tremors follow the last hull hit. Radius 180.",
-		"The last notch closed the circle. Ten separate wounds recognized each other at last."],
-	"弓形激波": [
-		"Bow Wave", "Dash ram\nShockwave",
-		"Shielded dash rams release a wave for 130% of pre-impact shields.",
-		"Shielded dash rams release a wave for 195% of pre-impact shields.",
-		"The wave travels 260 along the impact direction and pierces multiple ships.",
+		"The tenth mark was too fine to see. You could hear it through the bulkhead."],
+	91: [
+		"Bow Wave",
+		"Ram with shields to send a shockwave dealing 130% of your pre-ram shields.",
+		"Ram with shields to send a shockwave dealing 195% of your pre-ram shields.",
+		"The wave travels 260 pixels in the impact direction and pierces ships.",
 		"Before the bow arrived, the dust had already carried the shape of impact down the line."],
-	"霜花弹匣": [
-		"Frost Clip", "Faster cooling",
+	92: [
+		"Frost Clip",
 		"Shorten overheat recovery by 30%.",
 		"Shorten overheat recovery by 50%.",
-		"Standard 2.17s, elite 1.55s.",
+		"Base lockout is 3.1s. Standard cuts it to about 2.17s and Elite to 1.55s.",
 		"Where the fire receded, two crystal flowers grew. They bloom only at the next sunrise."],
-	"逆流火种": [
-		"Backfire", "Stop 3 shots\nReturn beam",
+	93: [
+		"Backfire",
 		"For every 3 bullets stopped by trails, fire a beam from the last intercept at the nearest ship for 5x trail damage.",
 		"For every 3 bullets stopped by trails, fire a beam from the last intercept at the nearest ship for 8x trail damage.",
 		"Interceptions add up across trails. The beam aims for the nearest hull and hits the first target in its path.",
-		"Every incoming ray leaves a faultless chart for the journey back."],
-	"重洋": [
-		"Deep Sea", "Below half\nOvershield",
-		"When shields fall below 50%, gain an overshield equal to 20% of max shields for 6s.",
-		"When shields fall below 50%, gain an overshield equal to 30% of max shields for 6s.",
-		"Overshield absorbs damage first. Recover to at least half shields before crossing the threshold again.",
-		"As the first sea fell still, a second surface rose above it."],
-	"静默半径": [
-		"Quiet Zone", "Overdrive\nClear all bullets",
-		"Clear all enemy bullets once within 0.6s of starting overdrive.",
-		"Clear all enemy bullets once within 0.6s of starting overdrive.",
+		"Three clicks in the wake. The beam was away before the gunner could turn."],
+	95: [
+		"Quiet Zone",
+		"Clear all enemy bullets once within 0.6s of starting Overdrive.",
+		"Clear all enemy bullets once within 0.6s of starting Overdrive.",
 		"Clears immediately if bullets are present. Otherwise waits for the first bullet. Cooldown begins on success.",
 		"The clock skipped a beat. A small sphere of the universe fell silent."],
-	"灼日轨": [
-		"Solar Rail", "Overload\nHeat rail",
+	96: [
+		"Solar Rail",
 		"Every 0.65s of overloaded fire leaves a rail dealing 160% gun damage plus 3 percentage points per Focus stack.",
 		"Every 0.65s of overloaded fire leaves a rail dealing 240% gun damage plus 5 percentage points per Focus stack.",
 		"Rails last 1s. Each rail hits a target once.",
 		"The round is long gone. Space refuses to give up its white-hot scar."],
-	"迟燃新星": [
-		"Late Nova", "Trail hit\nDelayed nova",
+	97: [
+		"Late Nova",
 		"Trail hits explode after 0.6s for 4× trail damage plus 0.8 flat damage per Comet stack.",
 		"Trail hits explode after 0.6s for 6× trail damage plus 1.3 flat damage per Comet stack.",
 		"Blast radius 165. If the target falls, detonate at its last position.",
-		"Long after the fleet sailed, the navigator looked back to see a speck of light live out its brief, brilliant life."],
-	"镜中雷霆": [
-		"Storm Glass", "Shield damage\nGun lightning",
+		"“That one hasn’t gone off yet.” The navigator kept a finger on the chart."],
+	98: [
+		"Storm Glass",
 		"For 3s after a hit damages shields, gun hits call lightning for 45% of max shields as extra damage.",
 		"For 3s after a hit damages shields, gun hits call lightning for 70% of max shields as extra damage.",
 		"At least 0.4s between discharges.",
 		"We caught the first bolt to strike our shield in a mirror and waited for night to let it out."],
-	"三声部": [
-		"Trio", "Overdrive fire\nTriple beams",
-		"Every 0.6s of overdrive fire emits three beams. Each deals 70% gun damage plus 1 percentage point per Volley stack.",
-		"Every 0.6s of overdrive fire emits three beams. Each deals 105% gun damage plus 2 percentage points per Volley stack.",
+	99: [
+		"Trio",
+		"Every 0.6s of Overdrive fire emits three beams. Each deals 70% gun damage plus 1 percentage point per Volley stack.",
+		"Every 0.6s of Overdrive fire emits three beams. Each deals 105% gun damage plus 2 percentage points per Volley stack.",
 		"Beams follow your aim from 0.4s ago, 0.2s ago and now. Each strikes the first target in its path.",
 		"Our last three bearings kept a little time each. When they arrived together the enemy heard a chord."],
-	"反照之矢": [
-		"Sun Arrow", "Shielded shot\nReturn sweep",
+	100: [
+		"Sun Arrow",
 		"A shielded shot retraces its path 0.4s after impact for 500% gun damage plus 2 percentage points per Carapace stack.",
 		"A shielded shot retraces its path 0.4s after impact for 800% gun damage plus 3 percentage points per Carapace stack.",
-		"The return shot pierces ships along its path. Scaling uses the original shot's damage.",
-		"One ray always remembers its origin. The instant it reaches its prey, it begins the journey home."],
-	"退火扳机": [
-		"Annealer", "Cool off\nPiercing beam",
-		"Cool naturally from 75% to 45% heat. Resume fire within 4s for a 3s piercing beam dealing 80% gun damage every 0.25s.",
-		"Cool naturally from 75% to 45% heat. Resume fire within 4s for a 3s piercing beam dealing 120% gun damage every 0.25s.",
-		"Fire within 4s and hold for up to 12 hits over 3s. Redline uses Overload damage.",
+		"Checks shields when fired. The return beam pierces every ship in its path.",
+		"The gunner added a column to the firing log for return trips."],
+	101: [
+		"Annealer",
+		"Cool naturally from 75% to 45%, then fire a piercing beam for 80% gun damage per hit.",
+		"Cool naturally from 75% to 45%, then fire a piercing beam for 120% gun damage per hit.",
+		"Fire within 4s. Keep firing to hit every 0.25s for 3s. Active Redline uses Overload.",
 		"The smith said the shot really began the instant you let go."],
-	"掠险舷窗": [
-		"Near Miss", "Graze or block\nOvershield",
+	102: [
+		"Near Miss",
 		"Graze or block to gain 5 overshield for 3s.",
 		"Graze or block to gain 8 overshield for 3s.",
-		"Overshield takes hits before your shields.",
+		"Overshields absorb damage first and do not count as ship shields.",
 		"The scratch on the glass is yesterday's estimate of a safe distance."],
-	"零时刻度": [
-		"Zero Hour", "First 5s\nHit to charge",
+	103: [
+		"Zero Hour",
 		"In the first 5s of combat with each group, your first 4 gun hits each grant 7 energy.",
 		"In the first 5s of combat with each group, your first 4 gun hits each grant 10 energy.",
 		"Energy waits during Overdrive or at full charge and fills available space in one burst. Each new group starts fresh.",
 		"In the first five seconds, four silver teeth record the echo of the gun."],
-	"换靶拓片": [
-		"Carbon Copy", "Swap target\nLink two ships",
+	104: [
+		"Carbon Copy",
 		"Hit two ships within 3s. A link strikes both 4 times for 50% base gun damage per hit.",
 		"Hit two ships within 3s. A link strikes both 4 times for 70% base gun damage per hit.",
 		"Hits are 0.75s apart. If one ship falls, the other still takes damage.",
 		"The first copy bore no signature, only the coordinates of a second ship."],
-	"拾风瓶": [
-		"Wind Flask", "Wrap\nRefuel",
+	105: [
+		"Wind Flask",
 		"Wrap across an edge to restore 18 fuel.",
 		"Wrap across an edge to restore 27 fuel.",
 		"Pays off fuel debt first.",
 		"The wind waits in a glass bottle for a passing ship to uncork it."],
-	"远望棱镜": [
-		"Far Lens", "Guided shots\nSoft tracking",
+	106: [
+		"Far Lens",
 		"Main shots curve toward ships ahead by up to 8°.",
 		"Main shots curve toward ships ahead by up to 12°.",
 		"Aim near a hull. Each round follows one ship.",
-		"A wandering photon brings a thin layer of tide back to the hull."],
-	"开炉重锤": [
-		"Forge Maul", "10 overload hits\nDetonate",
+		"The target moved half a square left. The holes followed."],
+	107: [
+		"Forge Maul",
 		"Every 10 Redline overload gun hits, explode for 450% of the last shot’s damage.",
 		"Every 10 Redline overload gun hits, explode for 675% of the last shot’s damage.",
 		"Uses the tenth shot’s damage in a radius of 220. Hot shots count even after switching targets.",
 		"A furnace full of steel gives you one chance to open the door."],
-	"引潮锚": [
-		"Tide Anchor", "Shielded ram\nDrag a tether",
+	108: [
+		"Tide Anchor",
 		"Shielded rams link your ship to the dash origin for 2s. The tether deals 210% of max shields as damage to ships it touches.",
 		"Shielded rams link your ship to the dash origin for 2s. The tether deals 300% of max shields as damage to ships it touches.",
 		"One end stays at the dash origin. The other follows your ship. Hits each enemy once and breaks on wrap.",
 		"So long as the anchor holds, the whole sea turns with the bow."],
-	"缓时泡": [
-		"Slow Bubble", "Overdrive\nSlow bullets",
+	109: [
+		"Slow Bubble",
 		"Overdrive creates a bubble around you for 4s. Ordinary bullets inside slow to 45% speed.",
 		"Overdrive creates a bubble around you for 6s. Ordinary bullets inside slow to 35% speed.",
 		"The bubble has a radius of 230. Bullets regain speed on exit.",
 		"Beyond the window a meteor took half a measure to cross the clock face."],
-	"断章黑匣": [
-		"Black Box", "Interrupt\nRepair armor",
+	110: [
+		"Black Box",
 		"Interrupt an attack or destroy a part to repair 7 armor.",
 		"Interrupt an attack or destroy a part to repair 11 armor.",
 		"At full armor the effect stays ready.",
 		"The box recorded only the second the enemy station fell silent."],
-	"银弧风帆": [
-		"Silver Sail", "Perfect drift\nClear ahead",
-		"A perfect drift clears ordinary bullets in a semicircle of radius 320 ahead of your direction of travel.",
-		"A perfect drift clears ordinary bullets in a semicircle of radius 430 ahead of your direction of travel.",
-		"The sweep faces your direction of travel. Cooldown starts on a clear.",
-		"At the sharpest point of the turn, the ship unfurled half a silver sail."],
-	"夜航浮标": [
-		"Night Buoy", "Shield break\nDrop buoys",
+	112: [
+		"Night Buoy",
 		"When a hit breaks your shield, launch buoys in three directions. Collect 1 within 5s to restore 11 shields.",
 		"When a hit breaks your shield, launch buoys in three directions. Collect 1 within 5s to restore 17 shields.",
-		"Buoys appear 232 from the break. Fly within 92 to collect the one expiring first.",
+		"Buoys appear 232 pixels away. Move within 92 to collect. Expiring buoys take priority.",
 		"Three lights come on in turn along the darkest lane."],
-	"边境散热井": [
-		"Heat Sink", "Hot wrap\nStack minors",
-		"Wrap at 75% heat or higher to gain 3 stacks for each active minor faction here.",
-		"Wrap at 75% heat or higher to gain 5 stacks for each active minor faction here.",
-		"Checks heat as you cross. Added minor badges can gain stacks too.",
+	113: [
+		"Heat Sink",
+		"Wrap at 75% or more heat for +3 to each active minor faction here.",
+		"Wrap at 75% or more heat for +5 to each active minor faction here.",
+		"Only heat at the crossing matters. Max heat and added minor badges count.",
 		"Beyond the border lies a sea colder than zero."],
-	"瞬接齿环": [
-		"Ratchet", "Precision ram\nInstant fuel",
+	114: [
+		"Ratchet",
 		"Precision rams immediately restore 10 fuel.",
 		"Precision rams immediately restore 16 fuel.",
 		"Requires Vanguard. No relaunch needed.",
 		"The gear spins half a turn after impact, waiting for the pilot's second command."],
-	"双向沙漏": [
-		"Hourglass", "Low shield dash\nHeal on hit",
+	115: [
+		"Hourglass",
 		"Dash below half shields to restore 5 shields per gun hit for 4s.",
 		"Dash below half shields to restore 5 shields per gun hit for 5s.",
-		"At least 0.4s between heals. Up to 6 heals (9 elite).",
+		"Once per 0.4s, up to 6 times for Standard or 9 for Elite.",
 		"Sand flows from both ends toward the same second."],
-	"余温转写": [
-		"Transcribe", "10 marks\nTrigger marks",
+	116: [
+		"Transcribe",
 		"Gun hits on a target with at least 10 marks trigger 4 extra ticks of mark damage.",
 		"Gun hits on a target with at least 10 marks trigger 6 extra ticks of mark damage.",
 		"Marks stay in place. Includes the mark from that shot.",
 		"A line of burnt text became a fresh heading on the next page."],
-	"五色航迹": [
-		"Spectrum", "New maneuver\nPartner stacks",
-		"Each distinct maneuver grants 4 stacks to each active faction on your partner.",
-		"Each distinct maneuver grants 6 stacks to each active faction on your partner.",
-		"Drift, wrap, graze, shielded dash ram and trail block each count once per wave.",
+	117: [
+		"Spectrum",
+		"Each new stunt gives +4 to every active faction on your partner.",
+		"Each new stunt gives +6 to every active faction on your partner.",
+		"Drift, wrap, graze, shield ram and trail block each count once per wave.",
 		"The captain traced five wakes across a single chart. They were the colors of home."],
-	"余款造船厂": [
-		"Drydock", "Save credits\nStack lowest",
-		"On launch, give 8 stacks per 2 credits left to the active major faction with the fewest stacks.",
-		"On launch, give 11 stacks per 2 credits left to the active major faction with the fewest stacks.",
-		"Deposits come first. All awards go to one faction. Ties follow handbook order.",
-		"The accountant melted the last three coins into a rivet."],
-	"时间借据": [
-		"Time Debt", "Delay damage\nHit to cancel",
-		"A hit in overdrive defers up to 18 damage for 4s. Each gun hit cancels a third. Three erase it all.",
-		"A hit in overdrive defers up to 30 damage for 4s. Each gun hit cancels a third. Three erase it all.",
+	118: [
+		"Drydock",
+		"On launch, each 2 credits spent gives +8 to the active major with the fewest stacks.",
+		"On launch, each 2 credits spent gives +11 to the active major with the fewest stacks.",
+		"After Ballast, spend up to 4 credits on one faction. Handbook order breaks ties.",
+		"Two coins in the till, one hammer blow in the yard."],
+	119: [
+		"Time Debt",
+		"A hit in Overdrive defers up to 18 damage for 4s. Each gun hit cancels a third. Three erase it all.",
+		"A hit in Overdrive defers up to 30 damage for 4s. Each gun hit cancels a third. Three erase it all.",
 		"Gun hits can still reduce the debt after Overdrive. Shields pay first, then armor down to 1.",
-		"The hand always comes back around, unless you rewrite the ending before it arrives."],
-	"引彗线": [
-		"Comet Line", "Hit after drift\nHoming trails",
+		"Three holes in the back of the note. Paid in full."],
+	120: [
+		"Comet Line",
 		"For 3s after a drift, gun hits on a hull steer active trails toward it. Each turns for up to 1s and stops tracking on passing through.",
 		"For 4s after a drift, gun hits on a hull steer active trails toward it. Each turns for up to 1.5s and stops tracking on passing through.",
 		"Retarget every 0.3s with the trail's remaining durability. Cooldown starts on the first successful turn.",
 		"She drew a line on the window. The comet turned."],
-	"转职凭证": [
-		"New Colors", "Add a faction",
-		"On purchase, give 1 fitted module missing this faction its badge. Keep all existing factions.",
-		"On purchase, give 1 fitted module missing this faction its badge. Keep all existing factions.",
-		"The badge appears on the offer and carries through a triple.",
+	121: [
+		"New Colors",
+		"Give this badge to a fitted module that lacks it. Keep all its existing badges.",
+		"Give this badge to a fitted module that lacks it. Keep all its existing badges.",
+		"The new badge is set on restock. Keep the old badges too, even after a triple.",
 		"A voyager never cuts down the old flag. She simply raises another alongside it."],
-	"星距样本": [
-		"Star Gauge", "On pickup\nStack Focus",
-		"Gain 2 Focus stacks on pickup.",
-		"Gain 4 Focus stacks on pickup.",
-		"Each copy counts. A pickup that forms a triple grants the elite bonus once.",
+	122: [
+		"Star Gauge",
+		"On pickup, +3 Focus.",
+		"On pickup, +5 Focus.",
+		"Stacks on pickup, even in cargo. Moving slots does not trigger it again.",
 		"Out here the shortest distance between two points is a clean hit."],
-	"回声底片": [
-		"Echo Plate", "Dock\nEcho pickup",
-		"On docking, trigger your partner’s pickup effect once.",
-		"On docking, trigger your partner’s pickup effect twice.",
-		"Pair with Star Gauge or Choir.",
+	123: [
+		"Echo Plate",
+		"On arrival, repeat your partner’s pickup stacks once.",
+		"On arrival, repeat your partner’s pickup stacks twice.",
+		"Repeats only the stacking effect. You do not gain another module.",
 		"Each time we dock, the glass reflects the stars of our first voyage."],
-	"复调航令": [
-		"Duet", "Launch\nRepeat partner",
-		"Your partner’s launch effect triggers once more.",
-		"Your partner’s launch effect triggers twice more.",
-		"The original requirements still apply. Vault needs 2 more funds per deposit.",
+	124: [
+		"Duet",
+		"Repeat your partner’s launch stacks once. Add at most 6 stacks per faction.",
+		"Repeat your partner’s launch stacks once. Add at most 10 stacks per faction.",
+		"Only repeats a successful effect. Pay any cost again. Drydock repeats one payment.",
 		"A single departure call crosses two timelines."],
-	"并联座": [
-		"Shunt", "Partner gains\nMore triggers",
-		"Your partner can earn stacks in combat once more per wave.",
-		"Your partner can earn stacks in combat twice more per wave.",
-		"Each trigger still needs its action. Spectrum can trigger at most 5 times per wave.",
+	125: [
+		"Shunt",
+		"Your partner can stack 1 more time in combat. Still requires the action.",
+		"Your partner can stack 2 more times in combat. Still requires the action.",
+		"Combat-only modules. Spectrum caps at 5 per wave. Summit must reach high heat again.",
 		"One spare circuit for that last pulse."],
-	"贯星阵列": [
-		"Star Lance", "Every 5 shots\nPiercing laser",
+	126: [
+		"Star Lance",
 		"Every fifth gunshot emits a piercing laser for 60% base gun damage plus 8 percentage points per Focus or Volley stack.",
 		"Every fifth gunshot emits a piercing laser for 90% base gun damage plus 12 percentage points per Focus or Volley stack.",
 		"Only active factions count. Side shots do not charge the laser.",
 		"Five stars aligned. A seam of light split the shipping lane."],
-	"断路脉冲": [
-		"Blackout", "Shield break\nEMP",
+	127: [
+		"Blackout",
 		"When an enemy breaks your shield, erase all hostile shots and stun all ships for 1.5s.",
 		"When an enemy breaks your shield, erase all hostile shots and stun all ships for 2.5s.",
 		"Bosses are stunned too. Persistent hazards remain.",
 		"When our shield went dark, so did the whole sector."],
-	"低温引信": [
-		"Cold Fuse", "Early\nOverload",
-		"Redline reaches peak firepower at 50% heat.",
-		"Redline reaches peak firepower at 30% heat.",
-		"Peak damage and fire rate stay the same.",
+	128: [
+		"Cold Fuse",
+		"Redline reaches overload at 50% heat.",
+		"Redline reaches overload at 30% heat.",
+		"Peak damage and fire rate are unchanged. High heat still starts at 75%.",
 		"On the first trial the gauge still read cold when the muzzle turned white."],
-	"长明焰芯": [
-		"Everflame", "Spent jets\nkeep burning",
+	129: [
+		"Everflame",
 		"Depleted Comet jets stop blocking shots but still deal 100% damage.",
 		"Depleted Comet jets stop blocking shots but still deal 125% damage.",
 		"Only Comet jets persist. The thin flame lasts until it leaves the arena or is replaced.",
-		"The barrage shattered the jet’s shell. The thread of light left in its wake could still cut through armor."]
+		"The barrage shattered the jet’s shell. The thread of light left in its wake could still cut through armor."],
+	130: [
+		"Sun Gauge",
+		"Graze at high heat for +4 Redline.",
+		"Graze at high heat for +6 Redline.",
+		"An earlier overload does not lower the high heat threshold.",
+		"Only the scale nearest the fire was clear, she said."],
+	131: [
+		"Ship Shadow",
+		"Sell a module from last wave for +4 Vanguard. Add 2 more if it is Vanguard.",
+		"Sell a module from last wave for +7 Vanguard. Add 2 more if it is Vanguard.",
+		"Checks the item sold. Moving it to cargo first is fine.",
+		"The hull was gone. One more waterline ran along the dock wall."],
+	132: [
+		"Postmark",
+		"On pickup, +3 Chronos. Add 2 more if 2 native Chronos models are already fitted.",
+		"On pickup, +5 Chronos. Add 2 more if 2 native Chronos models are already fitted.",
+		"Counts active fitted models before pickup. Cargo and added badges do not count.",
+		"The ink was still wet on the letter mailed yesterday."],
+	134: [
+		"Mailbag",
+		"First paid reroll gives a free reroll. First free reroll gives +3 Comet.",
+		"First paid reroll gives a free reroll. First free reroll gives +5 Comet.",
+		"Any free reroll qualifies. The one this module gives expires on launch.",
+		"There’s a voucher sewn into the lining. Mind the scissors."],
+	135: [
+		"Ballast",
+		"Spend 2 credits on launch for +6 Prism.",
+		"Spend 2 credits on launch for +9 Prism.",
+		"Pays before Drydock. Can spend temporary credits.",
+		"The captain ordered the last of the budget pumped into the shield."],
+	136: [
+		"Double Sight",
+		"Buy a match for a standard module for +4 Focus. Gain 2 more if it makes a triple.",
+		"Buy a match for a standard module for +6 Focus. Gain 2 more if it makes a triple.",
+		"Own the standard copy before buying. Copy effects are not purchases.",
+		"As two stars aligned, the gunner closed both eyes."],
+	137: [
+		"Twin Crates",
+		"Launch with an equal-tier pair for +4 Volley, or +3 to one partner’s active combat minors.",
+		"Launch with an equal-tier pair for +6 Volley, or +4 to one partner’s active combat minors.",
+		"In Dispatch, pick a module in an equal-tier pair except this one. Defaults to Volley.",
+		"The gunners never ask who fires first."],
+	138: [
+		"Offcuts",
+		"Buying a non-instant module gives +3 to each active combat minor of a fitted module of the same tier.",
+		"Buying a non-instant module gives +5 to each active combat minor of a fitted module of the same tier.",
+		"Takes the first eligible slot. Skips this module and the new purchase.",
+		"A scrap from the last ship sealed a crack in an older hull."],
+	139: [
+		"Cinder",
+		"On pickup, +2 Ember. Gain 2 more after a sale this dock.",
+		"On pickup, +4 Ember. Gain 2 more after a sale this dock.",
+		"Only sales at this dock count.",
+		"Long after the fire went out, one star remained."],
+	140: [
+		"Icebox",
+		"Launch without a paid reroll this dock for +4 Coolant.",
+		"Launch without a paid reroll this dock for +6 Coolant.",
+		"Free rerolls are fine.",
+		"The sign reads, “Please stop opening the door.”"],
+	141: [
+		"Light Tank",
+		"On launch, +1 Longburn per 2 empty cargo slots.",
+		"On launch, +2 Longburn per 2 empty cargo slots.",
+		"Counts empty slots on launch.",
+		"Two crates out, one fuel tank in."],
+	142: [
+		"Draw Cup",
+		"Paid rerolls give +3 Fortune.",
+		"Paid rerolls give +5 Fortune.",
+		"The new stacks improve the odds from the next reroll.",
+		"A groove runs along the rim. Regulars know which way to shake."],
+	143: [
+		"Tally Clerk",
+		"Sell another module for +3 Dividend. Gain 2 more for selling an Elite.",
+		"Sell another module for +5 Dividend. Gain 2 more for selling an Elite.",
+		"Selling another copy of this model does not count.",
+		"She entered the last rivet in the ledger."],
+	144: [
+		"Tide Staff",
+		"Upgrade the shop for +7 Tides.",
+		"Upgrade the shop for +10 Tides.",
+		"Stacks in cargo. Equip it to count toward Tides activation.",
+		"The tide was still out. The reading was already in."],
+	145: [
+		"Sample Case",
+		"On pickup, +2 Research. Gain 3 more if this copy came from a triple.",
+		"On pickup, +4 Research. Gain 3 more if this copy came from a triple.",
+		"Replaying pickup effects does not repeat the triple bonus.",
+		"Each slot awaits an experiment worth repeating."],
+	146: [
+		"Skyline",
+		"With Focus, 4 gun hits on one ship fire a beam for 160% base gun damage + 6.5% per stack.",
+		"With Focus, 4 gun hits on one ship fire a beam for 240% base gun damage + 9.5% per stack.",
+		"Misses or target switches break the streak. Parts count. The beam pierces.",
+		"After four adjustments only a slit of sky remained."],
+	147: [
+		"Backbeat",
+		"With Volley, every 10 gun shots fire 4 seekers for 130% base gun damage + 2.5% per stack each.",
+		"With Volley, every 10 gun shots fire 4 seekers for 190% base gun damage + 3.8% per stack each.",
+		"Targets the nearest ship to the firing position.",
+		"The tenth beat is left open for an echo."],
+	148: [
+		"Keel Hammer",
+		"With Carapace, gun hits blast a cone ahead for 35% max armor + 0.7 per stack.",
+		"With Carapace, gun hits blast a cone ahead for 52% max armor + 1.05 per stack.",
+		"Hits a 120° arc up to 360 pixels ahead. No cooldown without a target.",
+		"Every rib remembered how to pass the impact along."],
+	149: [
+		"Firebird",
+		"With Ember, a trail hit or block fires a seeker for 400% base gun damage + 15% per stack.",
+		"With Ember, a trail hit or block fires a seeker for 600% base gun damage + 22% per stack.",
+		"Once per drift. Seeks the nearest ship. No target, no charge used.",
+		"The envelope still smoldered when the reader saw the light."],
+	150: [
+		"Ice Battery",
+		"With Coolant, cool 30 heat naturally. Next gun hit blasts for 500% base gun damage + 18% per stack.",
+		"With Coolant, cool 30 heat naturally. Next gun hit blasts for 750% base gun damage + 27% per stack.",
+		"Stores 2 rings. One per hit, radius 180. Each Coolant heat waiver counts as 2 heat.",
+		"Even waste heat had a magazine of its own."],
+	151: [
+		"Jet Lance",
+		"With Longburn, spend 20 fuel. Next dash fires a jet for 500% base gun damage + 18% per stack.",
+		"With Longburn, spend 20 fuel. Next dash fires a jet for 750% base gun damage + 27% per stack.",
+		"Stores 2 jets. One per dash, range 540. Fuel debt and repayment do not count.",
+		"The fuel burned once and lit the way twice."],
+	152: [
+		"Lot Finder",
+		"Select an active combat minor. Free rerolls stock 1 module of its faction first.",
+		"Select an active combat minor. Free rerolls stock 2 modules of its faction first.",
+		"Set in Dispatch. Held items and reservations take priority. No stock, no charge used.",
+		"It amplified the sound of the next lot falling."],
+	154: [
+		"Tide Spear",
+		"With Tides and 12+ shields, gun hits spend 6 shields on a spear for 60% max shields + 1.2 per stack.",
+		"With Tides and 12+ shields, gun hits spend 6 shields on a spear for 90% max shields + 1.8 per stack.",
+		"Requires 12 shields. The cost counts as neither a hit nor gun spending.",
+		"The tide drew back to make room for a second gun."],
+	157: [
+		"Broadside",
+		"Launch with one weapon slot full. Its active majors gain 6 stacks and combat minors 4.",
+		"Launch with one weapon slot full. Its active majors gain 9 stacks and combat minors 6.",
+		"The only module in the weapon slots must be a different model.",
+		"The gunner moved a cannon aside and made room for this shot."],
+	158: [
+		"Afterburn",
+		"Cool 15 heat naturally within 3s of drifting for +3 Ember and Coolant if active.",
+		"Cool 15 heat naturally within 3s of drifting for +5 Ember and Coolant if active.",
+		"A new drift resets the timer and total. Overdrive and heat lock do not count.",
+		"At the end of the bend, fire turned to frost."],
+	159: [
+		"Lost Ticket",
+		"On launch, give up free rerolls for +4 Longburn and Fortune per reroll if active.",
+		"On launch, give up free rerolls for +6 Longburn and Fortune per reroll if active.",
+		"Up to 2 rerolls. Cannot repeat. Keeps Manifest rerolls.",
+		"Even a missed flight leaves a line on the map."],
+	160: [
+		"Joint Stock",
+		"Triple another model for +5 Dividend and Research if active.",
+		"Triple another model for +8 Dividend and Research if active.",
+		"Merging this model into an Elite does not trigger the effect.",
+		"The accountant waited for all three shipyards to sign."],
+	161: [
+		"Rainlight",
+		"Below full shields, drift trail blocks give +3 Tides and Ember if active. Gain stacks to restore 4 shields.",
+		"Below full shields, drift trail blocks give +5 Tides and Ember if active. Gain stacks to restore 4 shields.",
+		"A faction must gain stacks to restore shields. Overshields do not count.",
+		"The first intercepted shot left a little ring on the shield."],
+	164: [
+		"Steam Organ",
+		"With Volley, cool naturally from 65% to 45%. The next 6 shots fire waves for 240% base gun damage + 8 points per Coolant stack.",
+		"With Volley, cool naturally from 65% to 45%. The next 6 shots fire waves for 360% base gun damage + 12 points per Coolant stack.",
+		"Heat lock resets the charge. Unused waves expire after 3s.",
+		"The first row of pipes exhaled mist. The next began to sing."],
+	166: [
+		"Primer",
+		"With Etch, gun hits on unmarked ships apply 2 extra marks.",
+		"With Etch, gun hits on unmarked ships apply 3 extra marks.",
+		"Separate cooldown per target. Cannot exceed the mark limit.",
+		"The first scratch on metal is the hardest to polish away."],
+	169: [
+		"Float Valve",
+		"Spend 6 shields on gun shots to restore 3 shields.",
+		"Spend 6 shields on gun shots to restore 5 shields.",
+		"Only counts Prism gun costs. Ignores spending during cooldown.",
+		"The engineer had left a return route through the valve."]
 }

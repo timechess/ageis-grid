@@ -16,6 +16,8 @@ var changes := 0
 var first := 0
 var last_local := 0
 var local_changes := 0
+var hp_left := 0
+var recoil := 0
 
 func _initialize() -> void:
 	Engine.max_fps = 120
@@ -33,7 +35,7 @@ func finish(error := "") -> void:
 		printerr("Volley check ",step,": ",error)
 		quit(1)
 	else:
-		print("PASS WebRTC ",2*HITS," hits in ",changes," guest / ",local_changes," captain HP updates, final hits flushed on death")
+		print("PASS WebRTC ",2*HITS," hits in ",changes," guest / ",local_changes," captain HP updates, shared joints, final hits flushed on death")
 		quit()
 
 func guards(p: Party) -> Array:
@@ -56,9 +58,13 @@ func _process(_delta: float) -> bool:
 				guest.action("ready",[true])
 				step += 1
 		1:
-			if host.room.ready() and host.action("start"):
+			if host.room.s.stage=="lobby" and host.room.ready(): host.action("start")
+			select_strategy(host)
+			select_strategy(guest)
+			if host.room.s.stage=="dock" and guest.room.s.stage=="dock":
 				# Jump only the fixture to wave four. Ready, combat and report
 				# use the same network messages as a normal room.
+				host.room.s.bosses[0] = "D"
 				host.room.s.wave = 3
 				host.room._port()
 				host.room._commit()
@@ -102,16 +108,34 @@ func _process(_delta: float) -> bool:
 				if changes<5 or changes>10 or local_changes<5 or local_changes>10 or last_local!=hp:
 					finish("unexpected number of batches "+str(changes))
 					return false
-				guest.action("combat",[[],true,1,7,{}])
+				var basis: int = host.room.s.lanes[1].basis
+				hp_left = roundi(basis*0.075)-28
+				recoil = ceili(basis*0.031)+roundi(hp_left*0.58)
+				host.action("combat",[[],false,1,0,{1:[17,10,false]}])
+				guest.action("combat",[[],false,1,0,{1:[11,6,false]}])
 				step += 1
 		6:
+			if guest.room.s.core.parts.get(1,[])==[hp_left,0,false] and guest.pending.is_empty():
+				if guest.room.s.core.parts!=host.room.s.core.parts:
+					finish("different partial HP")
+					return false
+				guest.action("combat",[[],false,1,0,{1:[hp_left,roundi(hp_left*0.58),false]}])
+				step += 1
+		7:
+			if guest.room.s.core.parts.has(0) and guest.pending.is_empty():
+				if guest.room.s.core.parts!={0:[0,0,false],1:[0,2,false]} or guest.room.s.core.parts!=host.room.s.core.parts:
+					finish("paired break not shared")
+					return false
+				guest.action("combat",[[],true,1,7,{}])
+				step += 1
+		8:
 			if host.room.s.pilots[2].status=="down":
 				host.action("combat",[[],true,1,3,{}])
 				step += 1
-		7:
+		9:
 			if guest.room.s.stage=="report":
 				var s := guest.room.s
-				if s.report.result!="boss_lost" or s.core.hp!=first-2*HITS-10 or s.core.damage!={1:HITS+3,2:HITS+7}:
+				if s.report.result!="boss_lost" or s.core.hp!=first-2*HITS-26-recoil or s.core.damage!={1:HITS+13,2:HITS+13+recoil}:
 					finish("lost final volley")
 				elif guest.room.ranking()!=host.room.ranking() or guest.room.ranking()[0].seat!=2:
 					finish("inconsistent standings")

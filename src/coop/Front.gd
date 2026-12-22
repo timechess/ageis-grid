@@ -140,12 +140,39 @@ static func hulls(d: Sector) -> Dictionary:
 		saved[u.fleet_id] = state
 	return saved
 
+# Reconcile before the phase attack reads the number of intact joints.
+# Each local arena keeps its own positions and targeting. A late arrival
+# inherits the gaps without re-playing old impacts, stuns or rewards.
+static func _parts(d: Sector, parts: Dictionary) -> void:
+	var b := d.boss
+	for u in d.units:
+		if u.part_slot<0 or u.dead or u.hp<=0 or not parts.has(u.part_slot): continue
+		var row: Array = parts[u.part_slot]
+		if row[0]>=u.hp: continue
+		if row[0]>0:
+			u.hp = row[0]
+			if b.time>0: u.flash = maxi(u.flash,3)
+			continue
+		# The socket actually hit owns the event and closes its mate.
+		if not row[1]: continue
+		if b.time==0 and u.k=="scale":
+			b.inherit_gap(u)
+		elif d.voyage.seat==row[1]:
+			d.kill(u,row[2])
+		else:
+			u.dead = true
+			u.hp = 0
+			b.remote_break = true
+			b.destroyed(d,u)
+			b.remote_break = false
+
 static func shared(d: Sector, core: Dictionary, published := -1) -> void:
 	if not d.boss or core.is_empty(): return
 	var b := d.boss
 	var same_shell: bool = b.phase==core.phase
 	b.core.hp = core.hp if published<0 else published
 	d.health = b.core.hp
+	if not core.parts.is_empty() and (same_shell or core.key=="D"): _parts(d,core.parts)
 	if core.hp==0:
 		if not b.core.dead: d.kill(b.core)
 		d.finished = true
@@ -158,3 +185,4 @@ static func shared(d: Sector, core: Dictionary, published := -1) -> void:
 			b.phase = core.phase-1
 			b.change_phase(d)
 		d.shared_damage = 0
+		b.clear_hits()

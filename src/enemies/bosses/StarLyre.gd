@@ -48,7 +48,7 @@ func phase_attack(d: Variant, pilot: Vector2) -> void:
 		var offset := anchor.dot(n)
 		anchor += n*(clampf(offset,654-edge,edge-327)-offset)
 	var v := axis_note*arena.length()*1.8
-	forecast(d,"四拍齐奏" if phase==2 else "双手终止式","试音后四弦齐响，停在弦间" if phase==2 else "两组弦交替试音，停在网格空隙",Zone.Shape.RAIL,anchor-v,anchor+v,0,1.18)
+	forecast(d,"四拍齐奏" if phase==2 else "双手终止式","试音后四弦齐响，停在弦间" if phase==2 else "两组弦交替试音，停在网格空隙",Zone.Shape.RAIL,anchor-v,anchor+v,0)
 	phase_field.width = 42
 	phase_field.duration = 14
 	phase_field.visible_from = phase_field.windup-beat(1.7)
@@ -65,10 +65,10 @@ func phase_step(d: Variant, _ship: Model, frame: int) -> void:
 			var end := axis_*arena.length()*1.8
 			if i<total-1:
 				var note: String = NOTES.invert[i] if phase==3 else NOTES.line[i]
-				var line := phase_rail(d,"prelude",p-end,p+end,25,beat(i+1.25),9,43,0.46,note)
+				var line := phase_rail(d,"prelude",p-end,p+end,25,beat(i+1.25),9,43,note)
 				line.voice_at = p
 			if not rank and axis_==axis_note: continue
-			var string := phase_rail(d,"unison",p-end,p+end,42,chord,14,beat(1.7),1.18)
+			var string := phase_rail(d,"unison",p-end,p+end,42,chord,14,beat(1.7))
 			string.voice_at = p
 	var progress := clampf(frame/float(phase_field.windup),0,1)
 	slide(inside(anchor-axis_note.orthogonal()*410+axis_note*(progress-0.5)*1100,174),452)

@@ -28,6 +28,9 @@ var paused := 0
 var missing := 0
 var rejoin_left := 0
 var viewers := {}
+var dock_viewers := {}
+var dock_inbox := []
+var dock_sent := {}
 var emotes := {}
 var watching := 0
 var last_watch := -1
@@ -76,7 +79,7 @@ func _apply(id: int, seq: int, n: int, kind: String, data: Array) -> bool:
 	if not room.apply(id,seq,n,kind,data): return false
 	# A guard kill, death, phase break, departure or result is always sent
 	# immediately, including any hits that were waiting for this batch.
-	if only_hits and room.remaining()>Room.DAMAGE_MS and kind=="combat" and room.s.stage=="boss" and data[0].is_empty() and not data[1] and phase==room.s.core.phase:
+	if only_hits and room.remaining()>Room.DAMAGE_MS and kind=="combat" and room.s.stage=="boss" and data[0].is_empty() and not data[1] and data[4].is_empty() and phase==room.s.core.phase:
 		if batch_rev!=room.s.rev-1:
 			publish_at = now+room.remaining()%Room.DAMAGE_MS
 			batch_hp = previous
@@ -120,6 +123,7 @@ func ready_links() -> bool:
 func action(kind: String, data: Array = []) -> bool:
 	if not joined() or paused or closing: return false
 	var s := room.s
+	if kind=="ready" and room.port_locked(): return false
 	if s.stage=="lobby" and kind in ["start","ready"] and not ready_links(): return false
 	serial += 1
 	if captain():
@@ -176,8 +180,12 @@ func _state(k: int, msg: Array) -> void:
 		for member: int in room.s.order:
 			if member not in next.order:
 				radio.retired[member] = true
-				viewers.erase(member)
-	room.restore(next,clampi(msg[2],0,Room.LONGEST_MS),now)
+				_forget_viewer(member)
+	var left := clampi(msg[2],0,Room.LONGEST_MS)
+	# A delayed heartbeat cannot reopen a closed shop. Pausing the room
+	# moves the deadline, but does not roll the last second back.
+	if room.port_locked() and next.seq==room.s.seq: left = mini(left,room.remaining())
+	room.restore(next,left,now)
 	if room.s.stage!="lobby": radio.locked = true
 	missing = msg[3]
 	rejoin_left = msg[4]
@@ -217,7 +225,18 @@ func _message(k: int, msg: Array) -> void:
 			if msg.size()==3 and k!=self_id and msg[1] is String and msg[2] is int and joined() and msg[1]==room.s.id:
 				_emote(k,msg[2])
 		"watch":
-			if msg.size()==2 and msg[1] is int: viewers[k] = msg[1]
+			if msg.size()==3 and msg[1] is int and msg[2] is int:
+				viewers[k] = msg[1]
+				if msg[1]==self_id and msg[2]>=0 and joined() and room.s.stage=="dock" and msg[2]==room.s.seq and room.s.pilots.has(k) and room.s.pilots[k].life==0:
+					dock_viewers[k] = msg[2]
+				else:
+					dock_viewers.erase(k)
+					dock_sent.erase(k)
+		"dock_view":
+			if not joined() or room.s.stage!="dock" or watching!=k or room.s.pilots[self_id].life!=0: return
+			if not room.s.pilots.has(k) or room.s.pilots[k].life<=0: return
+			if msg.size()==3 and msg[1] is int and msg[1]==room.s.seq and msg[2] is Array and dock_inbox.size()<8:
+				dock_inbox.append([k,msg[2]])
 		"state": _state(k,msg)
 		"relocate":
 			if joined() and k==room.s.host and room.s.stage=="lobby" and msg.size()==4 and msg[1]==room.s.term and msg[2] is String and msg[3] is String:
@@ -230,7 +249,7 @@ func _message(k: int, msg: Array) -> void:
 		"leave":
 			if captain() and room.s.pilots.has(k):
 				radio.retired[k] = true
-				viewers.erase(k)
+				_forget_viewer(k)
 				room.leave(k)
 				_send(k,["bye"])
 		"bye":
@@ -284,7 +303,7 @@ func _connection() -> void:
 		# Full mesh is already live between survivors. Seat order breaks ties.
 		radio.retired[lost] = true
 		radio._drop(lost)
-		viewers.erase(lost)
+		_forget_viewer(lost)
 		room.leave(lost)
 		paused = 0
 		missing = 0
@@ -292,12 +311,26 @@ func _connection() -> void:
 		radio.captain = room.s.host
 		_resend()
 
+func _forget_viewer(id: int) -> void:
+	viewers.erase(id)
+	dock_viewers.erase(id)
+	dock_sent.erase(id)
+
+# Reliable, atomic shop results. Re-send after a subscription or reconnection.
+func publish_dock(snapshot: Array) -> void:
+	for id: int in dock_viewers:
+		if dock_viewers[id]!=room.s.seq or not room.s.pilots.has(id) or room.s.pilots[id].life!=0: continue
+		if dock_sent.has(id) and dock_sent[id][0]==snapshot and now-dock_sent[id][1]<2000: continue
+		if _send(id,["dock_view",room.s.seq,snapshot]): dock_sent[id] = [snapshot,now]
+
 func _pulse() -> void:
 	var heartbeat := now-last_beat>=HEARTBEAT
 	if not heartbeat and watching==last_watch: return
 	if heartbeat: last_beat = now
 	last_watch = watching
-	for k: int in radio.links: _send(k,["watch",watching])
+	var epoch: int = room.s.seq if joined() and room.s.stage=="dock" else -1
+	for k: int in radio.links:
+		if not radio.retired.has(k): _send(k,["watch",watching,epoch])
 	if heartbeat and captain() and not holding_damage() and (paused or now-last_state>=HEARTBEAT): _broadcast(true)
 
 func pump(at: int) -> void:

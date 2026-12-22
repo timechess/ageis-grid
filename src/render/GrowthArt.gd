@@ -49,12 +49,8 @@ static func progress(c: Node2D,g: Growth,fx: Variant,p: Vector2) -> void:
 		var to := p+gun*45+side*18
 		var end := to-gun*42
 		c.draw_dashed_line(to,end,STEEL,2.5,5,true,true)
-		end = to.lerp(end,g.hot_ticks/120.0)
+		end = to.lerp(end,g.hot_ticks/3.0)
 		cut(c,to,end,COPPER)
-	if g.enabled(6):
-		for value: float in [0.8,0.9]:
-			var v := U.rotated(value*PI)
-			cut(c,p+v*52,p+v*63,ICE if fx.low<0.8 else STEEL)
 	if g.enabled(67) and counter.get("67:",0)>0:
 		var dir := U.rotated(-0.9*counter["67:"]/8.0)
 		cut(c,p+dir*50,p+dir*56,ICE,3.2)
@@ -66,32 +62,23 @@ static func progress(c: Node2D,g: Growth,fx: Variant,p: Vector2) -> void:
 		for fraction: float in [0.45,0.75]:
 			var v := Vector2.from_angle(PI+HUD.HALF*(2*fraction-1))
 			cut(c,p+v*63,p+v*74,SILVER if fx.cooling else STEEL)
-	if g.enabled(68) and fx.hot_peak:
+	if g.enabled(68) and g.recovery_shot:
 		cut(c,p+Vector2.LEFT*62,p+Vector2.LEFT*73,COPPER)
 	if g.enabled(78) and s.fuel>=g.r.p.fuel*0.5:
 		c.draw_arc(p+Vector2(76,0),5,-PI/2,PI/2,9,AMBER,2.4,true)
 	if g.enabled(39) and fx.first_block:
 		gem(c,p-s.heading*45,s.heading,Color("bb7148"),8)
-	if g.enabled(53) and fx.now-fx.after_impact<=180:
-		var axis := s.vel.normalized()
-		if not axis.is_zero_approx(): gem(c,p+axis*74,axis,AMBER,7)
 	if g.enabled(60) and fx.now-fx.wrapped<=120:
 		var alpha := minf(1.0,(120.0-fx.now+fx.wrapped)/27.0)
 		for sign_: int in [-1,1]:
 			var q := g.entrance+Vector2.RIGHT*13*sign_
 			cut(c,q+U*19,q-U*19,Color(AMBER,alpha))
-	if g.enabled(38) and counter.get("38:",0)==4:
-		cut(c,p-Vector2(0,63),p-Vector2(4,75),QUARTZ)
-	if g.sample_at>=0:
-		var u := 1.0-(g.sample_at-g.now)/60.0
-		var dot := g.sample_origin.lerp(p+Vector2(0,51),smoothstep(0,1,u))
-		gem(c,dot,U,ICE,6+3*u)
-	if fx.pulse_age and (g.enabled(33) or g.enabled(64)):
-		var total := float(g.lab.duel.pulse+fx.pulse_age)
-		for t: int in [180,240,360,540]:
-			if (not g.enabled(33 if t==240 else 64)) or t>total: continue
-			var v := U.rotated(1.66*(t/total-0.5))
-			cut(c,p+v*73,p+v*(82 if t==240 else 78),QUARTZ if fx.pulse_age<t else SILVER)
+	if g.enabled(19) and g.near_limit:
+		c.draw_arc(p,63,PI-0.21,PI+0.21,10,COPPER,2.6,true)
+	if g.enabled(62) and g.first_high:
+		gem(c,p+gun*60,gun,AMBER,6)
+	if g.enabled(130) and g.high():
+		c.draw_arc(p,44,0,TAU,30,Color(COPPER,0.55),1.5,true)
 
 static func receipt(c: Node2D,g: Growth,item: Dictionary,p: Vector2) -> void:
 	var k: int = item.id

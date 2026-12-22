@@ -57,12 +57,13 @@ func disk_checks() -> void:
 	r = roundtrip(r,"dock")
 	check(r.frozen and r.keep==[0] and r.config.get(82)==0,"shelf flags and dispatch")
 	check(r.difficulty==V.NORMAL and r.voyage.difficulty==V.NORMAL,"new voyage difficulty survives load")
-	var legacy := profile.progress.duplicate(true)
-	legacy.erase("difficulty")
-	legacy.erase("waiting")
-	legacy.pending.append({"type":0,"choices":[1,2,3]})
-	var restored := Snapshot.restore(legacy)
-	check(restored.difficulty==V.HARD and restored.voyage.difficulty==V.HARD and restored.pending[0].left==1,"older runs keep hard balance and their outstanding choice")
+	var incomplete := profile.progress.duplicate(true)
+	incomplete.erase("difficulty")
+	check(Snapshot.restore(incomplete)==null,"current rules require explicit difficulty")
+	var dangling := profile.progress.duplicate(true)
+	dangling.slots[8] = {}
+	dangling.pending.append({"type":59,"slot":8,"choices":[22],"left":1})
+	check(Snapshot.restore(dangling)==null,"reject trade with a missing source")
 	var twin := profile.resume()
 	r.refresh()
 	twin.refresh()
@@ -110,7 +111,7 @@ func disk_checks() -> void:
 	invalid.difficulty = V.HARD+1
 	check(Snapshot.restore(invalid)==null,"reject invalid difficulty before rendering saved voyages")
 	invalid = profile.progress.duplicate(true)
-	invalid.waiting = [{"id":Run.DATA.size(),"stock":true}]
+	invalid.waiting = [{"id":165,"stock":true}]
 	check(Snapshot.restore(invalid)==null,"reject out-of-range reserved rewards")
 	invalid.waiting = [{"id":1}]
 	check(Snapshot.restore(invalid)==null,"require the stock source for reserved rewards")
@@ -196,16 +197,35 @@ func score_checks() -> void:
 func allowance_checks() -> void:
 	var r := fresh()
 	r.enter()
-	r.slots[8] = r.card(13)
-	r.rebuild()
+	var old := Snapshot.capture(r,"dock")
+	old.ruleset = Snapshot.RULESET-1
+	check(Snapshot.restore(old)==null,"incompatible runs stop at the format boundary")
+	old.ruleset = Snapshot.RULESET
+	old.slots[8] = {"id":13}
+	check(Snapshot.restore(old)==null,"unknown equipment cannot enter a live build")
 	r.credit("苦难奖励",3)
 	check(r.earnings()==0 and r.temporary_balance()==3,"allowance excluded from economic profit")
-	check(r.pay(1) and r.temporary_balance()==2 and r.deposit_balance()==4,"spend allowance first")
-	check(r.pay(4) and r.deposits()>0 and r.temporary_balance()==0,"ordinary funds can be saved")
+	check(r.pay(1) and r.temporary_balance()==2 and r.p.funds==6,"spend allowance first")
+	check(r.pay(4) and r.p.funds==2 and r.temporary_balance()==0,"allowance exhausted before ordinary funds")
 	r.settle()
-	check(r.saved==2 and r.p.funds==0,"only deposited principal carries forward")
-	for amount in 8:
-		check(r.shipyard_count(amount)==[0,0,1,1,2,2,2,2][amount],"shipyard preview matches capped pairs")
+	check(r.p.funds==0,"unused credits expire")
+	const Forecast := preload("res://src/ui/DockForecast.gd")
+	for repeat: bool in [false,true]:
+		r = Run.new()
+		r.wave = 3
+		r.p.funds = 8 if repeat else 4
+		r.slots[0] = r.card(135)
+		r.slots[2] = r.card(118)
+		if repeat: r.slots[3] = r.card(124)
+		r.slots[4] = r.card(6)
+		r.slots[5] = r.card(79)
+		r.rebuild()
+		var q := Forecast.departure(r)
+		var cost := 6 if repeat else 2
+		check(q.events.payments.get(118)==cost and q.events.balance==0,"yard spends remaining pairs including repeats")
+		check(str(cost) in Forecast.yard(q) and r.p.funds==cost+2,"quote reads payment without spending live funds")
+		r.settle()
+		check(q.events.payments==r.events.payments and q.yard_layers==r.yard_layers,"forecast agrees with settlement")
 
 func patch_save() -> void:
 	var dir := ProjectSettings.globalize_path("user://"+stamp)
@@ -294,51 +314,35 @@ func patch_save() -> void:
 	for file: String in DirAccess.get_files_at(dir): DirAccess.remove_absolute(dir.path_join(file))
 	DirAccess.remove_absolute(dir)
 
-func old_catalogue(run: Run) -> Dictionary:
-	var data := Snapshot.capture(run,"battle")
-	for pool: Dictionary in [data.pool,data.berth.pool]:
-		for n in range(122,Run.DATA.size()): pool.erase(n)
-	for p: Dictionary in [data.p,data.before.p,data.berth.p]:
-		for key: String in ["honor_mask","fuse_rank","ember_rank"]: p.erase(key)
-	return data
-
 func catalogue_checks() -> void:
-	var r := fresh()
-	r.enter()
-	r.leave()
-	var old := old_catalogue(r)
-	# Ember and Luck are suspended, but these models also used to have
-	# Solo or Focus. A first and a second restore must keep both playable.
-	old.slots[0] = r.card(17,true)
-	old.offers[0] = 36
-	for pool: Dictionary in [old.pool,old.berth.pool]:
-		pool[17] = 0
-		pool[36] = 0
-		pool[101] = 0
-	old.before.p.pieces[P.SOLO] = 1
-	old.before.p.promoted = P.HEAT
-	old.p.layers[P.ASH] = 11
-	old.before.p.layers[P.ASH] = 11
-	var copy := Snapshot.restore(old)
-	check(copy.has(17) and copy.quality(17)==2 and copy.p.layers[P.ASH]==11,"existing elite remains active with current badge")
-	check(copy.offer_tags(0)==[P.LUCK] and 36 not in copy.excluded[P.LUCK],"previously stocked shelf stays valid")
-	check(copy.pool[101]==0 and copy.pool[122]==r.pool[122] and copy.pool[129]==r.pool[129],"new stock respects bans without replenishing exhausted copies")
-	check(copy.stock_rng.state==r.stock_rng.state and copy.gains==r.gains,"resume never replays arrival or a purchase")
-	copy.reset_battle()
-	check(not copy.p.pieces[P.SOLO] and copy.p.pieces[P.ASH]==1 and copy.p.promoted==-1,"retry recompiles the current loadout")
-	copy = Snapshot.restore(Snapshot.capture(copy,"battle"))
-	check(copy.has(17) and copy.offer_tags(0)==[P.LUCK] and copy.pool[101]==0,"continuation survives a second save")
-	check(copy.refit() and copy.has(17) and copy.pool[122]==r.pool[122] and copy.pool[101]==0,"refit restores stock from the same edition")
-	check(17 in fresh().blocked and 36 in fresh().blocked,"unrelated new voyages keep the current bans")
-	var banned := Run.new()
-	banned.set_bans([0,1,2,6,7,8,9])
-	banned.enter()
-	banned.leave()
-	old = old_catalogue(banned)
-	old.pool[101] = 0
-	old.berth.pool[101] = 0
-	copy = Snapshot.restore(old)
-	check(copy.pool[101]==Run.Stock.supply(101) and copy.berth.pool[101]==copy.pool[101],"Anneal joins old stock when only its former major is suspended")
+	var retained := fresh()
+	retained.enter()
+	retained.leave()
+	var state := Snapshot.capture(retained,"battle")
+	state.erase("ruleset")
+	check(not Snapshot.valid(state) and Snapshot.restore(state)==null,"past voyages cannot be resumed")
+	for n: int in Reports.RETIRED:
+		check(not Run.DATA.has(n) and not retained.pool.has(n),"no retired model in live inventory %d"%n)
+		check(Reports.report_card(n,false,true).name!="","historic records still have a label")
+	check(Reports.report_card(103,false,true).tags==[2,7,10] and Run.DATA[103].tags==[2,16],"old records preserve their badge set")
+	for kind: int in Run.Mode.values():
+		var older := Archive.new()
+		older.version = stamp+"-expiry"
+		older.open("user://",kind)
+		older.progress = state.duplicate(true)
+		older.progress.mode = kind
+		older.records.append({"run_id":"completed","score":520})
+		older.seen.Y = true
+		for i in 2:
+			older.dirty = true
+			check(older.flush(),"write old generation")
+		for i in 2:
+			var reset := Archive.new()
+			reset.version = older.version
+			reset.open("user://",kind)
+			check(reset.resume()==null and reset.progress.is_empty() and not reset.warning.is_empty() and not reset.dirty,"expired progress is reported without an automatic write")
+			check(reset.records==older.records and reset.seen==older.seen,"old reports and discoveries kept")
+		for i in 2: DirAccess.remove_absolute(ProjectSettings.globalize_path(older.path(i)))
 
 func report_checks() -> void:
 	var build := Archive.build_of(fresh())

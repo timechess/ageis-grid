@@ -126,7 +126,7 @@ func drafts() -> void:
 func pressure_rules() -> void:
 	var b := V.Ordeals.new()
 	check(b.SIZE==[[6,10,14],[5,9,13],[6,10,14]],"three selectable burden scales")
-	check("非暴露" in b.text({"kind":2,"percent":14}),"prism offer mentions its counter")
+	check("非暴露" in preload("res://src/ui/CampaignText.gd").ordeal({"kind":2,"percent":14}),"prism offer mentions its counter")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1789
 	var first := {}
@@ -388,7 +388,7 @@ func endless() -> void:
 			check(r.ledger.score==expected_score and r.ledger.awards.size()==kills+1,"boss, not escorts, scores one receipt")
 			lab._present_combat_cues()
 			lab._finish_combat()
-			lab._process(lab.feedback.COLLAPSE_TIME)
+			lab._process(lab.feedback.finish_delay)
 			await get_tree().process_frame
 			check(dock.visible and dock.drafting and r.burden.choices.size()==3,"challenge after the boss finale")
 			var grade := kills%3
@@ -433,6 +433,8 @@ func all_ports() -> void:
 	r.ledger.audit = audit
 	r.stock_rng.seed = 562840
 	r.fleet_rng.seed = 71993
+	key(KEY_ENTER)
+	check(f.bans.selecting,"strategy selection follows the rolled pool")
 	key(KEY_ENTER)
 	var seen := []
 	var contracts := 0

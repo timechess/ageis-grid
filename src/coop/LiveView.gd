@@ -1,5 +1,6 @@
 extends "res://src/render/FlightCanvas.gd"
 
+const EffectArt := preload("res://src/render/ModuleRenderer.gd")
 # One read-only flight scene, rendered at the viewer's native frame rate.
 # Only the pilot owns collisions, health, roster changes and rewards.
 const Frame := preload("ViewFrame.gd")
@@ -57,6 +58,7 @@ func _ready() -> void:
 	reset(0)
 
 func reset(id: int) -> void:
+	restore_fire()
 	subject = id
 	finishing = false
 	collapsing = false
@@ -285,8 +287,8 @@ func _events(frame: Frame) -> void:
 
 func _draw_discharge() -> void:
 	if not span: return
-	FX.HeatArt.sweep(discharge,fx.heat)
-	FX.draw_rays(discharge,span.a.beams,play_tick,fx.heat,fx.hull,steady)
+	EffectArt.HeatArt.sweep(discharge,fx.heat)
+	EffectArt.draw_rays(discharge,span.a.beams,play_tick,fx.heat,fx.hull,steady)
 
 func _draw_ordnance() -> void:
 	if not span: return

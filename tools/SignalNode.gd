@@ -8,7 +8,8 @@ var service := Beacon.new()
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var port := args[0].to_int() if args.size() else 9076
-	if port<1 or port>65535 or service.listen(port,Beacon.PROTOCOL,Beacon.CAPACITY,"","127.0.0.1")!=OK:
+	var protocol := Beacon.AUTO_PROTOCOL if "--autopilot" in args else Beacon.PROTOCOL
+	if port<1 or port>65535 or service.listen(port,protocol,Beacon.CAPACITY,"","127.0.0.1")!=OK:
 		printerr("Cannot start the signaling listener")
 		get_tree().quit(1)
 		return

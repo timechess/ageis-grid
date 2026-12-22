@@ -130,6 +130,20 @@ func handbook() -> void:
 				frame.save_jpg(OS.get_cmdline_user_args()[-1],0.92)
 	check(states.has_all([book.OPEN,book.BUY,book.FIT,book.FULL,book.FROZEN,book.ORDERS]),"live examples cover all port lessons")
 	check(not lab.campaign and book.sample!=lab.flow.dock,"tutorial isolated from play")
+	book.open(false)
+	book.action("glossary")
+	for i in book.TOPICS.size():
+		for lang: Array in book.TOPICS[i]:
+			for j: int in [1,2]:
+				check(book.EffectText.effect_lines(lang[j],1060,28).size()<=5,"glossary fits "+str(lang[0]))
+		check(book.glossary and book.topic==i,"glossary navigation")
+		await RenderingServer.frame_post_draw
+		if i==2 and "--glossary-proof" in OS.get_cmdline_user_args():
+			var shot := get_viewport().get_texture().get_image()
+			shot.resize(1152,648,Image.INTERPOLATE_LANCZOS)
+			shot.save_png(OS.get_cmdline_user_args()[-1])
+		book.flip(1)
+	check(book.topic==0,"glossary wraps")
 	lab.flow.title()
 
 func rebound() -> void:
@@ -356,7 +370,7 @@ func _ready() -> void:
 	back.position = panel.offset+panel.TOGGLE.get_center()
 	panel.handle(back)
 	check(not panel.details and panel.visible,"pointer restores summary without closing")
-	check(custom.excluded[1].size()==12 and custom.excluded[10].size()==12 and 101 in custom.excluded[10],"dense list includes the single Coolant model")
+	check(custom.excluded[1].size()==13 and custom.excluded[10].size()==7 and 101 in custom.excluded[10] and 19 not in custom.excluded[10],"restriction list keeps Coolant on open majors")
 	lab.queue_free()
 	await get_tree().process_frame
 	print("Render checks: ",count," failures: ",failures)

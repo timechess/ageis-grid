@@ -34,7 +34,7 @@ func phase_attack(d: Variant, pilot: Vector2) -> void:
 	var zone_radius := pilot.length()
 	zone_radius += -310 if zone_radius>620 else 270
 	zone_radius = clampf(zone_radius,310.0,arena.length()*0.79)
-	forecast(d,"深海潮压","留在青环，或触碰气泡带走庇护",Zone.Shape.BAND,Z,X,zone_radius,1.75)
+	forecast(d,"深海潮压","留在青环，或触碰气泡带走庇护",Zone.Shape.BAND,Z,X,zone_radius)
 	phase_field.breach = 133
 	phase_field.b = phase_field.refuge(pilot,arena,Duel.HIT_RADIUS)
 	center = core.p
@@ -191,5 +191,5 @@ func part(_d: Variant, u: Unit, _ship: Model) -> void:
 func destroyed(d: Variant, u: Unit) -> void:
 	if u.k not in ["shade","pearl"]: return
 	counter += 1
-	var recoil := 0.065 if u.k=="shade" else 0.032
+	var recoil: float = Parts.RECOIL[u.k]
 	sever_feedback(d,u,axis(u.p,core.p),recoil,106 if counter>=2 else 0)

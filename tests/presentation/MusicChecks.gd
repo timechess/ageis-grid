@@ -274,6 +274,8 @@ func _ready() -> void:
 	flow.begin_voyage()
 	check(lab.music_cue()==Cue.TITLE,"factions")
 	flow.bans.close(true)
+	check(flow.bans.selecting and lab.music_cue()==Cue.TITLE,"strategy")
+	flow.bans.plans._commit(flow.bans)
 	check(lab.music_cue()==Cue.DOCK,"dock")
 	flow.title()
 	for stage in range(1,16):

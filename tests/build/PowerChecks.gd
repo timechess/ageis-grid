@@ -147,7 +147,9 @@ func fire_windows() -> void:
 
 func heat_step(fire: bool, activate := false) -> void:
 	d._timers(s,activate)
+	var was_locked := s.locked
 	s.step(Z,R,fire,Z,false,d.pulse>0)
+	fx.growth.thermometer(was_locked)
 	d.fire_cost(s)
 
 func full_heat_combo() -> void:
@@ -166,17 +168,20 @@ func full_heat_combo() -> void:
 	for i in s.lock_steps-1:
 		heat_step(true)
 		fx.recovery()
-	check(not s.locked and s.energy==p.heat and run.gains.get(68,0)==8 and fx.heat.anneal_end<0,"locked cooling pays 68 once but never primes annealing")
+	check(not s.locked and s.energy==p.heat and not run.uses.has(68) and fx.growth.recovery_shot and fx.heat.anneal_end<0,"lock release arms 68 but does not pay")
+	var round_one: Dictionary = fx.fire(Z,R,false,true,false,10)
+	fx.hit(a,0,a.p,round_one)
+	check(run.gains.get(68,0)==5 and not fx.growth.recovery_shot,"first successful shot after lock pays 68")
 	# Stop short of overheat on the second magazine, then cool naturally.
 	for i in 600:
 		heat_step(true)
 		fx.recovery()
-		if s.heat>=p.heat*0.75: break
+		if s.heat>=p.heat*0.91: break
 	for i in 600:
 		heat_step(false)
 		fx.recovery()
 		if s.heat<=p.heat*0.45: break
-	check(fx.heat.anneal_end>lab.tick and run.gains.get(68,0)==8,"natural 75 to 45 primes the next shot without a second peak grant")
+	check(fx.heat.anneal_end>lab.tick and run.gains.get(68,0)==5 and run.gains.get(19,0)==5,"a natural cooldown through 60% and 45% pays 19 and primes 101 once")
 	fx.fire(Z,R,false,true,false,10)
 	check(a.hp<3000 and b.hp<3000 and fx.heat.anneal_end<0,"101 pierces after a natural cooling cycle")
 	var cuts := PackedVector2Array()
@@ -288,9 +293,9 @@ func costs() -> void:
 	s.step(Z,R,true,Z)
 	var packet: Dictionary = fx.fire(Z,R,false,true,true,p.shot(false,1.0))
 	fx.check_peak()
-	check(packet.hot and not run.progress.has("107:") and p.layers[P.HEAT]==3,"19 counts the peak, 107 requires a hit")
+	check(packet.hot and not run.progress.has("107:") and p.layers[P.HEAT]==0,"19 needs a natural cooldown, 107 requires a hit")
 	fx.check_peak()
-	check(s.locked and s.lock_steps==130 and d.shield==18 and p.layers[P.HEAT]==3,"92 makes cooling faster without duplicating peak grants")
+	check(s.locked and s.lock_steps==130 and d.shield==18 and p.layers[P.HEAT]==0,"92 makes cooling faster without natural cooling credit")
 	equip([3,33,52,88,99,64])
 	d.charge = 24
 	d._timers(s,true)
@@ -300,7 +305,7 @@ func costs() -> void:
 	check(d.pulse==120 and d.charge==0,"quarter starts a two second pulse")
 	p.layers[P.TIME] = 200
 	check(Values.discharge_count(run,59)==0 and Values.discharge_count(run,60)==1,"52 one beam per full second")
-	check(Values.discharge_count(run,720)==10 and Values.discharge_damage(run)==120,"52 capped storage, linear power")
+	check(Values.discharge_count(run,720)==10 and (run.p.base*run.magnitude(52))==120,"52 capped storage, linear power")
 	d.pulse = 1
 	d.borrowed_ticks = P.TIME_LIMIT-1
 	d.shield = 20
@@ -310,16 +315,17 @@ func costs() -> void:
 	check(not d.pulse and not d.sustaining_time and is_equal_approx(d.shield,20-10.0/60),"maximum three seconds even when shielded")
 
 func ribbons() -> void:
-	equip([66,17,5,35,18,78,97,29])
+	equip([66,39,5,35,18,78,97,29])
+	fx.drift(false)
 	for i in 4: fx.block(Z,1,R,false)
-	check(p.layers[P.ASH]==1 and not run.uses.has(66),"66 rejects ignition-only jets but 17 accepts them")
+	check(p.layers[P.FLAME]==0 and not run.uses.has(66),"66 and 39 reject ignition-only jets")
 	for i in 2:
 		fx.block(Z,2,R,true)
 		fx.block(Z,3,R,true)
-	check(p.layers[P.ASH]==2 and not run.uses.has(66),"66 separates consecutive drifts")
+	check(p.layers[P.FLAME]==4 and not run.uses.has(66),"66 separates consecutive drifts")
 	fx.block(Z,3,R,true)
-	check(p.layers[P.ASH]==3 and p.layers[P.REPAIR]==4 and p.layers[P.WAVE]==10 and run.gains[66]==8 and run.uses[66]==1,"66 pays for the third interception from one drift")
-	equip([96,85,19])
+	check(p.layers[P.FLAME]==4 and p.layers[P.REPAIR]==4 and p.layers[P.WAVE]==4 and run.gains[66]==8 and run.uses[66]==1,"66 pays for the third interception from one drift")
+	equip([96,85,19,1])
 	p.layers[P.AIM] = 40
 	p.compile_stats()
 	s.energy = p.heat*0.2
@@ -376,26 +382,25 @@ func ribbons() -> void:
 		check(fx.heat.beam_count==12 and a.hp==3000-8*(12 if elite else 8),"101 eight usable sweeps after a wasted first second")
 
 func jobs() -> void:
-	equip([11,24,57,84,113,25,92,46])
+	equip([24,30,57,84,113,86,92,89])
 	fx.wrap(Z)
-	check(not p.layers[P.FUEL],"11 requires sustained boost")
-	s._ignition(R,true)
+	check(not p.layers[P.REPAIR],"113 requires high heat")
+	s.energy = p.heat*0.25
 	fx.wrap(Z)
-	check(p.layers[P.FUEL]==1,"11 wrap while burning fuel")
+	check(p.layers[P.REPAIR]==3 and not p.layers[P.COOL],"113 uses the inclusive threshold and active minors only")
 	for i in 3: hit(a)
-	check(p.layers[P.AIM]==1,"24 counts short-range hits too")
+	check(run.gains.get(24,0)==1,"24 counts short-range hits too")
 	for i in 3: hit(b)
-	check(p.layers[P.AIM]==2,"24 counts each sequence of three")
+	check(run.gains.get(24,0)==2,"24 counts each sequence of three")
 	d.shield = 0
 	fx.drift(false)
-	check(p.layers[P.FUEL]==5 and not p.layers[P.REPAIR],"57 drift awards only active minor of partner")
-	var near := d.spawn(d.Kind.DIRECT,R*100,Z,5,5,60)
-	var far := d.spawn(d.Kind.DIRECT,R*250,Z,5,5,60)
-	var heavy := d.spawn(d.Kind.DIRECT,R*120,Z,5,5,60,true)
+	check(p.layers[P.FUEL]==4 and p.layers[P.REPAIR]==3,"57 drift awards only active minor of partner")
+	d.shield = 1
 	d.pay(1)
-	check(d.shield==0 and flight.eligible(25),"25 never procs on costs")
+	check(d.shield==0 and fx.ready(86) and d.protected_ticks==0,"86 ignores shield payments")
+	d.shield = 1
 	d.hurt(5,d.Kind.DIRECT,R)
-	check(d.shield==0 and not near.remaining and far.remaining and heavy.remaining,"25 clears nearby ordinary rounds only")
+	check(d.shield==0 and not fx.ready(86) and d.protected_ticks==72,"86 protects for 1.2 seconds after a real shield break")
 	equip([90,116,43,65])
 	p.layers[P.ETCH] = 100
 	p.compile_stats()

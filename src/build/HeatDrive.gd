@@ -119,7 +119,7 @@ func engrave() -> void:
 	if last_round.is_empty(): return
 	var info := last_round
 	last_round = {}
-	var ratio: float = fx.magnitude(r,96)*0.01
+	var ratio: float = r.magnitude(96)*0.01
 	info.track = info.main*ratio
 	rail_wait = 39
 	if info.has("endpoint"): trace(info,info.endpoint)

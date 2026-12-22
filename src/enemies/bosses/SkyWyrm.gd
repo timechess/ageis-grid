@@ -152,7 +152,7 @@ func phase_attack(d: Variant, pilot: Vector2) -> void:
 	var distance := maxf(415,pilot.length())
 	var v := axis(Z,pilot).rotated(turn*minf(0.81,475.0/distance))
 	var center := inside(v*distance,reach+12)
-	forecast(d,"逆鳞焚天" if phase==2 else "万鳞天火","进入青色鳞甲，断脊可扩大安全区" if phase==2 else "避开落鳞，躲入青色鳞甲挡住天火",Zone.Shape.SHELTERS,center,-center,reach,1.85)
+	forecast(d,"逆鳞焚天" if phase==2 else "万鳞天火","进入青色鳞甲，断脊可扩大安全区" if phase==2 else "避开落鳞，躲入青色鳞甲挡住天火",Zone.Shape.SHELTERS,center,-center,reach)
 	phase_field.voice_at = center*0.36
 	start_pos = core.p
 	if phase==3:
@@ -183,7 +183,7 @@ func phase_step(d: Variant, _ship: Model, frame: int) -> void:
 			var p := n*(z.reach+106.0+floori(j*0.5)*235)
 			var length_ := arena.length()+210
 			var start := p+up*length_*flank
-			var dart := phase_rail(d,"scale_fall",start,2*p-start,58,beat(2.0+j*0.53),38,58,0.70,"dragon_spit" if j%2==0 else "")
+			var dart := phase_rail(d,"scale_fall",start,2*p-start,58,beat(2.0+j*0.53),38,58,"dragon_spit" if j%2==0 else "")
 			dart.flight = true
 			dart.voice_at = p.clamp(-arena*0.7,arena*0.7)
 	var turn_at := beat(1.75)
@@ -331,8 +331,10 @@ func receive(d: Variant, u: Unit, amount: int) -> void:
 	if u==core:
 		super.receive(d,u,amount)
 		return
+	if transition>0 or u.hp<=0: return
 	var hit := mini(amount,u.hp)
-	super.receive(d,u,hit)
+	if u.part_slot>=0: hit = queue_hit(u,hit,d.secondary_break)
+	else: super.receive(d,u,hit)
 	# An area hit may destroy several physical scales. Only the strongest
 	# linked hit on this frame transfers to the shared spine.
 	if last_relay!=time:
@@ -340,17 +342,23 @@ func receive(d: Variant, u: Unit, amount: int) -> void:
 		shared = 0
 	var pulse := roundi(hit*0.58)
 	if core.hp>0 and pulse>shared:
-		super.receive(d,core,pulse-shared)
+		if u.part_slot>=0: part_hits[u.part_slot][1] += pulse-shared
+		else: super.receive(d,core,pulse-shared)
 		shared = pulse
 
-func destroyed(d: Variant, u: Unit) -> void:
-	if u.k!="scale": return
+func inherit_gap(u: Unit) -> void:
+	u.hp = 0
+	u.dead = true
 	var mate := joints[u.joint^1]
 	mate.hp = 0
 	mate.dead = true
 	gap = u.joint&~1
 	wound += 1
-	sever_feedback(d,u,u.face,0.031,74 if wound in [2,4] else 0)
+
+func destroyed(d: Variant, u: Unit) -> void:
+	if u.k!="scale": return
+	inherit_gap(u)
+	sever_feedback(d,u,u.face,Parts.RECOIL.scale,74 if wound in [2,4] else 0)
 	if transition==0: core.exposed = maxi(core.exposed,57)
 
 func collide(_d: Variant, _ship: Model, _start := _ship.pos) -> void:

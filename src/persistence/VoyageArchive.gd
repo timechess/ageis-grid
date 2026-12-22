@@ -25,10 +25,12 @@ func open(directory := "user://",kind: int = Run.Mode.STANDARD) -> void:
 	mode = kind
 	var stem: String = FILES[mode]
 	prefix = directory.path_join(stem+version)
-	# These builds share the checkpoint schema and every card ID. Even a
-	# broken generation must not resurrect a run from an older version.
+	# Import histories, even when a ruleset change has retired the voyage.
+	# A broken generation must not resurrect an older version.
 	var source := version
 	var compatible := ["0.9.2","0.9.1","0.9.0","0.8.0","0.7.1","0.7.0"]
+	if version==str(ProjectSettings.get_setting("application/config/version")) and version not in compatible:
+		compatible.push_front(version)
 	if version in compatible:
 		for candidate: String in compatible.slice(compatible.find(version)):
 			var base := directory.path_join(stem+candidate)
@@ -53,6 +55,9 @@ func open(directory := "user://",kind: int = Run.Mode.STANDARD) -> void:
 		seen = best.seen
 	migrating = source!=version and not best.is_empty()
 	recovered = broken and not best.is_empty()
+	if best.get("expired",false):
+		# Preserve both original generations until a normal save.
+		warning = "旧版航程无法续玩，战报与图鉴已保留。"
 	if broken: warning = "已恢复上一份有效存档" if recovered else "存档损坏，未能读取进度"
 
 func path(index: int, base := prefix) -> String:
@@ -76,7 +81,15 @@ func read_generation(name: String, expected_version := version) -> Dictionary:
 	if payload.get("schema")!=SCHEMA or payload.get("version")!=expected_version: return {}
 	if not payload.get("seq") is int or payload.seq<1: return {}
 	if not payload.get("progress") is Dictionary or not payload.get("records") is Array or not payload.get("seen") is Dictionary: return {}
-	if payload.progress.size() and (payload.progress.get("mode",Run.Mode.STANDARD)!=mode or not Checkpoint.valid(payload.progress)): return {}
+	if not payload.progress.is_empty():
+		if payload.progress.get("mode",Run.Mode.STANDARD)!=mode: return {}
+		var rules: Variant = payload.progress.get("ruleset",1)
+		if not rules is int or rules>Checkpoint.RULESET: return {}
+		if rules<Checkpoint.RULESET:
+			payload.progress = {}
+			payload.expired = true
+		else:
+			if not Checkpoint.valid(payload.progress): return {}
 	return payload
 
 # Throttle only background writes. Checkpoints and explicit exits always try now.
@@ -156,11 +169,33 @@ func record_clear(run: Run) -> void:
 	# Freeze this exact victory build. Refit and overtime update a distinct view.
 	records.push_front({"run_id":run.run_id,"date":Time.get_datetime_string_from_system(false,true),
 		"version":version,"difficulty":run.difficulty,"bans":run.bans.duplicate(),"bosses":run.schedule.duplicate(),
+		"strategy":run.strategy,"frame":run.tactics.get("frame",0),
 		"build":build_of(run),"history":run.burden.history.duplicate(true),
 		"awards":run.ledger.awards.duplicate(true),"score":run.ledger.campaign_score,
 		"dealt":run.ledger.dealt,"taken":run.ledger.taken,"rescues":run.rescues,"endless":{}})
 	if run.mode==Run.Mode.AUTO: records[0].defense = run.defense
 	dirty = true
+
+# A room has its own id. Team clears neither overwrite a solo checkpoint
+# nor invent a personal score for the shared boss.
+func record_team(run: Run,state: Dictionary,me: int) -> bool:
+	if not run or not run.cooperative or run.mode!=mode or state.stage!="end" or not state.win or state.wave!=15: return false
+	if not state.pilots.has(me) or not Run.Strategy.valid(run.strategy) or state.pilots[me].strategy!=run.strategy: return false
+	var key: String = "crew-"+state.id
+	for row: Dictionary in records:
+		if row.run_id==key: return false
+	var members := []
+	for id: int in state.order:
+		var pilot: Dictionary = state.pilots[id]
+		members.append({"name":pilot.name,"strategy":pilot.strategy,"frame":pilot.get("frame",0),
+			"life":pilot.life,"self":id==me,"damage":int(state.core.get("damage",{}).get(id,0))})
+	records.push_front({"run_id":key,"date":Time.get_datetime_string_from_system(false,true),
+		"version":version,"difficulty":run.difficulty,"bans":state.bans.duplicate(),"bosses":state.bosses.duplicate(),
+		"strategy":run.strategy,"frame":state.pilots[me].get("frame",0),"team":members,"last_wave":run.wave,
+		"build":build_of(run),"history":run.burden.history.duplicate(true),"awards":[],
+		"dealt":run.ledger.dealt,"taken":run.ledger.taken,"defense":state.pilots[me].life,"endless":{}})
+	dirty = true
+	return flush()
 
 # Keep one report per run. A resume, rescue or new wave updates the same row.
 func record_attempt(run: Run) -> void:

@@ -1,4 +1,5 @@
 extends Node
+const CampaignText := preload("res://src/ui/CampaignText.gd")
 
 const EffectText := preload("res://src/ui/EffectText.gd")
 # Exercise the real canvas and hit targets at design resolution. By default
@@ -60,12 +61,12 @@ func offer_widths() -> void:
 		check(pos.y<=21 and pos.x+EffectText.text_width(tags[i],dense.size)<=489,"record emblem %d stays whole"%i)
 	for t in 6:
 		check(EffectText.text_width(Run.P.NAMES[t]+"  999 层",20)<=154,"maximum archived layers %d"%t)
-	for i in range(1,Run.DATA.size()):
+	for i: int in Run.DATA:
 		var data: Dictionary = Run.DATA[i]
 		check(EffectText.text_width(data.name,20)<=161,"%d: cargo name"%i)
 		check(EffectText.text_width(data.name+" + "+Run.P.NAMES[0],20)<=313,"%d: badge recipient"%i)
 		if data.tier not in [3,5,6]: continue
-		var limit := dock.effect_text(0,543,422,data,false,20,true)
+		var limit := dock.effect_text(0,543,422,i,false,20,true)
 		check(limit<=664,"%d: reward text %.1f"%[i,limit])
 		check(EffectText.text_width(EffectText.limits(data),18)<=422,"%d: reward limits"%i)
 		check(EffectText.text_width(data.name,33)<=455,"%d: reward title"%i)
@@ -80,12 +81,12 @@ func offer_widths() -> void:
 		var contract := V.Ordeals.new()
 		for grade in 3:
 			var choice := {"kind":kind,"percent":V.Ordeals.SIZE[kind][grade]}
-			check(EffectText.text_width(contract.text(choice),25)<=470,"ordeal card copy fits")
+			check(EffectText.text_width(CampaignText.ordeal(choice),25)<=470,"ordeal card copy fits")
 		contract.history = [{"kind":kind}]
 		contract.hull = 1.14
 		contract.received = 0.86
 		contract.power = 1.13
-		check(EffectText.text_width(contract.summary(),17)<=354,"ordeal inspector fits, width %d"%EffectText.text_width(contract.summary(),17))
+		check(EffectText.text_width(CampaignText.summary(contract),17)<=354,"ordeal inspector fits, width %d"%EffectText.text_width(CampaignText.summary(contract),17))
 
 func prepare() -> Run:
 	var r := Run.new()
@@ -194,7 +195,7 @@ func play_through() -> void:
 	var r := prepare()
 	lab.campaign = r
 	for i in 13:
-		var n: int = [1,85,19,46,68,72,25,96,35,98,89,12,60][i]
+		var n: int = [1,85,19,46,68,72,86,96,35,98,89,12,60][i]
 		r.slots[i] = r.card(n)
 		r.pool[n] -= 1
 	r.rebuild()
@@ -295,7 +296,7 @@ func play_through() -> void:
 	check(d.finished and d.escorts()==0 and d.voyage.endless==4,"all escorts depart with the boss")
 	await paint("overtime-finale")
 	check(not dock.visible and lab.feedback.finish_delay>0,"endless finale renders without the picker")
-	lab._process(lab.feedback.COLLAPSE_TIME)
+	lab._process(lab.feedback.finish_delay)
 	await paint("overtime")
 	check(dock.visible and dock.drafting and r.burden.choices.size()==3,"three score, damage and stack options")
 	tap("claim 2")
@@ -437,6 +438,338 @@ func range_display() -> void:
 	lab.manual = false
 	lab.flow.title()
 
+func strategy_key(key: Key) -> void:
+	var e := InputEventKey.new()
+	e.keycode = key
+	e.pressed = true
+	lab.flow.handle(e)
+
+func strategy_controls() -> void:
+	const Sg := Run.Strategy
+	var flow := lab.flow
+	var b := flow.bans
+	var dock := flow.dock
+	var samples := {
+		Sg.TRAIN:[2,[24,12,30]],Sg.RELAUNCH:[3,[3,33]],Sg.RETEST:[2,[16]],
+		Sg.VETERANS:[2,[24,12]],Sg.MATCH:[2,[3,103,82]],Sg.FOCUS:[3,[24,12,30]],
+		Sg.REQUISITION:[14,[24,12,30]],Sg.RELIEF:[4,[37,90,149,51,0,0,0,0,147]],
+		Sg.REMOTE:[2,[37,3,90,149,15]],Sg.GRADUATE:[3,[90,149]],
+		Sg.COPY:[5,[16,3,33,103,24,12,30,6,149,90,51]],Sg.PRISM:[3,[0,0,0,0,3]]}
+	var original := Lab.L.english
+	for lang: bool in [false,true]:
+		Lab.L.english = lang
+		for id in range(1,Sg.CARDS.size()):
+			var card: Dictionary = Sg.CARDS[id]
+			check(samples.has(id)==card.active,"all active strategies have input coverage")
+			if lang:
+				for source: String in [card.name,card.effect,card.upgrade,b.plans.note(id)]:
+					check(source.is_empty() or Lab.L.t(source)!=source,"localized strategy %d"%id)
+			flow.title()
+			var r := Run.new()
+			r.set_bans([0,1,4,6,10,12,13])
+			r.mode = Run.Mode.AUTO
+			r.stock_rng.seed = 580+id
+			r.fleet_rng.seed = 35
+			lab.campaign = r
+			flow.session.start(r)
+			flow.hero.hide()
+			b.open(r)
+			strategy_key(KEY_ENTER)
+			check(b.visible and b.selecting and not r.defense,"strategy before defense")
+			if id==13:
+				var move := InputEventMouseMotion.new()
+				move.position = b.plans.cell(id).get_center()+b.offset
+				flow.handle(move)
+				check(b.plans.hovered==id and b.plans.focus!=id,"hover previews without changing the selection")
+				strategy_key(KEY_ENTER)
+				check(b.plans.focus==id and b.selecting and not r.strategy and not r.defense,"Enter on another preview cannot commit the previous choice")
+			click(b.plans.cell(id).get_center()+b.offset)
+			check(b.plans.focus==id and not r.strategy and not r.defense,"highlight is not commitment")
+			if id==Sg.TRAIN:
+				strategy_key(KEY_TAB)
+				check(not b.selecting,"view pool mid-pick")
+				strategy_key(KEY_ENTER)
+				check(b.selecting and b.plans.focus==id,"return to the same strategy")
+			await paint("strategy_%d_%d"%[id,int(lang)] if id in [1,24] else "")
+			click(b.plans.OK.get_center()+b.offset)
+			dock.arrival.finish()
+			check(not b.visible and dock.visible and r.strategy==id and r.defense==card.defense and r.wave==1,"first dock and selected defense %d"%id)
+			if not card.active and id not in [2,19,21]: continue
+			if card.active:
+				r.tier = 6
+				r.wave = samples[id][0]
+				r.p.funds = 12
+				var ids: Array = samples[id][1]
+				for i in ids.size():
+					if not ids[i]: continue
+					r.slots[i] = r.card(ids[i])
+					r.slots[i].sortie = r.wave-1
+					r.slots[i].position = i
+					r.pool[ids[i]] -= 1
+				r.rebuild()
+			await paint("")
+			var rng := r.stock_rng.state
+			var balance := r.p.funds
+			var stock := r.pool.duplicate()
+			tap("strategy")
+			await paint("")
+			check(dock.modal=="局前策略","flag opens dock strategy")
+			if not card.active:
+				strategy_key(KEY_ESCAPE)
+				check(dock.modal.is_empty(),"close passive strategy")
+				continue
+			var options := r.actions.options()
+			check(options.size()>0,"legal order %d"%id)
+			if options.is_empty(): continue
+			if id==Sg.TRAIN: strategy_key(KEY_RIGHT)
+			else: tap("order_pick 0")
+			await paint("")
+			if id in dock.orders.DOUBLE:
+				check(dock.orders.pick.is_empty() and dock.orders.first>=0,"second choice required")
+				tap("order_pick 0")
+				await paint("order_%d_%d"%[id,int(lang)])
+			if id==Sg.COPY:
+				tap("order_page 1")
+				await paint("")
+				check(dock.orders.pick.is_empty() and dock.orders.page==1,"page hides previous choice")
+				tap("order_page -1")
+				await paint("")
+				tap("order_pick 0")
+				await paint("")
+			check(r.stock_rng.state==rng and stock==r.pool and balance==r.p.funds and dock.orders.pick==options[0],"preview preserves stock, credits and selection %d"%id)
+			if id==Sg.REMOTE:
+				check(Lab.L.t("余烬") in dock.orders.preview and Lab.L.t("连珠") in dock.orders.preview,"new partner preview names both active factions")
+			if id==Sg.TRAIN: strategy_key(KEY_ENTER)
+			else: tap("order_apply")
+			await paint("")
+			check(dock.modal.is_empty() and r.note.contains(Lab.L.t(card.name)),"apply on the real canvas %d"%id)
+			check(r.p.funds==balance-int(id in [Sg.RETEST,Sg.PRISM,Sg.REQUISITION]),"only instant paid orders cost a credit")
+			if id in Run.Orders.INSTANT or id==Sg.GRADUATE:
+				check(not r.actions.available() and not r.use_strategy(options[0]),"no repeat after confirmation")
+			else:
+				check(r.actions.eligible()==options[0],"legal assignment retained")
+				tap("strategy")
+				await paint("")
+				tap("order_clear")
+				check(r.actions.assignment().is_empty() and dock.modal.is_empty(),"clear target")
+	flow.title()
+	Lab.L.english = original
+
+func passage() -> void:
+	var f := lab.flow
+	var dock := f.dock
+	var gate := f.gate
+	var cue := f.wave_cue
+	var was_steady := lab.steady
+	var original := Lab.L.english
+	Lab.L.english = false
+	lab.manual = true
+	lab.steady = false
+	lab.set_process(false)
+	f.rest(true)
+	dock.arrival.finish()
+	var r := lab.campaign
+	r.slots[0] = r.card(1)
+	r.rebuild()
+	await paint("departure")
+	dock.execute("launch")
+	gate.set_process(false)
+	cue.set_process(false)
+	check(gate.mode==gate.LAUNCH and gate.previous and gate.hull==lab.hull,"departure carries the last dock frame and follows the pilot")
+	check(cue.visible and cue.age<0 and not cue.clearing,"independent delayed battle crest")
+	gate._process(0.38)
+	cue._process(0.38)
+	check(not gate.previous and cue.visible and cue.modulate.a>0.9,"scene changes before the crest fades")
+	await paint("opening-crest")
+	gate._process(0.38)
+	check(not gate.visible and lab.hull.modulate.a==1 and cue.visible,"restore combat hull independently")
+	cue._process(0.76)
+	check(not cue.visible and cue.age+0.21<lab.sector.intro/60.0,"crest clears before first action")
+	r.apply_layers(1,{0:3})
+	r.uses[1] = 2
+	lab.duel.finished = true
+	lab._finish_combat()
+	cue.set_process(false)
+	check(cue.clearing and cue.visible and lab.feedback.finish_delay>0 and f.last_report.combat==3,"victory captures a local receipt")
+	strategy_key(KEY_ESCAPE)
+	check(not dock.visible and lab.duel.finished,"Escape cannot skip the unseen receipt")
+	cue._process(0.5)
+	await paint("victory-crest")
+	cue._process(0.63)
+	lab._process(lab.feedback.finish_delay+0.01)
+	check(not cue.visible and gate.mode==gate.BLEND and lab.instruments.report.data==f.last_report,"crossfade into original solo receipt")
+	gate.finish()
+	await paint("solo-receipt")
+	strategy_key(KEY_TAB)
+	await paint("solo-sources")
+	strategy_key(KEY_ENTER)
+	dock.arrival.finish()
+	gate.finish()
+	await paint("dock-review")
+	tap("receipt")
+	await paint("previous-sources")
+	check(dock.modal=="战斗回顾" and f.last_report.wave==1 and f.last_report.modules[0].total==2,"review survives next port, with trigger count")
+	strategy_key(KEY_ESCAPE)
+	check(dock.visible and not dock.modal_open(),"review closes without leaving port")
+	f.title()
+	check(not f.last_report and not cue.visible,"no previous-run receipt or crest")
+	for mode: int in [Run.Mode.STANDARD,Run.Mode.AUTO]:
+		r.mode = mode
+		r.wave = 14
+		check(f.Report.shown(r,false),"earlier boss defeat still reports combat stacks")
+		r.wave = 15
+		check(f.Report.shown(r,true) and not f.Report.shown(r,false),"only the final defeat omits the stack breakdown")
+	var extra := V.new(15,r.fleet_rng,"",null,2)
+	cue.enter(extra,false,true)
+	check(cue.compact and cue.label=="本波肃清" and cue.duration<52.0/60 and cue.detail.contains("02"),"continuous endless combines the clear and the next wave")
+	cue.enter(extra,true)
+	check(cue.steady and cue.duration-cue.age<52.0/60,"resumed endless reveal fits a short formation")
+	cue.enter(V.new(15,r.fleet_rng,"",null,4,0,{},V.NORMAL,V.Mode.SURVIVAL),false)
+	check(cue.detail.begins_with("第 19 波") and cue.tint==cue.Chart.GOLD,"expedition continues numbering through endless bosses")
+	cue.enter(V.new(4,r.fleet_rng,"D",null,0,0,{},V.NORMAL,V.Mode.RUSH),false)
+	check(cue.label=="首领战" and cue.detail=="衔尾天龙","practice names the target instead of the campaign wave")
+	Lab.L.english = true
+	var finale := cue.clear_field("首领击破",true,false)
+	check(cue.label=="Boss defeated" and roundi(finale*1000)==f.coop.Room.BREAK_MS,"boss crest and standings agree on timing in both modes")
+	var lane := cue.clear_field("防区肃清",false,false)
+	check(cue.label=="Lane clear" and roundi(lane*1000)<f.coop.Room.INTRO_MS,"show the last lane clear before control transfers")
+	cue.finish()
+	lab.steady = was_steady
+	Lab.L.english = original
+	lab.manual = false
+	lab.set_process(true)
+
+func crew_controls() -> void:
+	var f := lab.flow
+	var ui := f.coop
+	var dock := f.dock
+	f.title()
+	f.hero.hide()
+	ui.lab = lab
+	ui._fields(false)
+	ui.party = ui.Party.new()
+	var room := ui.party.room
+	room.create("test",1,"North",546)
+	room.add(2,"South")
+	for id: int in room.s.order: room.apply(id,room.s.seq,1,"ready",[true])
+	room.apply(1,room.s.seq,2,"start",[])
+	while room.strategy_turn():
+		var id := room.strategy_turn()
+		room.apply(id,room.s.seq,room.s.pilots[id].ack+1,"strategy",[id])
+	ui.party.self_id = 1
+	ui.party.serial = 20
+	ui.show()
+	ui.set_process(false)
+	ui._transition()
+	dock.arrival.finish()
+	var r := lab.campaign
+	r.slots[0] = r.card(1)
+	r.rebuild()
+	room.now = room.due-10001
+	ui._port_clock()
+	check(not f.gate.visible,"no port warning before ten seconds")
+	room.now += 1
+	ui._port_clock()
+	check(f.gate.mode==f.gate.PORT and not ui.port_locked(),"warning still permits shopping")
+	ui.queue_redraw()
+	await paint("warning")
+	var press := InputEventMouseButton.new()
+	press.position = dock.offset+dock.slot_rect(0).get_center()
+	press.pressed = true
+	press.button_index = MOUSE_BUTTON_LEFT
+	f.handle(press)
+	var drag := InputEventMouseMotion.new()
+	drag.position = dock.offset+dock.slot_rect(8).get_center()
+	f.handle(drag)
+	check(dock.drag_from==0,"begin fitting before seal")
+	room.now = room.due-1000
+	press.pressed = false
+	press.position = drag.position
+	f.handle(press)
+	ui._port_clock()
+	check(ui.port_locked() and not dock.pressed and dock.drag_from==-1 and r.at(0)==1,"a release at exactly one second cannot move a module")
+	var funds := r.p.funds
+	var frozen := r.frozen
+	strategy_key(KEY_ESCAPE)
+	strategy_key(KEY_R)
+	dock.execute("lock")
+	dock.execute("strategy")
+	ui.toggle_ready()
+	check(r.p.funds==funds and r.frozen==frozen and not room.s.pilots[1].ready and not dock.modal_open() and not f.builds.visible,"seal applies to keys, strategy, shop and ready")
+	room.now = room.due-235
+	ui._port_clock()
+	ui.queue_redraw()
+	await paint("shop-closed")
+	room.step(room.due)
+	ui._transition()
+	ui._port_clock()
+	check(not f.gate.visible and not ui.port_locked() and not dock.visible,"release the seal on launch")
+	r.apply_layers(1,{0:3})
+	r.uses[1] = 2
+	room._resolve("clear")
+	ui._transition()
+	ui.queue_redraw()
+	await paint("crew-results")
+	check(ui.receipt and ui.receipt.combat==3 and ui.receipt.modules[0].total==2,"timed out lane still gets a receipt")
+	room._port()
+	ui._transition()
+	dock.arrival.finish()
+	ui.queue_redraw()
+	await paint("crew-dock")
+	tap("receipt")
+	check(dock.modal=="战斗回顾","time-limited team result can be reopened at port")
+	strategy_key(KEY_ESCAPE)
+	dock.hide()
+	room.s.wave = 4
+	for kind: String in ["module","bounty"]:
+		room._draft(kind)
+		room.s.draft.turns.assign([1,2])
+		ui._transition()
+		ui.queue_redraw()
+		await paint("choose-"+kind)
+		var first: Rect2 = ui.zones["pick 0"]
+		click(first.get_center()+ui.offset)
+		check(ui.preview==0 and not ui.pick_sent and room.s.draft.cursor==0,"initial click only inspects "+kind)
+		var hover := InputEventMouseMotion.new()
+		hover.position = ui.offset+ui.zones["pick 1"].get_center()
+		f.handle(hover)
+		check(ui.preview==0,"hover does not replace detail")
+		strategy_key(KEY_2)
+		check(ui.preview==1 and not ui.pick_sent and room.s.draft.cursor==0,"change the preview without committing "+kind)
+		await paint("inspect-"+kind)
+		if kind=="module": click(hover.position)
+		else: strategy_key(KEY_ENTER)
+		check(ui.pick_sent and room.s.draft.cursor==1 and room.s.draft.cards[1].taken==1,"second action confirms "+kind)
+		ui._transition()
+		ui.queue_redraw()
+		await paint("claimed-"+kind)
+		check(ui.preview==-1 and not ui.pick_sent,"reset the preview on turn change")
+		ui.execute("inspect 1")
+		ui.execute("inspect 1")
+		check(ui.preview==1 and not ui.pick_sent and room.current_pick()==2,"taken cards remain readable outside your turn")
+		room.step(room.due)
+		ui._transition()
+		check(room.s.draft.cursor==2 and not ui.pick_sent and ui.preview==-1,"expiry discards local preview")
+	# A personal result may already be visible before the last ship falls.
+	check(ui.receipt!=null and f.last_report!=null,"a prior receipt survives into port")
+	room.s.wave = 14
+	room._port()
+	room._launch()
+	r.wave = 15
+	room._resolve("boss_lost")
+	ui._transition()
+	ui.queue_redraw()
+	await paint("final-loss")
+	check(not ui.receipt and not f.last_report and not ui.defeating and ui.zones.has("exit"),"final defeat shows standings without stacks or a clear animation")
+	ui.defeating = true
+	strategy_key(KEY_ESCAPE)
+	check(ui.visible and ui.party and not ui.party.closing,"Escape during the final collapse cannot dismiss unread standings")
+	ui.defeating = false
+	ui.party = null
+	ui.hide()
+	ui.receipt = null
+	f.title()
+
 func _ready() -> void:
 	add_child(lab)
 	lab.set_physics_process(false)
@@ -446,6 +779,9 @@ func _ready() -> void:
 	await play_through()
 	await new_shapes()
 	await range_display()
+	await strategy_controls()
+	await passage()
+	await crew_controls()
 	lab.queue_free()
 	await get_tree().process_frame
 	print("Interface checks: ",passed," failures: ",faults)

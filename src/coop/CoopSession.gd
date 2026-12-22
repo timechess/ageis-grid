@@ -21,6 +21,10 @@ var lab: Variant
 var party: Party
 var front := Front.new()
 var live := Live.new()
+const PortView := preload("PortView.gd")
+var port_view: PortView
+var next_port_sync := 0
+var fallen_at := {}
 var distant := Live.Feedback.new()
 var defeating := false
 var previews: Array[Node2D] = []
@@ -41,13 +45,16 @@ var clock := 0.0
 var since := 0.0
 var toast := ""
 var toast_until := 0.0
-var preview := 0
+var preview := -1
+var pick_sent := false
+var sealed := false
 var zones := {}
 var focus := ""
 var cursor := Vector2.INF
 var reconnecting := false
 var receipts := 0
-var combat_stacks := -1
+var clearing := false
+var receipt: Stacks
 var offset: Vector2:
 	get: return (size-Vector2(1920,1080))/2
 var state: Dictionary:
@@ -104,6 +111,9 @@ func open(auto_flight := false) -> void:
 	lab = flow.lab
 	flow.hero.hide()
 	flow.gate.finish()
+	flow.wave_cue.finish()
+	receipt = null
+	clearing = false
 	material = null
 	input_name.text = "Pilot %02d"%randi_range(1,99)
 	host_port.text = ""
@@ -191,7 +201,7 @@ func leave() -> void:
 	directory.close()
 	confirm_leave = false
 	if party:
-		if party.joined() and state.stage=="boss" and lab.sector and lab.sector.shared_damage:
+		if party.joined() and state.stage=="boss" and lab.sector and lab.sector.boss:
 			combat_step(true)
 		party.leave()
 		lab.waiting = true
@@ -199,6 +209,8 @@ func leave() -> void:
 	_return_title()
 
 func _return_title() -> void:
+	fallen_at.clear()
+	if port_view: port_view.clear_view()
 	flow.comms.finish()
 	directory.close()
 	if party: party.close()
@@ -226,24 +238,44 @@ func _note(text_: String) -> void:
 	toast = text_
 	toast_until = clock+2.8
 
+func port_locked() -> bool:
+	return party and party.joined() and not party.paused and state.stage=="dock" and state.pilots[me].life>0 and (sealed or party.room.port_locked())
+
+func _port_clock() -> void:
+	if state.stage!="dock" or party.paused or state.pilots[me].life<=0:
+		flow.gate.port(-1,lab.steady)
+		return
+	if not sealed and party.room.port_locked():
+		sealed = true
+		confirm_leave = false
+		flow.comms.cancel()
+		flow.bans.hide()
+		flow.builds.close()
+		flow.dock.seal_market()
+		lab.audio.notify("ui_clasp")
+	flow.gate.port(party.room.remaining(),lab.steady)
+
 func toggle_ready() -> void:
-	if not party or not party.joined(): return
+	if not party or not party.joined() or port_locked(): return
 	if state.stage=="dock" and not lab.campaign.pending.is_empty(): return
-	if party.action("ready",[not state.pilots[me].ready]): lab.audio.notify("ui_clasp")
+	var status := [not state.pilots[me].ready]
+	if state.stage=="lobby" and status[0]: status.append(Run.Strategy.ribbons(flow.session.strategy_clears()))
+	if party.action("ready",status): lab.audio.notify("ui_clasp")
 
 func _port() -> void:
+	flow.bans.hide()
 	if not lab.campaign:
 		lab.campaign = Run.new()
 		lab.campaign.cooperative = true
 		lab.campaign.mode = Run.Mode.AUTO if automatic else Run.Mode.STANDARD
 		lab.campaign.set_bans(state.bans)
+		lab.campaign.choose_strategy(state.pilots[me].strategy)
+		lab.campaign.tactics.frame = state.pilots[me].frame
 		lab.campaign.schedule = state.bosses.duplicate()
 		lab.campaign.stock_rng.randomize()
 	var run: Run = lab.campaign
 	run.defense = state.pilots[me].life
-	if run.wave==state.wave:
-		if run.regroup(): flow.show_ordeal(run)
-		return
+	if run.wave==state.wave: return
 	run.lane = state.lanes[me]
 	run.bounty = state.pilots[me].pay
 	var delivery: int = state.gifts.get(me,0)
@@ -263,10 +295,14 @@ func _launch() -> void:
 	run.leave()
 	front = Front.new()
 	local_done = false
-	flow.launch(run.voyage)
+	flow.launch(run.voyage,true)
 	last_frame = -1
 
 func _resume() -> void:
+	# A replacement pilot takes a live field with no spawn grace.
+	clearing = false
+	flow.wave_cue.finish()
+	lab.restore_fire()
 	front.enter(lab.sector,lab.ship,state)
 	if automatic: lab.begin_auto_flight()
 	lab.feedback.clear()
@@ -282,6 +318,7 @@ func _resume() -> void:
 	lab._sync(true)
 	local_done = false
 	lab.audio.notify("ui_launch")
+	flow.dissolve(0.15)
 
 # The room has already closed scoring. Leave the actual flight scene
 # visible until the solo game's boss-specific fragments have dispersed.
@@ -322,6 +359,11 @@ func _finish_defeat() -> void:
 	distant.hide()
 
 func _transition() -> void:
+	if port_view: port_view.clear_view()
+	next_port_sync = 0
+	party.dock_inbox.clear()
+	party.dock_sent.clear()
+	if state.stage in ["dock","lobby"]: fallen_at.clear()
 	flow.builds.close()
 	_clear_input()
 	_finish_defeat()
@@ -337,35 +379,61 @@ func _transition() -> void:
 	serial = state.seq
 	party.next_volley = 0
 	since = clock
-	preview = 0
+	preview = -1
+	pick_sent = false
+	sealed = false
 	focus = ""
 	zones.clear()
 	# Freeze growth for the entire joint defense, including pilot changes.
 	# Unlock before the next draft or dock can grant any permanent rewards.
 	if lab.campaign and lab.campaign.cooperative:
 		lab.campaign.p.lock_layers = state.stage in ["relay_intro","relay"]
-	# Never show the previous attempt to a spectator.
-	combat_stacks = -1
-	if state.stage in ["report","end"] and lab.campaign and lab.campaign.wave==state.wave and not observer:
-		combat_stacks = Stacks.new(lab.campaign).combat
+	# Freeze personal results before relay changes, the next pay cycle or
+	# a terminal ranking. Never attribute a teammate's work to a spectator.
+	if state.stage in ["battle","boss","lobby","strategy"]:
+		receipt = null
+		clearing = false
+		local_done = false
+	if state.stage=="end" and state.wave==15 and not state.win:
+		receipt = null
+		flow.last_report = null
+	elif state.stage in ["relay_intro","report","end"] and lab.campaign and lab.campaign.wave==state.wave and not observer:
+		if not flow.last_report: flow.capture_stacks()
+		receipt = flow.last_report
 	if state.stage=="dock":
 		receipts = 0
 		toast = ""
 	if state.stage not in Room.BATTLES: confirm_leave = false
 	var won: bool = state.stage in ["report","end"] and state.report.get("result","")=="boss_won"
 	if won:
+		if state.stage=="end" and lab.campaign and lab.campaign.cooperative:
+			flow.session.profile(lab.campaign.mode).record_team(lab.campaign,state,me)
 		_defeat_boss()
+		if not observer: receipt = flow.last_report
+		if lab.manual: flow.wave_cue.clear_field("首领击破",true,lab.steady)
 		party.watching = 0
 	elif tail_epoch<0:
 		live.reset(0)
 		party.watching = 0
 	if state.stage=="lobby": return
-	if state.stage=="relay_intro": lab.audio.notify("ui_chart")
+	if state.stage=="strategy":
+		flow.hero.hide()
+		flow.bans.open_team(state)
+		lab.waiting = true
+		lab.audio.notify("ui_discovery" if party.room.strategy_turn()==me else "ui_clasp")
+		return
+	if state.stage=="relay_intro":
+		if not clearing: flow.dissolve()
+		lab.audio.notify("ui_chart")
 	if state.stage in Room.PICKS:
-		if state.draft.cursor==0: lab.audio.notify("ui_discovery")
+		if state.draft.cursor==0:
+			flow.dissolve(0.18)
+			lab.audio.notify("ui_discovery")
 		else: lab.audio.notify("ui_clasp")
 	if state.stage=="report" and tail_epoch<0 and state.report.get("result","") in ["perfect","clear"]:
 		lab.audio.notify("upgrade")
+		if not local_done and lab.manual: _team_clear()
+	if state.stage in ["report","end"] and not clearing and not defeating and tail_epoch<0: flow.dissolve()
 	if state.pilots[me].life>0:
 		match state.stage:
 			"dock": _port()
@@ -391,21 +459,30 @@ func combat_step(flush := false) -> void:
 	var d: Sector = lab.sector
 	var at := Time.get_ticks_msec()
 	var sync_hulls := d.relay and at-front.last_update>=200
+	var damage := d.shared_damage+(d.boss.part_total if d.boss else 0)
 	if d.defeated.is_empty() and not d.finished and not sync_hulls:
-		if not d.shared_damage or (not flush and not party.volley_due(d.shared_damage,at)): return
+		if not damage: return
+		if not flush and not (d.boss and d.boss.part_lethal) and not party.volley_due(damage,at): return
 	var kills := d.defeated.duplicate()
 	var shell := d.boss.phase if d.boss else 0
-	var wounds := Front.hulls(d) if d.relay else {}
+	var wounds := Front.hulls(d) if d.relay else (d.boss.part_hits if d.boss else {})
 	if d.finished or (d.relay and not kills.is_empty()): _transmit(at,true)
 	if not party.action("combat",[kills,d.armor<=0,shell,d.shared_damage,wounds]): return
 	party.next_volley = 0
 	d.shared_damage = 0
+	if d.boss: d.boss.clear_hits()
 	d.defeated.clear()
 	for uid: int in kills: front.sent[uid] = true
 	if d.relay:
 		front.last_update = at
 		if party.room.playing(me): front.sync(d,lab.ship,state)
 	if d.finished:
+		if not d.relay: receipt = flow.last_report
+		if lab.manual and d.armor>0 and not d.boss:
+			var label := "联防成功" if d.relay else "防区肃清"
+			flow.wave_cue.clear_field(label,false,lab.steady)
+			clearing = true
+		elif not d.boss: flow.dissolve()
 		local_done = true
 		lab.waiting = true
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
@@ -418,6 +495,11 @@ func _progress() -> void:
 		toast_until = clock+1.65
 		receipts += 1
 
+func _team_clear() -> void:
+	var label := "联防成功" if state.report.result=="perfect" else "本波肃清"
+	flow.wave_cue.clear_field(label,false,lab.steady)
+	clearing = true
+
 func _spectate() -> void:
 	if tail_epoch>=0:
 		if clock<tail_until:
@@ -425,16 +507,52 @@ func _spectate() -> void:
 			return
 		tail_epoch = -1
 		lab.audio.notify("upgrade")
+		live.retire_fire()
+		if lab.manual: _team_clear()
+	# Keep the winning pilot's final frame behind the crest. The dissolve
+	# captures it before live.reset() returns to the report.
+	if clearing and state.stage=="report": return
 	var target := 0
 	if state.stage=="relay" and state.pilot!=me: target = state.pilot
 	elif state.stage in ["battle","boss"] and (observer or state.stage=="boss"):
 		for id: int in state.order:
 			if not party.room.playing(id) or id==me: continue
 			if target==0 or chosen_camera==id: target = id
+	elif state.stage=="dock" and observer and state.pilots[me].life==0:
+		for id: int in party.room.active():
+			if target==0 or chosen_camera==id: target = id
 	if party.watching!=target:
 		party.watching = target
-		live.reset(target)
-	if target>0: _receive(target,state.seq)
+		live.reset(0 if state.stage=="dock" else target)
+		if port_view: port_view.clear_view()
+	if state.stage=="dock": _dock_view(target)
+	elif target>0: _receive(target,state.seq)
+
+func publish_port() -> void:
+	if not party or not party.joined() or party.dock_viewers.is_empty() or party.paused: return
+	if state.stage!="dock" or state.pilots[me].life<=0 or not lab.campaign or lab.campaign.wave!=state.wave: return
+	party.publish_dock(PortView.snapshot(lab.campaign))
+
+func _dock_view(target: int) -> void:
+	if state.pilots[me].life>0:
+		if not party.dock_viewers.is_empty() and party.now>=next_port_sync:
+			next_port_sync = party.now+200
+			publish_port()
+		return
+	if not target: return
+	if not port_view:
+		port_view = PortView.new()
+		add_child(port_view)
+		port_view.size = Vector2(1920,1080)
+		port_view.scale = Vector2.ONE*0.9
+	while not party.dock_inbox.is_empty() and Time.get_ticks_msec()>=port_view.choice_until:
+		var entry: Array = party.dock_inbox.pop_front()
+		if entry[0]==target: port_view.accept(entry[1],state,target)
+	port_view.position = offset+Vector2(96,104)
+	port_view.visible = port_view.r!=null and not confirm_leave
+	if port_view.change and Time.get_ticks_msec()>=port_view.changed_until:
+		port_view.change = ""
+		port_view.queue_redraw()
 
 func _receive(target: int, epoch: int) -> void:
 	live.steady = lab.steady
@@ -473,22 +591,34 @@ func _process(dt: float) -> void:
 	if party.closed:
 		_return_title()
 		return
+	if port_view and (party.problem!="" or party.closing or party.paused or not party.joined()): port_view.hide()
 	if party.problem!="" or party.closing or not party.joined():
+		flow.gate.port(-1,lab.steady)
 		flow.builds.close()
 		flow.approach.finish()
 		return
 	if serial!=state.seq: _transition()
+	_port_clock()
+	for id: int in state.order:
+		if state.pilots[id].get("fallen",false) and not fallen_at.has(id): fallen_at[id] = clock
 	if party.paused:
 		flow.builds.close()
 		flow.approach.finish()
 	else: flow.approach.follow(party.room)
 	if defeating:
-		if (clock-since)*1000>=Room.BREAK_MS: _finish_defeat()
+		if (clock-since)*1000>=Room.BREAK_MS:
+			_finish_defeat()
+			flow.dissolve()
 		elif distant.visible:
 			distant.position = size/2
 			distant.advance_fx(dt,Vector2.ZERO)
+	if clearing and not flow.wave_cue.clearing:
+		clearing = false
+		if state.stage=="relay_intro": since = clock
+		flow.dissolve()
 	if state.stage=="relay": relay_left = party.room.remaining()
 	if state.stage=="dock": flow.dock.queue_redraw()
+	if state.stage=="strategy": flow.bans.queue_redraw()
 	var flying := party.room.playing(me) and not local_done
 	material = lab.instruments.material if flying and not confirm_leave and not party.paused else null
 	var pause: bool = party.paused!=0
@@ -510,7 +640,7 @@ func _key_at(pos: Vector2) -> String:
 	return ""
 
 func execute(key: String) -> void:
-	if key=="": return
+	if key=="" or port_locked(): return
 	lab.audio.notify("ui_detent")
 	var index := key.get_slice(" ",1).to_int()
 	match key.get_slice(" ",0):
@@ -533,7 +663,14 @@ func execute(key: String) -> void:
 			_note(art.tr_("已复制 IP 和端口","IP and port copied"))
 		"ready": toggle_ready()
 		"start": party.action("start")
-		"pick": party.action("pick",[index])
+		"pick","inspect":
+			if not party or not party.joined() or state.stage not in Room.PICKS or serial!=state.seq: return
+			if pick_sent or party.paused or party.room.remaining()<=0 or index<0 or index>=state.draft.cards.size(): return
+			if preview==index and party.room.current_pick()==me and not state.draft.cards[index].taken:
+				pick_sent = party.action("pick",[index])
+			else:
+				preview = index
+				focus = key
 		"watch": observer = true
 		"switch":
 			chosen_camera = index
@@ -555,8 +692,11 @@ func cover_flight(covered: bool) -> void:
 func _escape() -> void:
 	if not party or party.problem!="" or not party.joined():
 		execute("back")
+	elif state.stage=="end" and defeating:
+		# The end screen is already committed, but its result is still hidden.
+		return
 	elif state.stage in ["lobby","end"]: leave()
-	elif lab.campaign and not confirm_leave and not party.paused:
+	elif lab.campaign and state.pilots[me].life>0 and not confirm_leave and not party.paused:
 		flow.builds.open()
 	else:
 		confirm_leave = not confirm_leave
@@ -565,10 +705,13 @@ func _escape() -> void:
 func handle(event: InputEvent) -> bool:
 	var key := KEY_NONE
 	if event is InputEventKey and event.pressed and not event.echo: key = event.keycode
-	if party and party.closing: return true
+	if port_locked() or (party and party.closing): return true
 	# A local captain may commit a new stage on mouse down. Consume its
 	# release and any repeat input until that stage has initialized its UI.
 	if party and party.joined() and serial!=state.seq: return true
+	if party and party.joined() and not confirm_leave and not party.paused and state.stage=="strategy":
+		flow.bans.handle(event)
+		return true
 	if party and party.joined() and not confirm_leave and not party.paused and state.stage=="dock" and state.pilots[me].life>0:
 		if flow.bans.visible: flow.bans.handle(event)
 		elif not state.pilots[me].ready: flow.dock.handle(event)
@@ -578,6 +721,11 @@ func handle(event: InputEvent) -> bool:
 			elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 				execute(_key_at(event.position))
 		return true
+	if port_view and port_view.visible and not confirm_leave and not party.paused and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		var pt: Vector2 = (event.position-port_view.position)/port_view.scale
+		if Rect2(Vector2.ZERO,port_view.size).has_point(pt):
+			port_view.inspect_at(pt)
+			return true
 	if key==KEY_ESCAPE:
 		_escape()
 		return true
@@ -591,7 +739,6 @@ func handle(event: InputEvent) -> bool:
 		if cursor!=event.position:
 			cursor = event.position
 			focus = _key_at(cursor)
-			if focus.get_slice(" ",0) in ["pick","inspect"]: preview = focus.get_slice(" ",1).to_int()
 	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 		execute(_key_at(event.position))
 	elif input_ip.has_focus() or input_name.has_focus() or host_port.has_focus() or join_port.has_focus(): return true
@@ -601,8 +748,10 @@ func handle(event: InputEvent) -> bool:
 		var step := -1 if key in [KEY_LEFT,KEY_UP] else 1
 		var actions := zones.keys()
 		focus = actions[posmod(actions.find(focus)+step,actions.size())]
-		if focus.get_slice(" ",0) in ["pick","inspect"]: preview = focus.get_slice(" ",1).to_int()
-	elif key>=KEY_1 and key<=KEY_6 and zones.has("pick %d"%(key-KEY_1)): execute("pick %d"%(key-KEY_1))
+	elif key>=KEY_1 and key<=KEY_6:
+		for action: String in ["pick","inspect"]:
+			var target := "%s %d"%[action,key-KEY_1]
+			if zones.has(target): execute(target)
 	return true
 
 func _draw() -> void:

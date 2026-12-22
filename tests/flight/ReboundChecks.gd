@@ -77,11 +77,14 @@ func timing() -> void:
 func repeat_hull() -> void:
 	contact()
 	var s := d.style
+	check(is_equal_approx(s.impact_scale(1000,true,5,true),3.24),"precision, speed, drift and chain multiply")
 	check(not s.repeat_contact and d.protected_ticks==24,"first hull grants the full exit guard")
 	var hits := [snappedf(d.meter.sources[Lab.Pacts.Source.IMPACT],0.1)]
 	for j in range(2,8):
 		var prior := d.meter.sources[Lab.Pacts.Source.IMPACT]
 		var last := s.last_ram
+		# Isolate the seven-hit chain cap from the five-ignition tank.
+		ship.fuel = 60
 		var fuel := ship.fuel
 		for tick in 24:
 			lab.advance(Z,R,false,R if tick==2 else Z)
@@ -89,8 +92,8 @@ func repeat_hull() -> void:
 		var damage := d.meter.sources[Lab.Pacts.Source.IMPACT]-prior
 		hits.append(snappedf(damage,0.1))
 		check(s.last_ram>last and s.last_ram-last>=9 and s.last_ram-last<24,"deliberate return can hit same target before ordinary contact reset")
-		check(s.repeat_contact and ship.fuel<=fuel-Model.IGNITION+4.01,"returning to the same hull costs fuel")
-		if j>=3: check(d.protected_ticks<=6,"repeated contact does not chain full immunity")
+		check(s.repeat_contact and ship.fuel<=fuel-Model.IGNITION+0.01,"returning to the same hull costs fuel")
+		check(d.protected_ticks==24,"same exit guard on every return")
 		check(s.chain==mini(j,5) and s.peak_chain==mini(j,5),"chain grows and caps at five")
 		check(damage>0 and damage<=d.pacts.ram(d.shield)*3.6+0.01,"bounded impact")
 		check(ship.vel.x<0 and ship.rebound_left>0,"each hit re-arms the physical bounce")
@@ -136,8 +139,8 @@ func transfer() -> void:
 		check(not r.p.layers[Lab.Pacts.RAM],"47 skips departure and first contact")
 		check(style.perfect and first.hp<first.cap and second.hp==second.cap,"first hull only")
 		check(style.redirect-style.last_ram==style.RETURN_WINDOW,"precision ring keeps the standard rebound window")
-		var expected := 50.0-Model.IGNITION*field.pacts.cost+12+(16 if elite else 10)
-		check(is_equal_approx(ship.fuel,expected),"base reward and precision ring both pay on contact")
+		var expected := 50.0-Model.IGNITION*field.pacts.cost+(16 if elite else 10)
+		check(is_equal_approx(ship.fuel,expected),"only the precision ring pays on contact")
 		for tick in 7: lab.advance(Z,U,false,Z)
 		var to := ship.pos.direction_to(second.p)
 		var left := ship.fuel

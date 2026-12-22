@@ -1,4 +1,5 @@
 extends "ArchiveScreen.gd"
+const CampaignText := preload("res://src/ui/CampaignText.gd")
 
 const Run := preload("res://src/campaign/DockRun.gd")
 const P := preload("res://src/build/Pacts.gd")
@@ -9,14 +10,24 @@ const Stats := preload("res://src/enemies/EnemyStats.gd")
 const Logbook := preload("res://src/campaign/FlightLog.gd")
 const Medal := preload("res://src/ui/SortieArt.gd")
 const Plate := preload("res://src/ui/ModulePlate.gd")
-const ICON := preload("res://src/build/Modules.gd").BADGES
+const ICON := preload("res://src/render/FactionBadges.gd").BADGES
 const Portrait := preload("Bestiary.gd")
 const Art := preload("res://src/render/FleetArt.gd")
+const Pennant := preload("res://src/ui/StrategyMarks.gd")
+const TEAM_TABS := ["插件装配","阵营层数","编队成员"]
 const TABS := ["插件装配","阵营层数","苦难选择","计分明细"]
 const PER_PAGE := 6
 const ROWS := 8
 
 # Only for reading clear reports. Resuming a voyage uses the live loadout rules.
+const RETIRED := {13:{"name":"冬眠金库","tier":1,"tags":[13,16]},
+	17:{"name":"拾火网","tier":2,"tags":[9]},
+	25:{"name":"拟态甲片","tier":2,"tags":[8,10]},
+	27:{"name":"疾时瓣","tier":2,"tags":[2,11]},
+	49:{"name":"单星锁","tier":4,"tags":[6,12]},
+	94:{"name":"重洋","tier":4,"tags":[14,10]},
+	111:{"name":"银弧风帆","tier":3,"tags":[9,11]}}
+const PRIOR_TAGS := {3:[2,7], 5:[4,11], 6:[5,14], 7:[12,7], 10:[3,9,11], 18:[8,10], 20:[1,11], 21:[12,15], 22:[13,16], 23:[11,10], 24:[5,17,6], 26:[13,15], 29:[14,11], 30:[5,6], 31:[10,11], 34:[3,7], 35:[4,11], 37:[7,13], 38:[2,7], 39:[4,11], 40:[12,13], 41:[17,10,7], 45:[5,10], 47:[1,16], 48:[2,11], 50:[11,13], 51:[5,6], 52:[2,7,10], 53:[1,11], 55:[3,6], 56:[10,11], 57:[8,15], 59:[12,6], 60:[4,11], 62:[0,10,12], 63:[1,11], 64:[2,7], 67:[5,6], 68:[0,10], 69:[1,11], 70:[13,16], 71:[3,9,13], 72:[0,10,13], 73:[15,16], 74:[17,7], 77:[3,6], 78:[4,9], 79:[5,10], 80:[0,11], 81:[8,13], 82:[16,14], 83:[7,16], 86:[8,11], 87:[11,10], 88:[2,7], 89:[5,6], 91:[1,11], 92:[0,10], 93:[4,9], 95:[2,10], 96:[0,6], 97:[4,9], 100:[8,11], 102:[8,11], 103:[2,7,10], 104:[3,6,9], 105:[4,9,11], 106:[5,10], 107:[0,10], 109:[2,10,6], 110:[8,10], 112:[14,16], 114:[1,11], 115:[14,16], 116:[3,9], 117:[9,11], 118:[14,16], 119:[14,10], 120:[4,9,6], 123:[13], 126:[6,7], 128:[0,11], 129:[4,9]}
 const LEGACY_TAGS := {
 	15:[7,6], 17:[9,17], 36:[12,6], 38:[2,7,6], 41:[17,10],
 	58:[12,13], 84:[11,17], 101:[0,10], 114:[1,11,15],
@@ -78,16 +89,20 @@ static func report_pacts(build: Dictionary, legacy: bool) -> P:
 	p.honor_mask = build.get("honor_mask",0x3f)
 	return p
 
-static func report_card(n: int, legacy: bool) -> Dictionary:
-	if not legacy or (n!=28 and not LEGACY_TAGS.has(n)): return D[n]
-	var card: Dictionary = D[n].duplicate()
-	if n==28: card.tier = 2
-	else: card.tags = LEGACY_TAGS[n]
+static func report_card(n: int, legacy: bool,prior := false) -> Dictionary:
+	var source: Dictionary = RETIRED[n] if RETIRED.has(n) else D[n]
+	if not legacy and not prior: return source
+	var card := source.duplicate()
+	card.tags = PRIOR_TAGS.get(n,card.tags)
+	if n==82: card.tier = 6
+	if legacy:
+		card.tags = LEGACY_TAGS.get(n,card.tags)
+		if n==28: card.tier = 2
 	return card
 
 func pages() -> int:
 	if mode==Run.Mode.RUSH: return 1+current().get("previous",[]).size()
-	if section<2: return 1
+	if section<2 or (mode in [Run.Mode.STANDARD,Run.Mode.AUTO] and current().has("team")): return 1
 	var entries: Array = current().history if section==2 else current().awards
 	return maxi(1,ceili(entries.size()/float(ROWS)))
 
@@ -111,7 +126,7 @@ func choose(action: String) -> void:
 func _tabs() -> int:
 	if mode==Run.Mode.RUSH: return 0
 	if mode==Run.Mode.SURVIVAL: return 2 if list()[selected].has("build") else 0
-	return TABS.size()
+	return TEAM_TABS.size() if list()[selected].has("team") else TABS.size()
 
 func key_pressed(key: Key) -> void:
 	if list().is_empty(): return
@@ -128,7 +143,7 @@ func _draw() -> void:
 	if not visible: return
 	var history := list()
 	var attempt := mode in [Run.Mode.RUSH,Run.Mode.SURVIVAL]
-	var summary := "" if history.is_empty() or attempt else L.t("本版本    /    已通关 %d 次")%history.size()
+	var summary := "" if history.is_empty() or attempt else L.t("累计通关 %d 次")%history.size()
 	background("通关记录" if mode==Run.Mode.STANDARD else Run.Voyage.ROUTES[mode],summary)
 	for ship in route: ship.hide()
 	if history.is_empty():
@@ -149,11 +164,15 @@ func _draw() -> void:
 	var view := current()
 	var legacy := legacy_build(saved,view.build)
 	draw_report(saved,view)
-	for i in 4: tab(Rect2(566+i*323,309,312,59),"panel %d"%i,TABS[i],i==section)
+	var tabs: Array = TEAM_TABS if saved.has("team") else TABS
+	var pitch := 1292.0/tabs.size()
+	for i in tabs.size(): tab(Rect2(566+i*pitch,309,pitch-11,59),"panel %d"%i,tabs[i],i==section)
 	match section:
 		0: modules(view.build,legacy)
 		1: factions(view.build,legacy)
-		2: contracts(view,legacy)
+		2:
+			if saved.has("team"): crew(view)
+			else: contracts(view,legacy)
 		3: score_rows(view.awards)
 	_hints(history,saved)
 
@@ -182,11 +201,21 @@ func draw_history(history: Array,saved: Dictionary) -> void:
 		if mode in [Run.Mode.RUSH,Run.Mode.SURVIVAL]:
 			_attempt_row(item,b)
 			continue
-		var score: int = item.endless.get("score",item.score)
-		text(92,b.get_center().y-7,item.date,20,DIM)
-		text(312,b.get_center().y-7,Run.Voyage.LEVELS[item.get("difficulty",Run.Voyage.HARD)],19,MINT,169,HORIZONTAL_ALIGNMENT_RIGHT)
-		text(92,b.get_center().y+26,L.t("%d 分")%score,28 if score<1000000000 else 19,WHITE,254)
-		text(296,b.get_center().y+23,L.t("无尽 %02d 波")%item.endless.wave if item.endless.size() else "主航程",20,GOLD,185,HORIZONTAL_ALIGNMENT_RIGHT)
+		var score: int = item.endless.get("score",item.get("score",0))
+		var plan: int = item.get("strategy",0)
+		var y := b.get_center().y
+		var start := 92
+		if Run.Strategy.valid(plan):
+			Pennant.paint(self,plan,Vector2(104,y),48,Color.WHITE,item.get("frame",0))
+			start = 140
+		text(start,y-7,item.date,19,DIM,213)
+		text(355,y-7,"联机" if item.has("team") else Run.Voyage.LEVELS[item.get("difficulty",Run.Voyage.HARD)],19,MINT,126,HORIZONTAL_ALIGNMENT_RIGHT)
+		if item.has("team"):
+			text(start,y+24,"联机通关",22,WHITE,155)
+		else: text(start,y+25,L.t("%d 分")%score,24,WHITE,189)
+		var mark: String = L.t("无尽 %02d 波")%item.endless.wave if item.endless.size() else "主航程"
+		if Run.Strategy.valid(plan): mark = Run.Strategy.CARDS[plan].name
+		text(322,y+23,mark,20,GOLD,159,HORIZONTAL_ALIGNMENT_RIGHT)
 	var grouped := history.size()>PER_PAGE
 	if grouped:
 		if first>0: tab(Rect2(66,948,128,48),"select %d"%(first-PER_PAGE),"上一组")
@@ -293,20 +322,35 @@ func draw_report(saved: Dictionary,view: Dictionary) -> void:
 		draw_set_transform(offset)
 	var left := 886
 	var label := "总分" if extra else "通关"
-	text(left,198,label,20,DIM)
-	text(left,246,L.t("%d 分")%view.score,36 if view.score<1000000000 else 21,GOLD,292)
+	if saved.has("team"):
+		text(left,198,"联机通关",20,DIM)
+		text(left,246,L.t("出战至第 %d 波")%saved.last_wave,28,GOLD,292)
+	else:
+		text(left,198,label,20,DIM)
+		text(left,246,L.t("%d 分")%view.score,36 if view.score<1000000000 else 21,GOLD,292)
 	if overtime:
 		text(566,268,L.t("无尽 +%d 分")%(view.score-saved.score) if extra else L.t("总分 %d 分")%saved.endless.score,21,DIM,313)
 	var captions := ["累计输出","承伤","击破首领" if extra else "剩余救援"]
-	var values := [str(view.dealt),"%.1f"%view.taken,str(view.bosses if extra else saved.rescues)]
+	var values := [str(view.dealt),"%.1f"%view.taken,str(view.bosses if extra else saved.get("rescues",0))]
+	if saved.has("team"):
+		captions[0] = "最终首领伤害"
+		captions[1] = "编队人数"
+		values[1] = str(saved.team.size())
+		for member: Dictionary in saved.team:
+			if member.self: values[0] = str(member.damage)
 	if not extra and saved.has("defense"):
 		captions[2] = "防线强度"
 		values[2] = str(saved.defense)
+		if Run.Strategy.valid(saved.get("strategy",0)): values[2] += " / %d"%Run.Strategy.limit(saved.strategy)
 	for i in 3:
 		var x := 1214+i*222
 		draw_line(Vector2(x-24,181),Vector2(x-24,248),FRAME,1.5)
 		text(x,198,captions[i],20,DIM)
 		text(x,246,values[i],30 if values[i].length()<11 else 17,WHITE,207)
+	var plan: int = saved.get("strategy",0)
+	if Run.Strategy.valid(plan):
+		Pennant.paint(self,plan,Vector2(1214,280),39,Color.WHITE,saved.get("frame",0))
+		text(1246,288,L.fmt("局前策略    %s",[Run.Strategy.CARDS[plan].name]),21,WHITE,504)
 	if extra: text(left,281,L.t("无尽   /   第 %d 波")%view.wave,20,MINT)
 
 # Added emblems stay with their name when a heavily modified module wraps.
@@ -340,10 +384,10 @@ func modules(build: Dictionary, legacy: bool) -> void:
 			text(x+30,y+59,part,21,DIM)
 			text(x+147,y+59,"空槽",22,FRAME.lerp(DIM,0.6))
 			continue
-		var card := report_card(slot.id,legacy)
+		var card := report_card(slot.id,legacy,not list()[selected].has("strategy"))
 		var tone := art.fleet(card.tags,art.NEUTRAL)
 		Plate.bevel(self,b,tone,card.tier,false,slot.elite)
-		art.paint(self,offset,slot.id,Vector2(x+60,y+50),72,card.tags)
+		art.paint(self,offset,slot.id,Vector2(x+60,y+50),72,card.tags,card.tier)
 		var badges: Array = card.tags.duplicate()
 		badges.append_array(slot.get("added",[]))
 		var words := PackedStringArray()
@@ -380,10 +424,10 @@ func cargo_rack(cargo: Array, legacy: bool) -> void:
 			Chart.plate(self,b,BG,FRAME,8)
 			draw_line(b.get_center()-Vector2(11,0),b.get_center()+Vector2(11,0),FRAME,2)
 			continue
-		var card := report_card(slot.id,legacy)
+		var card := report_card(slot.id,legacy,not list()[selected].has("strategy"))
 		var tone := art.fleet(card.tags,art.NEUTRAL)
 		Chart.plate(self,b,SURFACE.lerp(tone,0.04),GOLD if slot.elite else FRAME.lerp(tone,0.36),8)
-		art.paint(self,offset,slot.id,b.position+Vector2(29,22),43,card.tags)
+		art.paint(self,offset,slot.id,b.position+Vector2(29,22),43,card.tags,card.tier)
 		text(b.position.x+59,b.position.y+30,card.name,20,GOLD if slot.elite else WHITE,161)
 
 func factions(build: Dictionary, legacy: bool) -> void:
@@ -419,13 +463,13 @@ func contracts(view: Dictionary, legacy: bool) -> void:
 			registers.etching(Rect2(566,y,1283,58),Color("607c8e"),false)
 			text(585,y+38,L.t("第 %d 波")%c.endless,21,DIM)
 			text(715,y+38,name,21,GOLD)
-			text(884,y+38,Ordeals.text(c),20)
+			text(884,y+38,CampaignText.ordeal(c),20)
 			text(1272,y+38,L.t("已激活阵营 +%d 层")%c.layers,19,MINT,350)
 			text(1625,y+38,L.t("分数 +%d%%")%c.score,20,WHITE,197,HORIZONTAL_ALIGNMENT_RIGHT)
 			continue
 		var y := 396+j*183
 		var n: int = c.recipient if c.id==Run.TRANSFER else c.id
-		var card := report_card(n,legacy)
+		var card := report_card(n,legacy,not list()[selected].has("strategy"))
 		var tone := art.fleet(card.tags,art.NEUTRAL)
 		var reward: String = L.t(card.name)
 		if c.id==Run.TRANSFER: reward += " + "+L.t(P.NAMES[c.tag])
@@ -436,10 +480,10 @@ func contracts(view: Dictionary, legacy: bool) -> void:
 			draw_line(point,point+Vector2(-7,17),edge,5,true)
 		text(644,y+39,L.t("第 %02d 波")%c.wave,21,DIM)
 		text(592,y+84,name,27,edge)
-		text(592,y+128,Ordeals.text(c),23,WHITE)
+		text(592,y+128,CampaignText.ordeal(c),23,WHITE)
 		draw_line(Vector2(1021,y+22),Vector2(1021,y+142),FRAME,1.5)
 		Plate.dial(self,Vector2(1138,y+82),59,tone)
-		art.paint(self,offset,n,Vector2(1138,y+82),84,card.tags)
+		art.paint(self,offset,n,Vector2(1138,y+82),84,card.tags,card.tier)
 		text(1260,y+43,"转职追加" if c.id==Run.TRANSFER else L.t("%d 阶插件")%card.tier,19,DIM)
 		text(1260,y+87,reward,24 if EffectText.text_width(reward,24)<=313 else 20,tone,313)
 		text(1260,y+125,L.t("资金 +%d")%c.funds,21,MINT)
@@ -457,6 +501,20 @@ func contracts(view: Dictionary, legacy: bool) -> void:
 		text(588,994,L.t("各波基础分合计    %d 分")%base,22,DIM)
 		text(1050,994,L.t("倍率加分    +%d 分")%(view.score-base),22,MINT)
 		text(1490,994,L.t("通关    %d 分")%view.score,24,GOLD,327,HORIZONTAL_ALIGNMENT_RIGHT)
+
+func crew(view: Dictionary) -> void:
+	for i: int in view.team.size():
+		var entry: Dictionary = view.team[i]
+		var y := 402+131*i
+		var tone := GOLD if entry.self else MINT
+		registers.etching(Rect2(566,y,1283,116),tone,entry.self)
+		Pennant.paint(self,entry.strategy,Vector2(632,y+57),82,Color.WHITE,entry.frame)
+		text(698,y+48,entry.name,24,WHITE,324)
+		text(698,y+85,Run.Strategy.CARDS[entry.strategy].name,22,tone,324)
+		text(1074,y+44,"防线强度",20,DIM)
+		text(1074,y+85,"%d / %d"%[entry.life,Run.Strategy.limit(entry.strategy)],26,WHITE)
+		text(1356,y+44,"最终首领伤害",20,DIM,400)
+		text(1356,y+85,str(entry.damage),26,WHITE)
 
 func score_rows(entries: Array) -> void:
 	if not entries.size(): text(566,454,"击破无尽首领后获得分数",24,DIM)

@@ -3,14 +3,13 @@ extends RefCounted
 # Per-sortie state for flight triggers. Port-only awards use DockRun.
 # A derived beam never enters primary_hit, so it cannot start another chain.
 const Run := preload("res://src/campaign/DockRun.gd")
+const Event := Run.Catalog.Event
 const P := Run.P
 const Ship := preload("res://src/flight/FlightModel.gd")
 const Unit := preload("res://src/enemies/FleetUnit.gd")
 const WHITE := Color("fff5ce")
 const CYAN := Color("71eaff")
-const MINT := Color("79ffb3")
 const GOLD := Color("ffd56f")
-const PLUM := Color("dba6ff")
 var lab: Node2D
 var r: Run
 var p: P
@@ -59,7 +58,7 @@ func level(n: int, standard: float, elite: float) -> float:
 func log_action(what: String) -> void:
 	if r.has(117) and actions.size()<r.trigger_limit(117) and not actions.has(what):
 		actions[what] = true
-		lab.fx.growth.earn(117)
+		lab.fx.growth.record(Event.NEW_TRICK)
 
 func break_skill() -> void:
 	lab.fx.hull.repair()
@@ -122,9 +121,6 @@ func unspool() -> void:
 		d.safe_ticks = 0
 		if lab.sector: lab.sector.ledger.loss(before+armor-d.shield-d.armor,r.endless)
 		lab.fx.hurt(before,d.shield,null,false,Vector2.ZERO)
-		if d.armor<armor:
-			if before==0: lab.fx.growth.damaged()
-			lab.fx.hull.armor_hit(-ship.heading)
 	lab.fx.glow(ship.pos-Vector2(80,0),ship.pos,"ff927d" if amount>0 else "94e4f1",amount,24,76)
 	lab.audio.notify("ping",0.88)
 
@@ -216,8 +212,7 @@ func wrap(landing: Vector2) -> void:
 		start(105)
 		ship.refuel(level(105,18,27))
 		lab.fx.glow(landing+ship.vel.normalized()*90,landing,"a1dac1",0,16,105)
-	if ship.paid_thrust: lab.fx.growth.earn(11,landing,ship.boost_dir)
-	if ship.heat>=p.heat*0.75: lab.fx.growth.earn(113,landing)
+	if ship.heat>=p.heat*0.75: lab.fx.growth.record(Event.HOT_WRAP,landing)
 
 func carried_hit(point: Vector2, info: Dictionary) -> void:
 	if r.has(103) and not lab.sector.intro and lab.sector.battle<=300 and opening_hits<4:
@@ -232,7 +227,6 @@ func carried_hit(point: Vector2, info: Dictionary) -> void:
 func primary_hit(u: Unit, _dots: int, point: Vector2, info: Dictionary) -> void:
 	lab.fx.exhaust.hit(u)
 	carried_hit(point,info)
-	lab.fx.growth.change_target(last,u)
 	if eligible(104) and last and u!=last and now-last_at<=180 and (lab.fx.valid(u) or lab.fx.valid(last)):
 		start(104)
 		impression.assign([last,u])
@@ -290,14 +284,3 @@ func step() -> void:
 
 	lab.fx.hull.pickup(bubbles)
 	lab.fx.hull.anchor()
-
-func draw(c: Node2D) -> void:
-	if owed>0:
-		var f := clampf((due-now)/240.0,0,1)
-		var hue := PLUM if f>0.27 else Color("ff8d87")
-		c.draw_arc(ship.pos,83,-PI/2,-PI/2+TAU*f*(3-receipts)/3.0,48,hue,3,true)
-		for i in 3:
-			var point := ship.pos+Vector2((i-1)*17,86)
-			c.draw_circle(point,6,Color("181128"))
-			c.draw_arc(point,6,0,TAU,16,MINT if i<receipts else hue,2,true)
-			if i<receipts: c.draw_circle(point,3,MINT)

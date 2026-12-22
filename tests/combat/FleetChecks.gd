@@ -1,4 +1,5 @@
 extends Node
+const Hints := preload("res://src/ui/CombatHints.gd")
 
 const Sector := preload("res://src/combat/Sector.gd")
 const Unit := Sector.Unit
@@ -251,7 +252,7 @@ func ambushes() -> void:
 		s.vel = Z
 		run(54)
 		check(a.p==z.a and b.p==z.b and not z.overlaps(mark,12),"endpoints arrive before arming")
-		check("雷索" in d.hint(),"visible wire counterplay")
+		check("雷索" in Hints.describe(d),"visible wire counterplay")
 		if seq:
 			d.kill(b)
 			check(z.expired() and miner.disruption==72,"cutting far side disrupts caster")
@@ -275,7 +276,7 @@ func ambushes() -> void:
 		if intercepted:
 			check(jumper.disruption>0 and jumper.p==point and d.zones.is_empty(),"block landing prevents seam")
 		else:
-			check(d.zones.size()==1 and "裂隙" in d.hint(),"long warp leaves warning")
+			check(d.zones.size()==1 and "裂隙" in Hints.describe(d),"long warp leaves warning")
 			var beam := d.zones[0]
 			check(beam.a==point and beam.b==jumper.p and jumper.prev==jumper.p and not beam.active(),"no teleport contact through the beam")
 			d.kill(jumper)
@@ -285,7 +286,7 @@ func ambushes() -> void:
 	d.voyage = Sector.Voyage.new(7,RandomNumberGenerator.new())
 	guard.load = 5
 	run(1)
-	check(d.zones.size()==1 and "缺口" in d.hint() and guard.exposed>0,"punish wall spam with a readable gap")
+	check(d.zones.size()==1 and "缺口" in Hints.describe(d) and guard.exposed>0,"punish wall spam with a readable gap")
 	var ring := d.zones[0]
 	ring.age = ring.windup+21
 	var edge := guard.face*ring.radius()

@@ -15,9 +15,6 @@ var fx: Variant:
 var guide_end := -1
 var assign_at := 0
 var assigned := false
-var sail_at := -100
-var sail_origin := Vector2.ZERO
-var sail_dir := Vector2.RIGHT
 var rings: Array[Dictionary] = []
 var charges: Array[Dictionary] = []
 
@@ -46,22 +43,6 @@ func turn() -> void:
 		guide_end = now+int(fx.flight.level(120,180,240))
 		assigned = false
 		assign_at = now
-	if not ship.perfect_turn or not fx.flight.eligible(111) or ship.vel.is_zero_approx(): return
-	var axis := ship.vel.normalized()
-	var radius: float = fx.flight.level(111,320,430)
-	var removed := false
-	for b: Variant in lab.duel.active:
-		if b.remaining<=0 or not b.trail_blockable: continue
-		var delta: Vector2 = b.pos-ship.pos
-		if delta.dot(axis)<0 or delta.length_squared()>radius*radius: continue
-		b.remaining = 0
-		removed = true
-		fx.glow(b.pos,b.pos+axis*41,"d1edf1",0,10,111)
-	if removed:
-		sail_origin = ship.pos
-		sail_dir = axis
-		sail_at = now
-		fx.flight.start(111)
 
 func returned_ring() -> Dictionary:
 	var earliest := {}

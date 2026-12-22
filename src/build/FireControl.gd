@@ -66,10 +66,10 @@ func tier(n: int,normal: float,elite: float) -> float:
 	return elite if r.quality(n)==2 else normal
 
 func drift() -> void:
-	if r.has(35): comet_end = now+240
+	if r.has(35): comet_end = now+Run.DATA[35].duration
 	if not r.effect_enabled(41): return
-	echo_end = now+180
-	echo_power = r.quality(41)+1
+	echo_end = now+Run.DATA[41].duration
+	echo_power = int(r.magnitude(41))
 
 func clear_subject(u: Unit) -> void:
 	first_hits.erase(u)
@@ -150,7 +150,7 @@ func _wing(trigger: bool,active: bool) -> void:
 		if loose<12: return
 		wing_start = now
 		wing_end = now+stars*60
-		wing_value = p.shot(lab.duel.pulse>0,ship.redline())*fx.magnitude(r,74)/100.0
+		wing_value = p.shot(lab.duel.pulse>0,ship.redline())*r.magnitude(74)/100.0
 		stars = 0
 		loose = 0
 	if (now-wing_start)%15==0: lab.star_pair(wing_value,wings())
@@ -168,7 +168,7 @@ func _trio(trigger: bool,active: bool) -> void:
 	voices.append(ship.gun)
 	if voices.size()<36: return
 	var a: Vector2 = ship.pos+ship.gun*lab.MUZZLE_OFFSET
-	var value: float = p.shot(true,ship.redline())*fx.magnitude(r,99)*0.01
+	var value: float = p.shot(true,ship.redline())*r.magnitude(99)*0.01
 	for i: int in [11,23,35]:
 		var v: Vector2 = voices[i]
 		fx.beam(a,fx.edge(a,v),value,"c1b0ec",true,null,3.0,99)
@@ -224,13 +224,13 @@ func _pierce(u: Unit,point: Vector2,info: Dictionary) -> void:
 	if not r.has(85): return
 	if fx.ready(85):
 		if now-first_hits.get(u,-1000)<=180:
-			pierce_end = now+210
+			pierce_end = now+Run.DATA[85].duration
 			fx.cooldown[85] = now+Run.DATA[85].cd
 			first_hits.clear()
 		elif fx.valid(u): first_hits[u] = now
 	if now>=pierce_end: return
 	var shot := float(info.get("main",p.base))
-	var rear := tier(85,1.0,1.5)+p.active_layers(P.AIM)*tier(85,0.015,0.02)
+	var rear := r.magnitude(85)
 	fx.beam(point,fx.edge(point,info.dir),shot*rear,"84daf1",true,u,3.0,85)
 
 func _facet(u: Unit,point: Vector2) -> void:
@@ -247,6 +247,6 @@ func direct(u: Unit,point: Vector2,info: Dictionary,part: bool) -> void:
 	_facet(fx.hull_of(u),point)
 	if now<comet_end and now>=comet_ready:
 		comet_ready = now+Run.DATA[35].cd
-		var value: float = p.trail*fx.magnitude(r,35)*0.01
+		var value: float = p.trail*r.magnitude(35)*0.01
 		fx.blast(point,260,value,"f2ab67",35)
 	if info.has("moon"): fx.glow(point,point,"98e4ef",34,12,51)

@@ -213,7 +213,7 @@ func inlays() -> void:
 	var seen := {}
 	var frames := {}
 	var borders := {}
-	check(Art.Marks.Glyphs.FIGURES.size()==Art.DATA.size()-1,"one glyph per model")
+	check(Art.Marks.Glyphs.FIGURES.size()==Art.DATA.size()+preload("res://src/ui/archive/ClearRecords.gd").RETIRED.size(),"one glyph per model")
 	for tier in range(1,7):
 		var frame := Art.Marks.raster(tier,100,true)
 		borders[tier] = frame
@@ -221,7 +221,7 @@ func inlays() -> void:
 		var key := hash(frame.get_data())
 		check(not frames.has(key),"distinct frame %d"%tier)
 		frames[key] = true
-	for n in range(1,Art.DATA.size()):
+	for n: int in Art.DATA:
 		var d: Dictionary = Art.DATA[n]
 		var major: Array = d.tags.filter(func(t: int) -> bool: return t<6)
 		check(Art.fleet(d.tags)==(Color.TRANSPARENT if major.is_empty() else Color(Art.TONES[major[0]])),"major-only backing %d"%n)
@@ -324,7 +324,8 @@ func part_advice() -> void:
 	jelly.counter = 1
 	check("再击碎一颗灯珠" in jelly.hint(),"a severed thread updates the instruction")
 	jelly.stun = 62
-	check("失衡" in jelly.hint(),"interrupt wins over the count")
+	var stagger := preload("res://src/ui/CombatHints.gd").boss_hint(jelly)
+	check("失衡" in stagger and "%.1f" not in stagger,"interrupt timer wins over the count")
 	jelly.stun = 0
 	jelly.action = "veil"
 	check(jelly.hint()==jelly.advice,"decoys are distinct from pearls")
@@ -362,18 +363,16 @@ func language() -> void:
 		check(not cjk.search(hint) and Text.effect_lines(hint,356,22).size()<=2,"English dock tactic fits "+key)
 		for entry: Array in Files.SKILLS[key]:
 			check(not cjk.search(L.t(entry[0])+L.t(entry[1])),"English enemy details "+key+" "+entry[0])
-	check(L.CARDS.size()==L.DATA.size()-1,"one English entry per design")
-	for i in range(1,L.DATA.size()):
+	check(L.CARDS.size()==L.DATA.size(),"one English entry per design")
+	for i: int in L.DATA:
 		var d: Dictionary = L.DATA[i]
-		var clean := Text.text_width(Text.limits(d),21)<=352 and "→" not in L.t(d.elite)
-		for phrase: String in [L.t(d.name),L.brief(d),L.t(d.normal),L.t(d.elite),L.t(d.story),L.t(d.note),Text.limits(d)]:
+		var clean := Text.text_width(Text.limits(d),21)<=352 and "→" not in L.effect(i,true)
+		for phrase: String in [L.t(d.name),L.t(d.kind),L.effect(i),L.effect(i,true),L.module_text(i,"story"),L.module_text(i,"note"),Text.limits(d)]:
 			if cjk.search(phrase): clean = false
-		var face := Text.face_lines(i,155)
-		for line: String in face.lines:
-			if Text.text_width(line,face.font)>155: clean = false
-		for effect: String in [d.normal,d.elite]:
+		if Text.text_width(L.t(d.kind),18)>155 or Text.effect_lines(L.module_text(i,"note"),352,17).size()>4: clean = false
+		for effect: String in [L.effect(i),L.effect(i,true)]:
 			if Text.effect_lines(effect,354,19).size()>4 or Text.effect_lines(effect,680,23).size()>3: clean = false
-		if Text.effect_lines(d.note,680,22).size()>3 or Text.effect_lines(d.story,675,19).size()>2: clean = false
+		if Text.effect_lines(L.module_text(i,"note"),680,22).size()>3 or Text.effect_lines(L.module_text(i,"story"),675,19).size()>2: clean = false
 		check(clean,"English card or rules overflow: "+d.name)
 	for t in Effects.P.NAMES.size():
 		var description := " ".join(Effects.describe(Effects.P.new(),t))
@@ -392,12 +391,12 @@ func language() -> void:
 				voyage.p.compile_stats()
 				var label := Panel.description(voyage,{"kind":action,"id":tag,"amount":50})
 				check(not label.is_empty() and (not en or not cjk.search(label)) and Text.effect_lines(label,449,25).size()<=5,"supply text %d/%d"%[tag,action])
-		for i in range(1,L.DATA.size()):
+		for i: int in L.DATA:
 			if L.DATA[i].kind!="战力": continue
-			var effect: String = L.t(L.DATA[i].normal)
+			var effect: String = L.effect(i)
 			check(Text.effect_lines(effect,449,25).size()<=5 and Text.effect_lines(effect,511,23).size()<=4,"supply card and swap comparison %d"%i)
 	L.english = false
-	check(Text.face_lines(1,155).lines==L.DATA[1].brief.split("\n"),"changing locale invalidates shelf text")
+	check(L.effect(1)==L.DATA[1].normal,"changing locale restores module rules")
 	L.english = old
 
 func token(hit: RegExMatch) -> String:

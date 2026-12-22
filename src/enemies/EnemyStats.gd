@@ -60,9 +60,9 @@ const ATTACHMENTS := {"mote":25,"mine":18,"linked_mine":30,"well":18,
 	"orb":25,"knot":34,"mirror":52,"buoy":72}
 const POD_SHARE := {"M":0.25,"g":0.18}
 # Proportions of a boss at the current bracket.
-const PART_SHARE := {"pearl":0.026,"shade":0.055,"scale":0.066,"bell":0.020,
+const PART_SHARE := {"pearl":0.026,"shade":0.055,"scale":0.075,"bell":0.020,
 	"pendulum":0.025,"vise":0.054,"peg":0.033,"twin":0.052}
-const LIGHT_SHARE := {"scale":0.046}
+const LIGHT_SHARE := {"scale":0.052}
 
 static func caption(k: String) -> String:
 	return ROWS[k][NAME]

@@ -136,16 +136,20 @@ func can_hit(id: int) -> bool:
 	# sustained burn or overlap still uses the normal per-target cooldown.
 	return now-last_ram>=KICK_STEPS if returning() else (now-last_ram>=9 and now-int(targets.get(id,-300))>=24)
 
+static func impact_scale(velocity: float, precise: bool, hits: int, drift: bool) -> float:
+	var speed_bonus := 1.0+0.2*smoothstep(300,1000,velocity)
+	var chain_bonus := 1.0+0.2*(clampi(hits,1,CHAIN_LIMIT)-1)
+	return minf(MAX_IMPACT,speed_bonus*chain_bonus*(1.2 if precise else 1.0)*(1.25 if drift else 1.0))
+
 func impact(d: Variant, ship: Variant, id: int, axis: Vector2) -> bool:
 	if not can_hit(id): return false
 	normal = axis
 	perfect = d.ramming and now-ignition<9
 	var fresh := now-int(targets.get(id,-300))>CHAIN_GAP
 	var next := mini(CHAIN_LIMIT,chain+1) if d.ramming and (returning() or fresh) else 1
-	var mult: float = (1.0+0.2*smoothstep(300,1000,speed))*(1.2 if perfect else 1.0)*(0.8+next*0.2)
-	var bonus := 1.0+float(bank>=now)*0.25
-	var damage: float = d.pacts.ram(d.shield,minf(MAX_IMPACT,mult*bonus))
-	if not d.ram_target(damage):
+	var damage: float = d.pacts.ram(d.shield,impact_scale(speed,perfect,next,bank>=now))
+	var extra: bool = perfect and d.mods!=null and bool(d.mods.terminal.is_salvage)
+	if not d.ram_target(damage*(1.5 if extra else 1.0)):
 		return_until = -1
 		return false
 	repeat_contact = not fresh
@@ -160,11 +164,6 @@ func impact(d: Variant, ship: Variant, id: int, axis: Vector2) -> bool:
 	redirect = now+RETURN_WINDOW
 	ship.boost_cd = 0
 	if not d.ramming: return true
-	if perfect or chain>1:
-		# Catching a new hull pays for the detour. Returning to the same one
-		# still builds the chain, but cannot fuel an infinite stationary loop.
-		ship.refuel((4 if perfect else 2) if repeat_contact else (12 if perfect else 6))
-		d.power(5)
 	add("精准冲撞" if perfect else "冲撞",250 if perfect else 65)
 	if chain>1: add("连续弹射",120)
 	effect.emit("slam" if perfect else "dash_hit",ship.pos,axis)

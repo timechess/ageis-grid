@@ -11,11 +11,10 @@ class MeteredRun extends Run:
 	var focus := -1
 	var source := {}
 
-	func _grant(n: int, targets: Array, value: int) -> void:
-		var prior := p.layers[focus]
-		super._grant(n,targets,value)
-		var diff := p.layers[focus]-prior
-		if diff>0: source[n] = int(source.get(n,0))+diff
+	func apply_layers(n: int, grants: Dictionary) -> Dictionary:
+		var actual := super.apply_layers(n,grants)
+		if actual.has(focus): source[n] = int(source.get(n,0))+actual[focus]
+		return actual
 
 var output: FileAccess
 var logbook: FileAccess
@@ -26,6 +25,19 @@ var study_seed := 0
 var sample_rng := RandomNumberGenerator.new()
 var failure := ""
 var totals := [0,0,0,0,0,0]
+var samples := {}
+
+# Quantiles are descriptive. Relative faction strength is a design decision.
+func report() -> void:
+	for route in 6:
+		for wave: int in Run.Voyage.BOSS:
+			var values: Array = samples.get(Vector2i(route,wave),[])
+			if values.is_empty(): continue
+			values.sort()
+			var last := values.size()-1
+			print("CURVE %s W%02d n=%d single DPS P10/P50/P90 %.1f / %.1f / %.1f"%[
+				P.NAMES[route],wave,values.size(),values[roundi(last*0.1)],values[roundi(last*0.5)],values[roundi(last*0.9)]])
+
 var tick0 := 0
 var audit := true
 var only := -1
@@ -37,22 +49,9 @@ static func ideal(r: Run) -> void:
 	# Resolve independently of a frame script. A battle award never
 	# recursively counts as a new shot, hit, drift or refresh.
 	for n: int in r.owners:
-		if not DATA[n].has("target") or DATA[n].has("when") or r.owners[n]>=8: continue
-		var cap := r.trigger_limit(n)
-		match n:
-			2:
-				if not r.where(2,2): continue
-			43,65,77:
-				if not p.active(P.ETCH): continue
-				if n==65: cap = mini(cap,targets)
-				if n==77 and targets<2: continue
-			46,80:
-				if not p.active(P.HEAT): continue
-			47:
-				if not p.active(P.RAM): continue
-			48: cap = mini(cap,targets)
-			67:
-				if not p.active(P.FOLD): continue
+		if not r.growth_possible(n): continue
+		var cap := 1 if DATA[n].get("hybrid",false) else r.triggers_left(n)
+		if DATA[n].get("per_enemy",false): cap = mini(cap,targets)
 		# Resolve caps per event so cross-faction effects use the correct budget.
 		for event in cap:
 			r.award(n)
@@ -60,7 +59,7 @@ static func ideal(r: Run) -> void:
 static func inspect(r: Run) -> String:
 	if r.pending.size() or r.p.funds<0 or r.p.free<0: return "unsettled choice or debt"
 	var held := PackedInt32Array()
-	held.resize(DATA.size())
+	held.resize(DATA.keys().max()+1)
 	for item in r.waiting:
 		if item.stock: held[item.id] += 1
 	for j in r.offers.size():
@@ -76,11 +75,11 @@ static func inspect(r: Run) -> String:
 		held[n] += r.stock_count(i)
 		for t: int in r.slots[i].get("added",[]):
 			if t not in r.transfer_pool() or t in DATA[n].tags: return "invalid transfer on model %d"%n
-	for n in range(1,DATA.size()):
+	for n: int in DATA:
 		var stock: int = 0 if n in r.blocked else Run.Stock.supply(n)
 		if r.pool[n]<0 or held[n]+r.pool[n]!=stock: return "inventory drift on model %d"%n
 	for n: int in r.uses:
-		if DATA[n].has("target") and DATA[n].get("when","")!="obtain":
+		if DATA[n].has("target") and not r.unlimited(n):
 			if r.uses[n]>r.trigger_limit(n): return "award cap exceeded %d"%n
 	for t in 6:
 		if t in r.bans and (r.p.pieces[t] or r.p.layers[t]): return "banned major"
@@ -134,6 +133,11 @@ func run_path(iteration: int) -> void:
 		var minor_zero := Output.no_minor(r)
 		ideal(r)
 		var after := Output.evaluate(r)
+		var single: float = (before_dps[0]+after[0])*0.5
+		if not is_finite(single) or single<=0:
+			failure = "invalid single-target output at wave %d"%wave
+			return
+		if wave in Run.Voyage.BOSS: samples.get_or_add(Vector2i(route,wave),[]).append(single)
 		minor_zero = 0.5*(minor_zero+Output.no_minor(r))
 		var credited := 0
 		var origins := PackedStringArray()
@@ -162,7 +166,7 @@ func run_path(iteration: int) -> void:
 		var row := [iteration,route,wave,r.tier,r.p.count_for(route),int(r.p.active(route)),promos,opening,depart,r.p.layers[route],
 			carried,power,active,plan_minors,bot.producers,combat,bot.cores,bot.swaps,bot.available_swaps,fitted,bot.purchases,bot.sales,r.rolls,
 			r.triples,bot.issued.size(),int(r.frozen),balance,r.spent,before,r.p.funds,profit,r.refunds,bot.actions,
-			before_dps[0],after[0],0.5*(before_dps[0]+after[0]),0.5*(before_dps[1]+after[1]),0.5*(before_dps[2]+after[2]),
+			before_dps[0],after[0],single,0.5*(before_dps[1]+after[1]),0.5*(before_dps[2]+after[2]),
 			0.5*(before_dps[3]+after[3]),0.5*(before_dps[4]+after[4]),0.5*(before_dps[5]+after[5]),minor_zero,
 			"/".join(origins),"/".join(equipment)]
 		row.append_array(layer_values)
@@ -226,7 +230,7 @@ func _initialize() -> void:
 			"log": log_path = value
 			"only": only = value.to_int()
 			"audit": audit = value!="0"
-	for n in range(1,DATA.size()):
+	for n: int in DATA:
 		if (DATA[n].kind=="叠层")!=(DATA[n].has("target") or DATA[n].has("relay")):
 			printerr("Unclassified growth module ",n)
 			quit(2)
@@ -254,5 +258,6 @@ func _initialize() -> void:
 			print("CURVE progress ",iteration-first+1," at ",Time.get_ticks_msec()-tick0," ms")
 	output.close()
 	if logbook: logbook.close()
+	report()
 	print("CURVE complete ",totals," in ",Time.get_ticks_msec()-tick0," ms")
 	quit()

@@ -7,7 +7,7 @@ var marks := preload("res://src/ui/IndexArt.gd").new()
 const EffectText := preload("res://src/ui/EffectText.gd")
 
 const P := preload("res://src/build/Pacts.gd")
-const BADGES := preload("res://src/build/Modules.gd").BADGES
+const BADGES := preload("res://src/render/FactionBadges.gd").BADGES
 const ICE := Color("e7f8ff")
 const DIM := Color("91adc6")
 const CYAN := Color("57e7f7")
@@ -22,7 +22,7 @@ const TIPS := [
 	"激活彗尾航社后，漂移释放焰流。1.6 秒内对同一敌舰造成 4 次焰流伤害可触发尾迹聚爆。进阶后点火即可喷焰。",
 	"主炮每发消耗 1 点护盾，附伤为护盾上限的 10%，每层再加 0.3 点。进阶后半盾以下免消耗。",
 	"提高主炮伤害。进阶后主炮有概率暴击，造成双倍伤害。",
-	"提高射速。进阶后每 30 层多 1 枚副弹，最多 4 枚，每枚造成 40% 基础主炮伤害。",
+	"提高射速。进阶后每 30 层多 1 枚副弹，最多 4 枚，每枚造成本次主炮伤害的 40%。",
 	"提高护甲上限，进阶后持续修复护甲。","提高尾迹伤害和耐久，进阶延长尾迹持续时间。",
 	"提高热量上限，进阶后有概率免除本次积热。","提高燃料上限，进阶降低点火和持续加力消耗。",
 	"刷新商店后有概率获得一次免费刷新，最高 65%。",

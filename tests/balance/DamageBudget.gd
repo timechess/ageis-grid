@@ -37,10 +37,10 @@ static func cannon(run: Run, pulse: bool, hot: bool) -> float:
 	var hz := rate(p,pulse,hot)
 	var shot := p.shot(pulse,float(hot))
 	# Critical hits only apply to the main round. Parked minor stacks add nothing.
-	var direct := 1.0+p.crit+0.4*p.extra+p.sparks(hot)*p.spark_ratio()
+	var direct := 1.0+p.crit+p.SIDE_RATIO*p.extra+p.sparks(hot)*p.spark_ratio()
 	if hot and p.active(P.HEAT) and run.has(107): direct += 0.675 if run.quality(107)==2 else 0.45
-	var lance := p.base*FX.lance_ratio(run)*0.2 if run.has(126) else 0.0
-	if hot and run.has(96): direct += FX.magnitude(run,96)*0.01*minf(1.0,1.0/(hz*0.65))
+	var lance := p.base*run.magnitude(126)*0.2 if run.has(126) else 0.0
+	if hot and run.has(96): direct += run.magnitude(96)*0.01*minf(1.0,1.0/(hz*0.65))
 	var shield := p.attached*(1.0+FX.Guns.well_bonus(run) if run.has(51) else 1.0)
 	return hz*(shot*direct+shield+lance)
 
@@ -49,12 +49,19 @@ static func pulse_window(run: Run) -> float:
 	var seconds := p.duration/60.0
 	var shots := floori(rate(p,true,false)*seconds)
 	var marked := mini(shots-1,floori(rate(p,true,false)*8))
-	var bonus := FX.magnitude(run,88)/100.0 if run.has(88) else 0.0
-	var beams := FX.magnitude(run,99)*0.03 if run.has(99) else 0.0
-	var lances := FX.discharge_count(run,roundi(seconds*60))*FX.discharge_damage(run)
+	var bonus := run.magnitude(88)/100.0 if run.has(88) else 0.0
+	var beams := run.magnitude(99)*0.03 if run.has(99) else 0.0
+	var lances := FX.discharge_count(run,roundi(seconds*60))*(run.p.base*run.magnitude(52))
 	var salvos := shots+marked*bonus
 	var groups := floori(seconds/0.6)+floori(minf(8,seconds)/0.6)*bonus
-	return (p.shot(true)*(salvos*(1+p.crit+0.4*p.extra)+groups*beams)+lances+p.attached*salvos)/seconds
+	return (p.shot(true)*(salvos*(1+p.crit+p.SIDE_RATIO*p.extra)+groups*beams)+lances+p.attached*salvos)/seconds
+
+# One contact every 12 steps, with one ring proc during the chain.
+static func chain_time(run: Run) -> float:
+	var cost := Flight.IGNITION*run.p.cost*Style.CHAIN_LIMIT
+	if run.has(114): cost -= 16 if run.quality(114)==2 else 10
+	var cycle := (Style.CHAIN_LIMIT-1)*0.2+Flight.REFUEL_WAIT*Flight.DT+maxf(cost,0)/Flight.REFUEL_RATE
+	return maxf(cycle,Style.CHAIN_GAP*Flight.DT+0.8)
 
 static func rams(run: Run) -> float:
 	var p := run.p
@@ -62,13 +69,10 @@ static func rams(run: Run) -> float:
 	var count := Style.CHAIN_LIMIT
 	var damage := 0.0
 	for step in count:
-		var factor := minf(Style.MAX_IMPACT,1.2*1.2*(1+step*0.2))
+		var factor := Style.impact_scale(1000,true,step+1,false)
 		damage += p.ram(p.shield,factor)
-	if run.has(91): damage += p.shield*FX.magnitude(run,91)/100.0
-	var net := Flight.IGNITION*p.cost*count-12-4*(count-1)
-	if run.has(114): net -= 16 if run.quality(114)==2 else 10
-	var cycle := (count-1)*0.2+0.5+maxf(net,0)/15.0
-	return damage/maxf(cycle,Style.CHAIN_GAP/60.0+0.8)
+	if run.has(91): damage += p.shield*run.magnitude(91)/100.0
+	return damage/chain_time(run)
 
 static func marks(run: Run, _pulse: bool) -> float:
 	var p := run.p
@@ -84,7 +88,7 @@ static func flames(run: Run, pulse: bool) -> float:
 	var p := run.p
 	var ticks := 60.0/Trail.Rules.HIT_INTERVAL
 	var flow := ticks*(Trail.PERFECT_POWER+Trail.Rules.NOVA/4.0)
-	if run.has(35): flow += FX.magnitude(run,35)*0.01*comet_rate(rate(p,pulse,false))
+	if run.has(35): flow += run.magnitude(35)*0.01*comet_rate(rate(p,pulse,false))
 	var count := ceili(Run.DATA[97].cd/float(Trail.Rules.HIT_INTERVAL))
 	var nova := FX.Exhaust.nova_damage(run)*ticks/count if run.has(97) else 0.0
 	return p.trail*flow+nova

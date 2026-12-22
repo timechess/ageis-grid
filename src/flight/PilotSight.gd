@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Trait := preload("res://src/build/Modules.gd").Trait
+const Goal := preload("res://src/build/Modules.gd").Goal
 # An observation contains values only. Never retain a controller, a live
 # projectile or a reference to the encounter in the pilot's memory.
 const Sector := preload("res://src/combat/Sector.gd")
@@ -25,7 +27,6 @@ class Contact:
 	var main := false
 	var solid := false
 	var marks := 0
-	var timed := false
 	var arming := 0
 	var path := PackedVector2Array()
 
@@ -139,17 +140,19 @@ var last_impact := -999
 var drifted := false
 var hot := false
 var recovering := false
+var heat_cycle := false
+var trail_reward := false
 var focus := 0
 var urgent := false
-var fuel_max := 100.0
-var heat_max := 100.0
-var shield_max := 50.0
+var fuel_max := Sector.Pacts.TANK
+var heat_max := Sector.Pacts.HEAT_CAPACITY
+var shield_max := Sector.Pacts.SHIELD
 
-func wants(n: int) -> bool:
-	return goals.has(n)
+func wants(goal: Goal) -> bool:
+	return goals.has(goal)
 
 func new_trick(key: String) -> bool:
-	return wants(117) and not tricks.has(key)
+	return wants(Goal.TRICK) and not tricks.has(key)
 
 # Only the pilot's own fitted parts, visible meters and completed actions.
 # Never hold a live module/controller reference past the observation.
@@ -167,6 +170,8 @@ func _equipment(d: Sector, ship: Sector.Model) -> void:
 	if not d.mods: return
 	var effects: Variant = d.mods
 	reserved = effects.flight.balance_due()+effects.flight.owed
+	heat_cycle = effects.growth.needs_cooling or effects.growth.near_limit
+	trail_reward = effects.capabilities.has(Trait.TRAIL_HIT) or effects.r.strategy==effects.r.Strategy.TURRET
 	goals = effects.growth.opportunities()
 	if goals.is_empty(): return
 	tricks = effects.flight.actions.duplicate()
@@ -174,7 +179,7 @@ func _equipment(d: Sector, ship: Sector.Model) -> void:
 	wrapped = frame-effects.wrapped<=120
 	rammed = frame-effects.after_impact<=180
 	drifted = frame-effects.last_drift<=120
-	recovering = (wants(79) and effects.depleted) or (wants(6) and effects.low<0.80)
+	recovering = wants(Goal.RECOVER) and effects.depleted
 	focus = effects.same
 
 func _estimate(previous: RefCounted,key: int,where: Vector2,limit: float) -> Vector2:
@@ -325,8 +330,6 @@ func sample(d: Sector,s: Sector.Model,step: int,previous: RefCounted,enhanced :=
 	for u in d.units:
 		if u.hp>0 and d.inside_arena(u.p,u.radius): _watch(u,previous,d.boss)
 	if intro: return
-	if rapid and wants(48):
-		for c in ships: c.timed = d.mods.timed_hits.has(c.key)
 	for b in d.active:
 		if b.remaining<=0: continue
 		if b.kind==Sector.Kind.FIELD:

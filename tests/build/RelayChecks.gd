@@ -3,24 +3,10 @@ extends "ValueChecks.gd"
 # Exercise the same port, loadout and projectile paths as a live run.
 const Save := preload("res://src/persistence/Checkpoint.gd")
 
-func stock_mix() -> void:
-	var counts := [0,0,0,0]
-	var single_minors := {}
-	for n in range(1,Run.DATA.size()):
-		var m: Dictionary = Run.DATA[n]
-		if n==Run.TRANSFER: continue
-		counts[m.tags.size()] += 1
-		if m.tags.size()==1 and m.tags[0]>=6: single_minors[m.tags[0]] = true
-		check(not (P.AIM in m.tags and P.VOLLEY in m.tags and P.TIME in m.tags),"no printed triple damage engine "+str(n))
-		if m.kind=="战力":
-			check(m.role in ["生存续航","阵营强化","战力终端"],"combat design role "+str(n))
-	check(counts[2]>counts[1]+counts[3] and absi(counts[1]-counts[3])<=2,"primarily two badges with matching tails")
-	check(single_minors.size()>=6,"single-badge designs span multiple minor pacts")
-
 func honor() -> void:
 	var r := Run.new()
 	r.set_bans([P.TIME,P.RAM,P.FLAME,P.FUEL,P.ASH,P.LUCK,P.COOL])
-	for i in 3: r.slots[i] = r.card([124,73,57][i])
+	for i in 3: r.slots[i] = r.card([124,21,57][i])
 	r.rebuild()
 	check(r.p.count_for(P.SEAT)==1 and r.p.pieces[P.SEAT]==3,"different honors share one seat")
 	for t in 6:
@@ -33,7 +19,7 @@ func honor() -> void:
 	var restored := Save.restore_pacts(Save.pack_pacts(r.p))
 	check(restored.active(P.HEAT) and restored.honors(P.TIME),"honor state survives checkpoint")
 	for i in 3: r.exchange(i,i+8)
-	check(not r.p.active(P.HEAT) and r.p.count_for(P.SEAT)==0 and r.has(73),"no wildcard from working cargo")
+	check(not r.p.active(P.HEAT) and r.p.count_for(P.SEAT)==0 and r.has(21),"no wildcard from working cargo")
 	r = port_with({0:75,1:2},6,false)
 	check(r.p.count_for(P.RAM)==3 and r.p.active(P.RAM) and r.p.count_for(P.FOLD)==1,"a real badge and the fleet count both apply")
 	r = port_with({0:54,1:124,2:1,3:19,4:12,5:51},6,false)
@@ -43,10 +29,14 @@ func honor() -> void:
 	check(r.add_badge(1,P.HEAT) and r.p.count_for(P.HEAT)==4,"real transferred badge adds to the count bonus")
 	r.award(54)
 	check(r.p.layers[P.HEAT]==3 and not r.p.layers[P.FOLD] and not r.p.layers[P.SEAT],"real badge alone receives the payout")
-	r = port_with({0:54,1:3,2:38,3:52,4:122},6,false)
+	r = port_with({0:54,1:33,2:38,3:52,4:122},6,false)
 	check(r.add_badge(1,P.AIM) and r.p.active(P.TIME) and r.p.active(P.AIM) and r.p.active(P.VOLLEY),"three active damage pacts via transfer")
 	r.award(54)
-	check(r.p.layers[P.AIM]==3 and r.p.layers[P.VOLLEY]==3 and not r.p.layers[P.TIME],"no simultaneous boost to all three")
+	check(r.p.layers[P.AIM]==3 and r.p.layers[P.VOLLEY]==3 and r.p.layers[P.TIME]==3,"all active recipients share the award")
+	check(r.uses[54]==1 and r.gains[54]==9,"one use pays three factions")
+	r.p.layers[P.AIM] = 999
+	r.award(54)
+	check(r.p.layers[P.AIM]==999 and r.p.layers[P.VOLLEY]==6 and r.p.layers[P.TIME]==6,"capped Focus cannot suppress Chronos")
 
 func port_events(elite: bool) -> void:
 	var q := 2 if elite else 1
@@ -54,15 +44,15 @@ func port_events(elite: bool) -> void:
 	for i in 3:
 		list_offer(r,0,122)
 		r.buy(0)
-		check(inventory(r) and r.p.layers[P.AIM]==[2,4,8][i],"one pickup event per purchase, elite on merge "+str(i))
+		check(inventory(r) and r.p.layers[P.AIM]==[3,6,11][i],"one pickup event per purchase, elite on merge "+str(i))
 	check(r.triples==1 and r.slots[8].elite and r.uses[122]==3 and not r.p.active(P.AIM),"pickup can bank layers before activation")
 	r.exchange(8,0)
 	r.exchange(0,1)
 	r.rebuild()
-	check(r.p.layers[P.AIM]==8,"movement cannot retrigger pickup")
+	check(r.p.layers[P.AIM]==11,"movement cannot retrigger pickup")
 	r = port_with({0:123,1:16,2:123,3:122},4,elite)
 	r.enter()
-	var gain := q*(7 if elite else 4)
+	var gain := q*(2+q*r.tier)
 	check(r.p.layers[P.ETCH]==gain and not r.p.layers[P.AIM],"first active pickup relay only")
 	r.leave()
 	check(r.refit() and r.p.layers[P.ETCH]==gain,"refit is not an arrival")
@@ -71,13 +61,7 @@ func port_events(elite: bool) -> void:
 	check(r.p.layers[P.ETCH]==gain,"retry does not replay pickup")
 	r = port_with({0:3,1:124},4,elite)
 	r.leave()
-	check(r.p.layers[P.TIME]==(5 if elite else 3)*(q+1) and r.uses[3]==q+1,"honor cannot give Chronos partner credit on repeated launch")
-	r = port_with({0:13,1:124},4,elite)
-	r.p.funds = 5
-	r.leave()
-	check(r.saved==4 and r.saved_bonus==q*2 and r.p.funds==0,"repeat deposits pay their own principal")
-	r.enter()
-	check(r.income["本金"]==4 and r.income["利息"]==q*2,"no extra principal on arrival")
+	check(r.p.layers[P.TIME]==(5 if elite else 3)*2 and r.uses[3]==1 and r.events.repeats[3]==1,"honor cannot give Chronos partner credit on repeated launch")
 	r = port_with({0:61,1:12,2:1,3:19,4:98,5:124},6,elite)
 	r.enter()
 	check(r.p.layers[P.FOLD]==(11 if elite else 7) and not r.p.layers[P.HEAT],"arrival reads real shield-slot badges, not virtual majors")
@@ -95,10 +79,10 @@ func port_events(elite: bool) -> void:
 	r = port_with({0:1,1:125,2:1,3:125},4,false)
 	r.slots[2].elite = true
 	r.rebuild()
-	check(r.owners[1]==2 and r.partner(1)==-1 and r.trigger_limit(1)==4,"inactive duplicate cannot act as partner")
+	check(r.owners[1]==2 and r.partner(1)==-1 and r.trigger_limit(1)==3,"inactive duplicate cannot act as partner")
 	r.exchange(1,3)
 	r.exchange(1,8)
-	check(r.partner(1)==3 and r.trigger_limit(1)==5,"only a live adjacent partner raises the cap")
+	check(r.partner(1)==3 and r.trigger_limit(1)==4,"only a live adjacent partner raises the cap")
 
 func combat_events(elite: bool) -> void:
 	var q := 2 if elite else 1
@@ -106,11 +90,11 @@ func combat_events(elite: bool) -> void:
 	for i in 5: hit(a)
 	check(not run.uses.has(1),"no stack before the sixth primary hit")
 	for i in 45: hit(a)
-	check(p.layers[P.HEAT]==4*q and p.layers[P.AIM]==0 and run.uses[1]==4,"dial base cap, only Redline earns layers")
+	check(p.layers[P.HEAT]==3*q and p.layers[P.AIM]==0 and run.uses[1]==3,"dial base cap, only Redline earns layers")
 	equip([1,125],elite)
 	for i in 48: hit(a)
-	check(p.layers[P.HEAT]==q*(4+q) and not fx.growth.enabled(1),"partner bonus changes trigger count, not amount")
-	equip([126,122,15],elite)
+	check(p.layers[P.HEAT]==q*(3+q) and not fx.growth.enabled(1),"partner bonus changes trigger count, not amount")
+	equip([126,122,15,46],elite)
 	p.layers[P.AIM] = 55
 	p.layers[P.VOLLEY] = 35
 	p.compile_stats()
@@ -243,7 +227,7 @@ func heat_bands(rank: int) -> void:
 			lab.rings.read_ship(s,d.shield,lab.tick,true)
 			check(is_equal_approx(lab.rings.overload_at,gate),"local heat marker")
 			fx.drift(false)
-			check(run.uses.get(80,0)==1,"drifting at the actual threshold triggers the overdrive award")
+			check(run.uses.get(80,0)==int(rank==0),"the fuse changes overload but 80 still requires 75% heat")
 			var snap := Frame.new()
 			check(snap.decode(Frame.Wire.unpack(Frame.capture(lab,390,3000),true),390) and (snap.options>>Frame.FUSE_SHIFT)&3==rank,"spectator heat marker")
 		if shots>=rounds+3: break
@@ -306,7 +290,6 @@ func _ready() -> void:
 	lab.audio.muted = true
 	lab.manual = false
 	lab.set_physics_process(false)
-	stock_mix()
 	honor()
 	pulse_against_boss()
 	linear_layers()

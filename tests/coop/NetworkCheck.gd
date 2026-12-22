@@ -70,6 +70,7 @@ func _process(_delta: float) -> bool:
 	service.poll(now)
 	for entry in fleet:
 		entry.pump(now)
+		select_strategy(entry)
 		if not entry.problem.is_empty():
 			finish(entry.problem)
 			return false
@@ -162,7 +163,7 @@ func _process(_delta: float) -> bool:
 				next += 1
 		16:
 			if d.captain() and d.room.active()==[4]:
-				if d.room.s.pilots[4].life!=30 or d.room.s.wave!=2: finish("grace mutated progress")
+				if d.room.s.pilots[4].life!=29 or d.room.s.wave!=2: finish("grace mutated progress")
 				elif d.room.remaining()<Rules.PORT_MS-2000: finish("grace consumed port time")
 				else: finish()
 	return false

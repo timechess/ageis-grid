@@ -439,7 +439,7 @@ func clock_unsealed() -> void:
 	run(258)
 	check(b.toll==12 and not b.sealed and not b.core.exposed and b.hint()=="钟芯解封，当心回波",
 		"twelfth chime unseals the core before the damage bonus")
-	check(Sector.L.EN.get(b.hint())=="Core unsealed. Watch for the echo.","unseal message in English")
+	check(Lab.L.EN.get(b.hint())=="Core unsealed. Watch for the echo.","unseal message in English")
 	run(45)
 	check(b.core.exposed==70,"the damage bonus still follows the echo")
 
@@ -660,7 +660,7 @@ func phase_fields() -> void:
 			s.pos = danger
 			d.shield = 0
 			d.resolve_zones(s)
-			check(d.taken==1 and is_equal_approx(d.armor,100.0-b.core.attack*z.hurt_scale) and z.spent,"exposed ship pays once")
+			check(d.taken==1 and is_equal_approx(d.armor,100.0-b.core.attack*2.0) and z.spent,"exposed ship pays once")
 			d.protected_ticks = 0
 			d.resolve_zones(s)
 			check(d.taken==1 and lock==[z.a,z.b,z.reach,z.breach],"no homing or repeated damage")

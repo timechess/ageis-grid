@@ -1,6 +1,5 @@
 extends RefCounted
 
-const L := preload("res://src/ui/FlightText.gd")
 
 const Stats := preload("res://src/enemies/EnemyStats.gd")
 const Ordeals := preload("Ordeals.gd")
@@ -76,11 +75,6 @@ static func draw_bosses(rng: RandomNumberGenerator) -> Array:
 		result.append(pool.pop_at(rng.randi_range(0,pool.size()-1)))
 	return result
 
-func title() -> String:
-	if endless: return L.t("无尽  %02d")%endless + ("    "+L.t(Stats.ROWS[boss_key][Stats.NAME]) if boss_key!="" else "")
-	if boss_key!="": return (L.t("终焉 · ") if enhanced else "")+L.t(Stats.ROWS[boss_key][Stats.NAME])
-	return NAMES[id]
-
 func scaled(base: float) -> int:
 	return maxi(1,roundi(base*hull_scale*bonus_hull))
 
@@ -100,11 +94,12 @@ func _init(stage: int, rng: RandomNumberGenerator, head := "", burden: Ordeals=n
 	id = stage
 	mode = game_mode
 	if mode==Mode.RUSH:
-		# One base-strength boss. "kills" counts full circuits, not individual fights.
+		# Damage grows after each win. Hull grows only after a full circuit.
 		assert(head in Stats.BOSSES and stage==4)
 		difficulty = NORMAL
 		boss_key = head
-		hit_scale = 1.0+0.05*kills
+		hit_scale = 1.0+0.10*kills
+		hull_scale = 1.0+0.30*(kills/Stats.BOSSES.size())
 		groups.append(head)
 		total = hp(head)
 		return

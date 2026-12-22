@@ -13,6 +13,12 @@ class Radio extends "res://src/coop/Radio.gd":
 			if lose_first and offers==1: return
 		super._signal(msg)
 
+	func status(other: int) -> String:
+		var link: Dictionary = links.get(other,{})
+		return "id=%d hello=%d offers=%d retried=%s described=%s pending=%d connected=%s"%[
+			id,hellos,offers,link.get("retried",false),link.get("described",false),
+			link.get("pending",[]).size(),connected(other)]
+
 var host := Radio.new()
 var peer := Radio.new()
 var sent := false
@@ -39,7 +45,9 @@ func _process(_dt: float) -> bool:
 	host.poll(at)
 	peer.poll(at)
 	if host.error!="" or peer.error!="" or at-started>20000:
-		print("radio error ",host.error," / ",peer.error," ids ",host.id," ",peer.id)
+		print("radio error ",host.error," / ",peer.error," after ",at-started," ms, sent=",sent)
+		print("host ",host.status(2))
+		print("peer ",peer.status(1))
 		host.close()
 		peer.close()
 		ok = true

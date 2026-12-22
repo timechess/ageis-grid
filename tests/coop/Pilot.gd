@@ -41,6 +41,12 @@ var handed_over := false
 var relay_clears := 0
 var relay_start := 0
 var attrition := false
+var automatic := false
+var final_loss := false
+var port_step := 0
+var checked_lock := false
+var checked_spine := false
+var purchase := 0
 var departed := false
 var profile_dir := ""
 
@@ -55,13 +61,15 @@ func _ready() -> void:
 	visual = "visual" in args
 	online = "online" in args
 	attrition = "attrition" in args
+	automatic = "autopilot" in args
+	final_loss = "final-loss" in args
 	profile_dir = dir.path_join("profile-%d"%index)
 	started = Time.get_ticks_msec()
 
 func connect_relay(ticket := "") -> void:
 	ui._fields(false)
 	ui.party = ui.Party.new()
-	ui.party.open(ui.input_name.text,ticket,true)
+	ui.party.open(ui.input_name.text,ticket,true,ui.Party.Radio.AUTO_PORT,automatic)
 
 func seed_solo() -> bool:
 	var run := Archive.Run.new()
@@ -71,16 +79,29 @@ func seed_solo() -> bool:
 	var archive := Archive.new()
 	archive.open(profile_dir)
 	lab.flow.session.archive = archive
+	if automatic: lab.flow.session.profile(Archive.Run.Mode.AUTO).open(profile_dir,Archive.Run.Mode.AUTO)
 	if not archive.remember(run,"dock"): return false
 	initial = archive.progress.duplicate(true)
 	lab.flow.queue_redraw()
 	return true
 
 func resume_solo() -> bool:
+	var cleared: bool = ui.visible and ui.state.get("win",false)
+	var run_key: String = "crew-"+ui.state.id if cleared else ""
+	var plan: int = lab.campaign.strategy if cleared else 0
 	if ui.visible: ui._return_title()
 	var saved := Archive.new()
 	saved.open(profile_dir)
-	if saved.progress!=initial or not saved.records.is_empty() or not saved.seen.is_empty(): return false
+	if saved.progress!=initial or not saved.seen.is_empty(): return false
+	var history := saved
+	if automatic:
+		if not saved.records.is_empty(): return false
+		history = Archive.new()
+		history.open(profile_dir,Archive.Run.Mode.AUTO)
+	if history.records.size()!=int(cleared): return false
+	if cleared:
+		var entry: Dictionary = history.records[0]
+		if entry.run_id!=run_key or entry.strategy!=plan or entry.get("team",[]).is_empty(): return false
 	lab.flow.session.archive = saved
 	lab.flow.session.resume()
 	return lab.campaign and not lab.campaign.cooperative and lab.campaign.wave==1 and lab.flow.dock.visible
@@ -133,6 +154,62 @@ func control(key: String) -> bool:
 	click_at(ui.offset+ui.zones[key].get_center())
 	return true
 
+# The file barriers only pace the two drivers. All observed inventory,
+# choices and subscriptions have to travel through the real peer channel.
+func watch_dock() -> void:
+	var panel := ui.port_view
+	if not panel or not panel.visible or not panel.r: return
+	var run := panel.r
+	match port_step:
+		0:
+			if ui.party.watching!=2 or not run.offers[0]: return
+			purchase = run.offers[0]
+		1:
+			if run.offers[0] or run.at(8)!=purchase: return
+			if visual:
+				click_at(panel.position+panel.slot_rect(8).get_center()*panel.scale)
+				if panel.selected!=8: return
+			panel.execute("sell")
+			if run.at(8)!=purchase: end(false,"spectator modified cargo")
+			snap("cargo")
+		2:
+			if run.at(8) or run.at(0)!=purchase: return
+		3:
+			if run.pending.is_empty() or not run.slots[0].elite: return
+			purchase = run.pending[0].choices[0]
+			snap("discovery")
+		4:
+			if not run.pending.is_empty() or run.at(8)!=purchase: return
+			if count>2 and not control("switch 3"): return
+		5:
+			if count>2 and (ui.party.watching!=3 or run.at(0)): return
+			print("PASS dock purchase, fitting, discovery and switching")
+		_: return
+	port_step += 1
+	save("seen-%d"%port_step,"ok")
+
+func play_dock() -> void:
+	var run := lab.campaign
+	if port_step>0 and not FileAccess.file_exists(dir.path_join("seen-%d"%port_step)): return
+	match port_step:
+		0:
+			for n: int in run.DATA:
+				if n not in run.blocked and not run.DATA[n].get("instant",false) and n!=run.TRANSFER and n!=28:
+					purchase = n
+					break
+			run.offers[0] = purchase
+			run.p.funds = 12
+		1: run.buy(0)
+		2: run.exchange(8,0)
+		3:
+			run.reward(purchase)
+			run.reward(purchase)
+		4: run.choose(0)
+		_: return
+	port_step += 1
+	lab.flow.dock.checkpoint()
+	lab.flow.dock.queue_redraw()
+
 func enter(now: int) -> void:
 	if not lab:
 		if not get_tree().current_scene or not get_tree().current_scene.is_node_ready(): return
@@ -149,8 +226,13 @@ func enter(now: int) -> void:
 		if not ui.visible: end(true,"departed")
 		return
 	if not ui.visible:
-		click_at(lab.flow._button_rect(10).get_center())
-		if not ui.visible:
+		if automatic:
+			click_at(lab.flow._button_rect(11).get_center())
+			var modes := lab.flow.modes
+			modes.choose(modes.actions.find(&"auto"))
+			modes.choose(modes.actions.find(&"crew"))
+		else: click_at(lab.flow._button_rect(10).get_center())
+		if not ui.visible or ui.automatic!=automatic:
 			end(false,"title input")
 			return
 		ui.input_name.text = ["Altair","Vega","Deneb","Sirius"][index-1]
@@ -194,11 +276,23 @@ func enter(now: int) -> void:
 		stage = s.stage
 		print(index," ",s.wave," ",s.stage," ",seq," ",s.pilot)
 		last_action = 0
+		if s.auto!=automatic or (final_loss and s.wave==15 and stage=="report"):
+			end(false,"wrong mode or nonterminal final result")
+			return
 		if lab.campaign and lab.campaign.p.lock_layers!=(stage in ["relay_intro","relay"]):
 			end(false,"joint defense growth lock did not follow phase")
 			return
 		if stage=="dock" and s.pilots[index].life>0:
 			waves += 1
+			if not attrition and s.wave==3 and index==1:
+				# Exercise the actual timeout instead of advancing every port
+				# with Ready. Use a known multipart encounter on the two-seat run.
+				ui.party.room.due = now+4200
+				if count==2:
+					var old: int = s.bosses.find("D")
+					if old>=0: s.bosses[old] = s.bosses[1]
+					s.bosses[1] = "D"
+				ui.party.room._commit()
 			if attrition and s.wave==1 and index==1:
 				# One failed defense is enough to exercise the elimination prompt.
 				s.pilots[1].life = 1
@@ -218,6 +312,12 @@ func enter(now: int) -> void:
 					if not found: end(false,"unclaimed module")
 		if stage in ["boss","battle"]:
 			local_ships = 0
+			if automatic and not lab.pilot:
+				end(false,"autopilot missing")
+				return
+			if not attrition and s.wave==3 and not checked_lock:
+				end(false,"missed the shop lock")
+				return
 			# Empty starting ships get distinct stacks to exercise local receipts.
 			if s.wave==1 and not attrition:
 				lab.campaign.p.grant(0,index,true)
@@ -257,16 +357,20 @@ func enter(now: int) -> void:
 				else: end(false,"wrong pilot")
 		if stage=="report":
 			outcomes[s.wave] = s.report.result
-			if not attrition and s.wave<=2 and ui.combat_stacks!=(index if s.wave==1 else 0):
+			if not attrition and s.wave<=2 and (not ui.receipt or ui.receipt.combat!=(index if s.wave==1 else 0)):
 				end(false,"personal stacks carried across pilots, relay or waves")
 				return
 			if attrition and s.wave==1:
-				if s.report.result!="breach" or s.pilots[1].life!=0 or s.pilots[2].life!=30: end(false,"elimination")
+				if s.report.result!="breach" or s.pilots[1].life!=0 or s.pilots[2].life!=29: end(false,"elimination")
 			elif not attrition and s.wave in [1,5,7,9] and s.report.result!="perfect": end(false,"expected perfect")
 			if s.wave in [4,8,14] and s.report.result!="boss_won": end(false,"boss failed")
 		if stage in ["end","report"] and not attrition and s.report.get("result")=="boss_won":
+			if not ui.receipt or ui.receipt.wave!=s.wave: end(false,"missing boss victory stacks")
 			var credit: Dictionary = ui.party.room.shares(1000)
-			if s.wave==8 and s.crew==4:
+			# The autopilot keeps firing during scripted volleys.
+			if automatic:
+				if credit.values().reduce(func(a: int,b: int) -> int: return a+b,0)!=1000: end(false,"wrong total damage")
+			elif s.wave==8 and s.crew==4:
 				var order := ui.party.room.ranking().map(func(row: Dictionary) -> int: return row.seat)
 				if credit!={1:180,2:300,3:380,4:140} or order!=[3,2,1,4]: end(false,"wrong four-pilot ranking: "+str(credit))
 			elif credit.get(1)!=700 or credit.get(2)!=300: end(false,"wrong boss split: "+str(credit))
@@ -280,13 +384,19 @@ func enter(now: int) -> void:
 		last_view = ui.live.number
 		if frames>3: snap("watch-%d"%s.wave)
 		if s.stage=="relay" and s.wave==7 and age>=680: snap("live-%d"%s.pilot)
+	if s.stage=="battle" and p.status=="down" and p.life>0 and ui.party.watching:
+		end(false,"premature spectating before joint defense")
 	if s.stage=="battle" and p.status=="down" and s.wave==7: snap("waiting")
-	if attrition and index==1 and p.life==0 and stage!="report":
+	# The lobby also has zero defense until a strategy is selected.
+	if attrition and index==1 and s.wave>0 and p.life==0 and stage not in ["report","end"]:
 		if not ui.observer:
 			if age<400: return
 			snap("out")
 			if visual and age<600: return
 			control("watch")
+		if stage=="dock" and s.wave==2:
+			watch_dock()
+			if age>14000: end(false,"spectator dock step %d"%port_step)
 		if s.wave==2 and stage=="battle" and ui.live.visible and age>500:
 			departed = control("exit")
 		return
@@ -306,8 +416,34 @@ func enter(now: int) -> void:
 					control("ready")
 					last_action = now
 			elif index==1 and ui.party.room.ready() and age>290: control("start")
+		"strategy":
+			if age<(630 if visual else 40) or not ui.party.pending.is_empty(): return
+			snap("strategies")
+			if ui.party.room.strategy_turn()==index:
+				var panel := lab.flow.bans
+				var plan: int = [0,1,7,10,14][index]
+				click_at(panel.plans.cell(plan).get_center()+panel.offset)
+				press(KEY_ENTER)
 		"dock":
 			if lab.flow.approach.visible or ui.party.room.approach_left()>0: return
+			if attrition and s.wave==2 and not FileAccess.file_exists(dir.path_join("seen-6")):
+				if index==2: play_dock()
+				if age>15000: end(false,"pilot dock step %d"%port_step)
+				return
+			if not attrition and s.wave==3:
+				if lab.flow.dock.arrival.visible: lab.flow.dock.arrival.finish()
+				if ui.port_locked():
+					if not checked_lock:
+						var frozen := lab.campaign.frozen
+						lab.flow.dock.execute("lock")
+						ui.toggle_ready()
+						if lab.campaign.frozen!=frozen or p.ready or ui.party.action("ready",[true]):
+							end(false,"late shop or ready input")
+							return
+						checked_lock = true
+					if ui.party.room.remaining()<445: snap("sealed")
+				elif ui.party.room.remaining()<3000: snap("warning")
+				return
 			if age<(2150 if visual and s.wave in [1,5,6] else 105): return
 			if visual and s.wave in [1,5,6]:
 				snap("port-%d"%s.wave)
@@ -337,9 +473,13 @@ func enter(now: int) -> void:
 				else: lab.flow.dock.execute("launch")
 				last_action = now
 		"battle","relay","boss":
+			if visual and stage=="battle" and s.wave==1 and age>=520: snap("launch")
 			if ui.party.room.playing(index) and not ui.local_done: combat(s,age,now)
 		"relay_intro","report":
 			if age>=560: snap(s.report.get("result","relay_intro"))
+			if ui.defeating and age>=1420: snap("boss-crest")
+			if stage=="report" and age>=1750 and s.wave in [1,2,7]:
+				snap("stacks-%d"%s.wave)
 			if s.stage=="report" and s.wave in [4,8,14] and age>Session.Room.BREAK_MS+850: snap("ranking-%d"%s.wave)
 		"module","bounty":
 			if age>60: snap(stage+"-%d"%s.wave)
@@ -356,10 +496,27 @@ func enter(now: int) -> void:
 					if j<0 or (amount>s.draft.cards[j].amount if index==1 else amount<s.draft.cards[j].amount): j = i
 			else:
 				while s.draft.cards[j].taken: j += 1
+			if ui.preview!=j:
+				var before: int = s.seq
+				if not control("pick %d"%j): return
+				if ui.preview!=j or s.seq!=before or ui.pick_sent: end(false,"preview committed a draft")
+				return
+			if visual and age<510:
+				snap(stage+"-preview-%d"%s.wave)
+				return
 			if not control("pick %d"%j): return
+			if not ui.pick_sent: end(false,"second click did not confirm")
 			controls += 1
 			last_action = now
 		"end":
+			if final_loss:
+				if s.win or s.report.result!="boss_lost" or ui.defeating or lab.flow.wave_cue.clearing or ui.receipt or lab.flow.last_report:
+					end(false,"final defeat shows growth or a victory cue")
+					return
+				if age>=1100: snap("final-loss")
+				if age>Session.Room.RANK_MS+800:
+					end(s.wave==15 and waves==15 and controls==5 and p.life>0 and not ui.party.room.due and not lab.flow.dock.visible,"final defeat with defense left")
+				return
 			if ui.defeating and age>210 and age<760: snap("zero")
 			if age>Session.Room.BREAK_MS+850: snap("ending")
 			if age<Session.Room.BREAK_MS+1140: return
@@ -371,12 +528,27 @@ func enter(now: int) -> void:
 func combat(s: Dictionary, age: int, now: int) -> void:
 	var d := lab.sector
 	if not d or d.intro or d.finished or d.battle<3: return
+	# Stationary test pilots must live through phase attacks to deliver
+	# the prescribed ranking split. Real deaths are scripted in lanes and relay.
+	if final_loss and s.stage=="boss" and s.wave==15:
+		d.armor = 0
+		return
+	if s.stage=="boss": d.protected_ticks = 60
 	if s.stage=="boss" and d.boss:
 		if d.boss.transition or d.boss.time<2 or now-last_action<110: return
 		# Send each scripted volley only once, including on slow GPUs
 		# where the round trip can take longer than the action interval.
 		if d.shared_damage or not ui.party.pending.is_empty(): return
 		if d.boss is ClockBoss and d.boss.pending: return
+		if not attrition and count==2 and s.wave==8 and not checked_spine:
+			if index==2 and not s.core.parts.has(1):
+				if not d.boss.part_total: d.apply_damage(d.boss.joints[1],d.boss.joints[1].cap)
+				return
+			if not s.core.parts.has(1) or not d.boss.joints[0].dead or not d.boss.joints[1].dead or d.boss.wound!=1:
+				end(false,"late pilot missed a joint")
+				return
+			snap("sever")
+			checked_spine = true
 		snap("boss-%d"%s.wave)
 		if attrition:
 			d.apply_damage(d.boss.core,s.core.cap)

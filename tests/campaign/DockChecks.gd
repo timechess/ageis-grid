@@ -37,61 +37,37 @@ func drag(ui: Control, a: Vector2,b: Vector2) -> void:
 	mouse(ui,b,false)
 	check(ui.drag_from<0 and ui.inspect_slot()==ui.selected,"drop restores inspection")
 
-func combinations(start: int, stop: int, size_: int) -> Array:
-	if not size_: return [[]]
-	var groups := []
-	for first in range(start,stop-size_+1):
-		for rest: Array in combinations(first+1,stop,size_-1):
-			groups.append([first]+rest)
-	return groups
-
 func check_advice() -> void:
-	var invalid := 0
-	var cases := 0
-	var largest := 0
-	# Every legal ban set, including the densest lists of pure minor modules.
-	var minors := combinations(6,18,4)
-	for major: Array in combinations(0,6,3):
-		for minor: Array in minors:
-			var r := Run.new()
-			r.set_bans(major+minor)
-			cases += 1
-			for n in range(1,Run.DATA.size()):
-				var tags: Array = Run.DATA[n].tags
-				var valid: bool = n==Run.TRANSFER or (tags[0] not in major if tags[0]<6 else tags.any(func(t: int) -> bool: return t not in minor))
-				if valid!=(n not in r.blocked) or (valid and r.available_tags(n)!=tags): invalid += 1
-			for t in r.bans:
-				var count_: int = r.excluded[t].size()
-				if t<6 and count_!=(11 if t==Run.P.ETCH else 12): invalid += 1
-				if t>=6: largest = maxi(largest,count_)
-	check(cases==9900 and not invalid,"whole-card supply for all 9900 ban sets")
-	check(411.0/12>=34 and largest<=12 and 360.0/largest>=30,"ban panel fits the largest list at readable spacing")
-	for n in range(1,Run.DATA.size()):
+	for n: int in Run.DATA:
 		check(Bans.FONT.get_string_size(Run.DATA[n].name,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x<=110,"banned item label %d"%n)
 
 func check_bans() -> void:
+	for roll in 128:
+		var sample := Run.new()
+		sample.roll_bans()
+		check(Run.Stock.valid_bans(sample.bans) and Run.P.SEAT not in sample.bans and Run.P.SOLO not in sample.bans,"solo draw exempts Honor and Solo")
 	var example := Run.new()
 	example.set_bans([1,4,5,6,7,8,16])
 	check(2 in example.blocked and 2 in example.excluded[1],"major ban overrides an open minor")
-	check(103 not in example.blocked and example.available_tags(103)==[2,7,10],"all remaining tags survive")
-	check(83 in example.blocked and 83 in example.excluded[7] and 83 in example.excluded[16],"all-minor card with no open tags")
-	check(example.available_tags(25)==[8,10],"pure minor keeps restricted tag when another remains open")
-	check(4 in example.blocked and example.available_tags(10)==[3,9,11],"minor-only order is banned but an open Etch chassis remains available")
+	check(103 not in example.blocked and example.available_tags(103)==[2,16],"all remaining tags survive")
+	check(157 in example.blocked and 157 in example.excluded[7] and 157 in example.excluded[8],"all-minor card with no open tags")
+	check(example.available_tags(113)==[8,10],"pure minor keeps restricted tag when another remains open")
+	check(4 in example.blocked and example.available_tags(10)==[3,9],"minor-only order is banned but an open Etch chassis remains available")
 	check(11 in example.excluded[4],"major alone blocked")
 	check(example.available_tags(85)==[0,6] and 13 not in example.blocked,"major permits its only minor")
 	var stock := example.faction_stock(8)
-	check(25 in stock[Run.DATA[25].tier-1] and 121 not in stock[5],"restricted secondary keeps dual-tag stock but not transfers")
+	check(113 in stock[Run.DATA[113].tier-1] and 121 not in stock[5],"restricted secondary keeps dual-tag stock but not transfers")
 	example.pool[85] = 0
 	check(85 not in example.faction_stock(0)[Run.DATA[85].tier-1] and 121 in example.faction_stock(0)[5],"exhausted models drop out, allowed random transfer is listed")
 	example.offers.append(85)
 	check(85 in example.faction_stock(0)[Run.DATA[85].tier-1],"the shelf can return its last copy")
-	for i in 4: example.slots[i] = example.card([49,85,1,2][i])
+	for i in 4: example.slots[i] = example.card([65,85,1,2][i])
 	example.rebuild()
-	example.award(49)
-	check(example.p.pieces[1]==0 and example.p.advanced(6) and example.p.layers[6]==3,"restricted minor counts, promotes, gains its printed layers")
-	# MarketChecks covers all 9,900 ban sets. Exercise one live roll and
+	example.award(65)
+	check(example.p.pieces[1]==0 and example.p.advanced(6) and example.p.layers[6]==5,"restricted minor counts, promotes, gains its printed layers")
+	# MarketChecks covers all 4,200 ban sets. Exercise one live roll and
 	# representative thin, broad and mixed shelves across the six ranks.
-	for bans: Array in [[],[2,4,5,7,8,10,11],[0,1,2,6,8,13,15],[3,4,5,7,11,12,14],[2,3,4,8,9,16,17]]:
+	for bans: Array in [[],[2,4,5,7,8,10,11],[0,1,2,6,8,13,16],[3,4,5,7,11,12,14],[2,3,4,8,9,10,16]]:
 		var run := Run.new()
 		run.stock_rng.seed = 739
 		if bans.is_empty(): run.roll_bans()
@@ -99,7 +75,7 @@ func check_bans() -> void:
 		var initial := run.bans.duplicate()
 		check(initial.size()==7 and initial[2]<6 and initial[3]>=6 and run.excluded.size()==7,"ban counts")
 		var invalid := 0
-		for n in range(1,Run.DATA.size()):
+		for n: int in Run.DATA:
 			var tags: Array = Run.DATA[n].tags
 			var allowed: bool = n==Run.TRANSFER or (tags[0] not in initial if tags[0]<6 else tags.any(func(t: int) -> bool: return t not in initial))
 			if (n not in run.blocked)!=allowed: invalid += 1
@@ -189,13 +165,13 @@ func _ready() -> void:
 	await snap("open")
 	var statement := Run.new()
 	ui.r = statement
-	for name_: String in ["拨款","利息","本金","出售","分红","苦难奖励"]: statement.credit(name_,2)
+	for name_: String in ["拨款","出售","分红","苦难奖励"]: statement.credit(name_,2)
 	for n: int in [8,14,26,40]: statement.cash(n,2)
 	statement.p.funds += 3
 	statement.pay(7)
 	var sources := ui.income_sources()
-	check(sources.size()==11 and sources["本轮分红"]==3 and sources["分红"]==2,"separate carried and current dividends")
-	check(statement.income.size()==10 and statement.p.funds==16,"reading a receipt must not change the budget")
+	check(sources.size()==9 and sources["本轮分红"]==3 and sources["分红"]==2,"separate carried and current dividends")
+	check(statement.income.size()==8 and statement.p.funds==12,"reading a receipt must not change the budget")
 	for t in Run.P.NAMES.size():
 		check(EffectText.text_width(Run.P.NAMES[t]+" +999",20)<=175,"layer receipt width %d"%t)
 	for n: int in ui.DIRECTED:
@@ -203,7 +179,7 @@ func _ready() -> void:
 		check(ui.unavailable(n)=="未持有","absent protocol %d"%n)
 		for body: String in [protocol.normal,protocol.elite]:
 			check(EffectText.effect_lines(body,704,21).size()<=3,"dispatch effect height %d"%n)
-		var pos := 10
+		var pos := 10 if protocol.cargo else 0
 		statement.rolls = 1
 		statement.slots[pos] = statement.card(n)
 		statement.rebuild()
@@ -215,7 +191,6 @@ func _ready() -> void:
 			statement.wave = 15
 			check(not ui.unavailable(n).is_empty(),"no future orders at the final dock")
 			statement.wave = 0
-		elif n==28: check(ui.unavailable(n).is_empty(),"a second legacy order can still be used")
 		else: check(not ui.unavailable(n).is_empty(),"spent protocol %d"%n)
 		statement.rolls = 0
 		statement.uses.clear()
@@ -234,51 +209,43 @@ func _ready() -> void:
 	for sz in range(16,26):
 		check(ui.choice_baseline(sz)-ui.FONT.get_ascent(sz)>=ui.CHOICE_BADGE_Y+ui.CHOICE_BADGE_SIZE+20,"badge gap at %d pt"%sz)
 	check(ui.choice_hit(0,1).size==ui.choice_hit(0,2).size and ui.choice_inset(1)==ui.choice_inset(2),"single and paired choices share a width")
-	for id in range(1,Run.DATA.size()):
+	for id: int in Run.DATA:
 		var d: Dictionary = Run.DATA[id]
-		chs += d.brief+d.normal+d.elite+EffectText.rule_text(d)+EffectText.limits(d)
+		chs += d.name+d.story+d.normal+d.elite+EffectText.rule_text(id)+EffectText.limits(d)
 		var glossary := EffectText.terms(d)
 		check(glossary.size()<=4,"module glossary rows %d"%id)
 		check(EffectText.text_width(EffectText.limits(d),21)<=352,"dock limit fits %d"%id)
 		if id==28:
-			check(d.tier==4 and d.instant and "普通插件" in d.normal and "货舱" in d.normal,"Recast is an instant ordinary-model purchase")
+			check(d.tier==4 and d.instant and "普通插件" in d.normal and "持有" in d.normal,"Recast is an instant ordinary-model purchase")
 		elif id==42:
 			check("两件" in d.normal and "全部" in d.elite,"Second Look grants multiple claims")
 		elif id==59:
 			check("直接随机" in d.normal and "两件" in d.elite,"Cradle explicitly distinguishes random and choice")
 		else:
 			check(digits.sub(d.normal,"#",true)==digits.sub(d.elite,"#",true),"both ranks use the complete effect %d"%id)
-		check(EffectText.effect_lines(EffectText.rule_text(d),680,22).size()<=3,"limitations fit %d"%id)
+		check(EffectText.effect_lines(EffectText.rule_text(id),680,22).size()<=3,"limitations fit %d"%id)
 		check(EffectText.effect_lines(d.story,675,19).size()<=2,"logbook text fits %d"%id)
 		check(not d.normal.is_empty() and not d.elite.is_empty(),"effect and upgrade %d"%id)
-		check(not d.brief.is_empty() and d.brief!=d.normal and d.brief!=d.elite,"separate shelf copy %d"%id)
-		check((d.has("target") or id==125)==("叠层" in d.brief or "成长" in d.brief),"stacking summary %d"%id)
-		for width: int in [156,193,248]:
-			var face := EffectText.face_lines(id,width)
-			var ok: bool = face.font>=19 and face.lines.size()<=2
-			var bottom: int = face.top+(face.lines.size()-1)*face.pitch
-			if face.top-ui.FONT.get_ascent(face.font)<325 or bottom+ui.FONT.get_descent(face.font)>410: ok = false
-			if "".join(face.lines)!=d.brief.replace("\n",""): ok = false
-			for line: String in face.lines:
-				if line=="" or EffectText.text_width(line,face.font)>width: ok = false
-			check(ok,"market width %d card %d at %d pt %s"%[width,id,face.font,face.lines])
+		check(EffectText.effect_lines(d.note,352,17).size()<=4,"shop note %d"%id)
+		check(EffectText.text_width(ui.shelf_label(id,d.tags),18)<=156,"shelf label %d"%id)
 		check(EffectText.text_width(EffectText.limits(d),16)<=166,"limit number %d"%id)
 		for elite: bool in [false,true]:
-			check(ui.effect_text(0,383,354,d,elite,19,true)-36+ui.FONT.get_descent(19)<493-ui.FONT.get_ascent(18),"inspector %d"%id)
-			check(ui.effect_text(0,579,354,d,elite,19,true)-36+ui.FONT.get_descent(19)<682-ui.FONT.get_ascent(17),"compare %d"%id)
+			check(ui.effect_text(0,383,354,id,elite,19,true)-36+ui.FONT.get_descent(19)<493-ui.FONT.get_ascent(18),"inspector %d"%id)
+			check(ui.effect_text(0,579,354,id,elite,19,true)-36+ui.FONT.get_descent(19)<682-ui.FONT.get_ascent(17),"compare %d"%id)
 			var body: String = d.elite if elite else d.normal
 			check(EffectText.effect_lines(body,680,23).size()<=3 and EffectText.effect_lines(body,815,22).size()<=3,"handbook and inventory %d"%id)
-			check(ui.effect_text(0,0,970,d,elite,23,true)<=200,"archive %d"%id)
+			check(ui.effect_text(0,0,970,id,elite,23,true)<=200,"archive %d"%id)
 		for cols in range(2,6):
 			var span_x := ui.choice_hit(0,cols).size.x-2*ui.choice_inset(cols)
 			for english: bool in [false,true]:
 				Lab.L.english = english
-				var sz := ui.choice_size(cols,d)
+				var sz := ui.choice_size(cols,id)
 				var baseline := ui.choice_baseline(sz)
-				var end := ui.effect_text(0,baseline,span_x,d,false,sz,true)
+				var end := ui.effect_text(0,baseline,span_x,id,false,sz,true)
 				check(end-sz-17+ui.FONT.get_descent(sz)<=684,"choice %d columns %d EN %s"%[id,cols,english])
 			Lab.L.english = false
 	for term: String in EffectText.TERMS:
+		chs += term+EffectText.TERMS[term]
 		check(EffectText.text_width(term,19)<99 and EffectText.text_width(EffectText.TERMS[term],19)<=580,"module glossary fits "+term)
 	for t in 18:
 		var demo := Run.P.new()
@@ -303,6 +270,10 @@ func _ready() -> void:
 	r.replace_offer(0,1)
 	if DisplayServer.get_name()=="headless":
 		ui.zones = [[ui.offer_rect(0,4),"offer 0"],[ui.offer_rect(1,4),"offer 1"]]
+	ui.pointer = ui.offer_center(1,4)
+	check(ui.preview_offer()==1 and ui.offer==-1 and ui.armed_id==0,"hover previews without buying")
+	ui.pointer = Vector2.ZERO
+	check(ui.preview_offer()==-1,"leaving shelf ends preview")
 	for pt: Vector2 in [ui.offer_rect(1,4).get_center(),ui.offer_rect(0,4).get_center()]:
 		mouse(ui,pt,true)
 		mouse(ui,pt,false)
@@ -345,7 +316,7 @@ func _ready() -> void:
 	# A merge can finish in a fitted slot even if the other card is in cargo.
 	ui.r = Run.new()
 	ui.drag_from = 17
-	for n in range(1,Run.DATA.size()):
+	for n: int in Run.DATA:
 		ui.r.slots[17] = ui.r.card(n)
 		if n in Run.EFFECT_SLOT:
 			check(ui.placement()==Run.EFFECT_SLOT[n] and Run.DATA[n].normal.begins_with("装在"+Run.PART[ui.placement()]+"位"),"placement advice for "+Run.DATA[n].name)
@@ -492,7 +463,7 @@ func _ready() -> void:
 	check(gate.gains[43]==6+gate.p.gift_layers() and not gate.p.layers[Run.P.SHARE],"share amplifies actual events")
 	gate.award(43)
 	check(gate.gains[43]==9+gate.p.gift_layers(),"share triggers once per recipient")
-	for n in range(1,Run.DATA.size()):
+	for n: int in Run.DATA:
 		if Run.DATA[n].get("instant",false): continue
 		for elite: bool in [false,true]:
 			var run := Run.new()
@@ -503,10 +474,13 @@ func _ready() -> void:
 			check(run.has(n),"owner %d"%n)
 			run.leave()
 			check(run.before.size()>0,"depart %d"%n)
-	for batch in 2:
+	# Module numbers are stable but sparse. Test two complete loadouts.
+	for batch: Array in [[85,86,87,88,89,90,91,92],[93,95,96,97,98,99,100,101]]:
 		f.rest(true)
 		r = lab.campaign
-		for i in 8: r.slots[i] = r.card(85+8*batch+i,true)
+		for i in 8:
+			check(Run.DATA.has(batch[i]),"live module in combat fixture")
+			r.slots[i] = r.card(batch[i],true)
 		r.rebuild()
 		ui.execute("launch")
 		for i in 900:

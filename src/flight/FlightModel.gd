@@ -4,8 +4,9 @@ const Tuning := preload("FlightTuning.gd")
 const DT := 1.0/60.0
 const SECTOR := 8192.0
 const IGNITION := 18.0
+const REFUEL_WAIT := 30
+const REFUEL_RATE := 15.0
 const RESERVE := 5.0
-const RECOVERY_PENALTY := 24
 const MUZZLE_SPEED := 1480.0
 const INHERIT := 0.4
 const HOLD_DRAIN := 38.0
@@ -28,6 +29,12 @@ func fuel_cost() -> float:
 	return pacts.cost
 var budget := 0.0
 var spent := 0.0
+# Per-step receipts. Forced venting, refunds and borrowed fuel do not
+# advance natural cooling or fuel-spend modules.
+var cooled := 0.0
+var fuel_spent := 0.0
+var heat_waivers := 0
+var high_salvo: Array[bool] = []
 var lock_steps := LOCK_STEPS
 var interval_error := 0.0
 var salvo: Array[float] = []
@@ -69,10 +76,10 @@ var sustaining := false
 var paid_thrust := false
 var boost_cd := 0
 var fuel_delay := 0
-var fuel := 100.0
+var fuel := Pacts.TANK
 var fuel_debt := 0.0
 var shot_velocity := Vector2.ZERO
-var energy := 100.0
+var energy := Pacts.HEAT_CAPACITY
 var heat: float:
 	get: return pacts.heat-energy
 var perfect_turn := false
@@ -156,6 +163,7 @@ func _ignition(impulse: Vector2, held: bool) -> void:
 		if can_ignite():
 			# A shortfall buys just one pulse. Pay it back before refilling the gauge.
 			fuel_debt = maxf(0,IGNITION*fuel_cost()-fuel)
+			fuel_spent += minf(fuel,IGNITION*fuel_cost())
 			fuel = maxf(0,fuel-IGNITION*fuel_cost())
 			boosted = true
 			boost_dir = buffered
@@ -170,13 +178,14 @@ func _ignition(impulse: Vector2, held: bool) -> void:
 	if sustaining:
 		if not boosted: boost_dir = aim
 		var cost := minf(fuel,HOLD_DRAIN*fuel_cost()*DT)
+		fuel_spent += cost
 		fuel -= cost
 		paid_thrust = cost>0
 		burst = cost/(HOLD_DRAIN*fuel_cost()*DT)
-	if sustaining or boosted: fuel_delay = 30+(RECOVERY_PENALTY if fuel_debt>0 else 0)
+	if sustaining or boosted: fuel_delay = REFUEL_WAIT
 	elif fuel_delay>0: fuel_delay -= 1
 	else:
-		refuel(15.0*DT)
+		refuel(REFUEL_RATE*DT)
 
 func refuel(amount: float) -> float:
 	var paid := minf(fuel_debt,amount)
@@ -307,7 +316,9 @@ func _cool(trigger: bool, rapid: bool) -> void:
 	if locked:
 		energy = pacts.heat*(quiet-COOL_WAIT)/(lock_steps-COOL_WAIT)
 	else:
+		var prior := energy
 		energy = minf(pacts.heat,energy+COOL_RATE*DT)
+		cooled = energy-prior
 	if energy>=pacts.heat-0.00001:
 		energy = pacts.heat
 		locked = false
@@ -318,6 +329,10 @@ func step(drive: Vector2, look: Vector2, trigger: bool, impulse: Vector2, held :
 	var before := vel
 	shot = false
 	spent = 0
+	cooled = 0
+	fuel_spent = 0
+	heat_waivers = 0
+	high_salvo.clear()
 	salvo.clear()
 	hot_start = -1
 	boosted = false
@@ -362,8 +377,10 @@ func step(drive: Vector2, look: Vector2, trigger: bool, impulse: Vector2, held :
 			shot = true
 			if power>=1.0 and hot_start<0: hot_start = salvo.size()
 			salvo.append(pacts.shot(rapid,power))
-			if not rapid and not pacts.roll(pacts.no_heat):
-				add_heat(SHOT_HEAT,true)
+			high_salvo.append(energy>0 and heat>=0.75*pacts.heat)
+			if not rapid:
+				if pacts.roll(pacts.no_heat): heat_waivers += 1
+				else: add_heat(SHOT_HEAT,true)
 			interval_error += 60.0/(Pacts.BASE_HZ*pacts.fire_rate(rapid,power))
 			if tune.recoil: vel -= gun*4.0
 			if interval_error<1.0 and full_heat() and spent==0: _meter_heat(true)

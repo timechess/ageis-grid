@@ -20,7 +20,7 @@
 
 In **Co-op voyage**, select **Open to LAN**. Leave the port blank for automatic selection or choose one yourself. Friends can select **Join** in the **LAN games** list or paste `IP:port` into the IP field and select **Join by IP**. Rooms have no password, so use a trusted network. The captain starts once everyone is ready. Co-op always uses Hard. Keep the WebRTC library beside the executable.
 
-Fit your own ship and defend your lane. If a pilot goes down, watch the rest of the crew take over in real time. During joint defense, your faction stacks stay active but you can’t earn more. Bosses have shared health. The [standings](docs/images/coop-ranking-en.png) show each pilot’s share of the damage. On wave 15, the crew pools its Defense. Each point buys one extra second after the three-minute countdown. See the [flight manual](docs/Play.md) for drafts, defense and co-op controls.
+Fit your own ship and defend your lane. If a pilot goes down, watch the rest of the crew take over in real time. During joint defense, your faction stacks stay active but you can’t earn more. Bosses and their matching parts share health across lanes. The [standings](docs/images/coop-ranking-en.png) show each pilot’s share of the damage alongside your own stack gains. On wave 15, the crew pools its Defense. Each point buys one extra second after the three-minute countdown. See the [flight manual](docs/Play.md) for drafts, defense and co-op controls.
 
 <table>
   <tr>
@@ -95,7 +95,9 @@ Solo voyages default to Normal and remember your last difficulty. The first voya
   </tr>
 </table>
 
-**Build a ship that fits how you fly.** The catalog has 129 modules across 18 factions. The shop pool changes each run. Collect three ordinary copies of a module to merge them into an elite and pick one of three rewards. A gold outline marks elite modules on your ship and in cargo. **Comet** turns your drift trail into waves of fire that detonate on repeated hits. **Vanguard** lets you boost after each rebound to chain up to five rams.
+**Choose a strategy before docking.** Pick one of 24 strategies in a regular voyage or Autopilot. In co-op, pilots pick in random order and each takes a different strategy. The picker shows your total clears. Your crew can see the frame on your chosen pennant. See [Strategies](docs/Play.md#strategies).
+
+**Build a ship that fits how you fly.** The catalog has 153 modules across 18 factions. The shop pool changes each run. Collect three ordinary copies of a module to merge them into an elite and pick one of three rewards. A gold outline marks elite modules on your ship and in cargo. **Comet** turns your drift trail into waves of fire that detonate on repeated hits. **Vanguard** lets you boost after each rebound to chain up to five rams.
 
 **Scout the next wave.** Hover over the ships on the right side of the dock for tactical advice. Open [Enemies](docs/images/enemies-en.jpg) to see a maneuver diagram, then press Space to compare ships of the same class. Boss entries show the health thresholds for phase changes.
 
@@ -108,7 +110,7 @@ Open **Special Routes** on the title screen. All three routes are available for 
 | Route | Pilot | Rules |
 | --- | --- | --- |
 | Deep Space | Solo, manual | Choose one of three supplies per wave. You may see three combat modules or three faction upgrades at once |
-| Autopilot | Ship AI | Manage your ship in port. Start with 30 Defense. Fly solo or with a crew on a desktop LAN |
+| Autopilot | Ship AI | Manage your ship in port. Your strategy sets your starting Defense. Fly solo or with a crew on a desktop LAN |
 | Ace Trials | Solo, manual | Face seven bosses without armor repairs. Save mid-run. Each round reshuffles the order |
 
 ## Controls
@@ -148,7 +150,7 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 
 Web saves use browser storage and stay separate from desktop saves. On Linux, XDG_DATA_HOME overrides ~/.local/share.
 
-If there is no 0.9.2 save, the game checks 0.9.1, 0.9.0, 0.8.0, 0.7.1 and then 0.7.0 for a run, victories and enemy encounters. It writes future progress to separate files.
+The first launch with strategies clears unfinished voyages from older builds across all four modes. Previous records, enemy sightings and settings stay intact. Finish any runs you want to keep playing before upgrading.
 
 </details>
 
@@ -162,11 +164,17 @@ Import [project.godot](project.godot) in the standard edition of **Godot 4.7.1**
 Run these commands in PowerShell 7 at the repository root. Put the Godot console executable on PATH, or pass its full path with `-Godot`. Packaging needs Python 3.9 or later and the matching Godot 4.7.1 export templates.
 
 ```powershell
-# Check the tutorials and visual feedback
-./tools/Test-FlightLab.ps1 -Suite Pilot,Visual
+# List groups and run the regular headless checks
+./tools/Test-FlightLab.ps1 -List
+./tools/Test-FlightLab.ps1
 
-# Full suite on a machine with graphics support
+# Run selected groups or add the graphical checks
+./tools/Test-FlightLab.ps1 -Group Core,AI
+./tools/Test-FlightLab.ps1 -Group Coop
 ./tools/Test-FlightLab.ps1 -Graphics
+
+# Run a separate balance study and save per-wave data
+./tools/Test-FlightLab.ps1 -Group Balance -Runs 60 -Seed 20261222 -CurveCsv ./curve.csv
 
 # Two game processes, one 15-wave voyage over WebRTC
 python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --players 2
@@ -178,7 +186,7 @@ python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --player
 ./tools/Export-FlightLab.ps1 -Platforms Linux -Itch -OutputDirectory ./build/itch
 ```
 
-[Test-FlightLab.ps1](tools/Test-FlightLab.ps1) runs the headless suite by default. [Export-FlightLab.ps1](tools/Export-FlightLab.ps1) accepts `-OutputDirectory` for a custom destination. On Linux, run `python3 tools/export.py --godot godot --platforms linux web`. Omit the platform list to build all three targets.
+[Test-FlightLab.ps1](tools/Test-FlightLab.ps1) runs Core, Coop and AI by default. Balance is opt-in. Use `-Suite Pilot,Visual` to select individual checks. [Export-FlightLab.ps1](tools/Export-FlightLab.ps1) accepts `-OutputDirectory` for a custom destination. On Linux, run `python3 tools/export.py --godot godot --platforms linux web`. Omit the platform list to build all three targets.
 
 </details>
 
