@@ -174,14 +174,6 @@ def contacts(emit):
         s.modes(.006,[952*speed,1408*speed],.077,.001,.009,.22,.0045)
         emit('hit'+str(i),s,-5.6,-16.6,3270)
 
-    # A glancing, higher metal answer only rings out on an isolated breach.
-    for i, speed in enumerate((1.,.989,1.013,.994)):
-        s = Voice(.069 if i else .118,5876+i)
-        s.modes(.001,[362*speed,650*speed],.169,.001,.014,.41,.004)
-        s.modes(.006,[790,1185],.146,.001,.015,.27,.005)
-        s.modes(.016,[1568,2349],.096,.002,.014 if i else .025,-.09,.006)
-        emit('weak'+str(i) if i else 'weak',s,-5.4,-17.8 if i else -19.5,3750)
-
 
 def weapons(emit):
     for i in range(4):

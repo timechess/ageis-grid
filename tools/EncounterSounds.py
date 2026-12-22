@@ -68,8 +68,8 @@ class Palette:
         """Give existing cues the same material vocabulary as the new ones."""
         self.event = name
         take = self.layer
-        if name.startswith(('hit','weak')):
-            i = int(name[-1]) if name[-1].isdigit() else 0
+        if name.startswith('hit'):
+            i = int(name[-1])
             speed = (.978,1.022,.956,1.014)[i]
             # The steel edge arrives slightly after the initial impact so it
             # stays distinct when the projectile and the shot share a frame.
@@ -77,11 +77,6 @@ class Palette:
             take(s,'shell0',.183,at=.008,length=.026,speed=.623*speed,band=(387,2550),release=.021)
             take(s,'bolt3',.135,at=.002,crop=.031,length=.019,speed=.80*speed,
                  band=(660,2860),release=.014)
-            if name.startswith('weak'):
-                take(s,'core2',.118,at=.005,length=.029,speed=1.18*speed,
-                     band=(615,3180),release=.021)
-                take(s,'breach0',.143,at=.017,length=.044 if i else .085,
-                     speed=.909*speed,band=(842,3120),release=.037 if i else .072)
         elif name[-1] in '0123' and name[:-1] in ('gun','pulse'):
             i = int(name[-1])
             rapid = name.startswith('pulse')

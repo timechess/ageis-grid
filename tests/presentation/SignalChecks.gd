@@ -143,7 +143,7 @@ func skill_sounds() -> void:
 
 # Decode the shipped files through Godot. The energy of the first difference
 # exposes a noisy high end even when the peak and overall level look normal.
-func contact_energy(key: String) -> float:
+func check_contact_energy(key: String) -> void:
 	var stream: AudioStream = sound.cues[key]
 	var playback := stream.instantiate_playback()
 	var rate := AudioServer.get_mix_rate()
@@ -158,17 +158,13 @@ func contact_energy(key: String) -> float:
 		edge += sample.distance_squared_to(prior)
 		prior = sample
 	check(total>0.1 and edge*pow(rate/44100.0,2)<total*0.09,"short clean contact "+key)
-	return total
 
 func contact_bank() -> void:
 	for i in 4:
 		var hit := "hit%d"%i
-		var weak := "weak%d"%i if i else "weak"
-		var impact := contact_energy(hit)
-		var breach := contact_energy(weak)
-		check(sound.cues[hit].get_length()<0.065 and breach>impact,"brief hull, distinct breach "+str(i))
-		var span: float = sound.cues[weak].get_length()
-		check(span<0.08 if i else span>0.10 and span<0.13,"shorten repeated breach "+str(i))
+		check_contact_energy(hit)
+		check(sound.cues[hit].get_length()<0.065,"brief contact "+hit)
+	check(not sound.cues.has("weak"),"weak points need no separate tone")
 	check(sound.cues.blocked.get_length()<0.10,"deflections leave a gap")
 
 func _ready() -> void:
@@ -176,7 +172,7 @@ func _ready() -> void:
 	skill_sounds()
 	stunned_strings()
 	check(Audio.SIGNALS.has("vent") and sound.cues.has("vent"),"blackout vent is available to notify")
-	check(sound.voices.size()==21 and sound.motors.size()==3 and sound.alerts.size()==14,"voice reservations")
+	check(sound.voices.size()==20 and sound.motors.size()==3 and sound.alerts.size()==14,"voice reservations")
 	var resources := {}
 	for id: String in sound.cues:
 		var stream: AudioStream = sound.cues[id]
@@ -184,7 +180,7 @@ func _ready() -> void:
 		if stream is AudioStreamOggVorbis:
 			resources[stream.resource_path] = true
 			check(not stream.loop,"single play "+id)
-	check(resources.size()==133,"independent positional tells, weapon impacts and clock variants")
+	check(resources.size()==129,"independent positional tells, weapon impacts and clock variants")
 	contact_bank()
 	for i in 4:
 		for group: String in ["hit","gun","pulse"]:
@@ -235,24 +231,24 @@ func priorities() -> void:
 	check(sound.alerts[1].stream==sound.cues.pin and note.stream==sound.cues.pluck_e3,
 		"lock and musical contact use different emitters")
 	sound.silence()
+	# Rewind the variation sequence so we can compare like for like.
+	var state := sound.variation.state
+	var variant := sound.impact_variant
 	sound.cue("hit")
+	var contact := sound.voices[7]
+	var stream := contact.stream
+	var level := contact.volume_db
+	var pitch := contact.pitch_scale
 	sound.cue("weak")
-	check(sound.voices[11].stream==sound.cues.weak and sound.voices[7].volume_db<=-22,
-		"weak point wins over simultaneous ordinary contact")
-	var first := sound.last_weak
-	var level := sound.voices[11].volume_db
+	check(sound.hit_channel==1 and contact.volume_db==level,"no accent or duck on a mixed volley")
+	sound.silence()
+	sound.variation.state = state
+	sound.impact_variant = variant
 	sound.cue("weak")
-	check(first==sound.last_weak,"rapid pellets share one weak point sound")
-	sound.last_weak -= 125000
-	sound.cue("weak")
-	check(sound.voices[11].volume_db<level-1,"repeated weak hits recede")
-	for index: int in [1,2,3,1]:
-		check(sound.voices[11].stream==sound.cues["weak%d"%index],"cycle clipped weak hits "+str(index))
-		sound.last_weak -= 100000
-		sound.cue("weak")
-	sound.last_weak -= 270000
-	sound.cue("weak")
-	check(sound.voices[11].stream==sound.cues.weak,"an isolated weak hit restores the open resonance")
+	check(contact.stream==stream and contact.stream==sound.cues["hit%d"%variant]
+		and contact.volume_db==level and contact.pitch_scale==pitch,"same impact on a weak point")
+	sound.cue("hit")
+	check(sound.hit_channel==1,"weak point first also merges nearby hits")
 	sound.source_pos = Vector2(430,230)
 	sound.cue("pin")
 	var origin := sound.source_pos
@@ -278,9 +274,12 @@ func priorities() -> void:
 	sound.deadlines["pin"] = 0
 	sound.cue("laser")
 	check(sound.alerts[1].stream==sound.cues.laser,"next beam remains audible")
+	sound.notify("gain")
 	sound.cue("armor")
-	check(sound.voices[4].stream==sound.cues.armor and sound.voices[11].volume_db<=-22,
+	check(sound.voices[4].stream==sound.cues.armor and contact.volume_db<=-22,
 		"pilot damage has priority over repeated contact")
+	check(sound.voices[11].stream==sound.cues.gain and sound.voices[11].volume_db==-18
+		and sound.voices[11].bus=="Effects","pickup stays out of impact panning and attenuation")
 	sound.silence()
 	check(sound.warning_until==0 and sound.burst_count==0 and sound.deadlines.is_empty(),
 		"no suppression carried across scenes")
@@ -340,7 +339,7 @@ func volleys() -> void:
 			var gun := sound.voices[2+sound.barrel]
 			var hit := sound.voices[7+sound.hit_channel]
 			sound.cue("gun",50,rapid)
-			sound.cue("hit")
+			sound.cue("weak" if i%2 else "hit")
 			check(gun.volume_db>=-11.5 and gun.volume_db-hit.volume_db>4.0,
 				"muzzle above impact, shot "+str(i))
 			check(sound.duck_until==0 and sound.warning_until==0,"no music pumping during fire")

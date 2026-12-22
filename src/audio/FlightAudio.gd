@@ -14,14 +14,12 @@ var voices: Array[AudioStreamPlayer] = []
 var motors: Array[AudioStreamPlayer] = []
 var gun_variant := 0
 var impact_variant := 0
-var weak_variant := 0
 var barrel := 0
 var impact_origin := Vector2.ZERO
 var split_hit := false
 var crossing: AudioStreamPlayer2D
 var accents_held := false
 var last_hit := -100000
-var last_weak := -300000
 var last_gun := -300000
 var burst_count := 0
 var warning_until := 0
@@ -36,13 +34,13 @@ const SIGNALS := {
 	"crack":[16,-15,95,0],"sever":[15,-13,110,120],"graze":[17,-15,120,0],
 	"slipgate":[17,-14,120,0],"clock":[15,-14,350,180],"bloom":[16,-16,250,0],
 	"fit":[18,-17,60,0],"cursor":[18,-22,75,0],"buy":[18,-17,50,0],
-	"upgrade":[19,-14,100,90],"gain":[20,-18,580,0],"ping":[20,-17,165,0],
+	"upgrade":[19,-14,100,90],"gain":[11,-18,580,0],"ping":[11,-17,165,0],
 	"storm":[16,-13,375,220],
 	# Blackout borrows an idle dock voice. Drift and heat still share voice 12.
 	"vent":[19,-16,0,0],
 	# Separate the chart, its mechanisms and the small adjustment key.
 	# None of these can cut off an incoming attack or a phase warning.
-	"ui_detent":[20,-20,86,0],"ui_page":[18,-18,84,0],"ui_clasp":[18,-18,60,0],
+	"ui_detent":[11,-20,86,0],"ui_page":[18,-18,84,0],"ui_clasp":[18,-18,60,0],
 	"freeze":[18,-14,75,0],"thaw":[18,-14,75,0],
 	"ui_ratchet":[18,-17,125,0],"ui_refund":[18,-17,65,0],
 	"ui_discovery":[19,-13,160,95],"ui_chart":[19,-14,220,90],"ui_launch":[19,-14,210,0],
@@ -109,8 +107,7 @@ func _ready() -> void:
 		if not cues.has(key): _load_sound(key)
 	for k: String in music.SCORES:
 		for cue_name: String in ["arrival","invoke","cast"]: _load_sound(cue_name+"_"+k)
-	for key: String in ["tick","blocked","weak","pin","laser"]: _load_sound(key)
-	for i in range(1,4): _load_sound("weak%d"%i)
+	for key: String in ["tick","blocked","pin","laser"]: _load_sound(key)
 	for key: String in ["clock_invoke_O","clock_cast_O","clock_tick"]: _load_sound(key)
 	for key: String in STRIKE_DB: _load_sound(key)
 	for i in 4:
@@ -123,7 +120,7 @@ func _ready() -> void:
 		alerts.append(alert)
 		alert.bus = ACCENTS
 		add_child(alert)
-	for i in 21:
+	for i in 20:
 		var player := AudioStreamPlayer.new()
 		voices.append(player)
 		player.bus = "Effects"
@@ -352,27 +349,13 @@ func cue(id: String, energy := 100.0, rapid := false, cap := 0.0) -> void:
 		if id in ["pin","laser","invoke","cast"]:
 			warning_until = maxi(warning_until,now+(310000 if id=="invoke" else 221000))
 		return
+	# Weak points keep their amber marker but share the same impact and volley limit.
+	if id=="weak": id = "hit"
 	var channel := voice
 	var loudness := -9.0
 	var clip_id := id
 	match id:
-		"weak":
-			# A pellet striking armour in the same volley cannot hide a weak point.
-			var gap := now-last_weak
-			if gap<79000: return
-			last_weak = now
-			channel = 11
-			# Let the first breach open up. Keep subsequent splinters short
-			# enough for each new hit to arrive on a clear attack.
-			if gap<241000:
-				weak_variant = weak_variant%3+1
-				clip_id = "weak%d"%weak_variant
-				loudness = -13.7
-			else:
-				loudness = -10.7
-			for i in range(7,11): voices[i].volume_db = minf(-22,voices[i].volume_db)
 		"hit","blocked":
-			if now-last_weak<68000: return
 			# Two well separated impacts may share one volley. Collapse
 			# neighbouring pellets and cap the volley at two audible hits.
 			var gap := now-last_hit
@@ -384,6 +367,7 @@ func cue(id: String, energy := 100.0, rapid := false, cap := 0.0) -> void:
 				last_hit = now
 				impact_origin = source_pos
 			channel = 7+hit_channel
+			voices[channel].bus = _impact_bus()
 			hit_channel = (hit_channel+1)%4
 			clip_id = "hit%d"%impact_variant if id=="hit" else id
 			impact_variant = (impact_variant+variation.randi_range(1,3))%4
@@ -410,7 +394,7 @@ func cue(id: String, energy := 100.0, rapid := false, cap := 0.0) -> void:
 		"shield","break","armor":
 			channel = 4
 			duck_until = maxi(duck_until,now+350000)
-			for i in range(7,12): voices[i].volume_db = minf(-22,voices[i].volume_db)
+			for i in range(7,11): voices[i].volume_db = minf(-22,voices[i].volume_db)
 		"pulse","cool","ready": channel = 5
 		"loss","win": channel = 6
 		_:
@@ -418,17 +402,16 @@ func cue(id: String, energy := 100.0, rapid := false, cap := 0.0) -> void:
 			if id=="boost": loudness = -10.0
 			elif id=="reverse": loudness = -14.0
 	var v := voices[channel]
-	if channel>=7 and channel<=11: v.bus = _impact_bus()
 	v.stream = cues[clip_id]
 	v.volume_db = loudness
 	# Clear space around warnings without losing the player's own trigger.
 	# Neither a boss pickup nor background music can turn down Effects.
 	if now<duck_until and channel not in [4,5,6]:
 		v.volume_db -= 2.0 if id=="gun" else 3.5
-	elif now<warning_until and id in ["gun","hit","blocked","weak"]:
-		v.volume_db -= 1.25 if id in ["gun","weak"] else 2.5
+	elif now<warning_until and id in ["gun","hit","blocked"]:
+		v.volume_db -= 1.25 if id=="gun" else 2.5
 	v.pitch_scale = 1.0
-	if id in ["gun","hit","weak","blocked"]:
+	if id in ["gun","hit","blocked"]:
 		v.volume_db += variation.randf_range(-0.5,0.5)
 		v.pitch_scale = variation.randf_range(0.966,1.034)
 		if id=="gun":
@@ -508,12 +491,10 @@ func silence() -> void:
 	if muted: music.stop()
 	duck_until = 0
 	warning_until = 0
-	last_weak = -300000
 	last_gun = -300000
 	burst_count = 0
 	barrel = 0
 	hit_channel = 0
-	weak_variant = 0
 	crossing = null
 	split_hit = false
 	strike_index = 0
