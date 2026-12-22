@@ -97,7 +97,7 @@ func _draw() -> void:
 	if lab.training:
 		_text(Vector2(48,size.y-42),"T  装配     C  清空统计     R  重练",19,SOFT)
 
-const BADGES := preload("res://src/render/FactionBadges.gd").BADGES
+const Badges := preload("res://src/render/FactionBadges.gd")
 const COLORS := preload("EffectText.gd").ACCENT
 
 func _layer_gains() -> void:
@@ -126,7 +126,7 @@ func _layer_gains() -> void:
 		var tint := Color(COLORS[t]).lerp(WHITE,0.18)
 		var text := "+%d"%entry.amount
 		Chart.glow(self,pos+Vector2(32,16),Vector2(64,33),Color(INK,0.72*alpha))
-		draw_texture_rect(BADGES[t],Rect2(pos+Vector2(2,3),Vector2(27,27)),false,Color(tint,alpha))
+		draw_texture_rect(Badges.texture(t,27),Rect2(pos+Vector2(2,3),Vector2(27,27)),false,Color(tint,alpha))
 		var at := pos+Vector2(32,25)
 		draw_string_outline(font,at,text,HORIZONTAL_ALIGNMENT_LEFT,-1,23,5,Color(INK,alpha*0.97))
 		_text(at,text,23,Color(tint,alpha))

@@ -16,5 +16,14 @@ static func fleet(tags: Array, fallback := Color.TRANSPARENT) -> Color:
 
 func paint(canvas: Control, offset: Vector2, n: int, center: Vector2, side: float, _tags: Array,recorded_tier := 0) -> void:
 	canvas.draw_set_transform(offset)
+	framed(canvas,n,center,side,recorded_tier)
+
+# Quantize the visual only. Very small settlement rows retain their actual clearance.
+static func framed(canvas: Control,n: int,center: Vector2,available: float,recorded_tier := 0) -> void:
+	var side := minf(available,32)
+	if available>=148: side = 160
+	elif available>=90: side = 96
+	elif available>=60: side = 64
+	elif available>=46: side = 48
 	Marks.paint(canvas,recorded_tier if recorded_tier else DATA[n].tier,center,side,true)
 	Marks.paint(canvas,n,center,side*0.86)

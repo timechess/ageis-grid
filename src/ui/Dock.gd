@@ -26,7 +26,7 @@ const P := Run.P
 const D := Run.DATA
 # Effects whose own physical position is checked by DockRun or ModuleFX.
 # An item type alone never restricts placement. Pair conditions still apply.
-const ICON := preload("res://src/render/FactionBadges.gd").BADGES
+const Badges := preload("res://src/render/FactionBadges.gd")
 const FONT := preload("res://assets/fonts/Dock.otf")
 const BG := Tokens.BG
 const PANEL := Tokens.PANEL
@@ -134,7 +134,7 @@ func btn(x: float,y: float,w: float,h: float,s: String,key: String,ink := TEXT,o
 	mid(x,y+h/2+8,w,s,Tokens.FONT_BUTTON,TEXT if on else ink)
 
 func icon(t: int,x: float,y: float,size_px: float,c := TEXT) -> void:
-	draw_texture_rect(ICON[t],Rect2(x,y,size_px,size_px),false,c)
+	draw_texture_rect(Badges.texture(t,size_px),Rect2(x,y,size_px,size_px),false,c)
 
 func active_mark(at: Vector2) -> void:
 	draw_circle(at,7,Color("081928"),true,-1,true)

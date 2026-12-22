@@ -4,7 +4,7 @@ extends RefCounted
 # either column. All values come from the attempt, including after docking.
 const Stacks := preload("res://src/campaign/StackReport.gd")
 const Modules := preload("res://src/build/Modules.gd")
-const Marks := preload("ModuleMarks.gd")
+const Art := preload("ModuleArt.gd")
 const Colors := preload("EffectText.gd").ACCENT
 const Chart := preload("StarChart.gd")
 const L := Chart.L
@@ -22,8 +22,8 @@ static func gain(c: Control,row: Stacks.Gain,at: Vector2,width: float,height: fl
 	var name: String = Modules.DATA[n].name if source else Stacks.Run.P.NAMES[n]
 	var side := clampf(height*0.71,21,41)
 	var icon := at+Vector2(side/2,0)
-	if source: Marks.paint(c,n,icon,side)
-	else: c.draw_texture_rect(preload("res://src/render/FactionBadges.gd").BADGES[n],Rect2(icon-Vector2.ONE*side/2,Vector2.ONE*side),false,ink)
+	if source: Art.framed(c,n,icon,side)
+	else: c.draw_texture_rect(preload("res://src/render/FactionBadges.gd").texture(n,side),Rect2(icon-Vector2.ONE*side/2,Vector2.ONE*side),false,ink)
 	var pt := clampi(roundi(height*0.54),18,26)
 	var delta := "+%d"%row.amount
 	var gain_w := minf(width*0.32,clampf(Chart.FONT.get_string_size(delta,HORIZONTAL_ALIGNMENT_LEFT,-1,pt+3).x+15,59,114))

@@ -222,7 +222,7 @@ func badge(t: int,x: float,y: float,d: float) -> void:
 			draw_line(center+dir*d*0.43,center+dir.rotated(PI/3)*d*0.43,GOLD,3,true)
 		label(x,y+d*0.66,"+",roundi(d*0.55),GOLD,d,HORIZONTAL_ALIGNMENT_CENTER)
 		return
-	draw_texture_rect(preload("res://src/render/FactionBadges.gd").BADGES[t],Rect2(x,y,d,d),false,Color(EffectText.ACCENT[t]))
+	draw_texture_rect(preload("res://src/render/FactionBadges.gd").texture(t,d),Rect2(x,y,d,d),false,Color(EffectText.ACCENT[t]))
 
 func _draw() -> void:
 	if not visible: return
