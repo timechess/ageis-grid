@@ -165,43 +165,22 @@ def lyre(emit):
     emit('lyre_snap',s,-6.1,-18.8,3070)
 
 
-def stereo_contact(y, rate, weak):
-    # Early side reflections are diffuse. Keep the direct hit centred on
-    # its impact point and preserve its whole transient when folded to mono.
-    side = signal.sosfilt(signal.butter(2, [920,7350], 'bandpass', fs=rate, output='sos'), y)
-    air = np.zeros_like(y)
-    for time, level in ((.0063,.29),(.0108,-.21),(.0174,.16),(.0229,-.10)):
-        shift = round(time*rate)
-        air[shift:] += level*side[:-shift]
-    n = round(.012*rate)
-    air[-n:] *= np.cos(np.linspace(0,np.pi*.5,n))**2
-    air *= 1.18 if weak else .94
-    return np.column_stack((y+air,y-air))
-
-
 def contacts(emit):
-    # A solid strike has a short, inharmonic body. Leave the low end for
-    # the emitter. A second, higher transient carries through the next shot.
-    for i, speed in enumerate((.975,1.035,.96,1.006)):
-        s = Voice(.098,6851+i)
-        s.air(.002,(465,1745),.088,.001,.010)
-        s.modes(.002,[489*speed,804*speed,1864*speed],.25,.001,.01,.51,.003)
-        s.modes(.005,[1245*speed,1763*speed,3344*speed],.155,.0009,.022,.039,.007)
-        s.modes(.014,[852*speed,1549*speed],.107,.001,.014,.06,.005)
-        emit('hit'+str(i),s,-5.1,-17.4,8550)
+    # A stiff shell gives briefly at the contact point. The foley attack
+    # and two damped modes leave space below for the cannon recoil.
+    for i, speed in enumerate((.978,1.022,.956,1.014)):
+        s = Voice(.058,6851+i)
+        s.modes(.002,[387*speed,633*speed],.16,.001,.012,.49,.0035)
+        s.modes(.006,[952*speed,1408*speed],.077,.001,.009,.22,.0045)
+        emit('hit'+str(i),s,-5.6,-16.6,3270)
 
-    # The open shell rings out once. Repeat hits keep the rising pair of
-    # partials but leave enough silence for another hit at ten per second.
-    for i in range(4):
-        s = Voice(.082 if i else .147,5876+i)
-        s.air(.002,(390,1490),.126,.001,.013)
-        s.modes(.001,[525,960,1471],.28,.0008,.014,.49,.004)
-        s.modes(.006,[3050,4260,5544],.082,.002,.016,.10,.005)
-        s.modes(.009,[1318,1976],.197,.0009,.026,.03,.006)
-        s.modes(.025,[1760,2650,3516],.21,.002,.03,-.05,.006)
-        if not i:
-            s.modes(.027,[880,1761,2638],.163,.001,.031,.012,.009)
-        emit('weak'+str(i) if i else 'weak',s,-5.2,-17.6,8350)
+    # A glancing, higher metal answer only rings out on an isolated breach.
+    for i, speed in enumerate((1.,.989,1.013,.994)):
+        s = Voice(.069 if i else .118,5876+i)
+        s.modes(.001,[362*speed,650*speed],.169,.001,.014,.41,.004)
+        s.modes(.006,[790,1185],.146,.001,.015,.27,.005)
+        s.modes(.016,[1568,2349],.096,.002,.014 if i else .025,-.09,.006)
+        emit('weak'+str(i) if i else 'weak',s,-5.4,-17.8 if i else -19.5,3750)
 
 
 def weapons(emit):
@@ -226,13 +205,12 @@ def weapons(emit):
             s.space(.164*d,.29)
             emit(('pulse' if rapid else 'gun')+str(i),s,-5.5,-18,4050)
 
-    s = Voice(.166, 174)
-    s.modes(0,[126,199,307,435],.226,.003,.039,.08)
-    s.arc(.013,.091,.065)
-    s.air(0,(170,875),.224,.002,.021)
-    s.sweep(.003,582,1334,306,.141,.004,.028,.034)
-    s.air(.024,(735,2800),.075,.009,.027)
-    emit('blocked',s,-5.3,-17.2,3000)
+    # A deflection has a dull, falling double knock. Its short tail stays
+    # clear of the following shot while a shield is up.
+    s = Voice(.089,174)
+    s.modes(.001,[274,469,739],.243,.002,.012,.27,.006)
+    s.modes(.016,[212,329,484],.149,.001,.016,.017)
+    emit('blocked',s,-6.3,-18.8,2360)
 
     s = Voice(.249, 483)
     s.air(0,(442,3100),.191,.061,.035)
@@ -253,7 +231,7 @@ def impacts(emit):
     s.sweep(.027,463,1014,94,.123,.014,.069,.069)
     s.air(.014,(1650,3590),.055,.009,.051)
     s.space(.21,.23)
-    emit('shield',s,-8.8,-21,3690)
+    emit('shield',s,-7.0,-19.6,3690)
 
     s = Voice(.488, 509)
     s.plate(0,213,.208,.043)
@@ -314,39 +292,32 @@ def impacts(emit):
 
 
 def alerts(emit):
-    # Target acquisition builds in one continuous breath. The lock has
-    # two distinct pulses. A shot is a brief unpitched release.
-    s = Voice(.305, 247)
-    s.sweep(0,417,905,203,.13,.018,.072,.072)
-    s.arc(.003,.178,.074)
-    s.air(.006,(530,2220),.084,.031,.065)
-    s.modes(.008,[318,487,636],.115,.025,.073,-.099,.059)
-    s.space(.126,.19)
-    emit('warn',s,-10.5,-22.8,3120)
-    s = Voice(.275, 243)
-    for at, f in [(0,475),(.112,634)]:
-        s.modes(at,[f,1.502*f,2.02*f],.17,.006,.032,-.027)
-        s.air(at,(521,2338),.142,.004,.025)
-        s.arc(at,.069,.086)
-        s.sweep(at,1342,712,196,.119,.006,.027,.019)
-    s.space(.105,.21)
-    emit('pin',s,-6.1,-18.2,3230)
+    # Search, two-step lock, beam charge, release. The four contours remain
+    # different on a small speaker and line up with the visual tells.
+    s = Voice(.286,247)
+    s.sweep(.002,296,724,53,.118,.012,.056,.044)
+    s.modes(.012,[327,490,654],.133,.012,.047,-.28,.032)
+    s.modes(.065,[645,983],.058,.012,.052,-.044,.018)
+    emit('warn',s,-8,-21,2910)
 
-    s = Voice(.497, 144)
-    s.air(0,(213,1480),.164,.048,.131,28)
-    s.sweep(.001,279,1540,239,.126,.047,.14,.194)
-    s.arc(.025,.369,.077)
-    s.sweep(.013,416,2265,345,.083,.088,.127,.172)
+    s = Voice(.263,243)
+    for at,f in [(0,475),(.112,634)]:
+        s.modes(at,[f,1.502*f,2.02*f],.194,.004,.028,-.102,.012)
+        s.sweep(at,1197,714,113,.123,.004,.018,.014)
+    emit('pin',s,-6.5,-19,3080)
+
+    s = Voice(.497,144)
+    s.sweep(.001,279,1540,128,.154,.047,.135,.194)
     s.modes(.01,[166,251,499],.129,.057,.111,-.33,.104)
-    s.space(.17,.23)
-    emit('laser',s,-6.7,-18.7,3440)
+    s.sweep(.044,451,1721,51,.115,.106,.155,.25)
+    s.arc(.019,.321,.034)
+    emit('laser',s,-6.7,-18.7,3380)
 
-    s = Voice(.237, 145)
-    s.air(.001,(117,1020),.24,.005,.039)
-    s.sweep(0,2200,242,314,.184,.003,.044,.061)
-    s.modes(.006,[117,203,418],.145,.004,.054,.23,.027)
-    s.space(.149,.23)
-    emit('launch',s,-9,-22.4,3540)
+    s = Voice(.220,145)
+    s.air(.001,(127,1160),.157,.004,.029)
+    s.sweep(0,2080,298,221,.184,.003,.034,.036)
+    s.modes(.005,[147,294,495],.165,.003,.039,.69,.015)
+    emit('launch',s,-7.0,-20.1,3400)
 
 
 # The arrival, warning and contact share materials. The warning spreads out
@@ -607,8 +578,6 @@ def main():
         if name in ('break','sever','mirror_wake'):
             top = 5670
         data = voice.render(peak,rms,top)
-        if name.startswith(('hit','weak')):
-            data = stereo_contact(data,SR,name.startswith('weak'))
         sf.write(path,data,SR,format='OGG',subtype='VORBIS')
         check, sr = sf.read(path)
         assert sr==SR and check.shape==data.shape

@@ -141,6 +141,36 @@ func skill_sounds() -> void:
 		check(contacts==(["stagger"] if one else ["sever","stagger"]),key+" one sound per broken part")
 		check(recorder.visuals.has([recorder.tick,"sever"]),key+" fragments on the interrupting hit")
 
+# Decode the shipped files through Godot. The energy of the first difference
+# exposes a noisy high end even when the peak and overall level look normal.
+func contact_energy(key: String) -> float:
+	var stream: AudioStream = sound.cues[key]
+	var playback := stream.instantiate_playback()
+	var rate := AudioServer.get_mix_rate()
+	playback.start()
+	var samples := playback.mix_audio(1.0,ceili(stream.get_length()*rate)+128)
+	playback.stop()
+	var total := 0.0
+	var edge := 0.0
+	var prior := Vector2.ZERO
+	for sample in samples:
+		total += sample.length_squared()
+		edge += sample.distance_squared_to(prior)
+		prior = sample
+	check(total>0.1 and edge*pow(rate/44100.0,2)<total*0.09,"short clean contact "+key)
+	return total
+
+func contact_bank() -> void:
+	for i in 4:
+		var hit := "hit%d"%i
+		var weak := "weak%d"%i if i else "weak"
+		var impact := contact_energy(hit)
+		var breach := contact_energy(weak)
+		check(sound.cues[hit].get_length()<0.065 and breach>impact,"brief hull, distinct breach "+str(i))
+		var span: float = sound.cues[weak].get_length()
+		check(span<0.08 if i else span>0.10 and span<0.13,"shorten repeated breach "+str(i))
+	check(sound.cues.blocked.get_length()<0.10,"deflections leave a gap")
+
 func _ready() -> void:
 	add_child(sound)
 	skill_sounds()
@@ -155,9 +185,7 @@ func _ready() -> void:
 			resources[stream.resource_path] = true
 			check(not stream.loop,"single play "+id)
 	check(resources.size()==133,"independent positional tells, weapon impacts and clock variants")
-	for i in range(1,4):
-		var short_hit: AudioStream = sound.cues["weak%d"%i]
-		check(short_hit.get_length()<0.09 and sound.cues.weak.get_length()>0.14,"short breach response "+str(i))
+	contact_bank()
 	for i in 4:
 		for group: String in ["hit","gun","pulse"]:
 			var one_shot: AudioStream = sound.cues[group+str(i)]
@@ -175,6 +203,8 @@ func _ready() -> void:
 			check(tell is AudioStreamOggVorbis and tell.get_length()>=0.4,"dedicated tell "+kind+key)
 	if DisplayServer.get_name()!="headless":
 		tap.buffer_length = 1.0
+		var slot := AudioServer.get_bus_effect_count(0)
+		check(slot>0 and AudioServer.get_bus_effect(0,0) is AudioEffectHardLimiter,"master peak protection")
 		AudioServer.add_bus_effect(0,tap)
 		await mixed()
 		AudioServer.remove_bus_effect(0,AudioServer.get_bus_effect_count(0)-1)
@@ -231,9 +261,20 @@ func priorities() -> void:
 	sound.cue("laser")
 	check(sound.alerts[1].stream==sound.cues.pin and sound.alerts[1].global_position==origin,
 		"coalesce simultaneous locks without interrupting their second pulse")
-	check(sound.duck_until==0 and sound.warning_until>0,"weapon duck leaves music continuous")
+	check(sound.duck_until==0 and sound.warning_until>0,"lock uses the warning envelope")
 	sound.cue("gun")
-	check(sound.voices[2].volume_db< -14.0,"lock has priority even without a score")
+	check(sound.voices[2].volume_db< -8.2 and sound.voices[2].volume_db> -10,
+		"lock makes room without burying the cannon")
+	var initial := sound.alerts[1].volume_db
+	sound.deadlines["pin"] = Time.get_ticks_usec()-1000
+	sound.cue("pin")
+	check(sound.alerts[1].global_position==sound.source_pos and sound.alerts[1].volume_db<initial-2,
+		"follow-up lock keeps the latest position at lower gain")
+	sound.boss = "K"
+	sound.deadlines["pin"] = Time.get_ticks_usec()-1000
+	sound.cue("pin")
+	check(is_equal_approx(sound.alerts[1].volume_db,initial),"boss lock retains its full attack")
+	sound.boss = ""
 	sound.deadlines["pin"] = 0
 	sound.cue("laser")
 	check(sound.alerts[1].stream==sound.cues.laser,"next beam remains audible")
@@ -265,8 +306,8 @@ func accents() -> void:
 	check(accent.stream==sound.cues.climax_K and sound.alerts[Audio.RISE].stream==sound.cues.rise_K,"casts cannot steal either phase voice")
 	var bank := AudioServer.get_bus_index(Audio.ACCENTS)
 	check(AudioServer.get_bus_send(bank)=="Effects","accent honors Effects slider")
-	sound._foreground(16)
-	check(is_equal_approx(AudioServer.get_bus_volume_db(bank),12.5),"return presence during pickup")
+	check(is_equal_approx(AudioServer.get_bus_volume_db(bank),3.0),"consistent attack presence")
+	for player in sound.alerts: check(player.bus==Audio.ACCENTS,"every tell follows the same bus")
 	sound.set_levels([100,100,0])
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Effects")),"muting Effects includes accents")
 	sound.set_levels([100,100,100])
@@ -287,9 +328,27 @@ func accents() -> void:
 	sound.pan_pass([line],Vector2(1000,500),1)
 	check(accent.global_position.x>0,"sound follows the opposite exit")
 	sound.silence()
-	check(not sound.crossing and AudioServer.get_bus_volume_db(bank)==0,"scene releases accent gain and pan")
+	check(not sound.crossing and AudioServer.get_bus_volume_db(bank)==3,"scene releases pan without changing attack gain")
+
+func volleys() -> void:
+	for rapid: bool in [false,true]:
+		sound.silence()
+		for i in 12:
+			# Same-frame point-blank hit with the burst attenuation fully engaged.
+			sound.last_gun -= 92000
+			sound.last_hit -= 92000
+			var gun := sound.voices[2+sound.barrel]
+			var hit := sound.voices[7+sound.hit_channel]
+			sound.cue("gun",50,rapid)
+			sound.cue("hit")
+			check(gun.volume_db>=-11.5 and gun.volume_db-hit.volume_db>4.0,
+				"muzzle above impact, shot "+str(i))
+			check(sound.duck_until==0 and sound.warning_until==0,"no music pumping during fire")
+			await get_tree().create_timer(0.022).timeout
+	sound.silence()
 
 func mixed() -> void:
+	await volleys()
 	await priorities()
 	sound.boss = "K"
 	sound.source_pos = Vector2(375,240)
@@ -376,7 +435,7 @@ func mixed() -> void:
 	var rms := sqrt(energy/maxi(1,2*frames))
 	print("Mixer ",frames," frames  peak ",snappedf(linear_to_db(peak),0.01)," dBFS  RMS ",snappedf(linear_to_db(rms),0.01)," dBFS  clipped ",over," dropped ",tap.get_discarded_frames())
 	check(frames>AudioServer.get_mix_rate()*4 and rms>0.006 and rms<0.32,"audible, bounded level")
-	check(over==0 and peak<0.999,"headroom")
+	check(over==0 and peak<db_to_linear(-1.35),"headroom")
 	check(sound.music.focus>0.90 and phases==4,"phase instrumentation")
 	tap.clear_buffer()
 	await sound.shutdown()

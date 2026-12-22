@@ -68,21 +68,20 @@ class Palette:
         """Give existing cues the same material vocabulary as the new ones."""
         self.event = name
         take = self.layer
-        if name.startswith('hit'):
-            i = int(name[-1])
-            speed = (.975,1.035,.96,1.006)[i]
-            take(s,name,.316,length=.056,speed=speed*1.08,band=(841,8990),release=.028)
-            take(s,'mirror0',.117,at=.014,crop=.055,length=.052,speed=speed*1.23,
-                 band=(1173,8400),release=.026)
-        elif name.startswith('weak'):
+        if name.startswith(('hit','weak')):
             i = int(name[-1]) if name[-1].isdigit() else 0
-            speed = (.97,1.052,.984,1.016)[i]
-            take(s,'hit'+str(i),.205,length=.051,speed=speed*1.19,band=(697,8450),release=.029)
-            take(s,'mirror3',.19,at=.006,crop=.126,length=.078,speed=1.1*speed,
-                 band=(1608,9320),release=.035)
-            if not i:
-                take(s,'mirror1',.13,at=.033,crop=.053,length=.087,speed=1.25,
-                     band=(1890,8830),release=.052)
+            speed = (.978,1.022,.956,1.014)[i]
+            # The steel edge arrives slightly after the initial impact so it
+            # stays distinct when the projectile and the shot share a frame.
+            take(s,'slam0',.161,length=.040,speed=1.39*speed,band=(276,1620),release=.029)
+            take(s,'shell0',.183,at=.008,length=.026,speed=.623*speed,band=(387,2550),release=.021)
+            take(s,'bolt3',.135,at=.002,crop=.031,length=.019,speed=.80*speed,
+                 band=(660,2860),release=.014)
+            if name.startswith('weak'):
+                take(s,'core2',.118,at=.005,length=.029,speed=1.18*speed,
+                     band=(615,3180),release=.021)
+                take(s,'breach0',.143,at=.017,length=.044 if i else .085,
+                     speed=.909*speed,band=(842,3120),release=.037 if i else .072)
         elif name[-1] in '0123' and name[:-1] in ('gun','pulse'):
             i = int(name[-1])
             rapid = name.startswith('pulse')
@@ -107,18 +106,27 @@ class Palette:
                 s.air(.001,(920,3165),.122,.001,.011)
                 s.sweep(.003,f*13.5,f*3.05,67,.145,.003,.027,.012)
                 s.modes(.01,[f*4.18,f*5.33],.063,.003,.031,1.16,.015)
+            # One of the original takes has a much brighter upper transient.
+            # Soften just that edge, leaving the recoil and timing intact.
+            if i==3:
+                body = signal.butter(2,1680,fs=self.rate,output='sos')
+                s.y = .36*s.y+.64*signal.sosfiltfilt(body,s.y)
             release = .088*.37 if rapid else .119*.48
             s.y *= np.exp(-np.maximum(s.t-release,0)/(.015 if rapid else .029))
             end = .086 if rapid else .118
             s.t, s.y = s.t[:round(end*self.rate)], s.y[:round(end*self.rate)]
-        elif name in ('blocked','shield','armor','break','graze'):
+        elif name=='blocked':
+            take(s,'shell1',.195,length=.063,speed=1.18,band=(196,1790),release=.041)
+        elif name in ('shield','armor','break','graze'):
             material, level, speed, lo = {
-                'blocked':('press0',.126,.83,490),
-                'shield':('lantern3',.153,1.43,217), 'armor':('press1',.248,.64,161),
+                'shield':('power3',.228,1.32,296), 'armor':('press1',.248,.64,161),
                 'break':('mirror1',.245,.8,508), 'graze':('kite3',.119,1.18,465)
             }[name]
             take(s,material,level,speed=speed,band=(lo,5570))
-            if name=='break':
+            if name=='shield':
+                take(s,'sonar1',.158,at=.016,length=.142,speed=1.52,band=(356,2010),release=.103)
+                s.modes(.032,[414,624,843],.134,.003,.051,.63,.013)
+            elif name=='break':
                 s.sweep(.04,1654,188,83,.169,.004,.109,.05)
             elif name=='armor':
                 s.modes(.004,[73,146,224],.18,.002,.069,.42,.021)
@@ -134,19 +142,22 @@ class Palette:
                 take(s,'press1',.139,at=.12,speed=.59)
                 take(s,'mirror1',.161,at=.36,speed=.66)
                 s.modes(.086,[52,74,103],.259,.013,.235,.92,.053)
-        elif name in ('warn','pin','laser','launch'):
-            # Double-pulse lock and rising beam charge stay unpitched relative
-            # to boss themes. The fast transient is deliberately recognisable.
-            if name=='laser':
-                s.sweep(.01,403,1623,59,.095,.044,.094,.15)
-                take(s,'kite3',.077,length=.156,speed=1.19,reverse=True,crop=.0)
-            elif name=='launch':
-                take(s,'gun3',.129,speed=.78,length=.132,band=(270,3240))
-            elif name=='pin':
-                for at,f in ((0,950),(.112,1268)):
-                    s.modes(at,[f,1.5*f],.156,.002,.025,-.09,.014)
-            else:
-                s.air(.004,(678,1647),.057,.006,.057,25)
+        elif name=='warn':
+            take(s,'scanner1',.111,length=.123,speed=1.31,band=(385,2320),release=.094)
+            take(s,'bolt2',.094,crop=.036,length=.042,speed=.68,band=(572,3100),release=.025)
+        elif name=='pin':
+            for at,speed in ((0,.806),(.112,1.076)):
+                take(s,'lock3',.117,at=at,length=.083,speed=speed,band=(351,2640),release=.065)
+                take(s,'valve2',.101,at=at,crop=.006,length=.049,speed=.49*speed,
+                     band=(966,3140),release=.029)
+                s.modes(at,[1175*speed,1759*speed],.088,.002,.021,-.04,.005)
+        elif name=='laser':
+            take(s,'drive0',.165,length=.408,speed=1.55,reverse=True,band=(103,2460),release=.107)
+            take(s,'arcing2',.061,at=.019,length=.386,speed=.56,band=(974,2730),release=.152)
+            s.modes(.061,[966,1449],.095,.089,.151,-.64,.192)
+        elif name=='launch':
+            take(s,'power1',.165,length=.178,speed=1.42,band=(211,3275),release=.112)
+            take(s,'turret3',.144,crop=.155,length=.119,speed=.933,band=(342,2788),release=.076)
         elif name.startswith(('arrival_', 'invoke_', 'cast_', 'clock_invoke_', 'clock_cast_')):
             key = name[-1]
             role = 'arrival' if name.startswith('arrival') else 'invoke' if 'invoke' in name else 'cast'
@@ -169,25 +180,41 @@ class Palette:
             freq = dict(e3=164.81,g3=196,b3=246.94,e4=329.63,g4=392,b4=493.88,
                         **{'in':246.94,'out':329.63})[note]
             short = name.startswith('damp')
-            take(s,'lyre2',.072 if short else .103, speed=freq/258,
+            take(s,'string2',.107 if short else .146, speed=freq/161,
                  length=.072 if short else .217,band=(96,2470))
             s.air(.001,(1380,4280),.036,.001,.011)
         elif name in ('forge_hit','forge_lock','mirror_wake','lantern_jet',
                        'lyre_snap','lyre_touch','clock','tick','clock_tick'):
             shape, level, speed, start = {
-                'forge_hit':('press1',.32,.79,.011),'forge_lock':('press2',.17,1.15,.097),
-                'mirror_wake':('mirror3',.193,1.05,.38),'lantern_jet':('lantern3',.191,1.34,0),
-                'lyre_snap':('mirror0',.147,1.51,.195),'lyre_touch':('lyre3',.055,1.06,0),
+                'forge_hit':('press1',.29,.79,.011),'forge_lock':('valve2',.202,.705,.005),
+                'mirror_wake':('fold3',.142,.536,.181),'lantern_jet':('jet1',.289,1.37,.173),
+                'lyre_snap':('string3',.235,1.08,0),'lyre_touch':('harmonic1',.112,.788,0),
                 'clock':('clock0',.166,1.17,0),'tick':('press2',.067,1.23,.103),
-                'clock_tick':('clock1',.079,1.29,0)
+                'clock_tick':('bell1',.125,.841,0)
             }[name]
             take(s,shape,level,crop=start,speed=speed,band=(107,4930))
+            if name=='mirror_wake':
+                take(s,'breach3',.101,at=.019,speed=.648,length=.211,release=.15)
+            elif name=='forge_hit':
+                take(s,'slam1',.22,crop=.006,speed=.63,length=.188,band=(163,3150))
+            elif name=='lantern_jet':
+                take(s,'jet0',.118,at=.011,speed=1.23,length=.191,crop=.093,band=(339,2440))
         elif name in ('pulse','cool','hot','vent','heat','purge','slipgate','bloom'):
             voice, speed = {'pulse':('kite1',1.34),'cool':('lantern0',1.81),
                 'hot':('press0',1.24),'vent':('wyrm1',1.52),'heat':('gun1',1.43),
                 'purge':('press2',.94),'slipgate':('kite0',.84),'bloom':('lantern3',1.1)}[name]
             take(s,voice,.127,speed=speed,band=(168,3920))
-        elif name in ('gain','ping','ready','reset','precision','reprise','laurel'):
+            if name=='hot':
+                for at in (.002,.079):
+                    take(s,'scanner3',.167,at=at,crop=.115,length=.066,speed=1.7,
+                         band=(508,2103),release=.035)
+            elif name=='cool':
+                take(s,'sonar1',.126,at=.041,length=.214,speed=.763,band=(275,1910),release=.15)
+        elif name=='gain':
+            # Match the pickup's two upper partials to its low A and E.
+            for at,ratio in ((.003,.368),(.042,.552)):
+                take(s,'prism2',.093,at=at,length=.102,speed=ratio,band=(510,2350),release=.084)
+        elif name in ('ping','ready','reset','precision','reprise','laurel'):
             # Short, warm contact beneath the existing confirmation intervals.
             s.plate(0,309 if name in ('gain','ping') else 197,.057,.012)
             s.modes(.008,[123.47,246.94],.055,.003,.052)
@@ -204,36 +231,42 @@ class Palette:
             s.sweep(.01,179,697,127,.124,.081,.132,.176)
             s.modes(0,[2*f,3*f,4*f],.108,.014,.139,-.27,.073)
             if key=='K':
-                take(s,'kite0',.248,speed=.80)
+                take(s,'kite0',.193,speed=.80)
+                take(s,'sonic3',.164,reverse=True,length=.392,speed=1.54,band=(374,2880))
                 s.air(.002,(182,1680),.108,.014,.057)
                 s.sweep(.003,326,1721,122,.194,.029,.093,.16)
             elif key=='J':
-                take(s,'lantern0',.311,speed=1.38)
+                take(s,'lantern0',.245,speed=1.38)
+                take(s,'jet1',.229,crop=.075,speed=.814,band=(185,3180))
                 s.modes(.02,[f,f*2],.238,.072,.24,-.37,.144)
                 for j in range(6):
                     s.sweep(.14+.104*j,292+j*67,901+j*149,56,.073,.023,.037,.032)
             elif key=='D':
-                take(s,'wyrm0',.263,speed=.92,band=(80,3810))
+                take(s,'wyrm0',.211,speed=.92,band=(80,3810))
+                take(s,'dragon1',.272,crop=.15,length=.728,reverse=True,speed=1.26,band=(148,3150))
                 s.air(.083,(49,476),.29,.182,.167,28)
                 s.sweep(.071,208,449,56,.159,.096,.234,.227)
             elif key=='O':
-                take(s,'clock0',.245,speed=.816)
+                take(s,'clock0',.211,speed=.816)
+                take(s,'watch0',.119,crop=.057,length=.762,speed=.701,band=(523,3740))
                 for i in range(5):
                     s.plate(.025+i*.074,310-i*29,.142-i*.016,.044)
                 s.modes(.028,[f,2*f,3*f,6*f],.148,.019,.221,.035)
             elif key=='A':
-                take(s,'press2',.198,crop=.095,speed=.71)
+                take(s,'valve2',.154,crop=.004,length=.313,speed=.53,band=(330,3490))
                 take(s,'press0',.197,at=.205,speed=.58)
                 s.air(.096,(87,725),.162,.016,.168,32)
                 s.sweep(.062,131,682,92,.159,.073,.179,.135)
             elif key=='R':
-                take(s,'lyre2',.116,speed=.957)
+                take(s,'harmonic1',.129,speed=1.05)
+                take(s,'harmonic0',.121,at=.242,speed=.748,band=(413,3260))
                 for j,note in enumerate([246.94,329.63,392,493.88,659.26]):
                     s.modes(.078*j,[note,2*note,3*note],.15,.007,.16,.013)
                     s.air(.078*j,(719,2970),.046,.006,.016)
             else:
                 take(s,'mirror3',.21,speed=1.07)
-                take(s,'mirror0',.118,length=.39,reverse=True,speed=1.02)
+                take(s,'fold3',.114,crop=.113,length=.48,reverse=True,speed=.641,band=(603,3920))
+                take(s,'breach3',.145,at=.139,speed=.648,length=.431,release=.245)
                 for j in range(3):
                     s.modes(.074*j,[3*f,7.51*f,11.013*f],.085,.004,.137,.29,.032+j*.023)
             s.space(.36,.24)
@@ -247,7 +280,7 @@ class Palette:
             s.air(.002,(79,582),.205,.004,.031)
             if key=='K':
                 take(s,'kite1',.199,crop=.159,speed=.886,band=(75,1960))
-                take(s,'kite2',.152,speed=.826)
+                take(s,'sonic1',.211,at=.053,speed=.926,band=(149,3120))
                 take(s,'wyrm1',.212,at=.036,crop=.198,speed=1.15,band=(127,1763))
                 s.sweep(.003,1617,125,266,.157,.025,.117,.062)
                 s.air(.061,(90,964),.336,.045,.139)
@@ -257,32 +290,33 @@ class Palette:
                 s.scatter(.112,9,.192,.126)
             elif key=='J':
                 take(s,'lantern2',.422,speed=.91,band=(55,4200))
-                take(s,'lantern0',.227,at=.164,speed=1.34)
+                take(s,'jet1',.262,at=.139,speed=.818,band=(132,3800))
                 s.sweep(.039,988,71,78,.234,.018,.234,.097)
                 s.air(.023,(146,1310),.197,.134,.192,12)
                 s.modes(.07,[f,3*f,6*f],.205,.058,.213,-.35,.129)
             elif key=='D':
-                take(s,'wyrm3',.445,crop=.176,speed=.79,band=(94,5020))
-                take(s,'wyrm2',.223,crop=.114,speed=.73)
+                take(s,'wyrm3',.317,crop=.176,speed=.79,band=(94,5020))
+                take(s,'dragon0',.356,crop=.042,speed=.934,band=(100,3900))
                 s.air(.014,(67,408),.263,.012,.243,29)
                 s.sweep(.003,737,117,96,.33,.048,.217,.135)
                 s.scatter(.06,27,.665,.13,928,4792)
             elif key=='O':
                 take(s,'clock2',.406,crop=.006,speed=.95,band=(62,3948))
-                take(s,'clock1',.141,at=.063,speed=.992)
+                # Put the 880 Hz bell partial on the 740 Hz overtone of F#2.
+                take(s,'bell1',.256,at=.009,speed=8*f/880,band=(244,3710))
                 s.plate(.005,142,.226,.086)
                 s.modes(.021,[f,3*f,4.003*f,6.015*f,9*f],.23,.013,.406)
                 s.modes(.019,[2*f,3.015*f,6.01*f],.09,.018,.372)
             elif key=='A':
                 take(s,'press1',.39,crop=.014,speed=.64)
-                take(s,'press3',.26,at=.042,speed=.72)
+                take(s,'slam1',.272,at=.027,speed=.537,band=(97,3470))
                 s.plate(.01,123.47,.293,.126)
                 s.air(.031,(55,801),.365,.012,.124,19)
                 s.sweep(.006,612,91,53,.254,.017,.17,.091)
                 s.scatter(.105,17,.465,.095)
             elif key=='R':
                 take(s,'lyre2',.187,speed=1.277)
-                take(s,'lyre3',.136,at=.041,speed=1.26)
+                take(s,'harmonic0',.152,at=.041,speed=659.26/695)
                 for j,note in enumerate([164.81,246.94,329.63,392,493.88,659.26]):
                     s.modes(j*.012,[note,2.001*note,3.002*note,5.01*note],
                             .179-j*.013,.003,.33,.017)
@@ -290,7 +324,8 @@ class Palette:
                 s.sweep(.024,1904,439,196,.089,.013,.17,.096)
             else:
                 take(s,'mirror1',.349,crop=.003,speed=.87,band=(250,7900))
-                take(s,'mirror3',.188,at=.047,crop=.316,speed=.76)
+                take(s,'breach0',.14,at=.047,speed=.724,band=(743,3600))
+                take(s,'fold3',.131,at=.074,crop=.153,speed=.5,band=(565,4170))
                 s.scatter(.066,26,.497,.083,750,6330)
                 for j in range(6):
                     h = [2*f,4*f,6*f,9*f,12*f,16*f][j]
@@ -305,12 +340,12 @@ class Palette:
             s = Voice(.539 if dive else .494, 7922+int(dive))
             if dive:
                 take(s,'kite2',.218,at=.062,speed=.87)
-                take(s,'wyrm3',.17,crop=.123,length=.336,speed=1.53,band=(165,1740))
+                take(s,'sonic3',.182,crop=.072,length=.348,speed=1.43,band=(165,2760))
                 s.sweep(.003,2316,133,169,.147,.021,.094,.066)
                 s.modes(.044,[93,186,372],.168,.034,.087,3.01,.051)
             else:
                 take(s,'kite0',.156,at=.048,speed=.79)
-                take(s,'kite1',.135,crop=.15,speed=1.021,band=(128,1038))
+                take(s,'sonic1',.18,at=.038,speed=1.26,band=(153,2250))
                 s.sweep(0,214,1520,127,.154,.046,.053,.071)
                 s.sweep(.071,1241,138,97,.197,.019,.063,.044)
             s.air(.015,(284,1870),.169,.068,.067)
@@ -345,10 +380,15 @@ class Palette:
                 if name=='silk_pull': s.modes(.002,[f*2,f*3,f*4],.136,.003,.082,.72,.015)
             elif name in ('dragon_draw','dragon_spit'):
                 inhale = name=='dragon_draw'
-                s.air(.004,(128,1150),.249,.083 if inhale else .008,sec*.20,23)
+                take(s,'dragon1' if inhale else 'dragon0',.24 if inhale else .21,
+                     crop=.19 if inhale else .059,length=sec*.93,reverse=inhale,
+                     speed=1.32 if inhale else 1.57,band=(176,3420),release=sec*.48)
+                s.air(.004,(128,1150),.208,.083 if inhale else .008,sec*.20,23)
                 s.sweep(.009,143 if inhale else 1201,1007 if inhale else 205,151,.198,.022,sec*.28,sec*.29)
                 if not inhale: s.scatter(.02,9,.192,.094,1037,4720)
             elif name in ('escapement','rewind'):
+                take(s,'watch0',.123,crop=.078,length=sec*.9,reverse=name=='rewind',
+                     speed=.78 if name=='rewind' else .613,band=(529,3610))
                 s.plate(0,319,.213,.03)
                 if name=='rewind':
                     for j in range(5): s.plate(.019+j*.042,91+j*56,.098,.032)

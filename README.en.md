@@ -197,7 +197,7 @@ The 13-track score covers the title screen, archives, dock, three stretches of r
 
 ## Combat audio
 
-Listen for Sunray sweeping across the stereo field on each of its four passes. Break one of Star Lyre’s pins early to silence its string and cancel the beam. During sustained fire, nearby hits share one impact sound so weak-point hits and incoming attacks stand out.
+Listen for Sunray sweeping across the stereo field on each of its four passes. Break one of Star Lyre’s pins early to silence its string and cancel the beam. A short metal knock confirms a hit. A higher note marks a weak point. Nearby hits share one sound during sustained fire, and the music dips briefly for incoming attacks.
 
 The [sound design tools](tools/ForgeCombat.py) edit and layer ElevenLabs recordings with synthesized sounds offline. The game includes the finished effects and plays them locally.
 

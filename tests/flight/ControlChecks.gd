@@ -410,7 +410,11 @@ func preferences() -> void:
 	check(lab.fleet_art.contact_light.light.get_shader_parameter("economy"),"phase lighting follows performance setting")
 	check(loaded.levels==[50,82,69],"independent slider persistence")
 	check(is_equal_approx(AudioServer.get_bus_volume_db(0),linear_to_db(0.25)),"master gain")
-	check(lab.audio.music.active.bus=="Score" and lab.audio.alerts[0].bus=="Effects","audio routing")
+	var threat_bus := AudioServer.get_bus_index(lab.audio.alerts[0].bus)
+	check(lab.audio.music.active.bus=="Score" and lab.audio.alerts[0].bus==lab.audio.ACCENTS
+		and AudioServer.get_bus_send(threat_bus)=="Effects","alert routing follows effects slider")
+	check(is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Effects")),
+		linear_to_db(0.69*0.69)),"effect gain stays independent of score")
 	lab.flow._start(2,false)
 	lab.duel.charge = 100
 	key(KEY_SHIFT)

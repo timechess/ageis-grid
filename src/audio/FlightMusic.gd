@@ -131,7 +131,7 @@ static func pickup_start(key: String, phase: int, remaining: int, latency: float
 	var offset := clampf(latency,0.0,0.080) if remaining>recovery else 0.0
 	return elapsed/60.0+offset
 
-func update_mix(cue: int, delta: float, pulse: bool, duck: bool, quiet: bool, phase := 0, remaining := 0, key := "") -> void:
+func update_mix(cue: int, delta: float, pulse: bool, dip_db: float, quiet: bool, phase := 0, remaining := 0, key := "") -> void:
 	if cue!=current or section!=phase or arrangement!=key:
 		# Reopening a menu mid-fade should continue its phrase at the same gain.
 		var resume := phase==0 and cue==outgoing_cue and outgoing.playing
@@ -170,7 +170,6 @@ func update_mix(cue: int, delta: float, pulse: bool, duck: bool, quiet: bool, ph
 		arrangement = key
 		fade = 0.0
 		pulse_db = 0.0
-		if section: duck_db = 0.0
 	_release_residuals(delta)
 	# Pausing during a pickup must not allow the score to reach the strike first.
 	var hold := remaining>0 and quiet
@@ -190,8 +189,8 @@ func update_mix(cue: int, delta: float, pulse: bool, duck: bool, quiet: bool, ph
 		if fade>=1:
 			outgoing.stop()
 			outgoing.stream = null
-	var attenuation := 10.0 if quiet else (5.0 if duck else 0.0)
-	duck_db = move_toward(duck_db,attenuation,delta*(95 if attenuation>duck_db else 15))
+	var attenuation := 10.0 if quiet else dip_db
+	duck_db = move_toward(duck_db,attenuation,delta*(95 if attenuation>duck_db else 10))
 	# The full melody and groove remain in the mix at rest.
 	var lift := 4.5 if cue>=Cue.VECTOR else 3.0
 	pulse_db = move_toward(pulse_db,lift if pulse else 0.0,delta*(14 if pulse else 5))
@@ -204,7 +203,12 @@ func update_mix(cue: int, delta: float, pulse: bool, duck: bool, quiet: bool, ph
 	group.set_sync_stream_volume(2,rhythm+1.6*focus)
 	group.set_sync_stream_volume(1,lead)
 	group.set_sync_stream_volume(3,pulse_db+1.3*focus)
-	var level := -7.0 if cue<=Cue.DOCK else -8.0
+	# Keep the four-stem sum behind the player and the attack tells.
+	# Use the same reference level for existing saves and new profiles.
+	var level := -11.0 if cue<=Cue.DOCK else -14.0
+	# Offset part of the added stem energy at high grades and in overdrive.
+	# The melodic lift stays audible without drowning the fast cannon.
+	if combat: level -= 0.20*(lead+rhythm)+0.25*pulse_db
 	var incoming := db_to_linear(level-duck_db)*sin(fade*PI/2)
 	var returning := entry_gain*cos(fade*PI/2)
 	active.volume_linear = sqrt(incoming*incoming+returning*returning)

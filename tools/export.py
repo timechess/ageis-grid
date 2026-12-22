@@ -147,7 +147,8 @@ def stage_game(args, stage, desktop):
     stage.mkdir()
     for name in ("src", "assets"):
         shutil.copytree(ROOT / name, stage / name)
-    for name in ("project.godot", "export_presets.cfg", "ship_icon.png", "ship_icon.png.import"):
+    for name in ("project.godot", "default_bus_layout.tres", "export_presets.cfg",
+                 "ship_icon.png", "ship_icon.png.import"):
         shutil.copyfile(ROOT / name, stage / name)
     version = re.search(r'^config/version="(\d+\.\d+\.\d+)"$',
                         (stage / "project.godot").read_text("utf-8"), re.M)[1]
