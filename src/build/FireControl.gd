@@ -2,6 +2,7 @@ extends RefCounted
 
 # Trigger time is sampled once per physics step, independent of primary
 # rate, multishot count, or the number of enemies hit in that step.
+const Mod := preload("res://src/build/ModuleRules.gd")
 const Run := preload("res://src/campaign/DockRun.gd")
 const P := Run.P
 const Unit := preload("res://src/enemies/FleetUnit.gd")
@@ -131,8 +132,7 @@ func _crossfire(active: bool) -> void:
 	fx.beam(mirror,fx.edge(mirror,mirror_dir),p.base*tier(12,0.55,0.80),"a2e5f1",true)
 
 static func well_bonus(run: Run) -> float:
-	var elite := run.quality(51)==2
-	return (0.70+0.012*run.p.active_layers(P.AIM)) if elite else (0.45+0.008*run.p.active_layers(P.AIM))
+	return Mod.well_bonus(run.p,run.quality(51))
 
 func wings() -> int:
 	return maxi(0,ceili((wing_end-now)/60.0))

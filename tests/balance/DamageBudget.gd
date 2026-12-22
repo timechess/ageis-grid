@@ -1,5 +1,6 @@
 extends RefCounted
 # Algebraic reference loads only. No scene tree, fixed seed, flight, AI or combat replay.
+const Mod := preload("res://src/build/ModuleRules.gd")
 const Run := preload("res://src/campaign/DockRun.gd")
 const P := Run.P
 const FX := preload("res://src/build/ModuleFX.gd")
@@ -39,9 +40,9 @@ static func cannon(run: Run, pulse: bool, hot: bool) -> float:
 	# Critical hits only apply to the main round. Parked minor stacks add nothing.
 	var direct := 1.0+p.crit+p.SIDE_RATIO*p.extra+p.sparks(hot)*p.spark_ratio()
 	if hot and p.active(P.HEAT) and run.has(107): direct += 0.675 if run.quality(107)==2 else 0.45
-	var lance := p.base*run.magnitude(126)*0.2 if run.has(126) else 0.0
+	var lance := p.base*Mod.lance(run.p,run.quality(126))*(1.0/Mod.LANCE_INTERVAL) if run.has(126) else 0.0
 	if hot and run.has(96): direct += run.magnitude(96)*0.01*minf(1.0,1.0/(hz*0.65))
-	var shield := p.attached*(1.0+FX.Guns.well_bonus(run) if run.has(51) else 1.0)
+	var shield := p.attached*(1.0+Mod.well_bonus(run.p,run.quality(51)) if run.has(51) else 1.0)
 	return hz*(shot*direct+shield+lance)
 
 static func pulse_window(run: Run) -> float:

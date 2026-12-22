@@ -1,6 +1,7 @@
 extends RefCounted
 # Expected raw damage before target resistance, per owned build. This file
 # contains only arithmetic; it never creates a flight scene or grants a stack.
+const Mod := preload("res://src/build/ModuleRules.gd")
 const Budget := preload("DamageBudget.gd")
 const Run := Budget.Run
 const P := Run.P
@@ -88,11 +89,11 @@ static func guns(r: Run, state: Dictionary) -> Array:
 			if r.effect_enabled(41): mult += p.SIDE_RATIO*r.magnitude(41)*minf(1.0,Run.DATA[41].duration/(60.0*TURN))
 			if hot and r.has(96): mult += r.magnitude(96)*0.01*minf(1.0,1.0/(hz*0.65))
 			if hot and r.has(107): mult += level(r,107,0.45,0.675)
-			if r.has(126): direct += share*hz*p.base*r.magnitude(126)/5.0
+			if r.has(126): direct += share*hz*p.base*Mod.lance(r.p,r.quality(126))/Mod.LANCE_INTERVAL
 			if rapid and r.has(99): mult += r.magnitude(99)*0.05/hz
 			if r.has(74): mult += r.magnitude(74)*0.01*24.0/(5.6*hz)
 			var shield := p.attached
-			if r.has(51) and p.active(P.FOLD): shield *= 1+FX.Guns.well_bonus(r)
+			if r.has(51) and p.active(P.FOLD): shield *= 1+Mod.well_bonus(r.p,r.quality(51))
 			direct += share*hz*(shot*mult+shield)
 			if r.has(100): direct += share*minf(hz,1/cd(100))*shot*r.magnitude(100)/100
 			if r.has(89): other += share*minf(hz,1/cd(89))*(p.base+p.attached)*r.magnitude(89)/100

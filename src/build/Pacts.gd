@@ -1,6 +1,7 @@
 extends "res://src/factions/FactionStats.gd"
 
 # Equipped modifiers. The faction layer never reads plugin IDs.
+const Mod := preload("res://src/build/ModuleRules.gd")
 const MODIFIERS := ["bridge_rank","shard_rank","lens_rank","spark_cost","fuse_rank","ember_rank"]
 var bridge_rank := 0
 var shard_rank := 0
@@ -61,4 +62,4 @@ func ram(value: float, strike_scale := 1.0) -> float:
 
 func sparks(hot: bool) -> int:
 	if not hot or not spark_cost or not active(HEAT): return 0
-	return mini(6,1+floori(float(layers[HEAT])/spark_cost))
+	return Mod.sparks(layers[HEAT],spark_cost)

@@ -4,7 +4,7 @@ const L := preload("res://src/ui/FlightText.gd")
 
 const Run := preload("res://src/campaign/DockRun.gd")
 const P := Run.P
-const FX := preload("res://src/build/ModuleFX.gd")
+const Mod := preload("res://src/build/ModuleRules.gd")
 const D := Run.DATA
 
 # A private transaction for the particular command under the pointer. No
@@ -204,7 +204,7 @@ static func roll_hint(r: Run) -> String:
 
 static func spark_preview(r: Run,elite: bool) -> String:
 	var gap := maxi(0,r.p.required(P.HEAT)-r.p.count_for(P.HEAT))
-	var lanes := mini(6,1+floori(r.p.layers[P.HEAT]/float(D[72].rank_values[int(elite)])))
+	var lanes := Mod.sparks(r.p.layers[P.HEAT],D[72].rank_values[int(elite)])
 	# A purchase normally goes to cargo. Only an actual refit can tell us
 	# which badge would be replaced on a full hull.
 	if gap: return L.t("当前差 %d 件赤线    激活后 %d 枚火星")%[gap,lanes]
@@ -233,7 +233,7 @@ static func mode(r: Run,n: int) -> String:
 			return L.t("漂移后每炮多发 %d 枚副弹")%int(r.magnitude(41)) if r.effect_enabled(41) else L.t("装入引擎位生效")
 		51:
 			if not r.p.active(P.FOLD): return L.t("需要激活折盾工坊")
-			return L.t("每炮附加伤害 %.2f 点，护盾耗尽后仍生效")%(r.p.attached*(1.0+FX.Guns.well_bonus(r)))
+			return L.t("每炮附加伤害 %.2f 点，护盾耗尽后仍生效")%(r.p.attached*(1.0+Mod.well_bonus(r.p,r.quality(51))))
 		56:
 			return L.t("超频    主炮 +%.1f%%    射速 +%.1f%%")%[r.p.bridge_power()*100,r.p.bridge_rate()*100]
 		72:
@@ -245,7 +245,7 @@ static func mode(r: Run,n: int) -> String:
 			if not r.p.active(P.FLAME): return L.t("需要激活彗尾航社")
 			return L.t("耐久归零后仍能引发聚爆")
 		126:
-			return L.t("当前激光    %.0f%% 基础主炮伤害")%(r.magnitude(126)*100)
+			return L.t("当前激光    %.0f%% 基础主炮伤害")%(Mod.lance(r.p,r.quality(126))*100)
 	return ""
 
 static func refit(r: Run,source: int,dest: int) -> String:

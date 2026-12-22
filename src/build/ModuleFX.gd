@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Mod := preload("res://src/build/ModuleRules.gd")
 const Exhaust := preload("TrailControl.gd")
 var exhaust: Exhaust
 const Hull := preload("HullControl.gd")
@@ -406,8 +407,8 @@ func fire(a: Vector2, dir: Vector2, rapid: bool, shield: bool, hot: bool, main: 
 	heat.launch(info)
 	growth.record(Event.FIRE)
 	if rapid and pulse_age>0 and pulse_age<=240 and dial_mode==Dial.MARK: info.dial = r.magnitude(88)/100.0
-	if r.tick(126,5):
-		beam(a,edge(a,dir),p.base*r.magnitude(126),"a2f6fc",false,null,6,126)
+	if r.tick(126,Mod.LANCE_INTERVAL):
+		beam(a,edge(a,dir),p.base*Mod.lance(r.p,r.quality(126)),"a2f6fc",false,null,6,126)
 		lab.audio.notify("ping",1.28)
 	return info
 
