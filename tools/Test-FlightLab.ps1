@@ -18,7 +18,7 @@ $base = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 # not the test category. The default regression excludes simulation studies.
 $groups = [ordered]@{
     Core = @(
-        'CombatOrders','Pact','PortRules','Power','Relay','Trigger','Value',
+        'CombatOrders','Pact','PortRules','SchemaCoverage','Power','Relay','Trigger','Value',
         'Archive','Dock','Market','ModeFlow','Modes','Session','StrategyRecords','Voyage',
         'Boss','Duel','Endurance','Fleet','NewFleet','Passage','Sector','BossTrace',
         'Control','Flight','Rebound','Style','Pilot','Visual','Signal','Music','Interface','Render','Shutdown'

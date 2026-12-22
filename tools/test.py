@@ -27,7 +27,7 @@ DEFAULT_GODOT = "Godot_v4.7.1-stable_win64_console.exe"
 # Same ownership as tools/Test-FlightLab.ps1: each suite belongs to one group.
 GROUPS = {
     "Core": [
-        "CombatOrders", "Pact", "PortRules", "Power", "Relay", "Trigger", "Value",
+        "CombatOrders", "Pact", "PortRules", "SchemaCoverage", "Power", "Relay", "Trigger", "Value",
         "Archive", "Dock", "Market", "ModeFlow", "Modes", "Session", "StrategyRecords",
         "Voyage", "Boss", "Duel", "Endurance", "Fleet", "NewFleet", "Passage", "Sector",
         "BossTrace", "Control", "Flight", "Rebound", "Style", "Pilot", "Visual", "Signal",
