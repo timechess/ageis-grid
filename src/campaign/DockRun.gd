@@ -8,6 +8,7 @@ const DATA := Catalog.DATA
 const PART := ["武器","引擎","护盾","核心","货舱"]
 # Only these effects need a specific pair. All fitted modules can occupy any slot.
 static var EFFECT_SLOT := Loadout.SOCKETS
+const Query := preload("DockQuery.gd")
 const Stock := preload("ShopStock.gd")
 const TRANSFER := Stock.TRANSFER
 const OWN_ACTIVE := -4
@@ -276,65 +277,15 @@ func local_partner(n: int) -> int:
 	var other: int = owners[n]^1
 	return other if owns_slot(other) else -1
 
-func _single_target(n: int) -> int:
-	var t: int = DATA[n].get("target",-99)
-	if t>=0: return t
-	if t==-1:
-		for tag: int in tags(partner(n)):
-			if tag<6: return tag
-	elif t==-2:
-		var lowest := -1
-		for j in 6:
-			if p.active(j) and (lowest<0 or p.layers[j]<p.layers[lowest]): lowest = j
-		return lowest
-	elif t==-3:
-		var pick: int = config.get(n,-1)
-		if pick>=6 and pick<P.NAMES.size() and pick not in [P.SEAT,P.SOLO] and p.active(pick):
-			return pick
-	return -1
-
 func stack_targets(n: int) -> Array:
-	if not has(n) or not DATA[n].has("target"): return []
-	if DATA[n].get("custom_recipients",false): return Port.Departure.recipients(self,n)
-	var rule: int = DATA[n].target
-	if rule==-10: return []
-	if rule>OWN_ACTIVE:
-		var single := _single_target(n)
-		if single<0 or excluded_major(single): return []
-		# A second printed recipient, unlike a transferred badge, may bank
-		# layers before its pact is active. Both use one trigger together.
-		var also: int = DATA[n].get("also",-1)
-		if also>=0 and also!=single and not excluded_major(also): return [single,also]
-		return [single]
-	if DATA[n].get("printed_only",false):
-		return DATA[n].tags.filter(func(t: int) -> bool: return p.active(t) and not excluded_major(t))
-	var candidates: Array
-	if rule==SHIELD_ACTIVE:
-		candidates = group(2,true)+group(2,false)
-	elif rule==PAIR_ACTIVE:
-		candidates = tags(owners[n])+tags(partner(n))
-	else:
-		candidates = tags(partner(n) if rule in [PARTNER_ACTIVE,PARTNER_MINOR] else owners[n])
-	var result := []
-	for t: int in candidates:
-		if t in result: continue
-		if t in [P.SEAT,P.SOLO] or not p.active(t) or excluded_major(t): continue
-		if rule in [OWN_MINOR,PARTNER_MINOR] and t<6: continue
-		result.append(t)
-	return result
+	return Query.stack_targets(self,n)
 
 func stack_target(n: int) -> int:
 	var targets := stack_targets(n)
 	return targets[0] if targets.size() else -1
 
 func stack_value(n: int,t := -1) -> int:
-	var card_data: Dictionary = DATA[n]
-	var elite := quality(n)==2
-	if n==61 and t>=6: return 7 if elite else 4
-	if n==16: return 2+tier*(2 if elite else 1)
-	var value := int(card_data.get("elite_amount",card_data.amount+1)) if elite else int(card_data.amount)
-	if n==3 and belongs(partner(n),P.TIME): value += 1
-	return value
+	return Query.stack_value(self,n,t)
 
 func subset(a: Array, big: bool) -> Array:
 	return a.filter(func(t: int) -> bool: return (t<6)==big)
@@ -359,19 +310,10 @@ func rebuild() -> void:
 # Passives read only the equipped partner. Repeats reuse a successful event,
 # never dispatch a second launch or simulate a purchase.
 func bonus_triggers(n: int) -> int:
-	if not has(n) or not DATA[n].has("target") or DATA[n].has("when") or DATA[n].get("hybrid",false): return 0
-	var count := quality(125) if at(local_partner(n))==125 else 0
-	if strategy==Strategy.TRAIN and actions.assignment()==[owners[n]]: count += 1
-	if n==62:
-		var parts := 0
-		for i in range(0,8,2):
-			if slots[i].get("elite",false) or slots[i+1].get("elite",false): parts += 1
-		count += mini(2,int(events.get("elite_parts",parts)))
-	return mini(1,count) if n==117 else count
+	return Query.bonus_triggers(self,n)
 
 func trigger_limit(n: int) -> int:
-	if DATA[n].has("elite_cap") and quality(n)==2: return DATA[n].elite_cap
-	return DATA[n].cap+bonus_triggers(n)
+	return Query.trigger_limit(self,n)
 
 func counts_growth(n: int) -> bool:
 	return not endless and not fitting and effect_enabled(n) and DATA[n].has("target")
