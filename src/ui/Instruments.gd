@@ -20,7 +20,7 @@ const VIOLET := Tokens.PURPLE
 const GOLD := Tokens.WARN
 var font := FontVariation.new()
 const WHITE := Color("effaff")
-const AQUA := Tokens.SUCCESS
+const AQUA := Tokens.PLAYER
 const SOFT := Color("95b5d0")
 const INK := Color("0a1526")
 var lab: Node2D
@@ -88,7 +88,7 @@ func _draw() -> void:
 	var tip := Vector2(size.x-355,35)
 	for j in (2 if s.burst else 1):
 		Chart.chevron(self,tip-Vector2(11*drive*j,0),9*drive,jet,2)
-	_text(Vector2(size.x-343,45),"%d"%roundi(s.vel.length()),24,jet,66,HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(size.x-343,45),"%d"%roundi(s.vel.length()),Tokens.FONT_HUD,jet,66,HORIZONTAL_ALIGNMENT_RIGHT)
 	var speed := clampf(s.vel.length()/s.tune.boost_speed,0,1)
 	for i in 24:
 		var v := Vector2(size.x-53-i*9,31)
@@ -135,9 +135,9 @@ func _meter(p: Vector2, w: float, ratio: float, color: Color, count: int) -> voi
 	for i in count:
 		var x := p+Vector2(w*i/count,0)
 		var span := w/count-3
-		draw_rect(Rect2(x,Vector2(span,6)),Color(color,0.17*color.a))
+		draw_rect(Rect2(x,Vector2(span,8)),Color(color,0.17*color.a))
 		var f := clampf(ratio*count-i,0,1)
-		if f>0: draw_rect(Rect2(x,Vector2(span*f,6)),color)
+		if f>0: draw_rect(Rect2(x,Vector2(span*f,8)),color)
 
 func _center(y: float, msg: String, point_size: int, color: Color) -> void:
 	_text(Vector2(0,y),msg,point_size,color,size.x,HORIZONTAL_ALIGNMENT_CENTER)
@@ -201,9 +201,9 @@ func _boss(d: Duel) -> void:
 		draw_line(front-Vector2.DOWN*4,front+Vector2.DOWN*4,Color(WHITE,density),2,true)
 	for q in boss.thresholds:
 		var p := Vector2(left+w*q,y+4)
-		draw_line(p-Vector2.DOWN*6,p+Vector2.DOWN*6,INK,6,true)
+		draw_line(p-Vector2.DOWN*8,p+Vector2.DOWN*8,Color(INK,density),8,true)
 		var mark := Color(WHITE if ratio>=q else hue.darkened(0.4),density)
-		draw_colored_polygon(PackedVector2Array([p+Vector2(-4,0),p+Vector2(0,-7),p+Vector2(4,0),p+Vector2(0,7)]),mark)
+		draw_colored_polygon(PackedVector2Array([p+Vector2(-5,0),p+Vector2(0,-9),p+Vector2(5,0),p+Vector2(0,9)]),mark)
 	for side: int in [-1,1]:
 		var p := Vector2(x+side*(w*0.5+15),y+4)
 		var v := Vector2.RIGHT*side
@@ -397,7 +397,7 @@ func _status(d: Duel) -> void:
 	if label.is_empty(): return
 	var fade := visibility_for(Rect2(42,58,244,37),true)
 	if wait>0: label = L.t(label)+"   %.1f s"%(ceilf(wait*10)/10.0)
-	_engraved(Vector2(49,83),label,19,Color(tint,fade),162 if receipts>=0 else 233)
+	_engraved(Vector2(49,83),label,22,Color(tint,fade),162 if receipts>=0 else 233)
 	if receipts>=0:
 		for j in 3:
 			var p := Vector2(223+18*j,76)

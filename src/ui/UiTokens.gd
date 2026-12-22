@@ -17,6 +17,13 @@ const WARN := Color("ffbc62")
 const PURPLE := Color("d0b7ff")
 const GOLD := Color("ffc16b")
 
+const PLAYER := SUCCESS
+const ENEMY := Color("ff994e")
+const HOSTILE_SHOT := Color("ff244e")
+const TELEGRAPH := Color("ff5060")
+const INTERCEPT := Color("dbffff")
+const PICKUP := GOLD
+
 const FONT_CAPTION := 14
 const FONT_SMALL := 16
 const FONT_HINT := 18

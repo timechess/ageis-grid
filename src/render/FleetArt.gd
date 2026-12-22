@@ -1,4 +1,5 @@
 extends Node2D
+const CombatInk := preload("res://src/ui/UiTokens.gd")
 
 const L := preload("res://src/ui/FlightText.gd")
 
@@ -8,7 +9,7 @@ const Z := Vector2.ZERO
 const X := Vector2.RIGHT
 const WHITE := Color("fff5da")
 const HOT := Color("ff524c")
-const AMBER := Color("ffb24a")
+const AMBER := CombatInk.ENEMY
 const ROSE := Color("ff506f")
 const INK := Color("100f20")
 const METAL := Color("544050")
@@ -332,7 +333,7 @@ func beam(a: Vector2,b: Vector2,fire: bool,ink:=HOT) -> void:
 
 func warning(u: Sector.Unit) -> void:
 	if u.k in Sector.Wing.TYPES or u.cd>54 or u.disruption>0 or not Sector.Stats.has_cycle(u.k): return
-	var ink := AMBER if u.cd>21 else ROSE
+	var ink := CombatInk.TELEGRAPH if u.cd>21 else HOT
 	var here := u.at(lab.fraction)
 	var p := here+u.face*u.radius
 	if u.k=="N":
@@ -340,7 +341,7 @@ func warning(u: Sector.Unit) -> void:
 	elif u.k=="E":
 		ring(here,u.radius+u.cd,ink,2.5)
 	elif u.k=="V":
-		signals.corridor(here,here+u.face*810,39,1-u.cd/54.0,AMBER)
+		signals.corridor(here,here+u.face*810,39,1-u.cd/54.0,ink)
 	elif (u.k=="S" and u.seq>=4 and u.seq%4==0) or (u.k=="B" and u.load>=5):
 		var n := 2 if u.k=="S" else 5
 		for i in range(-n,n+1):
@@ -353,7 +354,7 @@ func warning(u: Sector.Unit) -> void:
 				line.append(p+u.face*16*s+u.face.orthogonal()*(i*103+(1-cos(s*0.154))*46*(-1 if i%2 else 1)))
 			pen.stroke(line,Color(ink,0.48),2)
 	elif u.k in ["L","C","T"]: beam(p,p+u.face*(950 if u.k=="C" else 4100),false,ink)
-	elif u.k in ["M","g"]: ring(here,120-u.cd,AMBER,2)
+	elif u.k in ["M","g"]: ring(here,120-u.cd,ink,2)
 	elif u.k=="S" and u.seq%2:
 		var gap := 1 if u.seq%4==1 else -2
 		for i in range(-6,7):
@@ -511,12 +512,12 @@ func dangers(d: Sector) -> void:
 			var live: bool = d.boss and d.boss.core.k=="O" and d.boss.can_reverse()
 			var radius := 16.0+(94-b.age)*0.38
 			ring(pos,radius,Color("061225",0.86),9.0)
-			ring(pos,radius,Color("56f2d9") if live else BRASS,4.2)
+			ring(pos,radius,CombatInk.INTERCEPT if live else HOT,4.2)
 			if live:
 				var tilt := n.angle()-b.age*0.078
 				for j in 2:
 					var a := tilt+j*PI
-					ring(pos,37,Color("bcfff4",0.95),4.6,a,a+0.94)
+					ring(pos,37,Color(CombatInk.INTERCEPT,0.95),4.6,a,a+0.94)
 			pen.edge(pos+n*14,pos+n*54,Color(HOT,0.94),3.8)
 		elif b.pattern==Sector.Path.RETURN:
 			var n := b.velocity.normalized()

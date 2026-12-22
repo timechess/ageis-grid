@@ -1,4 +1,5 @@
 extends "res://src/render/bosses/Ink.gd"
+const CombatInk := preload("res://src/ui/UiTokens.gd")
 
 const METAL := Color("37587d")
 const JADE := Color("2fb795")
@@ -88,7 +89,7 @@ func draw(canvas: Node2D, u: Unit, clock: float) -> void:
 
 func relay(canvas: Node2D, u: Unit, p: Vector2) -> void:
 	c = canvas
-	var tint := ICE if u.k=="mirror" else ROSE
+	var tint := Color(CombatInk.ENEMY,0.78) if u.k=="mirror" else ROSE
 	if u.owner:
 		var host := u.owner as Unit
 		edge(host.p,p,Color(tint,0.42),2)
@@ -99,7 +100,7 @@ func relay(canvas: Node2D, u: Unit, p: Vector2) -> void:
 	var a := u.spin
 	sigil(p,36,tint,-a)
 	if u.k=="mirror":
-		jewel(p,a,32,16,LILAC,ICE)
+		jewel(p,a,32,16,Color(LILAC,0.6),tint)
 		edge(p-dir(a)*23,p+dir(a)*25,WHITE,3)
 	else:
 		for i in 4:

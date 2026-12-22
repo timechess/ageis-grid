@@ -4,11 +4,13 @@ render_mode unshaded;
 uniform float backstep = 0.0;
 uniform float opacity = 1.0;
 uniform bool steady = false;
-varying vec3 cast;
+uniform vec4 hostile : source_color;
+uniform vec4 intercept : source_color;
+varying vec4 cast;
 
 void vertex() {
 	VERTEX.x -= COLOR.a * 8.0 * backstep;
-	cast = INSTANCE_CUSTOM.xyz;
+	cast = INSTANCE_CUSTOM;
 	COLOR.a = 1.0;
 }
 
@@ -93,7 +95,11 @@ void fragment() {
 	float ornament = max(crest*0.81,tail)*(steady && source>0 ? 0.61 : 1.0);
 	float core = 1.0-smoothstep(0.54-aa,0.54+aa,lens);
 	float glow = 0.45*(1.0-smoothstep(0.92,1.95,d));
-	vec3 tint = mix(alloy,vec3(1.0,1.0,0.93),core);
+	vec3 tint = mix(hostile.rgb,alloy,0.16);
+	tint = mix(tint,vec3(1.0,0.89,0.91),core*0.78);
 	tint = mix(tint,vec3(0.045,0.016,0.066),rim*(1.0-body));
-	COLOR = vec4(tint,max(max(rim,glow),ornament)*opacity);
+	// Open brackets mark rounds a trail can block. Keep the collision rim dark.
+	float bracket = cast.w*stroke(d-1.53,0.12,aa)*smoothstep(0.68,1.04,y);
+	tint = mix(tint,intercept.rgb,bracket);
+	COLOR = vec4(tint,max(max(rim,glow),max(ornament,bracket))*opacity);
 }

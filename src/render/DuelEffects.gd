@@ -1,4 +1,5 @@
 extends Node2D
+const CombatInk := preload("res://src/ui/UiTokens.gd")
 
 const EtchArt := preload("EtchArt.gd")
 
@@ -196,6 +197,8 @@ class Incoming extends MultiMeshInstance2D:
 	func _init() -> void:
 		var fx := ShaderMaterial.new()
 		fx.shader = preload("res://assets/shaders/Threat.gdshader")
+		fx.set_shader_parameter("hostile",CombatInk.HOSTILE_SHOT)
+		fx.set_shader_parameter("intercept",CombatInk.INTERCEPT)
 		material = fx
 		multimesh = MultiMesh.new()
 		multimesh.transform_format = MultiMesh.TRANSFORM_2D
@@ -257,3 +260,4 @@ class Incoming extends MultiMeshInstance2D:
 		buffer[k+12] = b.motif
 		buffer[k+13] = b.remaining*0.13
 		buffer[k+14] = float(b.velocity.is_zero_approx())
+		buffer[k+15] = float(b.trail_blockable)

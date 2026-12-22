@@ -367,7 +367,7 @@ void fragment(){
 	float grid = max(line.x,line.y);
 	float mark = grid*(1.0-smoothstep(2.0,6.0,max(cell.x,cell.y)));
 	float accent = wave.z+pull*0.23;
-	sky += vec3(0.16,0.54,0.71)*(grid*(0.036+accent)+0.15*mark+wave.z*0.11);
+	sky += vec3(0.16,0.54,0.71)*(grid*(0.018+accent)+0.08*mark+wave.z*0.11);
 	sky = mix(sky,vec3(0.016,0.023,0.045),impact*pull);
 	// Desaturate the field only. Threats, sight and shield keep their colours.
 	float grey = dot(sky,vec3(0.2126,0.7152,0.0722));
