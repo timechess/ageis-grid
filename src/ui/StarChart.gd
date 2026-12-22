@@ -1,14 +1,15 @@
 extends RefCounted
 
+const Tokens := preload("UiTokens.gd")
 const L := preload("res://src/ui/FlightText.gd")
 # Shared instrument surfaces. All points are in the caller's local coordinates.
 const FONT := preload("res://assets/fonts/Dock.otf")
-const WHITE := Color("edf5f6")
-const MINT := Color("82e2e2")
-const INK := Color("0e171e")
-const DIM := Color("aec1ca")
-const LINE := Color("3d505a")
-const GOLD := Color("ffc16b")
+const WHITE := Tokens.TEXT
+const MINT := Tokens.ACCENT_CYAN
+const INK := Tokens.INK
+const DIM := Tokens.TEXT_DIM
+const LINE := Tokens.LINE
+const GOLD := Tokens.GOLD
 static var bloom: GradientTexture2D
 
 static func glow(c: CanvasItem,p: Vector2,r: Vector2,color: Color) -> void:
@@ -38,7 +39,7 @@ static func console(c: CanvasItem,b: Rect2,head := 0.0,ink := MINT) -> void:
 	trim.film(b.grow(9),Color("05090ca1"),Color("020508c8"))
 	trim.film(b,Color("18232b"),Color("0b1217"))
 	if head>0:
-		trim.film(Rect2(b.position,Vector2(b.size.x,head)),Color("29353d"),Color("151f25"))
+		trim.film(Rect2(b.position,Vector2(b.size.x,head)),Tokens.PANEL_HI,Color("151f25"))
 		trim.edge(b.position+Vector2(0,head),Vector2(b.end.x,b.position.y+head),LINE,1.8)
 	trim.spine(b.position.x,b.position.y,b.end.y,1)
 	trim.spine(b.end.x,b.position.y,b.end.y,-1)
@@ -67,7 +68,7 @@ static func header(c: CanvasItem,view: Rect2,origin: Vector2,height: float) -> v
 	var d := Color("111a21")
 	c.draw_polygon(PackedVector2Array([p,q,q+down,p+down]),PackedColorArray([a,a,d,d]))
 	c.draw_line(p+down,q+down,LINE,3)
-	c.draw_line(p+down+Vector2(0,4),q+down+Vector2(0,4),Color("080e13"),4)
+	c.draw_line(p+down+Vector2(0,4),q+down+Vector2(0,4),Tokens.BED,4)
 	for j in 3:
 		var mark := origin+Vector2(j*10,0)
 		c.draw_line(mark,mark+Vector2(21,-39),GOLD,5.0,true)

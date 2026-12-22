@@ -1,4 +1,5 @@
 extends Control
+const Tokens := preload("UiTokens.gd")
 const CampaignText := preload("res://src/ui/CampaignText.gd")
 
 const StackTable := preload("StackTable.gd")
@@ -27,13 +28,13 @@ const D := Run.DATA
 # An item type alone never restricts placement. Pair conditions still apply.
 const ICON := preload("res://src/render/FactionBadges.gd").BADGES
 const FONT := preload("res://assets/fonts/Dock.otf")
-const BG := Color("090f14")
-const PANEL := Color("131f27")
+const BG := Tokens.BG
+const PANEL := Tokens.PANEL
 const LINE := Color("3c4a54")
 const TEXT := Color("eff5f5")
-const DIM := Color("a6b7c3")
+const DIM := Tokens.TEXT_FAINT
 const AQUA := Color("88dce4")
-const YELLOW := Color("ffc16b")
+const YELLOW := Tokens.GOLD
 var flow: Control
 var r: Run
 var read_only := false
@@ -130,7 +131,7 @@ func btn(x: float,y: float,w: float,h: float,s: String,key: String,ink := TEXT,o
 	var rect := Rect2(x,y,w,h)
 	var lit := zone(rect,key)
 	Chart.control(self,rect,ink,on,lit)
-	mid(x,y+h/2+8,w,s,22,TEXT if on else ink)
+	mid(x,y+h/2+8,w,s,Tokens.FONT_BUTTON,TEXT if on else ink)
 
 func icon(t: int,x: float,y: float,size_px: float,c := TEXT) -> void:
 	draw_texture_rect(ICON[t],Rect2(x,y,size_px,size_px),false,c)
@@ -220,7 +221,7 @@ func available_factions() -> void:
 		label(147,y-13,P.NAMES[i],23,TEXT)
 		label(147,y+17,L.t(METHODS[i]).replace("  ·  "," · "),17,accent,167)
 		if step>110:
-			label(147,y+47,L.t("%d 件激活     %d 件进阶")%[r.p.required(i),r.p.required(i,true)],17,DIM,167)
+			label(147,y+47,L.t("%d 件激活     %d 件进阶")%[r.p.required(i),r.p.required(i,true)],Tokens.FONT_HINT,Tokens.TEXT_DIM,167)
 		row += 1
 	hangar.observatory()
 
@@ -551,7 +552,7 @@ func fittings(preview := -1) -> void:
 		elif r.has(36) and r.echoes.has(n):
 			label(x+8,y+16,"%03d"%n,13,AQUA)
 	lights.overflow = not r.waiting.is_empty()
-	var alert := Color("ff8272")
+	var alert := Tokens.DANGER
 	label(365,473,L.t("货舱    %d / 10")%(10-r.slots.slice(8).count({})),23,alert if lights.overflow else TEXT)
 	var review: bool = not r.fitting and not read_only and flow!=null and flow.dock==self and flow.last_report!=null
 	if lights.overflow:
@@ -707,7 +708,7 @@ func inspector(preview := -1) -> void:
 	if slot<0:
 		var note_y := 550 if d.get("instant",false) else 706
 		var notes := EffectText.effect_lines(L.module_text(n,"note"),352,17)
-		for i in notes.size(): label(x,note_y+i*22,notes[i],17,DIM)
+		for i in notes.size(): label(x,note_y+i*22,notes[i],Tokens.FONT_HINT,Tokens.TEXT_DIM)
 	if read_only or (preview>=0 and preview!=offer): return
 	if slot>=0:
 		if not r.fitting and drag_from<0 and Rect2(x,789,168,50).has_point(pointer):
@@ -1049,7 +1050,7 @@ func discovery_header(title: String,task: int) -> void:
 		label(645,66,L.t("还可领取 %d 件")%left,24,YELLOW,575)
 	if task==59: btn(1550,26,213,54,"返回   Esc","reselect",DIM)
 	else: label(1298,65,L.t("候选    %02d")%options.size(),22,DIM,472,HORIZONTAL_ALIGNMENT_RIGHT)
-	if not read_only: label(146,959,"单击选择    /    ←  →  切换目标    /    Enter  确认",22,DIM,790)
+	if not read_only: label(146,959,"单击选择    /    ←  →  切换目标    /    Enter  确认",22,Tokens.TEXT_DIM,790)
 	if task==0 and promotion_slot>=0 and r.slots[promotion_slot].get("elite",false):
 		var promoted := L.fmt("%s 已升为精锐    /    %s",[D[r.at(promotion_slot)].name,berth(promotion_slot)])
 		label(953,959,promoted,22,YELLOW,812,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -1282,7 +1283,7 @@ func _draw() -> void:
 	inspector(preview)
 	departure()
 	if not r.waiting.is_empty():
-		mid(1484,1018,406,L.t("出击将放弃 %d 件奖励")%r.waiting.size(),20,Color("ff8272"))
+		mid(1484,1018,406,L.t("出击将放弃 %d 件奖励")%r.waiting.size(),20,Tokens.DANGER)
 	elif not r.fitting and key_at(pointer)=="launch":
 		var loss := int(Forecast.departure(r).events.balance)
 		var summary := CampaignText.reserve(r)
@@ -1295,7 +1296,7 @@ func _draw() -> void:
 			if flow.coop.state.pilots[member].ready: ready_count += 1
 		mid(1484,1017,406,L.t("队伍就绪    %d / %d")%[ready_count,crew.size()],20,AQUA)
 	elif not r.fitting:
-		mid(1484,1018,406,CampaignText.reserve(r),20,AQUA if r.uses_defense() else DIM)
+		mid(1484,1018,406,CampaignText.reserve(r),Tokens.FONT_BUTTON,AQUA if r.uses_defense() else Tokens.TEXT_DIM)
 	if modal=="阵营羁绊": faction_popup()
 	elif modal=="退出航程": exit_popup()
 	elif modal_open(): popup()

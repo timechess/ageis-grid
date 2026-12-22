@@ -2,6 +2,7 @@ extends Node2D
 
 # Static contacts reuse the archive's measured portraits. Unknowns stay in
 # silhouette, even when a dock is opened from the handbook's sample viewport.
+const Tokens := preload("UiTokens.gd")
 const Archive := preload("archive/Bestiary.gd")
 const Stats := Archive.Stats
 const Art := Archive.Art
@@ -12,8 +13,8 @@ const Run := preload("res://src/campaign/DockRun.gd")
 const LEFT := 1508
 const WIDTH := 356
 const CYAN := Color("88dce4")
-const GOLD := Color("ffc16b")
-const GREY := Color("a6b7c3")
+const GOLD := Tokens.GOLD
+const GREY := Tokens.TEXT_FAINT
 var contacts: Array[Art] = []
 var shadow := ShaderMaterial.new()
 var used := 0
@@ -71,7 +72,7 @@ func plot(desk: Control,run: Run,seen: Dictionary,mouse: Vector2) -> bool:
 	var focus := ""
 	var plan := run.voyage
 	desk.label(LEFT,493,"敌舰编队",24,Chart.WHITE)
-	desk.label(LEFT+124,492,"悬停查看敌情",19,GREY,WIDTH-124,HORIZONTAL_ALIGNMENT_RIGHT)
+	desk.label(LEFT+124,492,"悬停查看敌情",Tokens.FONT_BODY,Tokens.TEXT_DIM,WIDTH-124,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in plan.groups.size():
 		var group := plan.groups[i]
 		if run.cooperative and i==1 and plan.extra: group = group.left(-plan.extra)

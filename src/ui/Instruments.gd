@@ -1,4 +1,5 @@
 extends Control
+const Tokens := preload("UiTokens.gd")
 const Hints := preload("res://src/ui/CombatHints.gd")
 const CampaignText := preload("res://src/ui/CampaignText.gd")
 
@@ -15,11 +16,11 @@ const Unit := preload("res://src/enemies/FleetUnit.gd")
 const FlightTriggers := preload("res://src/build/FlightTriggers.gd")
 const ClockBoss := preload("res://src/enemies/bosses/LastHour.gd")
 const ROSE := Color("ff6884")
-const VIOLET := Color("d0b7ff")
-const GOLD := Color("ffbc62")
+const VIOLET := Tokens.PURPLE
+const GOLD := Tokens.WARN
 var font := FontVariation.new()
 const WHITE := Color("effaff")
-const AQUA := Color("60f1d0")
+const AQUA := Tokens.SUCCESS
 const SOFT := Color("95b5d0")
 const INK := Color("0a1526")
 var lab: Node2D
@@ -179,8 +180,8 @@ func _boss(d: Duel) -> void:
 	Chart.glow(self,Vector2(x,35),Vector2(w*0.89,72),Color(ink,0.66*density))
 	var inset := 172.0 if L.english else 0.0
 	_engraved(Vector2(left,39),L.t(mode)+"   "+L.t(name_),25,GOLD if plan.enhanced else WHITE,320 if L.english else -1)
-	_engraved(Vector2(left+inset,39),phase+"    "+L.t(boss.title()),22,Color(hue,density),w-inset,HORIZONTAL_ALIGNMENT_CENTER)
-	_engraved(Vector2(left,39),"%d%%"%ceili(ratio*100),23,Color(AQUA if boss.stun else WHITE,density),w,HORIZONTAL_ALIGNMENT_RIGHT)
+	_engraved(Vector2(left+inset,39),phase+"    "+L.t(boss.title()),24,Color(hue,density),w-inset,HORIZONTAL_ALIGNMENT_CENTER)
+	_engraved(Vector2(left,39),"%d%%"%ceili(ratio*100),Tokens.FONT_HUD,Color(AQUA if boss.stun else WHITE,density),w,HORIZONTAL_ALIGNMENT_RIGHT)
 	var bar := Rect2(left,y,w,8)
 	draw_rect(bar.grow(2),Color(ink,0.83*density))
 	draw_rect(bar,Color(hue,0.23*density))
@@ -407,7 +408,7 @@ func _gauge(x: float,pattern: String,value: float,capacity: float,tint: Color,se
 	var field := 120.0 if L.english else 98.0
 	var bar := x+field+14.0
 	var ink := Color(tint,visibility_for(Rect2(x-4,14,bar-x+106,44)))
-	_engraved(Vector2(x,46),L.t(pattern)%ceili(value),23,ink,field)
+	_engraved(Vector2(x,46),L.t(pattern)%ceili(value),Tokens.FONT_HUD,ink,field)
 	_meter(Vector2(bar,34),102,value/capacity,ink,segments)
 
 func _duel(d: Duel) -> void:
@@ -438,7 +439,7 @@ func _duel(d: Duel) -> void:
 		elif n>0: title = L.t("无尽    %02d")%n
 		if lab.pilot: title = L.t("自律")+"   /   "+title
 		var batches: int = lab.sector.waves.size()
-		_engraved(Vector2(cx-204,39),title,22,WHITE,390-batches*21)
+		_engraved(Vector2(cx-204,39),title,24,WHITE,390-batches*21)
 		for j in batches:
 			var point := Vector2(cx+194-(batches-1-j)*21,31)
 			Chart.flare(self,point,7,GOLD if j==lab.sector.wave else (AQUA if j<lab.sector.wave else SOFT.darkened(0.48)))
@@ -470,7 +471,7 @@ func _duel(d: Duel) -> void:
 			elif not lab.pilot and d.charge>=Duel.Pacts.TIME_MIN and available: label = L.t("{overdrive}超频    %.1f / 100")%d.charge
 		if active and lab.fx and lab.fx.flight.deferred>0:
 			label += L.t("   ·   待结算伤害 %.1f")%lab.fx.flight.balance_due()
-		_engraved(Vector2(0,clock_y-14),label,24,Color(VIOLET if active or (available and d.charge==100) else WHITE,power_alpha),size.x,HORIZONTAL_ALIGNMENT_CENTER)
+		_engraved(Vector2(0,clock_y-14),label,Tokens.FONT_TITLE,Color(VIOLET if active or (available and d.charge==100) else WHITE,power_alpha),size.x,HORIZONTAL_ALIGNMENT_CENTER)
 		var remaining := d.pulse/float(d.pulse_duration) if active else d.charge/100.0
 		if d.sustaining_time: remaining = 1.0-d.borrowed_ticks/float(Duel.Pacts.TIME_LIMIT)
 		_meter(Vector2(cx-156,clock_y),312,remaining,Color(ROSE if d.sustaining_time else VIOLET,power_alpha),20)

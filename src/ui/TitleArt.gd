@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Tokens := preload("UiTokens.gd")
 const L := preload("res://src/ui/FlightText.gd")
 
 const UI := preload("StarChart.gd")
@@ -14,7 +15,7 @@ const ICE := Color("71e8ff")
 const GOLD := UI.GOLD
 const ORIGIN := Vector2(137,372)
 const FULL := 610
-const SIGNAL := Color("ffb552")
+const SIGNAL := Tokens.ACCENT_ORANGE
 const STEEL := Color("aac1c9")
 const ONYX := Color("0d171e")
 static var yard := preload("OrbitalYard.gd").new()
