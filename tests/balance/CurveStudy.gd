@@ -1,5 +1,6 @@
 extends SceneTree
 # godot --headless --path ageis-grid --script res://tests/balance/CurveStudy.gd -- runs=100 first=0 seed=... out=... 
+const Checkpoint := preload("res://src/persistence/Checkpoint.gd")
 const Buyer := preload("RouteBuyer.gd")
 const Run := Buyer.Run
 const P := Run.P
@@ -259,5 +260,7 @@ func _initialize() -> void:
 	output.close()
 	if logbook: logbook.close()
 	report()
-	print("CURVE complete ",totals," in ",Time.get_ticks_msec()-tick0," ms")
+	var assumption := {"version":ProjectSettings.get_setting("application/config/version"),
+		"seed":study_seed,"ruleset":Checkpoint.RULESET,"approximation":1}
+	print("CURVE complete ",totals," in ",Time.get_ticks_msec()-tick0," ms assumption=",JSON.stringify(assumption))
 	quit()

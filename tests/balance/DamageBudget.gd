@@ -39,7 +39,7 @@ static func cannon(run: Run, pulse: bool, hot: bool) -> float:
 	var shot := p.shot(pulse,float(hot))
 	# Critical hits only apply to the main round. Parked minor stacks add nothing.
 	var direct := 1.0+p.crit+p.SIDE_RATIO*p.extra+p.sparks(hot)*p.spark_ratio()
-	if hot and p.active(P.HEAT) and run.has(107): direct += 0.675 if run.quality(107)==2 else 0.45
+	if hot and p.active(P.HEAT) and run.has(107): direct += Mod.piston_ratio(run.quality(107))/Mod.PISTON_INTERVAL
 	var lance := p.base*Mod.lance(run.p,run.quality(126))*(1.0/Mod.LANCE_INTERVAL) if run.has(126) else 0.0
 	if hot and run.has(96): direct += run.magnitude(96)*0.01*minf(1.0,1.0/(hz*0.65))
 	var shield := p.attached*(1.0+Mod.well_bonus(run.p,run.quality(51)) if run.has(51) else 1.0)
@@ -60,7 +60,7 @@ static func pulse_window(run: Run) -> float:
 # One contact every 12 steps, with one ring proc during the chain.
 static func chain_time(run: Run) -> float:
 	var cost := Flight.IGNITION*run.p.cost*Style.CHAIN_LIMIT
-	if run.has(114): cost -= 16 if run.quality(114)==2 else 10
+	if run.has(114): cost -= Mod.ram_fuel(run.quality(114))
 	var cycle := (Style.CHAIN_LIMIT-1)*0.2+Flight.REFUEL_WAIT*Flight.DT+maxf(cost,0)/Flight.REFUEL_RATE
 	return maxf(cycle,Style.CHAIN_GAP*Flight.DT+0.8)
 
@@ -81,7 +81,7 @@ static func marks(run: Run, _pulse: bool) -> float:
 	var payout := 0.0
 	if run.has(116):
 		var cooldown: float = Run.DATA[116].cd/60.0
-		payout = active*(6 if run.quality(116)==2 else 4)/cooldown
+		payout = active*Mod.etch_repeats(run.quality(116))/cooldown
 	var quake := FX.Etch.quake_value(run,active)*360/Run.DATA[90].cd if run.has(90) else 0.0
 	return p.tick_damage()*(active*60.0/P.BASE_INTERVAL+payout)+quake
 

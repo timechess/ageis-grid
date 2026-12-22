@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Mod := preload("ModuleRules.gd")
 const Run := preload("res://src/campaign/DockRun.gd")
 const Unit := preload("res://src/enemies/FleetUnit.gd")
 const Ship := preload("res://src/flight/FlightModel.gd")
@@ -111,7 +112,7 @@ func anchor(endpoint := Vector2.INF) -> void:
 		var point := Geometry2D.get_closest_point_to_segment(u.p,tether,endpoint)
 		if point.distance_to(u.p)>u.radius+9: continue
 		cut[body] = true
-		fx.damage(u,anchor_base*fx.flight.level(108,2.10,3),point)
+		fx.damage(u,anchor_base*Mod.anchor_ratio(r.quality(108)),point)
 		fx.glow(point,point+ship.pos.direction_to(tether)*60,"ecc78f",0,12,108)
 
 func repair() -> void:

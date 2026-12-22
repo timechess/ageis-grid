@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Mod := preload("ModuleRules.gd")
 const Run := preload("res://src/campaign/DockRun.gd")
 const Unit := preload("res://src/enemies/FleetUnit.gd")
 const Ship := preload("res://src/flight/FlightModel.gd")
@@ -93,7 +94,7 @@ func sweep() -> void:
 	beam_at = now+15
 	beam_count += 1
 	var start: Vector2 = ship.pos+ship.gun*lab.MUZZLE_OFFSET
-	var value := p.shot(false,1.0)*tier(101,0.8,1.2)
+	var value := p.shot(false,1.0)*Mod.vent_ratio(r.quality(101))
 	fx.beam(start,fx.edge(start,ship.gun),value,"9fdef1",false,null,3,101)
 	if beam_count%4==1: lab.audio.notify("ping",1.21)
 
@@ -151,9 +152,9 @@ func rail(ray: Dictionary) -> void:
 func impact(u: Unit,point: Vector2,info: Dictionary) -> void:
 	if now<thunder_end and now>=thunder_at and fx.valid(u):
 		thunder_at = now+24
-		fx.damage(u,thunder_base*tier(98,0.45,0.70),point)
+		fx.damage(u,thunder_base*Mod.thunder_ratio(r.quality(98)),point)
 		fx.glow(ship.pos+ship.gun*26,point,"a0d7fc",u.radius,14,98)
 	# Count real gun hits. Damage from the blast never calls impact().
-	if red and info.get("hot",false) and r.tick(107,10):
+	if red and info.get("hot",false) and r.tick(107,Mod.PISTON_INTERVAL):
 		piston = now
-		fx.blast(point,220,info.main*tier(107,4.5,6.75),"efab72",107)
+		fx.blast(point,220,info.main*Mod.piston_ratio(r.quality(107)),"efab72",107)

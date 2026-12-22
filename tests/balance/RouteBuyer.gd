@@ -10,13 +10,7 @@ var route: int
 var cores := 0
 var producers := 0
 
-const PLANS := [
-	{"start":[1,92,85,128],"grow":[80,62,68,46,19,1],"fight":[96,72,128,107,92,85,101],"assist":[146,106,81,112,76,150],"minor":[6,10,7],"tiers":[2,4,6,8,11]},
-	{"start":[2,20,32,14],"grow":[69,53,47,131,2,32],"fight":[63,20,91,108,114,75],"assist":[105,23,102,112,86,100],"minor":[11,14,8],"tiers":[2,4,6,8,10]},
-	{"start":[3,103,132,88],"grow":[38,64,48,33,132,3],"fight":[99,52,88,103,109,95],"assist":[56,23,76,115,119,74],"minor":[7,6,10],"tiers":[2,4,6,8,10]},
-	{"start":[104,16,10,28],"grow":[77,65,43,34,16],"fight":[55,116,71,166,90,104],"assist":[100,106,146,81,112,35],"minor":[6,9,7],"tiers":[2,4,6,8,11]},
-	{"start":[5,105,87,11],"grow":[78,60,44,39,5],"fight":[97,35,87,93,129,120,105],"assist":[149,102,23,74,112,41],"minor":[9,11,6],"tiers":[2,4,6,8,10]},
-	{"start":[6,106,89,24],"grow":[79,67,61,45,30,6],"fight":[12,51,98,169,106,89],"assist":[100,81,154,112,76,115],"minor":[6,14,10],"tiers":[2,4,5,8,11]}]
+const StrategySpec := preload("RouteStrategySpec.gd")
 var plan: Dictionary
 var boss := false
 var swaps := 0
@@ -32,7 +26,6 @@ var journal := []
 var issued := []
 var acquired := {}
 var held := {}
-const PREFERRED_PAIR := {3:3,8:2,61:2}
 var matched := [3,54,57,117,37,70]
 var all_spares := []
 var lane := []
@@ -41,7 +34,7 @@ var held_names := {}
 func _init(run: Run, tag: int) -> void:
 	r = run
 	route = tag
-	plan = PLANS[route]
+	plan = StrategySpec.AI_PREFERENCE[route]
 
 func record(action: String, id := 0) -> void:
 	if trace: journal.append([action,id,r.p.funds])
@@ -251,7 +244,7 @@ func fit(fight: bool) -> void:
 	# Priority sockets with a real condition, followed by a compatible mate.
 	for n: int in [12,3,56,117,54,57,70,37,123,124,125,2,61,14,8,41]:
 		if n not in remaining: continue
-		var part: int = Run.EFFECT_SLOT.get(n,PREFERRED_PAIR.get(n,-1))
+		var part: int = Run.EFFECT_SLOT.get(n,StrategySpec.PREFERRED_PAIR.get(n,-1))
 		var start := 2*part
 		if part<0:
 			for k: int in [6,2,4,0]:

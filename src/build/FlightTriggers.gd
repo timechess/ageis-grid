@@ -2,6 +2,7 @@ extends RefCounted
 
 # Per-sortie state for flight triggers. Port-only awards use DockRun.
 # A derived beam never enters primary_hit, so it cannot start another chain.
+const Mod := preload("ModuleRules.gd")
 const Run := preload("res://src/campaign/DockRun.gd")
 const Event := Run.Catalog.Event
 const P := Run.P
@@ -169,7 +170,7 @@ func shockwave(at: Vector2,impact_damage: float) -> void:
 	for b: Variant in lab.duel.active:
 		if b.remaining>0 and b.trail_blockable and b.pos.distance_squared_to(at)<=radius*radius:
 			b.remaining = 0
-	lab.fx.blast(at,radius,impact_damage*level(75,0.50,0.75),"ffd88a",75)
+	lab.fx.blast(at,radius,impact_damage*Mod.impact_ratio(r.quality(75)),"ffd88a",75)
 
 func motion_scale(b: Variant) -> float:
 	if now>=bubble_until or not b.trail_blockable: return 1.0
@@ -189,7 +190,7 @@ func impact(u: Unit, old: float,dir := Vector2.ZERO) -> void:
 	lab.fx.hull.ram(u,old,ship.pos.direction_to(u.p) if dir.is_zero_approx() else dir)
 	if eligible(114) and lab.duel.ram_ok and lab.duel.style.perfect and old>0:
 		start(114)
-		var paid := ship.refuel(level(114,10,16))
+		var paid := ship.refuel(Mod.ram_fuel(r.quality(114)))
 		lab.fx.glow(ship.pos,ship.pos+ship.boost_dir*109,"e6cc96",paid,15,114)
 
 func turn() -> void:
@@ -215,9 +216,9 @@ func wrap(landing: Vector2) -> void:
 	if ship.heat>=p.heat*0.75: lab.fx.growth.record(Event.HOT_WRAP,landing)
 
 func carried_hit(point: Vector2, info: Dictionary) -> void:
-	if r.has(103) and not lab.sector.intro and lab.sector.battle<=300 and opening_hits<4:
+	if r.has(103) and not lab.sector.intro and lab.sector.battle<=300 and opening_hits<Mod.OPENING_HITS:
 		opening_hits += 1
-		var amount := int(level(103,7,10))
+		var amount := Mod.opening_charge(r.quality(103))
 		var before: float = lab.duel.charge
 		lab.duel.power(amount)
 		var added: float = lab.duel.charge-before
@@ -249,7 +250,7 @@ func imprint() -> void:
 	var first := Vector2.INF
 	for u: Unit in impression.duplicate():
 		if not lab.fx.valid(u): continue
-		var amount := p.base*level(104,0.50,0.70)
+		var amount := p.base*Mod.link_ratio(r.quality(104))
 
 		if first.is_finite(): lab.fx.glow(first,u.p,"ac9cde",0,9,104)
 		else: first = u.p

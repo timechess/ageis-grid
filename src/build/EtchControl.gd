@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Mod := preload("ModuleRules.gd")
 const Run := preload("res://src/campaign/DockRun.gd")
 const Unit := preload("res://src/enemies/FleetUnit.gd")
 const Ship := preload("res://src/flight/FlightModel.gd")
@@ -61,7 +62,7 @@ func primary(u: Unit) -> void:
 		fx.flight.start(116)
 		var count := u.etch.stacks
 		var axis := u.etch.axis
-		var loss := strike(u,p.tick_damage()*count*(6 if r.quality(116)==2 else 4),116)
+		var loss := strike(u,p.tick_damage()*count*Mod.etch_repeats(r.quality(116)),116)
 		fx.glow(u.p,u.p,"d4aff6",u.radius,22,116,loss)
 		fx.rays.back().merge({"target":u,"axis":axis,"first":true})
 		lab.audio.notify("ping",1.08)

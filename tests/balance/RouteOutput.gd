@@ -16,9 +16,6 @@ const HORIZON := 24.0
 static func cd(n: int) -> float:
 	return Run.DATA[n].cd/60.0
 
-static func level(r: Run,n: int,normal: float,elite: float) -> float:
-	return elite if r.quality(n)==2 else normal
-
 static func drive(r: Run) -> Dictionary:
 	var p := r.p
 	var red := p.active(P.HEAT)
@@ -52,12 +49,12 @@ static func drive(r: Run) -> Dictionary:
 	var hot_fraction := hot/(ramp+hot)
 	var off_hz := (ramp*cold_hz+hot*hot_hz)/cycle
 	var gain := off_hz*(P.TIME_PER_HIT if p.active(P.TIME) else Duel.HIT_CHARGE)+Duel.DRIFT_CHARGE/TURN
-	if r.has(23): gain += level(r,23,6,9)/cd(23)
+	if r.has(23): gain += (9.0 if r.quality(23)==2 else 6.0)/cd(23)
 	var charge := 100.0
 	if r.has(103) and r.wave not in Run.Voyage.BOSS:
 		# One batch-start bonus per reference interval. Additional batches
 		# and all sources of energy during a pulse are excluded.
-		charge -= level(r,103,28,40)
+		charge -= Mod.opening_charge(r.quality(103))*Mod.OPENING_HITS
 	var pulse := p.duration/60.0
 	if p.advanced(P.TIME):
 		var available := p.shield+p.armor-1.0
@@ -88,7 +85,7 @@ static func guns(r: Run, state: Dictionary) -> Array:
 				other += share*hz*shot*duty*r.magnitude(85)
 			if r.effect_enabled(41): mult += p.SIDE_RATIO*r.magnitude(41)*minf(1.0,Run.DATA[41].duration/(60.0*TURN))
 			if hot and r.has(96): mult += r.magnitude(96)*0.01*minf(1.0,1.0/(hz*0.65))
-			if hot and r.has(107): mult += level(r,107,0.45,0.675)
+			if hot and r.has(107): mult += Mod.piston_ratio(r.quality(107))/Mod.PISTON_INTERVAL
 			if r.has(126): direct += share*hz*p.base*Mod.lance(r.p,r.quality(126))/Mod.LANCE_INTERVAL
 			if rapid and r.has(99): mult += r.magnitude(99)*0.05/hz
 			if r.has(74): mult += r.magnitude(74)*0.01*24.0/(5.6*hz)
@@ -100,8 +97,8 @@ static func guns(r: Run, state: Dictionary) -> Array:
 			hits += hz*share
 	if r.has(52):
 		direct += (r.p.base*r.magnitude(52))*FX.discharge_count(r,roundi(state.pulse*60.0))/state.period
-	if r.has(101): direct += p.shot(false,1.0)*level(r,101,0.8,1.2)*minf(12*state.vent,4.0)
-	if r.has(104): other += 2*p.base*level(r,104,2.0,2.8)*minf(1/cd(104),hits/10.0)
+	if r.has(101): direct += p.shot(false,1.0)*Mod.vent_ratio(r.quality(101))*minf(12*state.vent,4.0)
+	if r.has(104): other += 2*p.base*Mod.link_ratio(r.quality(104))*4*minf(1/cd(104),hits/10.0)
 	return [direct,other,hits]
 
 static func dots(r: Run, hz: float, wake_hits: float) -> float:
@@ -109,7 +106,7 @@ static func dots(r: Run, hz: float, wake_hits: float) -> float:
 	if not p.active(P.ETCH): return FX.Etch.quake_value(r,0)*6/cd(90) if r.has(90) else 0.0
 	var stacks := float(p.etch_limit())
 	var stamps := 0.0
-	if r.has(116): stamps += stacks*level(r,116,4,6)*minf(hz,1/cd(116))
+	if r.has(116): stamps += stacks*Mod.etch_repeats(r.quality(116))*minf(hz,1/cd(116))
 	var quake := FX.Etch.quake_value(r,roundi(stacks))*6/cd(90) if r.has(90) else 0.0
 	if r.has(71): stamps += 2*r.quality(71)*stacks*minf(wake_hits,1/cd(71))
 	return p.tick_damage()*(stacks*60.0/P.BASE_INTERVAL+stamps)+quake
@@ -121,7 +118,7 @@ static func rams(r: Run) -> float:
 	if r.has(75):
 		# The first hit procs the wave. Count one direct victim and three neighbours.
 		var first := p.ram(p.shield,Style.impact_scale(1000,true,1,false))
-		output += first*level(r,75,0.50,0.75)*4.0/maxf(Budget.chain_time(r),cd(75))
+		output += first*Mod.impact_ratio(r.quality(75))*4.0/maxf(Budget.chain_time(r),cd(75))
 	return output
 
 static func evaluate(r: Run) -> Array:
@@ -144,8 +141,8 @@ static func evaluate(r: Run) -> Array:
 	var contacts := rams(r)
 	var solo: float = main[0]+stream+dot+contacts
 	var extra: float = main[1]
-	if r.has(108): extra += p.shield*level(r,108,2.1,3.0)/maxf(cd(108),Budget.chain_time(r))
-	if r.has(98): extra += p.shield*level(r,98,2.25,3.5)/cd(98)
+	if r.has(108): extra += p.shield*Mod.anchor_ratio(r.quality(108))/maxf(cd(108),Budget.chain_time(r))
+	if r.has(98): extra += p.shield*Mod.thunder_ratio(r.quality(98))*5/cd(98)
 	var amp := 1.0
 	if r.has(88): amp += r.magnitude(88)/100*minf(8.0,state.pulse+4.0)/state.period
 	amp *= p.mark_multiplier(p.etch_limit())
