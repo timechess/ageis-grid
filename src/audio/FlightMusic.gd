@@ -190,7 +190,7 @@ func update_mix(cue: int, delta: float, pulse: bool, dip_db: float, quiet: bool,
 			outgoing.stop()
 			outgoing.stream = null
 	var attenuation := 10.0 if quiet else dip_db
-	duck_db = move_toward(duck_db,attenuation,delta*(95 if attenuation>duck_db else 10))
+	duck_db = move_toward(duck_db,attenuation,delta*(60.0 if attenuation>duck_db else 12.5))
 	# The full melody and groove remain in the mix at rest.
 	var lift := 4.5 if cue>=Cue.VECTOR else 3.0
 	pulse_db = move_toward(pulse_db,lift if pulse else 0.0,delta*(14 if pulse else 5))
@@ -199,13 +199,13 @@ func update_mix(cue: int, delta: float, pulse: bool, dip_db: float, quiet: bool,
 	rhythm = move_toward(rhythm,2.0 if combat and (grade>=3 or pulse) else 0.0,delta*4)
 	lead = move_toward(lead,2.3 if combat and (grade>=4 or pulse) else 0.0,delta*4)
 	focus = move_toward(focus,intensity if cue>=Cue.ARBITER else 0.0,delta*1.4)
-	group.set_sync_stream_volume(0,-0.78*focus)
+	# Lift the pitched parts above the cannon without adding the same gain
+	# to the bass and kick on Drive and Pulse.
+	group.set_sync_stream_volume(0,(1.75 if combat else 0.0)-0.78*focus)
+	group.set_sync_stream_volume(1,(2.25 if combat else 0.0)+lead)
 	group.set_sync_stream_volume(2,rhythm+1.6*focus)
-	group.set_sync_stream_volume(1,lead)
 	group.set_sync_stream_volume(3,pulse_db+1.3*focus)
-	# Keep the four-stem sum behind the player and the attack tells.
-	# Use the same reference level for existing saves and new profiles.
-	var level := -11.0 if cue<=Cue.DOCK else -14.0
+	var level := -9.75 if combat else -8.0
 	# Offset part of the added stem energy at high grades and in overdrive.
 	# The melodic lift stays audible without drowning the fast cannon.
 	if combat: level -= 0.20*(lead+rhythm)+0.25*pulse_db

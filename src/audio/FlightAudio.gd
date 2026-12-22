@@ -451,7 +451,7 @@ func score(cue: int, delta: float, pulse: bool, quiet: bool, phase := 0, remaini
 		return
 	# Hits and continuous fire never retrigger the music envelope.
 	var now := Time.get_ticks_usec()
-	var dip := 3.0 if now<duck_until else (2.0 if now<warning_until else 0.0)
+	var dip := 2.0 if now<duck_until else (1.0 if now<warning_until else 0.0)
 	music.update_mix(cue,delta,pulse,dip*cue_weight,quiet,phase,remaining,key)
 
 func burn(force: float, speed: float, boost := 0.0) -> void:
