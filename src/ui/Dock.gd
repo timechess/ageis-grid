@@ -386,7 +386,9 @@ func shelf() -> void:
 		var n := r.offers[j]
 		if not n:
 			hangar.rack(rect,Color.TRANSPARENT,false)
-			mid(x,y+153,w,"售  罄",21,DIM)
+			var sold := Rect2(x+12,y+120,w-24,48)
+			var muted := Chart.action(self,sold,Chart.Action.DISABLED)
+			mid(x,y+153,w,"售  罄",Tokens.FONT_BUTTON,muted)
 			continue
 		var d: Dictionary = D[n]
 		var shown := r.offer_tags(j)
@@ -395,7 +397,8 @@ func shelf() -> void:
 		hangar.rack(rect,art.fleet(shown),lit)
 		var use := EffectText.usage(d,true)
 		var use_ink := YELLOW if d.get("consume",false) else DIM
-		label(x+10,y+28,L.t("%d阶")%d.tier,18,YELLOW if d.tier>=5 else DIM)
+		draw_rect(Rect2(x+7,y+9,48,27),Tokens.BG)
+		label(x+10,y+30,L.t("%d阶")%d.tier,19,YELLOW if d.tier>=5 else Tokens.TEXT_DIM,42,HORIZONTAL_ALIGNMENT_CENTER)
 		if not use.is_empty(): label(x+w-12-EffectText.text_width(use,18),y+28,use,18,use_ink)
 		var center := offer_center(j,r.offers.size())
 		art.paint(self,offset,n,center,98,shown)
@@ -1027,16 +1030,15 @@ func discovery(j: int) -> void:
 	var action := "领取" if task==0 else "确定置换"
 	if task in [4,9]:
 		action = L.t("上架" if task==4 else "预订")+L.t("  ·  预计 %d 资金")%r.quoted(n,int(task==4))
-	award.selector(hit,hot,false)
-	if hot:
-		var span := minf(w*0.84,408)-100
-		var fs := L.fitted(FONT,L.t(action),span,25)
-		mid(mid_x-span/2,815,span,action,fs,BG)
-	elif task in [4,9]: mid(x+5,848,w-10,action,19,DIM)
-	else:
-		var idle := minf(w*0.48,170)
-		draw_rect(Rect2(mid_x-idle*0.5,782,idle,48),Color("0a1117"))
-		mid(mid_x-idle*0.5,814,idle,action,22,DIM)
+	_choice_button(hit,806,action,hot,over)
+
+func _choice_button(area: Rect2,y: float,caption: String,primary: bool,over: bool) -> void:
+	var w := minf(area.size.x*0.90,408)
+	var b := Rect2(area.get_center().x-w/2,y-31,w,62)
+	var tone := Chart.action(self,b,Chart.Action.PRIMARY if primary else Chart.Action.SECONDARY,over)
+	var span := w-(87 if primary else 30)
+	var pt := L.fitted(FONT,L.t(caption),span,25)
+	mid(b.position.x+15,y+9,span,caption,pt,tone)
 
 func discovery_header(title: String,task: int) -> void:
 	var ink := YELLOW if task==0 else AQUA
@@ -1784,12 +1786,7 @@ func active_station() -> int:
 func claim_button(i: int,box_: Rect2,caption: String,hot: bool) -> void:
 	var b := Rect2(box_.position.x,825,box_.size.x,78)
 	zone(b,"claim %d"%i)
-	award.selector(b,hot,i==reward_index,863.0)
-	if hot:
-		mid(b.get_center().x-151,872,302,caption,25,BG)
-	else:
-		draw_rect(Rect2(b.get_center().x-154,834,308,58),Color("15232c"))
-		mid(b.get_center().x-144,872,288,caption,23,TEXT)
+	_choice_button(b,863,caption,hot,b.has_point(pointer))
 
 func ordeals() -> void:
 	ship.hide()

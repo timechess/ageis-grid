@@ -319,7 +319,14 @@ func _draft() -> void:
 			if selected:
 				hint = tr_("再次点击确认","Select again to confirm") if selectable else tr_("查看中","Viewing")
 				if c.pick_sent: hint = tr_("已确认","Confirmed")
-			_text(x+24,y+212,hint,22,hue if hot else DIM,497,RIGHT)
+			var text_w := Chart.FONT.get_string_size(hint,RIGHT,-1,22).x
+			var link := Rect2(x+521-text_w,y+181,text_w,44)
+			var state := Chart.Action.GHOST
+			if selected:
+				state = Chart.Action.SELECTED
+				link = link.grow_individual(18,0,18,0)
+			var tone := Chart.action(c,link,state,hot)
+			_text(x+24,y+212,hint,22,tone,497,RIGHT)
 	_draft_detail(is_module)
 	_text(100,1031,tr_("点击卡片或按 1 至 6 查看详情，再选一次确认。","Select a card or press 1–6 to inspect. Select it again to confirm."),21,DIM,1200)
 	_text(1320,1031,tr_("每人 10 秒，超时自动选择","10 s per pilot  ·  Auto-pick on timeout"),21,DIM,500,RIGHT)

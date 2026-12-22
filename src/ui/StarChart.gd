@@ -112,6 +112,27 @@ static func chevron(c: CanvasItem,p: Vector2,h: float,color: Color,w := 2.5) -> 
 
 # A switch has one illuminated contact when latched. Hover brings up a
 # separate short underline, preserving both states without relying on hue.
+enum Action { PRIMARY, SECONDARY, GHOST, DISABLED, SELECTED }
+
+static func action(c: CanvasItem,b: Rect2,state: Action,over := false) -> Color:
+	match state:
+		Action.PRIMARY:
+			launch(c,b,0.0,false,over)
+			return INK
+		Action.GHOST:
+			var tone := WHITE if over else MINT
+			var end := b.end-Vector2(0,4)
+			c.draw_line(end-Vector2(b.size.x,0),end,tone,2.5 if over else Tokens.STROKE,true)
+			return tone
+		Action.DISABLED:
+			plate(c,b,INK,LINE,Tokens.CUT,Tokens.STROKE_HAIR)
+			return Tokens.TEXT_FAINT
+		Action.SELECTED:
+			control(c,b,MINT,true,over)
+			return WHITE
+	plate(c,b,Tokens.PANEL_HI,MINT if over else DIM,Tokens.CUT,2.5 if over else Tokens.STROKE)
+	return WHITE
+
 static func control(c: CanvasItem,b: Rect2,ink: Color,on: bool,over: bool) -> void:
 	var p := b.position
 	var q := b.end
