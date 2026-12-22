@@ -3,7 +3,6 @@ extends RefCounted
 # Docks grant permanent layers. These effects only read active layers,
 # spend real resources, and emit combat events through the normal sector.
 const Run := preload("res://src/campaign/DockRun.gd")
-const S := Run.Strategy
 const P := Run.P
 const Unit := preload("res://src/enemies/FleetUnit.gd")
 # Timers share the simulated frame clock. Target references, rounds in
@@ -40,6 +39,8 @@ var is_analysis := false
 var is_forecast := false
 var is_prism := false
 var shots := {}
+var barrier := false
+var turret := false
 
 func _init(host: Node2D,run: Run) -> void:
 	lab = host
@@ -47,12 +48,15 @@ func _init(host: Node2D,run: Run) -> void:
 	p = r.p
 	ship = host.ship
 	direct_multiplier += r.actions.direct_bonus()
-	is_furnace = r.actions.battle(S.FURNACE)
-	is_salvage = r.actions.battle(S.SALVAGE)
-	is_delivery = r.actions.battle(S.DELIVERY)
-	is_analysis = r.actions.battle(S.ANALYSIS)
-	is_forecast = r.actions.battle(S.FORECAST)
-	is_prism = r.actions.battle(S.PRISM)
+	var hook := r.actions.battle_hook()
+	barrier = hook==&"barrier"
+	turret = hook==&"turret"
+	is_furnace = hook==&"furnace"
+	is_salvage = hook==&"salvage"
+	is_delivery = hook==&"delivery"
+	is_analysis = hook==&"analysis"
+	is_forecast = hook==&"forecast"
+	is_prism = hook==&"prism"
 
 func start() -> void:
 	if not lab.sector or ((r.endless or r.rush) and not r.transition.is_empty()): return
@@ -130,7 +134,7 @@ func seek(u: Unit,at: Vector2,dir: Vector2,amount: float,n: int) -> void:
 
 func step() -> void:
 	if lab.sector.intro>0: return
-	if r.strategy==S.BARRIER and lab.sector.boss and lab.sector.battle>=next_barrier:
+	if barrier and lab.sector.boss and lab.sector.battle>=next_barrier:
 		next_barrier = lab.sector.battle+900
 		fx.hull.outer(10,480)
 		fx.glow(ship.pos,ship.pos,"a6fff4",76,26,178)
@@ -172,7 +176,7 @@ func primary(u: Unit,point: Vector2,info: Dictionary,count: int,shielded: bool) 
 	if is_prism and shielded:
 		shield_hits += 1
 		if shield_hits%6==0:
-			trigger(-S.PRISM)
+			trigger(-r.strategy)
 			restore(4)
 			fx.glow(ship.pos,point,"77f7d6",0,17,184)
 			if fx.valid(u): fx.damage(u,p.attached+float(info.get("moon",0.0)),point)
@@ -200,7 +204,7 @@ func primary(u: Unit,point: Vector2,info: Dictionary,count: int,shielded: bool) 
 		fx.glow(point,u.p,"e4b6ff",u.radius,12,182)
 
 func trail_contact(key: int,point: Vector2,u: Unit = null) -> void:
-	if not (r.has(149) or r.strategy==S.TURRET): return
+	if not (r.has(149) or turret): return
 	if not segments.has(key) and segments.size()>=48: segments.erase(segments.keys()[0])
 	var seen: Dictionary = segments.get_or_add(key,{})
 	if not seen.has(149) and fx.ready(149) and p.active(P.ASH):
@@ -210,7 +214,7 @@ func trail_contact(key: int,point: Vector2,u: Unit = null) -> void:
 			trigger(149)
 			seek(target,point,point.direction_to(target.p),p.base*(level(149,4,6)+level(149,0.15,0.22)*p.layers[P.ASH]),149)
 	if not u or not lab.sector._main(u): return
-	if r.strategy!=S.TURRET or seen.has("turret"): return
+	if not turret or seen.has("turret"): return
 	seen.turret = true
 	if now<auto_until or not fx.valid(u): return
 	auto_until = now+120

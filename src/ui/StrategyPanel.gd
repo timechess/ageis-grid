@@ -35,26 +35,7 @@ static func cell(id: int) -> Rect2:
 	return Rect2(66+298*(index%GRID_COLS),242+114*(index/GRID_COLS),282,101)
 
 static func note(id: int) -> String:
-	match id:
-		S.TRAIN: return "选有战斗叠层次数的插件。"
-		S.TRADE: return "卖出上波出战的那一件才生效。"
-		S.RELAUNCH: return "离港时，所选插件须能正常叠层。"
-		S.RETEST: return "可以选择货舱里的插件。"
-		S.SUPPLY: return "免费刷新不会带到下港。"
-		S.VETERANS: return "选上波一起出战且位置不变的一对搭档。"
-		S.CROSS: return "同一部位的两件插件互为搭档。"
-		S.MATCH: return "从左到右，按各自的徽章顺序结算。"
-		S.FIREPOWER: return "经济阵营不计入战斗阵营。"
-		S.FOCUS: return "第 3、6、9、12、15 港可用。"
-		S.REQUISITION: return "选要替换的货位。上架后仍需购买。"
-		S.RELIEF: return "替补来自货舱，换班不能让战斗阵营掉档。返港后归位。"
-		S.REMOTE: return "先选依靠搭档叠层的插件，再选一件远处的搭档。"
-		S.LISTENER: return "只给受助插件的其他战斗阵营叠层。"
-		S.GRADUATE: return "每港最多记一次。改选会清空进度。"
-		S.COPY: return "从卡池取一件同款，能参与三连。"
-		S.TURRET: return "每次漂移各有一次补射机会。"
-		S.BARRIER: return "外盾先于护盾抵挡伤害。"
-	return "战斗效果取代初始效果。少于 6 件时暂停生效。"
+	return S.CARDS[id].note
 
 static func paragraph(c: Control,pos: Vector2,w: float,body: String,pt: int,ink: Color,accent: Color,rows: int) -> void:
 	var lines := E.effect_lines(body,w,pt)
@@ -154,8 +135,8 @@ func _strip(c: Variant,room: Room,me: int) -> void:
 func _tile(c: Variant,id: int,room: Room) -> void:
 	var selected := id==focus
 	var owned := room.strategy_owner(id) if room else 0
-	var blocked: bool = S.faction(id) in c.run.bans
-	var card: Dictionary = S.CARDS[id]
+	var card: Dictionary = c.run.actions.preview(id)
+	var blocked: bool = c.run.actions.blocked(id)
 	var hue := Crest.color(id)
 	var b := cell(id)
 	var x := b.position.x
@@ -169,15 +150,15 @@ func _tile(c: Variant,id: int,room: Room) -> void:
 	var sub := L.t("主动" if card.active else "被动")
 	if blocked: sub = L.t("阵营受限")
 	if c.run.uses_defense(): sub += "  ·  "+L.t("防线 %d")%card.defense
-	elif S.faction(id)>=0 and not blocked: sub += "  ·  "+L.t("六件")
+	elif c.run.actions.faction(id)>=0 and not blocked: sub += "  ·  "+L.t("六件")
 	if owned: sub = L.t("已选")+ "  "+room.s.pilots[owned].name
 	c.label(x+99,y+76,sub,18,RED if blocked and not owned else (DIM if owned else hue),168)
 
 func _detail(c: Variant,id: int,room: Room) -> void:
-	var card: Dictionary = S.CARDS[id]
+	var card: Dictionary = c.run.actions.preview(id)
 	var hue := Crest.color(id)
-	var tag := S.faction(id)
-	var blocked: bool = tag in c.run.bans
+	var tag: int = c.run.actions.faction(id)
+	var blocked: bool = c.run.actions.blocked(id)
 	var rect := Rect2(1292,242,562,671)
 	c.marks.film(rect,Color("142b40f8"),Color("081421ee"))
 	c.marks.film(rect,Color(hue,0.075),Color(hue,0.004),true)

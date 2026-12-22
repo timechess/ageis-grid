@@ -7,6 +7,7 @@ const P := preload("res://src/build/Pacts.gd")
 const D := preload("res://src/build/Modules.gd").DATA
 const COMBAT := P.COMBAT
 const MINOR := P.MINORS
+const DOUBLE := [S.REQUISITION,S.RELIEF,S.REMOTE]
 const INSTANT := [S.RETEST,S.REQUISITION,S.COPY,S.PRISM]
 var _host: WeakRef
 var r: Variant:
@@ -14,6 +15,102 @@ var r: Variant:
 
 func _init(run: Variant) -> void:
 	_host = weakref(run)
+
+func preview(id: int = -1) -> Dictionary:
+	if id<0: id = r.strategy
+	if not S.valid(id): return {}
+	return S.CARDS[id]
+
+func faction(id: int) -> int:
+	return S.faction(id)
+
+func blocked(id: int) -> bool:
+	return S.faction(id) in r.bans
+
+func can_clear() -> bool:
+	return r.strategy!=S.GRADUATE and not assignment().is_empty()
+
+func verb() -> String:
+	return "花 1 点资金发动" if preview().cost else ("确认复制" if r.strategy==S.COPY else "确认指定")
+
+func remaining_training() -> int:
+	return 2-int(r.tactics.get("uses",0))
+
+func battle_hook() -> StringName:
+	var id: int = r.strategy
+	return S.CARDS[id].hook if S.valid(id) and battle(id) else &""
+
+func status(choices: Array) -> String:
+	var id: int = r.strategy
+	if r.tactics.get("flipped",false): return "战斗生效" if battle(id) else "等待六件"
+	if blocked(id): return "阵营受限"
+	if not S.CARDS[id].active: return "被动策略"
+	if r.locked_port(): return "整备结束"
+	if r.events.get("done",false): return "本港已用"
+	if assignment() in choices: return "已指定"
+	if choices.size(): return "可发动" if id in INSTANT else "可指定"
+	if id==S.GRADUATE and r.tactics.get("graduate",false): return "已结业"
+	if id==S.VETERANS and r.tactics.get("uses",0)>=2: return "次数已用完"
+	if id==S.REQUISITION and r.tactics.get("used",false): return "已采购"
+	if S.CARDS[id].cost>0 and not r.p.funds: return "资金不足"
+	return "暂无目标" if available() else "未到时机"
+
+func idle(rows: Array) -> String:
+	if r.tactics.get("flipped",false): return S.CARDS[r.strategy].note
+	if not S.CARDS[r.strategy].active: return "被动策略会在满足条件时自动生效。"
+	if r.locked_port(): return "最终整备期间无法再指定目标。"
+	if r.events.get("done",false): return "本港已发动。"
+	if not available(): return status(rows)
+	match r.strategy:
+		S.TRAIN: return "舰上没有可提高战斗叠层上限的插件。"
+		S.RELAUNCH: return "请先装配离港时叠层的插件。"
+		S.RETEST: return "尚未持有获得时叠层的插件。"
+		S.RELIEF: return "找不到同阵营、换上后不掉档的战力插件。"
+		S.REMOTE: return "需要依靠搭档叠层的插件，和其他部位的搭档。"
+		S.MATCH: return "需要一对同阶搭档，其中至少一件有已激活的小阵营。"
+		S.REQUISITION: return "需要可用的货位和战力插件库存。"
+		S.PRISM: return "需要护盾位的普通插件和同阶折盾工坊库存。"
+		S.COPY: return "需要普通插件、同款库存和空货舱。能三连时不需要空位。"
+	return "暂无可选目标"
+
+func forecast(pick: Array) -> Dictionary:
+	var i: int = pick[0]
+	var n: int = r.at(i)
+	match r.strategy:
+		S.REQUISITION: return {"stock":shelf_candidates(i).size()}
+		S.PRISM: return {"models":prism_candidates(i)}
+		S.COPY: return {"line":"复制后将三连" if r.normals(n).size()==2 else "复制品放入货舱"}
+		S.GRADUATE: return {"line":"改选将清空已完成的进度" if r.tactics.get("lessons",0)>0 else ""}
+		S.VETERANS: return {"line":"两件插件仅在本波战斗中视为精锐"}
+	var q: Variant = r.get_script().new()
+	r.copy_port_to(q)
+	if not q.use_strategy(pick): return {"line":""}
+	match r.strategy:
+		S.TRAIN: return {"limit":q.trigger_limit(n)}
+		S.REMOTE:
+			if n==33: return {"line":"下港触发借时者叠层" if q.belongs(pick[1],P.TIME) and q.wave<15 else "当前搭配无法触发"}
+			if n==3: return {"line":"搭档加成    借时者 +1" if q.belongs(pick[1],P.TIME) else "没有搭档加成"}
+			if n==48:
+				var gap := mini(3,absi(D[n].tier-D[q.at(pick[1])].tier))
+				return {"time_layers":q.stack_value(n)*gap} if gap else {"line":"同阶搭档无法触发"}
+			return {"tags":q.stack_targets(n)}
+		S.RELIEF:
+			q.settle()
+			if not q.events.has("relief"): return {"line":"离港时未能叠层，不会换班"}
+			return {"relief":q.gains[n]-int(r.gains.get(n,0))}
+		S.RELAUNCH:
+			var base: Variant = r.get_script().new()
+			r.copy_port_to(base)
+			base.actions.reset_assignment()
+			base.settle()
+			q.settle()
+			return {"extra":int(q.gains.get(n,0))-int(base.gains.get(n,0))}
+		S.MATCH,S.FOCUS: q.actions.prepare()
+	var gains := {}
+	for t in P.NAMES.size():
+		var gain: int = q.p.layers[t]-r.p.layers[t]
+		if gain>0: gains[t] = gain
+	return {"gains":gains}
 
 func active_tags(i: int, allowed := COMBAT) -> Array:
 	var result := []
@@ -51,14 +148,14 @@ func available() -> bool:
 	if r.tactics.get("flipped",false) or r.events.get("done",false) or r.pending.size(): return false
 	match id:
 		S.RELAUNCH: return r.wave>=3 and r.wave%2==1
-		S.RETEST: return r.wave%2==0 and r.p.funds>=1
-		S.VETERANS: return int(r.tactics.get("uses",0))<2
+		S.RETEST: return r.wave%2==0 and r.p.funds>=S.CARDS[id].cost
+		S.VETERANS: return remaining_training()>0
 		S.FOCUS: return r.wave%3==0
-		S.REQUISITION: return r.wave>=14 and r.p.funds>=1 and not r.tactics.get("used",false)
+		S.REQUISITION: return r.wave>=14 and r.p.funds>=S.CARDS[id].cost and not r.tactics.get("used",false)
 		S.RELIEF: return r.wave in [4,8,14,15]
 		S.GRADUATE: return not r.tactics.get("graduate",false) and not r.tactics.get("pending",false)
 		S.COPY: return r.wave in [5,10]
-		S.PRISM: return r.p.funds>=1
+		S.PRISM: return r.p.funds>=S.CARDS[id].cost
 	return true
 
 func shelf_candidates(tag: int) -> Array:
@@ -109,11 +206,11 @@ func options() -> Array:
 			for j: int in r.offers.size():
 				if j not in r.keep: out.append([t,j])
 		return out
-	for i in (18 if id in [S.COPY,S.RETEST] else 8):
+	for i in (18 if S.CARDS[id].targets==&"owned" else 8):
 		var n: int = r.at(i)
 		if not n: continue
 		var d: Dictionary = D[n]
-		if id not in [S.COPY,S.RETEST,S.PRISM] and not r.owns_slot(i): continue
+		if S.CARDS[id].targets not in [&"owned",&"shield"] and not r.owns_slot(i): continue
 		match id:
 			S.TRAIN:
 				if n==117 and r.at(r.local_partner(n))==125: continue
@@ -150,11 +247,11 @@ func use(a: Array) -> bool:
 	var n: int = r.at(i)
 	match r.strategy:
 		S.RETEST:
-			if not r.pay(1): return false
+			if not r.pay(S.CARDS[r.strategy].cost): return false
 			r._obtain(n,r.slots[i].elite,1,true)
 		S.REQUISITION:
 			var pick: Array = r.Stock.draw(shelf_candidates(i),r.pool,r.stock_rng,1)
-			if pick.is_empty() or not r.pay(1): return false
+			if pick.is_empty() or not r.pay(S.CARDS[r.strategy].cost): return false
 			r.replace_offer(a[1],pick[0])
 			r.tactics.used = true
 			r._check_frequency()
@@ -163,7 +260,7 @@ func use(a: Array) -> bool:
 			r.acquire(n,0,-1)
 		S.PRISM:
 			var pick: Array = r.Stock.draw(prism_candidates(i),r.pool,r.stock_rng,1)
-			if pick.is_empty() or not r.pay(1): return false
+			if pick.is_empty() or not r.pay(S.CARDS[r.strategy].cost): return false
 			r.pool[n] += r.stock_count(i)
 			r.unbind(i)
 			r.slots[i] = {}

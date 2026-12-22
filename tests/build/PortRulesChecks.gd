@@ -218,7 +218,37 @@ func layers_of_rules() -> void:
 	r.rebuild()
 	check(r.p.bridge_rank==0 and r.p.shot(true)<prior,"removing a module drops its modifier")
 
+func strategy_orders() -> void:
+	var samples := {
+		S.TRAIN:[2,[24,12,30]],S.RELAUNCH:[3,[3,33]],S.RETEST:[2,[16]],
+		S.VETERANS:[2,[24,12]],S.MATCH:[2,[3,103,82]],S.FOCUS:[3,[24,12,30]],
+		S.REQUISITION:[14,[24,12,30]],S.RELIEF:[4,[37,90,149,51,0,0,0,0,147]],
+		S.REMOTE:[2,[37,3,90,149,15]],S.GRADUATE:[3,[90,149]],
+		S.COPY:[5,[16,3,33,103,24,12,30,6,149,90,51]],S.PRISM:[3,[0,0,0,0,3]]}
+	for id in range(1,S.CARDS.size()):
+		var fixture: Array = samples.get(id,[3,[]])
+		var r := sample(fixture[1],id,fixture[0])
+		for i: int in fixture[1].size():
+			if r.at(i):
+				r.slots[i].sortie = r.wave-1
+				r.slots[i].position = i
+		var card := r.actions.preview()
+		var choices := r.actions.options()
+		check(card.id==id and card.active==samples.has(id),"spec %d"%id)
+		check(card.active==(not choices.is_empty()),"options %d"%id)
+		if choices.is_empty():
+			check(not r.use_strategy([]),"refuse empty order %d"%id)
+		else:
+			var stock := r.stock_rng.state
+			var funds := r.p.funds
+			var info := r.actions.forecast(choices[0])
+			check(not info.is_empty() and r.stock_rng.state==stock and r.p.funds==funds,"preview %d"%id)
+			check(r.use_strategy(choices[0]) and funds-r.p.funds==card.cost,"order %d"%id)
+		r.settle()
+		check(r.strategy==id and r.defense_limit()==0,"standard settlement %d"%id)
+
 func _ready() -> void:
+	strategy_orders()
 	layers_of_rules()
 	layers_and_costs()
 	obtain()
