@@ -49,7 +49,7 @@ static func color(id: int) -> Color:
 
 const EDGES := ["","d6e7f8","ffc142","a3f6ff"]
 
-static func border(frame: int) -> String:
+static func border(frame: int,active := true) -> String:
 	if frame<1 or frame>=EDGES.size(): return ""
 	var tone: String = "#"+EDGES[frame]
 	var lower := tone
@@ -60,20 +60,26 @@ static func border(frame: int) -> String:
 		upper = "#ffaace"
 	# Separate side rails, a pointed lower hem and one to three inlaid
 	# studs make the levels identifiable at crew-portrait size.
-	var path := '<path d="M9 15 V95 L50 81 91 95 V15" fill="none" stroke="#081627" stroke-width="10"/>'
-	path += '<path d="M9 15 V95 L50 81" fill="none" stroke="%s" stroke-width="5"/>'%tone
-	path += '<path d="M91 15 V95 L50 81" fill="none" stroke="%s" stroke-width="5"/>'%upper
-	path += '<path d="M9 67 V95 L50 81 91 95 V66" fill="none" stroke="%s" stroke-width="5"/>'%lower
+	var hem := "V95 L50 81" if active else "V81 L50 97"
+	var edge := hem+(" 91 95" if active else " 91 81")
+	var path := '<path d="M9 15 %s V15" fill="none" stroke="#081627" stroke-width="10"/>'%edge
+	path += '<path d="M9 15 %s" fill="none" stroke="%s" stroke-width="5"/>'%[hem,tone]
+	path += '<path d="M91 15 %s" fill="none" stroke="%s" stroke-width="5"/>'%[hem,upper]
+	path += '<path d="M9 67 %s V66" fill="none" stroke="%s" stroke-width="5"/>'%[edge,lower]
 	if frame>=2:
+		var drop := 0 if active else -11
+		path += '<g transform="translate(0 %d)">'%drop
 		path += '<path d="M9 61 L23 86 9 92 Z M91 61 L77 86 91 92 Z" fill="%s"/>'%lower
-		path += '<path d="M10 72 L17 85 10 88 Z M90 72 L83 85 90 88 Z" fill="#fff7c2"/>'
+		path += '<path d="M10 72 L17 85 10 88 Z M90 72 L83 85 90 88 Z" fill="#fff7c2"/></g>'
 		path += '<path d="M7 13 L23 13 10 24 Z M93 13 H77 L90 24 Z" fill="%s"/>'%tone
 	if frame==3:
 		path += '<path d="M9 15 V52 M91 46 V72" stroke="#ffdc77" stroke-width="6"/>'
 		path += '<path d="M9 50 V82 M91 18 V41" stroke="#5bf5ff" stroke-width="6"/>'
+		if not active: path += '<g transform="translate(0 175) scale(1 -1)">'
 		path += '<path d="M7 93 L50 77 93 93 V99 L50 84 7 99 Z" fill="#ff83cb"/>'
 		path += '<path d="M7 93 L50 77 V84 L7 99 Z" fill="#65ffda"/>'
 		path += '<path d="M50 74 l8 7 -8 8 -8 -8 Z" fill="#fff1b6"/>'
+		if not active: path += '</g>'
 	for j in frame:
 		var x := 50+(j*2-frame+1)*8
 		path += '<path d="M%d 4 l5 5 -5 5 -5 -5 Z" fill="#102434"/>'%x
@@ -83,14 +89,17 @@ static func svg(id: int,frame := 0) -> String:
 	var f := family(id)
 	var ink: String = INK[f]
 	var paths: Array = FIGURES[id]
-	var cloth := "M10 10 H90 V96 L50 82 10 96 Z"
+	var active: bool = S.CARDS[id].active
+	var cloth := "M10 10 H90 V96 L50 82 10 96 Z" if active else "M10 10 H90 V81 L50 98 10 81 Z"
+	var inner := "M13 12 H87 V91 L50 78 13 91 Z" if active else "M13 12 H87 V78 L50 93 13 78 Z"
+	var trim := border(frame,active)
 	return ('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">'
 		+'<path d="%s" fill="#%s" stroke="#%s" stroke-width="2"/>'%[cloth,CLOTH[f],ink]
-		+'<path d="M13 12 H87 V91 L50 78 13 91 Z" fill="#%s"/>'%SHADOW[f]
+		+'<path d="%s" fill="#%s"/>'%[inner,SHADOW[f]]
 		+'<path d="M3 4 H97 V14 H3 Z" fill="#%s"/>'%ink
 		+'<path d="M9 7 H16 V11 H9 Z M84 7 H91 V11 H84 Z" fill="#112438"/>'
 		+'<path d="%s" fill="#fcfaf0" fill-rule="evenodd"/>'%paths[0]
-		+'<path d="%s" fill="#%s" fill-rule="evenodd"/>'%[paths[1],ink]+border(frame)+'</svg>')
+		+'<path d="%s" fill="#%s" fill-rule="evenodd"/>'%[paths[1],ink]+trim+'</svg>')
 
 static func raster(id: int, pixels: int,frame := 0) -> Image:
 	var image := Image.new()

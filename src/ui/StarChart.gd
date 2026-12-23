@@ -165,3 +165,22 @@ static func launch(c: CanvasItem,b: Rect2,time: float,saved: bool,focused := fal
 	var tip := Vector2(e.x-(43 if focused else 49)+2.0*sin(time*4.0),b.get_center().y)
 	chevron(c,tip,10,INK,3.7)
 	if not saved: chevron(c,tip-Vector2(14,0),10,Color(INK,0.72),3.7)
+
+static func coin(c: CanvasItem,p: Vector2,ink: Color) -> void:
+	c.draw_circle(p,11,ink,false,2.2,true)
+	c.draw_colored_polygon(PackedVector2Array([p+Vector2.UP*6,p+Vector2.RIGHT*4,p+Vector2.DOWN*6,p+Vector2.LEFT*4]),ink)
+
+static func check_mark(c: CanvasItem,p: Vector2,ink: Color) -> void:
+	c.draw_polyline(PackedVector2Array([p+Vector2(-8,0),p+Vector2(-2,6),p+Vector2(9,-6)]),ink,3,true)
+
+static func trophy(c: CanvasItem,p: Vector2,ink: Color) -> void:
+	c.draw_colored_polygon(PackedVector2Array([p+Vector2(-9,-10),p+Vector2(9,-10),p+Vector2(6,0),p+Vector2(0,5),p+Vector2(-6,0)]),ink)
+	for dx: int in [-1,1]:
+		c.draw_circle(p+Vector2(8*dx,-4),5,ink,false,2,true)
+	c.draw_line(p,p+Vector2(0,10),ink,3)
+	c.draw_line(p+Vector2(-7,10),p+Vector2(7,10),ink,3)
+
+static func stack_mark(c: CanvasItem,p: Vector2,ink: Color) -> void:
+	c.draw_colored_polygon(PackedVector2Array([p+Vector2(-13,-5),p+Vector2(0,-11),p+Vector2(13,-5),p+Vector2(0,1)]),ink)
+	for y: int in [0,5]:
+		c.draw_polyline(PackedVector2Array([p+Vector2(-12,y),p+Vector2(0,y+6),p+Vector2(12,y)]),ink,2,true)

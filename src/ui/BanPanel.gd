@@ -175,7 +175,6 @@ func reserve() -> String:
 
 func overview() -> void:
 	label(66,178,"常规大阵营",30,TEXT,200)
-	label(292,176,"本局可用的主要打法",22,DIM)
 	label(1240,176,reserve(),22,TEXT,614,HORIZONTAL_ALIGNMENT_RIGHT)
 	var open_idx := 0
 	var locked_idx := 0
@@ -202,7 +201,8 @@ func overview() -> void:
 		label(x+292,295,P.NAMES[t],34,TEXT,268)
 		label(x+292,341,METHODS[t],23,tone.lerp(TEXT,0.34),268)
 		draw_line(Vector2(x+293,367),Vector2(x+539,367),Color(tone,0.42),1.6)
-		label(x+292,410,L.t("可用插件    %d 款")%remaining[t],22,Chart.DIM)
+		Chart.stack_mark(self,Vector2(x+306,402),Chart.DIM)
+		label(x+333,410,str(remaining[t]),23,Chart.DIM)
 		draw_line(Vector2(x+24,208),Vector2(x+257,208),tone,3.0)
 		Chart.flare(self,Vector2(x+142,208),9,tone)
 	label(66,628,"小阵营",30,TEXT,200)
@@ -215,7 +215,9 @@ func overview() -> void:
 		marks.etching(Rect2(x,y,288,116),color.lerp(Color("344957"),0.55),false)
 		badge(t,x+20,y+26,64,color)
 		label(x+99,y+49,P.NAMES[t],24,TEXT,175)
-		label(x+99,y+88,L.t("限池" if limited else "常规")+L.t("  ·  可用 %d 款")%remaining[t],20,RED if limited else DIM,175)
+		Chart.stack_mark(self,Vector2(x+113,y+80),RED if limited else DIM)
+		label(x+139,y+88,str(remaining[t]),21,RED if limited else DIM,48)
+		if limited: label(x+184,y+87,"限池",18,RED,88,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func excluded_list() -> void:
 	banner(false,127)
@@ -243,7 +245,7 @@ func _draw() -> void:
 		return
 	label(109,82,"本局阵营",43)
 	var legend := "受限大阵营的插件移出卡池。仅有小阵营的插件，全部阵营受限时才移出。"
-	label(311,77,legend if details else "本局阵营已确定，进入休整港后可随时查看。",21,DIM,671 if run.cooperative else 922)
+	if details: label(311,77,legend,21,DIM,671 if run.cooperative else 922)
 	Chart.control(self,BACK,MINT,false,BACK.has_point(pointer))
 	label(1640,72,"返回策略" if team else ("返回标题" if run.wave==0 else "关闭"),22,TEXT,214,HORIZONTAL_ALIGNMENT_CENTER)
 	Chart.control(self,TOGGLE,MINT,details,TOGGLE.has_point(pointer))

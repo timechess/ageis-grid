@@ -40,43 +40,17 @@ func show_ship(key: String,at: Vector2,bounds: Vector2,known: bool) -> void:
 	item.show()
 	used += 1
 
-static func name_list(group: String) -> PackedStringArray:
-	var counts := {}
-	for key in group: counts[key] = int(counts.get(key,0))+1
-	var titles := PackedStringArray()
-	for key: String in counts:
-		var caption := L.t(Stats.caption(key)).replace(" · Elite" if L.english else " · 精英","★")
-		titles.append(caption+(" ×%d"%counts[key] if counts[key]>1 else ""))
-	return titles
-
-# Balance the two lines only at ship boundaries. A suffix such as ★ or a
-# multiplier must travel with its name.
-static func group_lines(names: PackedStringArray,sz: int) -> PackedStringArray:
-	var all := L.list(names)
-	if names.size()<2 or Text.text_width(all,sz)<=WIDTH: return PackedStringArray([all])
-	var best := PackedStringArray()
-	var widest := INF
-	for cut in range(1,names.size()):
-		var a := L.list(names.slice(0,cut))
-		var b := L.list(names.slice(cut))
-		var span := maxf(Text.text_width(a,sz),Text.text_width(b,sz))
-		if span<widest:
-			widest = span
-			best = PackedStringArray([a,b])
-	return best
-
 func plot(desk: Control,run: Run,seen: Dictionary,mouse: Vector2) -> bool:
 	used = 0
 	show()
 	var focus := ""
 	var plan := run.voyage
 	desk.label(LEFT,493,"敌舰编队",24,Chart.WHITE)
-	desk.label(LEFT+124,492,"悬停查看敌情",19,GREY,WIDTH-124,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in plan.groups.size():
 		var group := plan.groups[i]
 		if run.cooperative and i==1 and plan.extra: group = group.left(-plan.extra)
-		var y := 540+119*i
-		var pitch := minf(61.0,312.0/maxi(1,group.length()))
+		var y := 552+118*i
+		var pitch := minf(74.0,312.0/maxi(1,group.length()))
 		desk.label(LEFT,y+7,"%02d"%(i+1),21,CYAN)
 		for j in group.length():
 			var key := group[j]
@@ -85,6 +59,7 @@ func plot(desk: Control,run: Run,seen: Dictionary,mouse: Vector2) -> bool:
 			var over := box.has_point(mouse)
 			var special := key in Stats.ELITE or key in Stats.BOSSES
 			var ink := GOLD if special else CYAN
+			Chart.plate(desk,box.grow(-2),Color(ink,0.06),ink if over else Color(ink,0.26),7)
 			if over:
 				focus = key
 				desk.draw_rect(box,Color(ink,0.12))
@@ -92,10 +67,10 @@ func plot(desk: Control,run: Run,seen: Dictionary,mouse: Vector2) -> bool:
 			if special:
 				Chart.flare(desk,center+Vector2(21,-23),4.8,ink)
 			show_ship(key,center,Vector2(pitch-9,48),seen.has(key))
-		var lines := group_lines(name_list(group),20)
-		for j in lines.size():
-			var size_pt := L.fitted(Chart.FONT,lines[j],WIDTH,20)
-			desk.label(LEFT,y+54+j*23,lines[j],size_pt,Chart.WHITE,WIDTH)
+		var bosses := PackedStringArray()
+		for key in group:
+			if key in Stats.BOSSES: bosses.append(L.t(Stats.caption(key)))
+		if bosses.size(): desk.label(LEFT+43,y+58,L.list(bosses),20,Chart.WHITE,WIDTH-43)
 	# The meeting point for contracts stays separate from the ordinary
 	# group. Each target is inspectable, including both ships of a +3.
 	if run.cooperative and plan.extra:

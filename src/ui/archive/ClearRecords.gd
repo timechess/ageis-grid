@@ -354,7 +354,7 @@ func draw_report(saved: Dictionary,view: Dictionary) -> void:
 	if extra: text(left,281,L.t("无尽   /   第 %d 波")%view.wave,20,MINT)
 
 # Added emblems stay with their name when a heavily modified module wraps.
-static func tag_layout(words: PackedStringArray) -> Dictionary:
+static func tag_layout(words: PackedStringArray,span := 489) -> Dictionary:
 	var points := PackedVector2Array()
 	for font_size: int in [20,17,16,15,14,13,12]:
 		points.clear()
@@ -362,7 +362,7 @@ static func tag_layout(words: PackedStringArray) -> Dictionary:
 		var row := 0
 		for word in words:
 			var width := EffectText.text_width(word,font_size)
-			if x+width>489:
+			if x+width>span:
 				x = 0.0
 				row += 1
 			points.append(Vector2(x,row*21))
@@ -375,14 +375,13 @@ func modules(build: Dictionary, legacy: bool) -> void:
 	var p := report_pacts(build,legacy)
 	for i in 8:
 		var slot: Dictionary = build.slots[i]
-		var x := 566+(i%2)*645
+		var x := 672+(i%2)*591
 		var y := 398+(i>>1)*113
-		var b := Rect2(x,y,630,100)
-		var part: String = L.t(Run.PART[i>>1])+" %d"%(1+i%2)
+		var b := Rect2(x,y,578,100)
+		if i%2==0: text(566,y+59,Run.PART[i>>1],22,DIM,100)
 		if slot.is_empty():
 			panel(b,BG)
-			text(x+30,y+59,part,21,DIM)
-			text(x+147,y+59,"空槽",22,FRAME.lerp(DIM,0.6))
+			draw_line(b.get_center()-Vector2(16,0),b.get_center()+Vector2(16,0),FRAME,2)
 			continue
 		var card := report_card(slot.id,legacy,not list()[selected].has("strategy"))
 		var tone := art.fleet(card.tags,art.NEUTRAL)
@@ -390,18 +389,32 @@ func modules(build: Dictionary, legacy: bool) -> void:
 		art.paint(self,offset,slot.id,Vector2(x+60,y+50),72,card.tags,card.tier)
 		var badges: Array = card.tags.duplicate()
 		badges.append_array(slot.get("added",[]))
+		var hovered := b.has_point(pointer)
 		var words := PackedStringArray()
-		for j in badges.size():
-			words.append(("+" if j>=card.tags.size() else "")+L.t(P.NAMES[badges[j]]))
-		var layout := tag_layout(words)
-		var y1 := y+(36 if layout.double else 45)
-		text(x+115,y1,part,20,DIM,95)
-		text(x+225,y1,card.name,26,GOLD if slot.elite else WHITE,211)
-		text(x+440,y1,L.fmt("%d 阶    %s",[card.tier,"精锐" if slot.elite else "普通"]),20,GOLD if slot.elite else DIM,158,HORIZONTAL_ALIGNMENT_RIGHT)
-		for j in badges.size():
-			var t: int = badges[j]
-			var at: Vector2 = Vector2(x+115,y+(60 if layout.double else 78))+layout.points[j]
-			text(at.x,at.y,words[j],layout.size,Color(EffectText.ACCENT[t]) if p.active(t) else DIM)
+		var layout := {}
+		if hovered:
+			for j in badges.size():
+				words.append(("+" if j>=card.tags.size() else "")+L.t(P.NAMES[badges[j]]))
+			layout = tag_layout(words,445)
+		var y1 := y+(36 if hovered and layout.double else 45)
+		text(x+115,y1,card.name,26,GOLD if slot.elite else WHITE,293)
+		var grade := L.t("%d 阶")%card.tier
+		if slot.elite: grade += "   "+L.t("精锐")
+		text(x+404,y1,grade,20,GOLD if slot.elite else DIM,148,HORIZONTAL_ALIGNMENT_RIGHT)
+		if hovered:
+			for j in badges.size():
+				var t: int = badges[j]
+				var at: Vector2 = Vector2(x+115,y+(60 if layout.double else 78))+layout.points[j]
+				text(at.x,at.y,words[j],layout.size,Color(EffectText.ACCENT[t]) if p.active(t) else DIM)
+		else:
+			var dx := 115.0
+			for j in badges.size():
+				var t: int = badges[j]
+				if j==card.tags.size():
+					text(x+dx,y+81,"+",21,MINT)
+					dx += 23
+				draw_texture_rect(ICON[t],Rect2(x+dx,y+54,33,33),false,Color(EffectText.ACCENT[t]) if p.active(t) else DIM)
+				dx += 42
 	if mode==Run.Mode.SURVIVAL: return
 	cargo_rack(build.cargo,legacy)
 	text(566,1003,"主阵营",22,GOLD)

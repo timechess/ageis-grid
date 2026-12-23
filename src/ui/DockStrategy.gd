@@ -190,7 +190,8 @@ func _status(r: Run) -> String:
 		&"trade":
 			if r.events.has("discount"): return L.fmt("已卖出 %s，优惠待用",[D[r.events.discount].name])
 	if not a.is_empty() and a not in r.actions.options(): return L.t("配装已变动，请重新指定。")
-	return L.t(r.actions.status(rows))
+	var status := r.actions.status(rows)
+	return "" if status in ["可发动","可指定"] else L.t(status)
 
 func _summary(c: Variant,r: Run) -> void:
 	var id := r.strategy
@@ -202,16 +203,39 @@ func _summary(c: Variant,r: Run) -> void:
 	Chart.glow(c,Vector2(497,323),Vector2(202,164),Color(hue,0.12))
 	Crest.paint(c,id,Vector2(497,319),149,Color.WHITE,r.tactics.get("frame",0))
 	c.mid(268,449,458,card.name,36,WHITE)
-	c.mid(268,493,458,_status(r),21,hue)
+	var status := _status(r)
+	if status: c.mid(268,493,458,status,21,hue)
 	if tag>=0:
 		c.label(297,552,"初始效果",19,DIM if switched else hue)
 		Sheet.paragraph(c,Vector2(297,591),397,card.effect,22,DIM if switched else WHITE,hue,3)
 		c.label(297,706,L.fmt("%s 6 件出战后",[P.NAMES[tag]]),19,hue)
 		Sheet.paragraph(c,Vector2(297,745),397,card.upgrade,22,WHITE if switched else DIM,hue,3)
 	else:
-		Sheet.paragraph(c,Vector2(297,582),397,card.effect,24,WHITE,hue,5)
-		Sheet.paragraph(c,Vector2(297,768),397,Sheet.note(id),20,DIM,hue,4)
+		var linked: bool = card.targets in [&"partner",&"reserve"] and not rows.is_empty()
+		Sheet.paragraph(c,Vector2(297,551 if linked else 582),397,card.effect,24,WHITE,hue,5)
+		if linked:
+			_pair(c,r,Vector2(389,747),hue)
+			if card.targets==&"reserve":
+				Sheet.paragraph(c,Vector2(297,867),397,"换班不能让战斗阵营掉档。返港后归位。",19,DIM,hue,2)
+		else:
+			var note := "上架后仍需购买。" if card.targets==&"shelf" else Sheet.note(id)
+			Sheet.paragraph(c,Vector2(297,768),397,note,20,DIM,hue,4)
 	if r.uses_defense(): c.mid(268,921,458,CampaignText.reserve(r),21,DIM)
+
+func _pair(c: Variant,r: Run,p: Vector2,hue: Color) -> void:
+	var end := p+Vector2(213,0)
+	c.draw_dashed_line(p+Vector2(60,0),end-Vector2(60,0),hue,2.5,8)
+	Chart.chevron(c,end-Vector2(64,0),9,hue)
+	for j in 2:
+		var slot: int = first if j==0 else (-1 if pick.is_empty() else pick.back())
+		var center := p if j==0 else end
+		Chart.plate(c,Rect2(center-Vector2(53,53),Vector2(106,106)),Chart.INK,hue if slot>=0 else Chart.LINE,10)
+		if slot<0:
+			c.draw_line(center-Vector2(14,0),center+Vector2(14,0),DIM,2)
+			c.draw_line(center-Vector2(0,14),center+Vector2(0,14),DIM,2)
+		else:
+			c.art.paint(c,c.offset,r.at(slot),center,83,r.tags(slot))
+			c.mid(center.x-98,center.y+85,196,D[r.at(slot)].name,19,WHITE)
 
 func _headline(r: Run) -> String:
 	match r.actions.preview().targets:
@@ -220,8 +244,8 @@ func _headline(r: Run) -> String:
 			return "选择已激活的战斗阵营"
 		&"reserve",&"partner":
 			if first>=0:
-				var msg := L.t("选择货舱中的替补" if r.actions.preview().targets==&"reserve" else "选择新搭档")
-				return L.t(D[r.at(first)].name)+"    ·    "+msg
+				if r.actions.preview().targets==&"partner": return "选择新搭档"
+				return "选择货舱中的替补"
 			return "选择一件叠层插件"
 		&"pair": return "选择一对搭档"
 		&"owned": return "选择一件普通插件" if r.actions.preview().hook==&"copy" else "选择一件获得时叠层的插件"
@@ -274,8 +298,10 @@ func _row(c: Variant,r: Run,j: int) -> void:
 	elif r.actions.preview().targets==&"shelf":
 		var n := r.offers[slot]
 		if n: c.art.paint(c,c.offset,n,center,59,r.offer_tags(slot))
-		title = L.t("货位 %d")%(slot+1)
-		desc = L.t(D[n].name if n else "空货位")
+		c.label(center.x+47,center.y+8,D[n].name if n else "空货位",23,WHITE,205)
+		c.mid(box.end.x-84,center.y+8,49,"%02d"%(slot+1),19,hue if selected else DIM)
+		if selected: Chart.chevron(c,box.end-Vector2(22,42),8,hue)
+		return
 	elif r.actions.preview().targets==&"pair":
 		for i in 2:
 			var pos := center+Vector2(i*56-10,0)
@@ -317,8 +343,13 @@ func draw(c: Variant) -> void:
 		if not pick.is_empty() and pick!=r.actions.eligible():
 			var over: bool = c.zone(APPLY,"order_apply")
 			Chart.launch(c,APPLY,0.0,false,over)
-			var verb: String = r.actions.verb()
-			c.mid(APPLY.position.x+9,APPLY.get_center().y+9,APPLY.size.x-93,verb,23,Chart.INK)
+			var cost: int = r.actions.preview().cost
+			if cost:
+				c.mid(APPLY.position.x+17,APPLY.get_center().y+9,153,"发动",23,Chart.INK)
+				Chart.coin(c,APPLY.get_center()+Vector2(9,0),Chart.INK)
+				c.label(APPLY.get_center().x+31,APPLY.get_center().y+9,str(cost),24,Chart.INK)
+			else:
+				c.mid(APPLY.position.x+9,APPLY.get_center().y+9,APPLY.size.x-93,r.actions.verb(),23,Chart.INK)
 		elif not pick.is_empty(): c.mid(1226,903,361,"已指定",24,GOLD)
 	if r.actions.can_clear():
 		c.btn(1055,130,218,54,"取消指定","order_clear",DIM)

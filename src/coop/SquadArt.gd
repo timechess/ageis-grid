@@ -207,7 +207,11 @@ func _lobby() -> void:
 			if ip!=radio.invite.get_slice(":",0): extra.append(ip)
 		_text(764,255,tr_("其他网卡 IP    /    端口相同","Other interfaces    /    Same port"),20,DIM,603)
 		_text(764,308,"    ".join(extra.slice(0,3)),20,BLUE,598)
-	_button(Rect2(1388,241,330,70),tr_("复制 IP 和端口","Copy IP and port"),"copy")
+	_button(Rect2(1598,241,120,70),"","copy")
+	c.draw_rect(Rect2(1644,260,21,25),MINT,false,2)
+	c.draw_rect(Rect2(1651,267,21,25),PANEL)
+	c.draw_rect(Rect2(1651,267,21,25),MINT,false,2)
+	if c.focus=="copy": _text(1450,340,tr_("复制 IP 和端口","Copy IP and port"),19,MINT,291,RIGHT)
 	var n := Rules.CAPACITY
 	var width := 1630.0/n
 	deck.stations(Rect2(145,399,1630,358),n)
@@ -220,14 +224,19 @@ func _lobby() -> void:
 		deck.berth(box,hue,id!=0,ready)
 		_text(x+27,448,"0%d"%(i+1),24,hue)
 		if id:
-			if id==s.host: _text(x+80,447,tr_("房主","Captain"),22,GOLD)
-			if id==me: _text(x+width-127,447,tr_("我","You"),22,MINT,95,RIGHT)
+			if id==s.host:
+				var p := Vector2(x+96,439)
+				c.draw_colored_polygon(PackedVector2Array([p+Vector2(-17,-9),p+Vector2(-8,-2),p+Vector2(0,-13),p+Vector2(8,-2),p+Vector2(17,-9),p+Vector2(13,8),p+Vector2(-13,8)]),GOLD)
+				c.draw_line(p+Vector2(-13,12),p+Vector2(13,12),GOLD,2)
+			if id==me:
+				c.draw_rect(box.grow(-6),Color(MINT,0.78),false,2)
+				Chart.chevron(c,Vector2(x+width-42,441),9,MINT)
 			var badge := Vector2(x+width*0.5,534)
 			if not c.flow.comms.sticker(c,id,badge,176): crest(c,badge,id,67,hue)
 			_text(x+18,661,_name(id),32,WHITE,width-36,CENTER)
-			_text(x+18,711,tr_("已准备","Ready") if ready else tr_("准备中","Not ready"),24,MINT if ready else DIM,width-36,CENTER)
-		else:
-			_text(x+18,656,tr_("等待好友加入","Open seat"),26,DIM,width-36,CENTER)
+			var point := Vector2(x+width/2,705)
+			c.draw_circle(point,16,MINT if ready else DIM,false,2,true)
+			if ready: Chart.check_mark(c,point,MINT)
 	var is_ready: bool = s.pilots[me].ready
 	var host: bool = c.party.captain()
 	var linked: bool = c.party.ready_links()
@@ -242,8 +251,17 @@ func _draft() -> void:
 	var is_module: bool = s.stage=="module"
 	var active: int = c.party.room.current_pick()
 	var title := tr_("插件轮选","Module draft") if is_module else tr_("赏金轮选","Bounty draft")
-	var tag := tr_("每人选一项    ·    每轮随机排序","One pick each    ·    Random order")
-	_header(title,tag)
+	var order_hover := Rect2(809,163,1032,93).has_point(c.cursor-c.offset)
+	_header(title,tr_("每人选一项    ·    每轮随机排序","One pick each    ·    Random order") if order_hover else "")
+	var detail: int = c.preview
+	if not c.pick_sent and (c.focus.begins_with("pick ") or c.focus.begins_with("inspect ")):
+		detail = c.focus.get_slice(" ",1).to_int()
+	if detail<0:
+		detail = 0
+		for j: int in s.draft.cards.size():
+			if not s.draft.cards[j].taken:
+				detail = j
+				break
 	var line := tr_("轮到你选择","Your turn") if active==me else tr_("等待 %s 选择","Waiting for %s")%_name(active)
 	if not active: line = tr_("轮选完成","Picks locked")
 	_text(97,219,line,34,WHITE,575)
@@ -260,8 +278,8 @@ func _draft() -> void:
 		var x := 809+i*w
 		var hue: Color = COLORS[id-1]
 		var text := "%d   %s"%[i+1,_name(id)]
-		if i<s.draft.cursor: text += "   " + tr_("已选","Locked")
-		_text(x,214,text,23,hue if active==id else DIM,w-20,CENTER)
+		if i<s.draft.cursor: Chart.check_mark(c,Vector2(x+20,207),hue)
+		_text(x+37,214,text,23,hue if active==id else DIM,w-94,CENTER)
 		c.draw_line(Vector2(x,238),Vector2(x+w-20,238),hue if active==id else LINE,3.0,true)
 	var subtitle := tr_("选择一件 %d 阶插件，下个休整港交付。","Choose one tier %d module for the next port.")%Rules.TIER[s.wave] if is_module else tr_("增援加入下一波第二批。击破组内最后一艘的人获得全部赏金。","Reinforcements arrive in the second group next wave. The last kill earns the whole bounty.")
 	_text(99,287,subtitle,23,DIM,1710)
@@ -274,28 +292,29 @@ func _draft() -> void:
 		var taken: int = card.taken
 		var pick := "pick %d"%i
 		var selected: bool = i==c.preview
-		var hot: bool = selected or c.focus in [pick,"inspect %d"%i]
+		var hot := i==detail
 		var selectable: bool = not taken and active==me
 		var hue: Color = COLORS[taken-1] if taken else (GOLD if selected and selectable else MINT)
-		deck.station(box,hue,hot,taken!=0)
+		deck.station(box,hue,hot,taken!=0,selected and selectable)
 		c.zones[pick if selectable else "inspect %d"%i] = box
-		_text(x+22,y+43,"0%d"%(i+1),22,hue if hot else DIM)
+		var keycap := Rect2(x+19,y+23,38,34)
+		Chart.plate(c,keycap,Chart.INK,hue if hot else LINE,5)
+		_text(keycap.position.x,y+48,str(i+1),21,hue if hot else DIM,38,CENTER)
 		if is_module:
 			var n: int = card.module
 			var item: Dictionary = Rules.DATA[n]
 			var tags: Array = item.tags
-			module.paint(c,c.offset,n,Vector2(x+97,y+112),118,tags)
-			_text(x+184,y+61,L.t(item.name),30,WHITE,351)
+			var cy := y+106
+			module.paint(c,c.offset,n,Vector2(x+146,cy),128,tags)
+			_text(x+252,cy-10,L.t(item.name),32,WHITE,284)
 			for j in tags.size():
 				var faction: int = tags[j]
-				var tint := Color(Effect.ACCENT[faction])
-				var top := y+(78 if tags.size()>1 else 91)+j*41
-				c.draw_texture_rect(Badges[faction],Rect2(x+185,top,34,34),false,tint)
-				_text(x+230,top+25,L.t(Effect.P.NAMES[faction]),23,tint,298)
-			if tags.is_empty(): _text(x+185,y+119,tr_("无阵营","Unaffiliated"),23,DIM,335)
+				c.draw_texture_rect(Badges[faction],Rect2(x+252+j*56,cy+12,43,43),false,Color(Effect.ACCENT[faction]))
+			if tags.is_empty(): _text(x+252,cy+45,tr_("无阵营","Unaffiliated"),21,DIM,280)
 		else:
 			var keys: String = card.ships
-			_text(x+193,y+58,tr_("赏金  +%d","Bounty  +%d")%card.amount,30,GOLD,315)
+			Chart.coin(c,Vector2(x+251,y+63),GOLD)
+			_text(x+278,y+74,"+%d"%card.amount,30,GOLD,244)
 			for j in keys.length():
 				var icon: Node2D = c.previews[2*i+j]
 				icon.preview = keys[j]
@@ -303,41 +322,36 @@ func _draft() -> void:
 				var outline: Rect2 = Archive.FOOTPRINT[keys[j]]
 				var size := Vector2(75,99) if keys.length()>1 else Vector2(140,118)
 				var factor := minf(size.x/outline.size.x,size.y/outline.size.y)
-				var at := Vector2(x+99+(j*84-42 if keys.length()>1 else 0),y+110)
+				var at := Vector2(x+142+(j*84-42 if keys.length()>1 else 0),y+110)
 				icon.position = c.offset+at-outline.get_center()*factor
 				icon.scale = Vector2.ONE*factor
 				icon.rotation = Archive.ROTATE.get(keys[j],-0.36)
 				icon.show()
 				icon.queue_redraw()
-				_text(x+195,y+105+j*36,L.t(Rules.Stats.caption(keys[j])),22,WHITE,342)
+				_text(x+240,y+119+j*36,L.t(Rules.Stats.caption(keys[j])),22,WHITE,301)
 		if taken:
 			_portrait(taken,Vector2(x+46,y+204),18,hue)
 			_text(x+82,y+212,_name(taken),21,hue,296)
-			_text(x+339,y+212,tr_("已选定","Picked"),21,hue,123,RIGHT)
-		else:
-			var hint := tr_("查看详情","View details")
-			if selected:
-				hint = tr_("再次点击确认","Select again to confirm") if selectable else tr_("查看中","Viewing")
-				if c.pick_sent: hint = tr_("已确认","Confirmed")
-			_text(x+24,y+212,hint,22,hue if hot else DIM,497,RIGHT)
-	_draft_detail(is_module)
-	_text(100,1031,tr_("点击卡片或按 1 至 6 查看详情，再选一次确认。","Select a card or press 1–6 to inspect. Select it again to confirm."),21,DIM,1200)
-	_text(1320,1031,tr_("每人 10 秒，超时自动选择","10 s per pilot  ·  Auto-pick on timeout"),21,DIM,500,RIGHT)
+			Chart.check_mark(c,Vector2(x+453,y+205),hue)
+		elif selected and selectable:
+			var hint := tr_("已确认","Confirmed") if c.pick_sent else tr_("再次点击确认","Select again to confirm")
+			_text(x+24,y+212,hint,22,GOLD,497,RIGHT)
+	_draft_detail(is_module,detail)
+	_text(1320,1031,tr_("超时自动选择","Auto-pick on timeout"),21,DIM,500,RIGHT)
 
-func _draft_detail(is_module: bool) -> void:
+func _draft_detail(is_module: bool,index: int) -> void:
 	var panel := Rect2(96,844,1728,146)
 	Chart.plate(c,panel,Color("101e27"),LINE,13)
-	if c.preview<0:
-		var prompt := tr_("选择卡片查看插件效果","Select a card to see its full effect") if is_module else tr_("选择卡片查看敌舰招式和赏金","Select a card to see enemy tactics and payout")
-		_mid(925,prompt,25,DIM)
-		return
-	var card: Dictionary = s.draft.cards[c.preview]
+	var card: Dictionary = s.draft.cards[index]
 	c.draw_line(Vector2(451,869),Vector2(451,965),LINE,2)
 	if is_module:
 		var data: Dictionary = Rules.DATA[card.module]
 		var limit := Effect.limits(data)
 		_text(130,925 if limit=="" else 906,L.t(data.name),27,GOLD,289)
 		if limit!="": _text(130,947,limit,21,DIM,289)
+		var tags := PackedStringArray()
+		for tag: int in data.tags: tags.append(L.t(Effect.P.NAMES[tag]))
+		_text(100,1031,L.list(tags),21,MINT,1100)
 		var lines := Effect.effect_lines(L.effect(card.module),1290,25)
 		for i in lines.size():
 			_text(487,926+(i-(lines.size()-1)*0.5)*36,lines[i],25,WHITE,1296)

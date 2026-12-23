@@ -3,6 +3,7 @@ extends Control
 # One selector above all room screens. The same atlas cells are drawn in
 # the lobby berths, pilot list and the temporary transmissions in port.
 const Party := preload("Party.gd")
+const Deck := preload("CrewDeck.gd")
 const Chart := preload("res://src/ui/StarChart.gd")
 const L := Chart.L
 const COLS := 6
@@ -78,9 +79,9 @@ func _market() -> bool:
 func button() -> Rect2:
 	if _battle(): return Rect2(38,984,104,56)
 	if crew.flow.builds.visible: return Rect2(165,900,238,68)
-	if party.room.s.stage=="lobby": return Rect2(145,938,223,63)
+	if party.room.s.stage=="lobby": return Deck.LOBBY_CHAT
 	if party.room.s.stage=="strategy": return Rect2(1016,34,224,58)
-	if party.room.s.stage in Party.Room.PICKS: return Rect2(1601,39,229,61)
+	if party.room.s.stage in Party.Room.PICKS: return Deck.DRAFT_CHAT
 	if _market(): return Rect2(460,1003,204,55)
 	return Rect2(50,979,216,60)
 
@@ -199,15 +200,8 @@ func _call_button() -> void:
 	var b := button()
 	var small := b.size.x<=110
 	var over := b.has_point(pointer) and not _manual()
-	var opacity: float = crew.art._visibility(b,party.watching>0) if small else 1.0
-	var tint := Color(MINT if over else DIM,opacity)
-	var at := b.position+Vector2(33,b.size.y*0.5)
-	Chart.plate(self,b,Color("193442" if over else "0d1b23",0.92*opacity),tint if over else Color(Chart.LINE,opacity),8)
-	# An open speech balloon and three luminous pips.
-	draw_polyline(PackedVector2Array([at+Vector2(-6,11),at+Vector2(-16,11),at+Vector2(-16,-8),at+Vector2(-12,-12),at+Vector2(16,-12),at+Vector2(16,8),at+Vector2(12,11),at+Vector2(2,11),at+Vector2(-6,17),at+Vector2(-6,10)]),tint,2,true)
-	for i in 3: draw_circle(at+R*7*(i-1),2.1,tint)
-	if not small: Chart.label(self,at+Vector2(30,8),"舰队通讯",21,tint,b.size.x-114)
-	Chart.label(self,b.end-Vector2(42,b.size.y*0.5-9),"T",24,Color(MINT,opacity),26,MID)
+	var opacity: float = crew.art._visibility(b,party.watching>0) if small and _battle() else 1.0
+	Deck.chat_button(self,b,over,opacity)
 
 func _inbox() -> void:
 	var board: bool = crew.flow.builds.visible

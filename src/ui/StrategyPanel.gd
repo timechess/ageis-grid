@@ -22,6 +22,7 @@ const PASS := Rect2(932,955,310,64)
 const GRID_COLS := 4
 var focus := 1
 var hovered := 0
+var keyboard := false
 var wins := PackedInt32Array()
 
 func reset(counts := PackedInt32Array()) -> void:
@@ -29,6 +30,7 @@ func reset(counts := PackedInt32Array()) -> void:
 	wins.resize(S.CARDS.size())
 	focus = 1
 	hovered = 0
+	keyboard = false
 
 static func cell(id: int) -> Rect2:
 	var index := id-1
@@ -66,6 +68,7 @@ func _pass(c: Variant) -> void:
 
 func handle(c: Variant,event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		keyboard = true
 		var pick := hovered
 		hovered = 0
 		match event.keycode:
@@ -82,6 +85,7 @@ func handle(c: Variant,event: InputEvent) -> void:
 				if c.team: c.flow.coop.execute("confirm")
 				else: c.view_pool()
 	elif event is InputEventMouse:
+		keyboard = false
 		c.pointer = event.position-c.offset
 		hovered = _point(c.pointer)
 		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
@@ -146,13 +150,22 @@ func _tile(c: Variant,id: int,room: Room) -> void:
 	var grade := S.frame(wins[id])
 	var shown: int = room.s.pilots[owned].frame if owned else grade
 	Crest.paint(c,id,b.position+Vector2(51,49),73,Color(1,1,1,0.67 if faded else 1.0),shown)
-	c.label(x+99,y+41,card.name,24,DIM if owned else WHITE,167)
-	var sub := L.t("主动" if card.active else "被动")
-	if blocked: sub = L.t("阵营受限")
-	if c.run.uses_defense(): sub += "  ·  "+L.t("防线 %d")%card.defense
-	elif c.run.actions.faction(id)>=0 and not blocked: sub += "  ·  "+L.t("六件")
-	if owned: sub = L.t("已选")+ "  "+room.s.pilots[owned].name
-	c.label(x+99,y+76,sub,18,RED if blocked and not owned else (DIM if owned else hue),168)
+	var defense: bool = c.run.uses_defense()
+	var specialized: bool = c.run.actions.faction(id)>=0
+	var metadata := defense or specialized or owned
+	c.label(x+99,y+(42 if metadata else 60),card.name,25,DIM if owned else WHITE,169)
+	if owned:
+		Chart.check_mark(c,Vector2(x+110,y+69),DIM)
+		c.label(x+132,y+76,room.s.pilots[owned].name,18,DIM,134)
+		return
+	if defense:
+		var p := Vector2(x+110,y+68)
+		c.draw_polyline(PackedVector2Array([p+Vector2(-10,9),p+Vector2(-10,-9),p+Vector2(-5,-9),p+Vector2(-5,-3),p+Vector2(4,-3),p+Vector2(4,-9),p+Vector2(10,-9),p+Vector2(10,9),p+Vector2(-10,9)]),hue,2)
+		c.label(x+131,y+76,str(card.defense),20,hue,57)
+	if specialized:
+		var left := x+(194 if defense else 99)
+		c.badge(c.run.actions.faction(id),left,y+54,28,RED if blocked else hue)
+		c.label(left+34,y+76,"!" if blocked else "×6",21,RED if blocked else hue,42)
 
 func _detail(c: Variant,id: int,room: Room) -> void:
 	var card: Dictionary = c.run.actions.preview(id)
@@ -172,9 +185,11 @@ func _detail(c: Variant,id: int,room: Room) -> void:
 	var mode := L.t("主动策略" if card.active else "被动策略")
 	if c.run.uses_defense(): mode += "    ·    "+L.t("防线强度上限 %d")%card.defense
 	c.label(1494,350,mode,20,hue,331)
-	var history := L.t("通关 %d 次")%wins[id]
-	if owner and owner!=c.flow.coop.me: history = L.t("已选")+"    "+room.s.pilots[owner].name
-	c.label(1494,396,history,20,DIM,331)
+	if owner and owner!=c.flow.coop.me:
+		c.label(1494,396,L.t("已选")+"    "+room.s.pilots[owner].name,20,DIM,331)
+	elif wins[id]>0:
+		Chart.trophy(c,Vector2(1508,388),GOLD)
+		c.label(1536,396,str(wins[id]),22,GOLD,286)
 	c.draw_line(Vector2(1324,443),Vector2(1822,443),Color(hue,0.33))
 	c.label(1328,492,"初始效果" if tag>=0 else ("休整港发动" if card.active else "自动生效"),21,hue)
 	paragraph(c,Vector2(1328,537),490,card.effect,26,WHITE,hue,3)
@@ -199,7 +214,11 @@ func draw(c: Variant) -> void:
 		c.label(353,78,"%02d s"%left,29,RED if left<=5 else GOLD,80)
 		c.label(456,77,"轮到你选择" if my_turn else L.fmt("轮到 %s 选择",[room.s.pilots[room.strategy_turn()].name]),23,MINT if my_turn else DIM,531)
 	else:
-		c.label(341,77,"任选一项，整局生效。主动策略在休整港使用。",22,DIM,870)
+		for j in 2:
+			var p := Vector2(370+j*181,59)
+			var ink := Color(Crest.INK[j])
+			c.draw_colored_polygon(PackedVector2Array([p,p+Vector2(24,0),p+Vector2(24,28-9*j),p+Vector2(12,19+10*j),p+Vector2(0,28-9*j)]),ink)
+			c.label(p.x+39,81,"主动" if j==0 else "被动",21,ink,120)
 	Chart.control(c,BACK,MINT,false,BACK.has_point(c.pointer))
 	c.label(BACK.position.x,72,"离开房间" if room else "返回标题",22,WHITE,BACK.size.x,CENTER)
 	Chart.control(c,POOL,MINT,false,POOL.has_point(c.pointer))
@@ -209,7 +228,7 @@ func draw(c: Variant) -> void:
 	_detail(c,shown,room)
 	var message := "方向键选择    ·    回车确认    ·    Tab 查看阵营"
 	if room: message = "每人选不同策略。首次可让选到队尾，超时随机分配。"
-	c.label(66,997,message,21,DIM,839 if room else 1167)
+	if room or keyboard: c.label(66,997,message,21,DIM,839 if room else 1167)
 	if room and room.can_pass(me):
 		Chart.control(c,PASS,MINT,false,PASS.has_point(c.pointer))
 		c.label(PASS.position.x,996,L.t("让选")+"    P",22,MINT,PASS.size.x,CENTER)

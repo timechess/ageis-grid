@@ -276,8 +276,7 @@ func stroke_at(center: Vector2, pts: Array, c: Color, width := 2.2) -> void:
 	draw_polyline(path,c,width,true)
 
 func coin(center: Vector2, c: Color) -> void:
-	draw_circle(center,11,c,false,2.2,true)
-	draw_colored_polygon(PackedVector2Array([center+Vector2(0,-6),center+Vector2(4,0),center+Vector2(0,6),center+Vector2(-4,0)]),c)
+	Chart.coin(self,center,c)
 
 func part_mark(part: int, center: Vector2, c: Color) -> void:
 	match part:
@@ -392,17 +391,27 @@ func shelf() -> void:
 		var armed := offer==j and armed_id==n
 		var lit := (zone(rect,"offer %d"%j) and drag_from<0) or armed
 		hangar.rack(rect,art.fleet(shown),lit)
-		var use := EffectText.usage(d,true)
-		var use_ink := YELLOW if d.get("consume",false) else DIM
-		label(x+10,y+28,L.t("%d阶")%d.tier,18,YELLOW if d.tier>=5 else DIM)
-		if not use.is_empty(): label(x+w-12-EffectText.text_width(use,18),y+28,use,18,use_ink)
+		var tone := YELLOW if d.tier>=5 else DIM
+		Chart.plate(self,Rect2(x+8,y+9,29,27),BG,tone,5)
+		mid(x+8,y+29,29,str(d.tier),19,tone)
+		if d.get("instant",false): label(x+w-74,y+32,"即时",18,YELLOW,65,HORIZONTAL_ALIGNMENT_RIGHT)
+		elif d.cargo:
+			var crate := Vector2(x+w-24,y+26)
+			stroke_at(crate,[-11,-6,0,-11,11,-6,11,7,0,12,-11,7,-11,-6,0,0,11,-6],AQUA)
+			draw_line(crate,crate+Vector2(0,12),AQUA,2)
 		var center := offer_center(j,r.offers.size())
-		art.paint(self,offset,n,center,98,shown)
+		art.paint(self,offset,n,center,94,shown)
 		var side := 26.0 if shown.size()>2 else 32.0
 		for k in shown.size():
 			fleet_icon(shown[k],x+w*0.5+33,center.y+(k-(shown.size()-1)*0.5)*(side+2)-side/2,side)
 		mid(x+5,y+168,w-10,d.name,25)
-		mid(x+6,y+205,w-12,shelf_label(n,shown),18,DIM)
+		var mark := Vector2(x+w/2,y+197)
+		if Run.EFFECT_SLOT.has(n) or n==Run.TRANSFER or lit:
+			mid(x+6,y+205,w-12,shelf_label(n,shown),18,DIM)
+		elif d.kind=="叠层": Chart.stack_mark(self,mark,DIM)
+		elif d.kind=="战力": part_mark(0,mark,DIM)
+		elif d.kind=="经济": coin(mark,DIM)
+		else: mid(x+6,y+205,w-12,shelf_label(n,shown),18,DIM)
 		var own := r.normals(n).size()
 		lights.market.cards.append(rect)
 		lights.market.copies.append(own)
@@ -452,7 +461,18 @@ func placement(preview := -1) -> int:
 
 func fittings(preview := -1) -> void:
 	label(365,137,"舰体装配",27)
-	label(1070,137,L.t("护甲 %d     护盾 %d     燃料 %d")%[r.p.armor,r.p.shield,r.p.fuel],20,AQUA,387,HORIZONTAL_ALIGNMENT_RIGHT)
+	var resources := Rect2(1112,101,345,49)
+	if resources.has_point(pointer):
+		label(1070,137,L.t("护甲 %d     护盾 %d     燃料 %d")%[r.p.armor,r.p.shield,r.p.fuel],20,AQUA,387,HORIZONTAL_ALIGNMENT_RIGHT)
+	else:
+		var hub := Vector2(1148,129)
+		stroke_at(hub,[-12,-6,0,-12,12,-6,12,6,0,12,-12,6,-12,-6],AQUA)
+		stroke_at(hub,[-6,4,-2,-5,2,-5,6,4],AQUA,3)
+		part_mark(2,hub+Vector2(111,0),AQUA)
+		stroke_at(hub+Vector2(217,0),[0,-13,8,-1,9,5,6,10,0,12,-6,10,-9,5,-8,-1,0,-13],AQUA)
+		label(1171,137,"%d"%r.p.armor,21,TEXT,71)
+		label(1281,137,"%d"%r.p.shield,21,TEXT,61)
+		label(1388,137,"%d"%r.p.fuel,21,TEXT,70)
 	var dragging := r.at(drag_from)
 	var part_hint := placement(preview)
 	if part_hint>=0: label(508,137,L.fmt("装入%s位生效",[Run.PART[part_hint]]),19,YELLOW,237)
@@ -1295,7 +1315,16 @@ func _draw() -> void:
 			if flow.coop.state.pilots[member].ready: ready_count += 1
 		mid(1484,1017,406,L.t("队伍就绪    %d / %d")%[ready_count,crew.size()],20,AQUA)
 	elif not r.fitting:
-		mid(1484,1018,406,CampaignText.reserve(r),20,AQUA if r.uses_defense() else DIM)
+		if r.uses_defense() or Rect2(1484,987,406,55).has_point(pointer):
+			mid(1484,1018,406,CampaignText.reserve(r),20,AQUA if r.uses_defense() else DIM)
+		else:
+			var life := Vector2(1643,1010)
+			draw_circle(life,12,DIM,false,3,true)
+			for i in 4:
+				var v := Vector2.from_angle(PI/4+i*PI/2)
+				draw_line(life+v*6,life+v*15,AQUA,5,true)
+			for i in Run.RESCUES:
+				draw_rect(Rect2(1677+i*31,1003,24,14),AQUA if i<r.rescues else LINE)
 	if modal=="阵营羁绊": faction_popup()
 	elif modal=="退出航程": exit_popup()
 	elif modal_open(): popup()
@@ -1821,16 +1850,28 @@ func ordeals() -> void:
 			var t: int = a[k]
 			var mark := center+Vector2((-183 if k%2==0 else 145),-20+floori(k/2.0)*42)
 			icon(t,mark.x,mark.y,40,Color(EffectText.ACCENT[t]))
+			if r.p.active(t):
+				var tick := mark+Vector2(38,37)
+				draw_circle(tick,12,BG)
+				Chart.check_mark(self,tick,AQUA)
 		if i>0: draw_line(Vector2(x-9,442),Vector2(x-9,800),LINE,1.5)
 		mid(x,454,w,d.name,34,YELLOW if hot else TEXT)
-		var ready := a.filter(func(t: int) -> bool: return r.p.active(t))
-		mid(x+17,493,w-34,reward_affiliations(a,ready),20,ink.lerp(TEXT,0.24) if ready.size() else DIM)
+		var names := PackedStringArray()
+		for tag: int in a: names.append(L.t(P.NAMES[tag]))
+		var caption := L.list(names)
+		if Rect2(x,459,w,57).has_point(pointer):
+			caption = reward_affiliations(a,a.filter(func(t: int) -> bool: return r.p.active(t)))
+		mid(x+17,493,w-34,caption,20,ink.lerp(TEXT,0.24))
 		draw_line(Vector2(x+30,516),Vector2(x+w-30,516),LINE)
 		effect_text(x+36,552,w-72,n,false,20)
 		label(x+36,671,EffectText.limits(d),18,DIM)
 		draw_rect(Rect2(x+11,696,w-22,56),Color(warm,0.087))
 		mid(x+23,733,w-46,L.fmt("%s   %s     ·     %s",[r.burden.KINDS[choice.kind],["I","II","III"][choice.grade],CampaignText.ordeal(choice)]),21,warm)
-		mid(x,796,w,L.t("资金 +%d      后续分数 +%d%%")%[choice.grade+1,r.burden.bonus(choice.grade)],25,YELLOW)
+		var bonus := Vector2(x+w/2-107,787)
+		coin(bonus,YELLOW)
+		label(bonus.x+24,796,"+%d"%(choice.grade+1),25,YELLOW)
+		Chart.trophy(self,bonus+Vector2(120,0),YELLOW)
+		label(bonus.x+148,796,"+%d%%"%r.burden.bonus(choice.grade),25,YELLOW)
 		var select := "领取插件"
 		if choice.id==Run.TRANSFER: select = "指定转职目标"
 		elif not r.can_receive(choice.id): select = "暂存至下次出击前"
