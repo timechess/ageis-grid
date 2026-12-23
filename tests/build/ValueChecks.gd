@@ -35,6 +35,7 @@ func chained_discovery() -> void:
 	var r := Run.new()
 	r.set_bans([1,3,4,8,7,14,12])
 	r.wave = 12
+	r.defense = r.defense_limit()
 	r.tier = 6
 	r.schedule = Run.Voyage.draw_bosses(r.fleet_rng)
 	r.voyage = Run.Voyage.new(r.wave,r.fleet_rng)
@@ -196,6 +197,28 @@ func market_items(elite: bool) -> void:
 	check(r.p.layers[P.SHARE]>10 and r.gains[118]==(32 if elite else 16),"83 enhances actual settlement on this departure")
 
 func triggers(elite: bool) -> void:
+	var multiplier := 2 if elite else 1
+	equip([15],elite)
+	for i in 75:
+		fx.fire(Z,R,false,false,false,10)
+		check(p.layers[P.VOLLEY]==mini(4,(i+1)/15)*2*multiplier,"15 pays every fifteen shots up to four times")
+	equip([130],elite)
+	s.energy = p.heat*0.71
+	fx.growth.dodge(false,Z)
+	s.energy = p.heat*0.70
+	fx.growth.dodge(true,Z)
+	check(not run.uses.has(130),"130 rejects 29% heat and blocks")
+	fx.growth.dodge(false,Z)
+	fx.growth.dodge(false,Z)
+	check(p.layers[P.HEAT]==4*multiplier and not fx.growth.high(),"130 counts 30% heat once within cooldown without changing high heat")
+	equip([113,31],elite)
+	s.energy = p.heat*0.25
+	fx.wrap(Z)
+	check(p.layers[P.COOL]==4*multiplier,"113 pays at 75% heat")
+	var ballast := port_with({0:135},2,elite)
+	ballast.p.funds = 1
+	ballast.settle()
+	check(ballast.events.balance==0 and ballast.p.layers[P.FOLD]==6*multiplier,"135 spends the last credit at either rank")
 	equip([5,78,80,19,92],elite)
 	s.energy = p.heat*0.25
 	s.fuel = p.fuel
@@ -203,14 +226,14 @@ func triggers(elite: bool) -> void:
 	check(not run.uses.has(5) and not run.uses.has(80),"plain ignition gives no drift stacks")
 	s.perfect_turn = false
 	fx.drift(false)
-	check(not p.layers[P.FLAME] and run.uses[80]==1,"80 accepts only a real hot drift")
+	check(p.layers[P.FLAME]==(4 if elite else 2) and run.uses[80]==1,"80 accepts only a real hot drift")
 	s.perfect_turn = true
 	s.fuel = p.fuel*0.5-0.01
 	fx.drift(false)
-	check(run.uses[5]==1 and not run.uses.has(78),"5 perfect, 78 resource shortfall")
+	check(run.uses[5]==2 and not run.uses.has(78),"5 perfect, 78 resource shortfall")
 	s.fuel = p.fuel*0.5
 	fx.drift(false)
-	check(run.uses[5]==2 and run.uses[78]==1,"78 inclusive fuel edge")
+	check(run.uses[5]==2 and run.uses[78]==1 and run.gains[5]==(8 if elite else 4),"5 caps after two drifts, 78 still awards at half fuel")
 	equip([43,10,16,19],elite)
 	for j in 5: d.hit_unit(a,a.p,R,false,1,P.Source.MAIN)
 	check(not run.uses.has(43),"43 waits for six marks")
@@ -503,7 +526,8 @@ func transfers() -> void:
 	r.award(43)
 	check(r.p.layers[P.WAVE]==3,"an unqualified active faction effect includes a transferred badge")
 	r.leave()
-	check(r.refit() and r.p.active(P.WAVE) and not r.offers[0] and inventory(r),"refitting cannot refund a committed transfer")
+	r._restore_berth()
+	check(r.berth.is_empty() and r.p.active(P.WAVE) and not r.offers[0] and inventory(r),"refitting cannot refund a committed transfer")
 
 func audit_samples() -> void:
 	equip([1,85,19,46,68,80])

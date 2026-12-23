@@ -139,7 +139,6 @@ func available() -> bool:
 	match id:
 		S.RELAUNCH: return r.wave>=3 and r.wave%2==1
 		S.RETEST: return r.wave%2==0 and r.p.funds>=S.CARDS[id].cost
-		S.FOCUS: return r.wave%2==0
 		S.REQUISITION: return r.wave%3==0 and r.p.funds>=S.CARDS[id].cost and r.space()>=8
 		S.GRADUATE: return not r.tactics.get("graduate",false) and not r.slots.any(func(item: Dictionary) -> bool: return item.get("pupil",false))
 		S.PRISM,S.VETERANS: return r.p.funds>=S.CARDS[id].cost

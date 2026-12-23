@@ -79,8 +79,11 @@ func dodge(parry: bool,point: Vector2) -> void:
 	if launch_until>=0 and now<launch_until:
 		record(Event.LAUNCH_EVADE,point)
 		launch_until = -1
-	if not parry and high() and lab.fx.ready(130) and earn(130,point):
+	if not parry and graze_heat() and lab.fx.ready(130) and earn(130,point):
 		lab.fx.cooldown[130] = now+Run.DATA[130].cd
+
+func graze_heat() -> bool:
+	return lab.ship.heat>=r.p.heat*0.30
 
 func high() -> bool:
 	return not lab.ship.locked and lab.ship.energy>0 and lab.ship.heat>=r.p.heat*0.75

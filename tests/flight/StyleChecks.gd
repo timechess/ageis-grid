@@ -51,22 +51,33 @@ func _ready() -> void:
 	add_child(lab)
 	lab.set_physics_process(false)
 	lab.manual = false
+	var comet := D.Model.new()
+	comet.fuel = 20
+	lab.duel.style.move(comet,true)
+	check(comet.fuel==20,"no drift refund without Comet")
+	comet.pacts.pieces[P.FLAME] = 3
+	lab.duel.style.move(comet,true)
+	lab.duel.style.move(comet,false)
+	check(comet.fuel==25,"one Comet refund per drift")
+	comet.perfect_turn = true
+	lab.duel.style.move(comet,true)
+	check(comet.fuel==38,"perfect and Comet refunds stack")
 	var a := D.HeatLoad.new()
 	var b := D.HeatLoad.new()
-	for t: int in [0,12,24]:
+	for t: int in [0,60]:
 		check(not a.feed(t),"no early blast")
 	check(not b.feed(36),"independent targets")
-	check(a.feed(96) and a.times.is_empty(),"fourth hit and reset")
-	for t: int in [60,72,133]: check(not b.feed(t),"window expires")
-	check(b.feed(145),"rolling window")
+	check(a.feed(120) and a.times.is_empty(),"third hit and reset")
+	for t: int in [60,157]: check(not b.feed(t),"window expires")
+	check(b.feed(180),"rolling window")
 	lab.flow._start(5,false)
 	for k in 140: lab.flow.school.play(lab)
 	var s := lab.duel.style
 	check(s.counts.get("尾迹聚爆",0)>=1,"real jet trigger")
 	# The training meter sums fractional damage. Only live hulls round each hit.
-	var four_hits_and_blast := (4.0+2.4)*lab.duel.pacts.trail
+	var three_hits_and_blast := (3.0+2.4)*lab.duel.pacts.trail
 	var recorded: float = lab.duel.meter.sources[P.Source.TRAIL]
-	check(recorded>four_hits_and_blast or is_equal_approx(recorded,four_hits_and_blast),"dummy records four hits and a 240% explosion")
+	check(recorded>three_hits_and_blast or is_equal_approx(recorded,three_hits_and_blast),"dummy records three hits and a 240% explosion")
 	lab.flow._start(6,false)
 	lab.duel.protected_ticks = 24
 	lab.ship.pos = lab.duel.sentry-R*103

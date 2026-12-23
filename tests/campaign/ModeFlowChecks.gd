@@ -71,11 +71,16 @@ func receipt() -> void:
 	check(info.factions[0].id==3 and info.factions[2].total==999 and info.factions[2].amount==1,"stable sort and applied amounts")
 	check(info.modules[0].amount==10 and info.modules[0].total==1 and info.modules[1].total==3,"one trigger can earn multiple stacks")
 	sink()
-	check(flow.can_refit() and lab.instruments.report.data.combat==11,"loss has a receipt before rolling back")
+	check(not flow.can_refit() and lab.instruments.report.data.combat==11 and not lab.instruments.report.data.discarded,"breach preserves earned stacks")
 	debrief()
 	key(KEY_ENTER)
 	flow.gate.finish()
-	check(not lab.duel.finished and not lab.instruments.report.data and Report.Stacks.new(r).combat==0,"rescue clears the failed attempt")
+	check(flow.dock.visible and r.wave==2 and r.p.layers[0]==999,"advance after breach with capped stacks")
+	flow.dock.arrival.finish()
+	flow.dock.execute("launch")
+	flow.gate.finish()
+	check(not lab.duel.finished and not lab.instruments.report.data and Report.Stacks.new(r).combat==0,"next wave has its own report")
+	var earned := r.p.layers[3]+5
 	r.award(65)
 	flow.selected = 1
 	for i in 6:
@@ -83,7 +88,7 @@ func receipt() -> void:
 		group()
 	debrief()
 	var report := lab.instruments.report
-	check(lab.duel.finished and report.data and report.data.combat==10,"no double counting after retry")
+	check(lab.duel.finished and report.data and report.data.combat==10,"no double counting after breach")
 	check(flow.selected==0 and flow._button_rect(0).position.x>flow.size.x/2 and flow._button_rect(1).end.x<flow.size.x/2,"default continue on right, exit on left")
 	key(KEY_TAB)
 	check(report.by_module,"Tab shows module sources")
@@ -94,7 +99,7 @@ func receipt() -> void:
 	key(KEY_RIGHT)
 	check(flow.selected==0,"right highlights dock")
 	click(Report.button(flow.size,true).get_center())
-	check(flow.dock.visible and r.wave==2 and r.p.layers[3]==8 and r.p.layers[0]==998,"right click target advances exactly once with actual earnings")
+	check(flow.dock.visible and r.wave==3 and r.p.layers[3]==earned and r.p.layers[0]==999,"right click target advances exactly once with actual earnings")
 	flow.dock.arrival.finish()
 	flow.dock.execute("launch")
 	flow.gate.finish()
@@ -106,7 +111,7 @@ func receipt() -> void:
 	check(lab.menu and not flow.dock.visible,"left click target returns to title")
 	reopen()
 	flow.session.resume()
-	check(flow.dock.visible and lab.campaign.wave==3 and lab.campaign.p.layers[3]==8,"save and resume advances only one wave")
+	check(flow.dock.visible and lab.campaign.wave==4 and lab.campaign.p.layers[3]==earned,"save and resume advances only one wave")
 	flow.title()
 
 func group() -> void:
@@ -153,7 +158,8 @@ func routes() -> void:
 	check(menu.visible and menu.actions[menu.selected]==&"log","leave log with the same command selected")
 	key(KEY_1)
 	key(KEY_3)
-	check(menu.page==menu.LEVELS and flow.session.selection==V.HARD and not lab.campaign,"number keys only highlight a difficulty")
+	key(KEY_5)
+	check(menu.actions.size()==3 and menu.page==menu.LEVELS and flow.session.selection==V.HARD and not lab.campaign,"number keys only highlight a difficulty")
 	key(KEY_ESCAPE)
 	check(menu.visible and menu.page==menu.OPTIONS and flow.session.prompt.is_empty(),"cancel new voyage")
 	key(KEY_ESCAPE)
@@ -164,6 +170,7 @@ func routes() -> void:
 func voyage() -> void:
 	var normal := Lab.Run.new()
 	normal.roll_bans()
+	normal.choose_strategy(1)
 	normal.wave = 13
 	normal.enter()
 	normal.run_id = "fourteenth"
@@ -219,6 +226,19 @@ func voyage() -> void:
 	lab.feedback.finish_delay = 0
 	key(KEY_ENTER)
 	check(lab.campaign.defense==14 and lab.campaign.wave==5 and not flow.dock.drafting and lab.campaign.ledger.awards.size()==1,"boss wave costs ten even in the escort phase, without loot")
+	var run := lab.campaign
+	run.wave = 14
+	run.enter()
+	flow.dock.execute("launch")
+	group()
+	group()
+	var cue := flow.wave_cue
+	check(lab.duel.finished and cue.auto_clear and cue.visible and lab.feedback.finish_delay>0,"actual auto finale holds the receipt")
+	key(KEY_ENTER)
+	check(not lab.menu and not flow.dock.visible,"Enter during the finale cannot choose endless")
+	cue._process(lab.feedback.finish_delay+0.01)
+	lab._process(lab.feedback.finish_delay+0.01)
+	check(not cue.visible and flow.voyage_complete() and not flow.dock.visible,"endless remains a choice after the cue")
 	reopen()
 
 func survival() -> void:
@@ -444,9 +464,19 @@ func wave_titles() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1234
 	var cue := flow.wave_cue
+	flow.modes.levels(Mode.STANDARD,V.NORMAL)
+	key(KEY_5)
+	check(flow.modes.actions.size()==5 and flow.modes.selected==V.ACE and flow.modes.box(4).end.y<flow.modes.EXIT.position.y,"five manual levels fit above Back")
+	flow.modes.hide()
 	for mode: int in [Mode.STANDARD,Mode.AUTO]:
 		cue.enter(V.new(15,rng,"R",null,0,0,{},V.HARD,mode),mode==Mode.AUTO)
 		check(cue.label=="最终决战" and cue.detail.contains("15"),"final campaign launch retains the wave")
+		var span := cue.clear_field("航程完成",true,false,V.new(15,rng,"R",null,0,0,{},V.HARD,mode))
+		check(cue.auto_clear==(mode==Mode.AUTO) and cue.clearing and cue.visible,"auto finale only")
+		cue._process(span-0.2)
+		check(cue.visible and cue.age>0,"cue precedes the scorecard")
+		cue._process(0.21)
+		check(not cue.visible and not cue.auto_clear,"handoff to results")
 		cue.enter(V.new(15,rng,"",null,4,0,{},V.HARD,mode),false)
 		check(cue.label!="最终决战","endless boss is not a campaign finale")
 	cue.enter(V.new(15,rng,"R",null,0,0,{},V.HARD,Mode.SURVIVAL),false)
@@ -469,7 +499,7 @@ func _ready() -> void:
 	voyage()
 	survival()
 	rush()
-	check(flow.session.profile(Mode.AUTO).progress.wave==5 and flow.session.profile(Mode.STANDARD).progress.wave==14,"separate manual, auto and survival checkpoints")
+	check(flow.session.profile(Mode.AUTO).progress.wave==15 and flow.session.profile(Mode.AUTO).progress.stop=="won" and flow.session.profile(Mode.STANDARD).progress.wave==14,"separate manual, auto and survival checkpoints")
 	flow._choose(0)
 	check(flow.dock.visible and lab.campaign.run_id=="fourteenth" and not lab.pilot,"resume manual wave fourteen")
 	flow.title()

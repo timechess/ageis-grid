@@ -136,7 +136,7 @@ static func compass(canvas: CanvasItem, p: Vector2, time: float, crew := true) -
 		crest(canvas,point,1 if side<0 else 2,45,MINT if side<0 else BLUE)
 
 func _entry() -> void:
-	_header(L.t("自律航程" if c.automatic else "联机航程"),tr_("局域网    /    2 至 4 人    /    困难难度","LAN    /    2–4 pilots    /    Hard"),"back")
+	_header(L.t("自律航程" if c.automatic else "联机航程"),tr_("局域网    /    2 至 4 人","LAN    /    2–4 pilots")+"    /    "+(L.t("困难难度") if c.automatic else tr_("房主选择难度","Captain selects difficulty")),"back")
 	deck.terminal()
 	_text(204,273,tr_("舰长呼号","Callsign"),29)
 	var inputs := [c.input_name,c.host_port,c.input_ip,c.join_port]
@@ -178,7 +178,8 @@ func _directory() -> void:
 		crest(c,Vector2(1056,y+63),room.count,39,tone)
 		_text(1127,y+55,room.name,30,DIM if full else WHITE,345)
 		_text(1127,y+94,"%s:%d"%[room.ip,room.port],22,DIM,343)
-		_text(1482,y+72,"%d / %d"%[room.count,Rules.CAPACITY],25,tone,96,CENTER)
+		_text(1458,y+54,L.t(Room.Voyage.LEVELS[room.difficulty]),22,GOLD if not full else DIM,130,CENTER)
+		_text(1458,y+94,"%d / %d"%[room.count,Rules.CAPACITY],22,tone,130,CENTER)
 		if full:
 			_text(1595,y+72,tr_("已满","Full"),24,DIM,166,CENTER)
 		else:
@@ -243,7 +244,16 @@ func _lobby() -> void:
 	var may_start: bool = s.order.size()>=2 and c.party.room.ready() and linked
 	var note := tr_("至少两人组队，全员准备后由房主开始航程。","At least two pilots. The captain starts once everyone is ready.")
 	if not linked: note = tr_("正在与队友建立直连，请稍候。","Connecting to all pilots…")
-	_text(146,876,note,25,DIM,810)
+	if host and not c.automatic:
+		for i in 3:
+			var level := Room.Voyage.HARD+i
+			var b := Rect2(146+i*240,789,224,60)
+			var selected: bool = s.difficulty==level
+			_button(b,L.t(Room.Voyage.LEVELS[level]),"difficulty %d"%level,false,GOLD if selected else DIM)
+			if selected: c.draw_rect(Rect2(b.position+Vector2(18,56),Vector2(188,3)),GOLD)
+	else:
+		_text(146,835,L.t(Room.Voyage.LEVELS[s.difficulty]),28,GOLD,420)
+	_text(146,895,note,23,DIM,850)
 	_button(Rect2(1050 if host else 1380,815,340 if host else 395,91),tr_("取消准备","Unready") if is_ready else tr_("准备","Ready"),"ready",not is_ready,MINT,linked)
 	if host: _button(Rect2(1413,815,362,91),tr_("开始航程","Start voyage"),"start",may_start,MINT,may_start)
 

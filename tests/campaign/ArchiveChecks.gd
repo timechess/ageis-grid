@@ -96,19 +96,28 @@ func disk_checks() -> void:
 	r.pending.clear()
 	r.unpack()
 	check(r.waiting.is_empty() and r.at(8)==1,"reserved cargo is claimed only once after load")
+	r.leave()
 	var cash := r.p.funds
-	r.leave()
 	r = roundtrip(r,"battle")
 	r.reset_battle()
-	r.p.layers[0] = 320
-	r = roundtrip(r,"rescue")
-	check(r.refit() and r.rescues==1 and r.p.layers[0]==0 and r.p.funds==cash,"refitting after a restored defeat rolls back only battle income")
-	r.leave()
+	var legacy := profile.progress.duplicate(true)
+	legacy.erase("defense")
+	legacy.stop = "rescue"
+	legacy.rescues = 2
+	legacy.difficulty = V.ACE
+	var migrated := Snapshot.restore(legacy)
+	check(migrated!=null and migrated.defense==r.defense_limit() and not migrated.rescues,"legacy rescue gains a defense line")
+	check(is_equal_approx(migrated.voyage.hull_scale,1.1) and migrated.voyage.groups==r.voyage.groups,"restore opening strength without rerolling")
+	r.defense -= 3
+	r = roundtrip(r,"breach")
+	check(not r.refit() and r.defense==r.defense_limit()-3 and r.p.funds==cash,"breach persists without a rescue")
 	r = roundtrip(r,"battle")
-	r.reset_battle()
-	check(r.rescues==1 and r.ledger.score==0,"no free lives on reopening")
 	var invalid := profile.progress.duplicate(true)
-	invalid.difficulty = V.HARD+1
+	for level: int in [V.EXTREME,V.ACE]:
+		invalid.difficulty = level
+		var restored := Snapshot.restore(invalid)
+		check(restored!=null and restored.difficulty==level and restored.voyage.difficulty==level,"manual difficulty survives restoration")
+	invalid.difficulty = V.ACE+1
 	check(Snapshot.restore(invalid)==null,"reject invalid difficulty before rendering saved voyages")
 	invalid = profile.progress.duplicate(true)
 	invalid.waiting = [{"id":165,"stock":true}]
@@ -212,7 +221,7 @@ func allowance_checks() -> void:
 	for repeat: bool in [false,true]:
 		r = Run.new()
 		r.wave = 3
-		r.p.funds = 8 if repeat else 4
+		r.p.funds = 7 if repeat else 3
 		r.slots[0] = r.card(135)
 		r.slots[2] = r.card(118)
 		if repeat: r.slots[3] = r.card(124)
@@ -221,8 +230,8 @@ func allowance_checks() -> void:
 		r.rebuild()
 		var q := Forecast.departure(r)
 		var cost := 6 if repeat else 2
-		check(q.events.payments.get(118)==cost and q.events.balance==0,"yard spends remaining pairs including repeats")
-		check(str(cost) in Forecast.yard(q) and r.p.funds==cost+2,"quote reads payment without spending live funds")
+		check(q.events.payments.get(135)==1 and q.events.payments.get(118)==cost and q.events.balance==0,"yard spends remaining pairs including repeats")
+		check(str(cost) in Forecast.yard(q) and r.p.funds==cost+1,"quote reads payment without spending live funds")
 		r.settle()
 		check(q.events.payments==r.events.payments and q.yard_layers==r.yard_layers,"forecast agrees with settlement")
 
@@ -269,14 +278,14 @@ func patch_save() -> void:
 	latest.open(dir)
 	check(latest.seen.has("R") and latest.progress==kept_patch and latest.resume().pool==run.pool,"fallback to the 0.9.0 voyage and sightings")
 	var released := Archive.new()
-	released.version = "0.9.1"
+	released.version = "0.9.2"
 	released.open(dir)
 	released.discover("Y")
 	released.remember(run,"dock")
 	kept_patch = released.progress.duplicate(true)
 	latest = Archive.new()
 	latest.open(dir)
-	check(latest.seen.has("Y") and latest.migrating and latest.progress==kept_patch and latest.prefix!=released.prefix,"0.9.2 reads the latest 0.9.1 files without sharing a destination")
+	check(latest.seen.has("Y") and latest.migrating and latest.progress==kept_patch and latest.prefix!=released.prefix,"0.9.3 reads the latest 0.9.2 files without sharing a destination")
 	var target := latest.path((latest.revision+1)%2)
 	latest.progress.erase("stop")
 	latest.dirty = true
@@ -292,7 +301,7 @@ func patch_save() -> void:
 	check(not latest.dirty and not FileAccess.file_exists(target+".pending"),"a successful migration replaces the incomplete staging file")
 	var again := Archive.new()
 	again.open(dir)
-	check(again.progress.is_empty() and again.seen.has("Y"),"0.9.2 retirement survives restart")
+	check(again.progress.is_empty() and again.seen.has("Y"),"0.9.3 retirement survives restart")
 	interrupted = FileAccess.open(target,FileAccess.WRITE)
 	interrupted.store_string("damaged")
 	interrupted.close()
@@ -302,7 +311,7 @@ func patch_save() -> void:
 	var untouched := Archive.new()
 	untouched.version = released.version
 	untouched.open(dir)
-	check(untouched.progress==kept_patch and untouched.seen.has("Y"),"0.9.1 save survives retirement in 0.9.2")
+	check(untouched.progress==kept_patch and untouched.seen.has("Y"),"0.9.2 save survives retirement in 0.9.3")
 	previous.open(dir)
 	check(previous.progress==kept,"0.8 save survives retirement in 0.9")
 	current.retire(run)
@@ -339,7 +348,7 @@ func catalogue_checks() -> void:
 			var reset := Archive.new()
 			reset.version = older.version
 			reset.open("user://",kind)
-			check(reset.resume()==null and reset.progress.is_empty() and not reset.warning.is_empty() and not reset.dirty,"expired progress is reported without an automatic write")
+			check(reset.resume()==null and reset.progress.is_empty() and reset.warning.is_empty() and not reset.dirty,"expired progress is ignored without an automatic write")
 			check(reset.records==older.records and reset.seen==older.seen,"old reports and discoveries kept")
 		for i in 2: DirAccess.remove_absolute(ProjectSettings.globalize_path(older.path(i)))
 

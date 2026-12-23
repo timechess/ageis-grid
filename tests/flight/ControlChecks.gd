@@ -304,56 +304,20 @@ func hangar() -> void:
 	run.p.free = 2
 	run.p.pay_this_wave = 10
 	run.progress["check"] = 0.5
-	var money := run.p.funds
-	var stock := run.pool.duplicate()
-	var stack := run.p.layers.duplicate()
-	var uses := run.uses.duplicate()
-	var session: PackedInt32Array
-	for i in run.RESCUES:
-		lab.flow.dock.execute("launch")
-		check(not lab.flow.can_refit(),"no mid-combat rollback")
-		if i==0: session = run.p.layers.duplicate()
-		check(session==run.p.layers and session!=stack,"one departure settlement")
-		run.award(3)
-		lab.duel.armor = 0
-		lab.duel.finished = true
-		lab.feedback.finish_delay = 0
-		check(lab.flow.can_refit(),"destroyed ship may refit")
-		if i%2: key(KEY_ESCAPE)
-		else: lab.flow._choose(1)
-		check(lab.flow.dock.visible and not lab.flow.dock.arrival.visible,"no second payday")
-		check(lab.campaign==run and run.wave==1 and run.voyage==plan,"no new formation")
-		check(run.p.layers==stack and run.uses==uses and run.progress.check==0.5,"revert triggers and layers")
-		check(run.p.funds==money and run.p.free==2 and run.p.pay_this_wave==10,"restore unspent resources")
-		check(run.pool==stock and run.frozen and run.offers==goods and run.uses.has(26),"sale receipt and shelves stay intact")
-		check(not run.refit() and run.rescues==run.RESCUES-1-i,"no second rollback in port")
-	run.exchange(8,0)
+	var initial := run.defense
 	lab.flow.dock.execute("launch")
-	check(run.at(0)==160 and run.at(8)==103 and lab.stage_id==1,"changed equipment in same wave")
-	lab.duel.finished = true
-	check(not lab.flow.can_refit(),"win is final")
-	key(KEY_ESCAPE)
-	check(lab.flow.dock.visible and lab.campaign.wave==2 and not run.refit(),"advance and retire the old snapshot")
-	lab.flow.dock.execute("launch")
-	lab.duel.finished = true
-	lab.duel.armor = 0
+	check(run.voyage==plan and run.offers==goods and not lab.pilot,"manual launch")
+	key(KEY_R)
+	check(run.defense==initial and not lab.duel.finished,"no accidental loss during flight")
+	lab.waiting = false
+	run.clock_origin = lab.tick-7200
+	lab.advance(Z,Vector2.RIGHT,false,Z)
 	lab.feedback.finish_delay = 0
-	key(KEY_R)
-	check(lab.duel.finished and not lab.flow.can_refit() and lab.flow.exhausted(),"no retry after two refits")
+	check(run.timed_out and lab.duel.finished and not lab.flow.can_refit() and run.defense==initial-3,"timeout charges all surviving ships")
+	lab.flow.retry()
+	check(lab.duel.finished and run.defense==initial-3,"no manual rescue on breach")
 	lab.flow._choose(0)
-	check(lab.menu and not lab.campaign,"retire exhausted run")
-	lab.flow.rest(true)
-	run = lab.campaign
-	lab.flow.dock.execute("launch")
-	key(KEY_R)
-	check(run.rescues==run.RESCUES,"no accidental loss during flight")
-	for i in run.RESCUES:
-		lab.duel.finished = true
-		lab.duel.armor = 0
-		lab.feedback.finish_delay = 0
-		if i==0: key(KEY_R)
-		else: lab.flow._choose(0)
-		check(run.rescues==run.RESCUES-1-i and not lab.duel.finished,"same pool for R and button")
+	check(lab.flow.dock.visible and run.wave==2 and run.defense==initial-3,"move to next port")
 	lab.flow.title()
 
 func settings_click(i: int,dx := 0.0) -> void:

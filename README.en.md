@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center">
-  <strong>Windows x64 · Linux x64 · Web</strong> · Solo / 2–4 player desktop co-op · English / 简体中文 · Demo 0.9.2
+  <strong>Windows x64 · Linux x64 · Web</strong> · Solo / 2–4 player desktop co-op · English / 简体中文 · Demo 0.9.3
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 
 ## Desktop co-op
 
-In **Co-op voyage**, select **Open to LAN**. Leave the port blank for automatic selection or choose one yourself. Friends can select **Join** in the **LAN games** list or paste `IP:port` into the IP field and select **Join by IP**. Rooms have no password, so use a trusted network. The captain starts once everyone is ready. Co-op always uses Hard. Keep the WebRTC library beside the executable.
+In **Co-op voyage**, select **Open to LAN**. Leave the port blank for automatic selection or choose one yourself. Friends can select **Join** in the **LAN games** list or paste `IP:port` into the IP field and select **Join by IP**. Rooms have no password, so use a trusted network. The captain starts once everyone is ready. The captain chooses Hard, Extreme or Ace in the lobby. LAN listings show the selected difficulty. Autopilot co-op stays on Hard. Keep the WebRTC library beside the executable.
 
 Fit your own ship and defend your lane. If a pilot goes down, watch the rest of the crew take over in real time. During joint defense, your faction stacks stay active but you can’t earn more. Bosses and their matching parts share health across lanes. The [standings](docs/images/coop-ranking-en.png) show each pilot’s share of the damage alongside your own stack gains. On wave 15, the crew pools its Defense. Each point buys one extra second after the three-minute countdown. See the [flight manual](docs/Play.md) for drafts, defense and co-op controls.
 
@@ -49,7 +49,7 @@ Fit your own ship and defend your lane. If a pilot goes down, watch the rest of 
 
 [Play solo on itch.io](https://timechess.itch.io/aegis-grid) · [Browse releases](https://github.com/timechess/ageis-grid/releases)
 
-**[0.9.2 · Special Routes](docs/releases/0.9.2.md)**　Pick supplies between waves in Deep Space, build an autonomous ship in Autopilot, or face seven bosses in the stock ship in Ace Trials.
+**[0.9.3 · Overall Improvements](docs/releases/0.9.3.md)**
 
 Choose a ZIP under **Assets**. Use a keyboard and mouse. Extract the whole desktop archive before launching.
 
@@ -150,8 +150,6 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 
 Web saves use browser storage and stay separate from desktop saves. On Linux, XDG_DATA_HOME overrides ~/.local/share.
 
-The first launch with strategies clears unfinished voyages from older builds across all four modes. Previous records, enemy sightings and settings stay intact. Finish any runs you want to keep playing before upgrading.
-
 </details>
 
 ## Run from source
@@ -195,7 +193,7 @@ python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --player
 Choose **Actions → Game Release → Run workflow** and select the branch. By default, the workflow reads the project version, runs the tests, builds all three ZIPs, checks the Web entry point and launches the desktop builds on Windows and Ubuntu. It then publishes all three ZIPs and `SHA256SUMS.txt` to GitHub Releases.
 
 - To test a build, uncheck **发布到 GitHub Releases**. The packages are available under **Artifacts** on the workflow run.
-- Pushing a matching version tag such as `v0.9.2` also publishes a release. Use a new build number such as `v0.9.2+1` to repackage the same version. The workflow leaves existing tags in place.
+- Pushing a matching version tag such as `v0.9.3` also publishes a release. Use a new build number such as `v0.9.3+1` to repackage the same version. The workflow leaves existing tags in place.
 
 [Release workflow](.github/workflows/release.yml) · [Flight manual](docs/Play.md) · [Architecture (Chinese)](docs/架构.md)
 

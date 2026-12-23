@@ -186,11 +186,12 @@ static func target_arrow(c: CanvasItem,pilot: Vector2,point: Vector2,exhaust: bo
 		c.draw_polyline(PackedVector2Array([at-u*11+n*11,at,at-u*11-n*11]),GOLD if exhaust else AIR,3,true)
 
 static func ignition(c: CanvasItem,point: Vector2,count: int) -> void:
-	for i in 4:
-		var a := (-0.5+i*0.5)*PI
-		var b := a+PI*0.5
+	const HITS := preload("res://src/combat/Duel.gd").HeatLoad.HITS
+	for i in HITS:
+		var a := -PI/2+i*TAU/HITS
+		var b := a+TAU/HITS
 		var lit := i<count
-		var shade := (Chart.WHITE if count==4 else GOLD) if lit else Color("997a56")
+		var shade := (Chart.WHITE if count==HITS else GOLD) if lit else Color("997a56")
 		c.draw_arc(point,78,a+0.09,b-0.09,24,Chart.INK,10,true)
 		c.draw_arc(point,78,a+0.09,b-0.09,24,shade,5.0 if lit else 1.8,true)
 		var pin := point+Vector2.from_angle((a+b)*0.5)*78
@@ -239,7 +240,7 @@ static func result(lab: Variant) -> String:
 		2: return L.t("主炮命中 %d 发    ·    其中超频弹 %d 发")%[lab.hits,lab.pulse_hits]
 		3: return L.t("漂移 %d 次    ·    尾迹拦弹 %d 发")%[lab.ship.drift_count,lab.trail.blocks]
 		4: return L.fmt("完美漂移 %d 次    ·    %s",[s.counts.get("完美漂移",0),"彗尾焰流" if lab.flow.flame_example else "双翼尾迹"])
-		5: return L.t("尾迹聚爆 %d 次    ·    1.6 秒内命中 4 次")%s.counts.get("尾迹聚爆",0)
+		5: return L.t("尾迹聚爆 %d 次    ·    2 秒内命中 3 次")%s.counts.get("尾迹聚爆",0)
 		6: return L.t("精准冲撞 %d 次    ·    点火后 0.15 秒内命中")%s.counts.get("精准冲撞",0)
 		7: return L.t("定向弹射 %d 次    ·    最长连撞 %d 段")%[s.counts.get("定向弹射",0),s.peak_chain]
 	return ""

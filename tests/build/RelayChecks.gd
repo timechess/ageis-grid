@@ -55,7 +55,8 @@ func port_events(elite: bool) -> void:
 	var gain := q*q*(2+r.tier)
 	check(r.p.layers[P.ETCH]==gain and not r.p.layers[P.AIM],"first active pickup relay only")
 	r.leave()
-	check(r.refit() and r.p.layers[P.ETCH]==gain,"refit is not an arrival")
+	r._restore_berth()
+	check(r.berth.is_empty() and r.p.layers[P.ETCH]==gain,"refit is not an arrival")
 	r.leave()
 	r.reset_battle()
 	check(r.p.layers[P.ETCH]==gain,"retry does not replay pickup")
@@ -253,13 +254,13 @@ func ember(rank: int) -> void:
 	check(path.live() and path.covered(a.p,a.radius).size()==1 and ribbon.durability==0,"spent jet is still a damage zone")
 	var power := 1.25*(1.50 if rank==2 else 0.75)
 	var damage_ := roundi(power*p.trail)
-	for i in 3:
+	for i in 2:
 		a.trail_cd = 0
 		d.burn(path)
 		check(a.hp==3000-damage_*(i+1) and is_equal_approx(ribbon.power,power),"damage persists without repeated amplification")
 	a.trail_cd = 0
 	d.burn(path)
-	check(a.hp<3000-damage_*4 and not ribbon.durability,"depleted jets still trigger Comet bursts")
+	check(a.hp==3000-damage_*3-roundi(p.trail*2.4) and not ribbon.durability,"depleted jets still trigger Comet bursts")
 	check(path.guide_to(a,60),"guided spent jet can still be redirected")
 	var snap := Frame.new()
 	check(snap.decode(Frame.Wire.unpack(Frame.capture(lab,394,3100),true),394),"spent ribbon decodes in spectator frame")

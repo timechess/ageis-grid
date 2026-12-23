@@ -28,7 +28,7 @@ func open(directory := "user://",kind: int = Run.Mode.STANDARD) -> void:
 	# Import histories, even when a ruleset change has retired the voyage.
 	# A broken generation must not resurrect an older version.
 	var source := version
-	var compatible := ["0.9.2","0.9.1","0.9.0","0.8.0","0.7.1","0.7.0"]
+	var compatible := ["0.9.3","0.9.2","0.9.1","0.9.0","0.8.0","0.7.1","0.7.0"]
 	if version==str(ProjectSettings.get_setting("application/config/version")) and version not in compatible:
 		compatible.push_front(version)
 	if version in compatible:
@@ -55,9 +55,6 @@ func open(directory := "user://",kind: int = Run.Mode.STANDARD) -> void:
 		seen = best.seen
 	migrating = source!=version and not best.is_empty()
 	recovered = broken and not best.is_empty()
-	if best.get("expired",false):
-		# Preserve both original generations until a normal save.
-		warning = "旧版航程无法续玩，战报与图鉴已保留。"
 	if broken: warning = "已恢复上一份有效存档" if recovered else "存档损坏，未能读取进度"
 
 func path(index: int, base := prefix) -> String:
@@ -87,7 +84,6 @@ func read_generation(name: String, expected_version := version) -> Dictionary:
 		if not rules is int or rules>Checkpoint.RULESET: return {}
 		if rules<Checkpoint.RULESET:
 			payload.progress = {}
-			payload.expired = true
 		else:
 			if not Checkpoint.valid(payload.progress): return {}
 	return payload
@@ -173,7 +169,7 @@ func record_clear(run: Run) -> void:
 		"build":build_of(run),"history":run.burden.history.duplicate(true),
 		"awards":run.ledger.awards.duplicate(true),"score":run.ledger.campaign_score,
 		"dealt":run.ledger.dealt,"taken":run.ledger.taken,"rescues":run.rescues,"endless":{}})
-	if run.mode==Run.Mode.AUTO: records[0].defense = run.defense
+	if run.uses_defense(): records[0].defense = run.defense
 	dirty = true
 
 # A room has its own id. Team clears neither overwrite a solo checkpoint

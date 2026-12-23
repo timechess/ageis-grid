@@ -441,13 +441,13 @@ func _ready() -> void:
 	r.rebuild()
 	ui.execute("launch")
 	for i in 2: lab.fx.drift(false)
-	check(r.p.layers[4]==0,"ordinary drifts do not count")
+	check(r.p.layers[4]==4,"ordinary drifts each grant two stacks")
 	lab.ship.perfect_turn = true
 	lab.fx.drift(false)
-	check(r.p.layers[4]==1 and r.p.layers[9]==0 and r.p.layers[11]==0,"one recipient per stacker")
+	check(r.p.layers[4]==4 and r.p.layers[9]==0 and r.p.layers[11]==0,"perfect drift shares the two-drift cap and only Comet gains stacks")
 	check(not r.p.active(4) and r.p.trail==10 and lab.fx.gains.size()==1,"stored layers do not activate stats")
 	for i in 3: lab.fx.drift(false)
-	check(lab.fx.gains[4].amount==3,"same tick gains merge")
+	check(lab.fx.gains[4].amount==4,"same tick gains merge at the cap")
 	lab.restart()
 	check(r.p.layers[4]==0 and lab.fx.gains.is_empty(),"no stale gain after restart")
 	r.p.layers[4] = 998

@@ -15,7 +15,7 @@ const GOLD := Chart.GOLD
 const DIM := Chart.DIM
 const WHITE := Chart.WHITE
 const LINE := Chart.LINE
-const VERSION := "0.9.2"
+const VERSION := "0.9.3"
 const HISTORY := [
 	["0.9.0","联机航程","两到四人分守航线，接力清场，合力击破同一位首领。"],
 	["0.6.0","航程计分","每过一波结算得分。选择苦难，换取更高的得分倍率。"],
@@ -83,15 +83,16 @@ func _headline(c: CanvasItem) -> void:
 	var clear := Color(shade,0)
 	c.draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(577,0),Vector2(531,h),Vector2(0,h)]),PackedColorArray([shade,clear,clear,shade]))
 	Chart.label(c,Vector2(52,113),"V "+VERSION,32,GOLD)
-	Chart.label(c,Vector2(48,208),"特别航线",68,WHITE,406)
+	Chart.label(c,Vector2(48,208),"全面优化",68,WHITE,406)
 	c.draw_line(Vector2(53,248),Vector2(158,248),GOLD,3.4,true)
 	c.draw_rect(Rect2(Vector2.ONE,BANNER.size-Vector2.ONE*2),Color(MINT,0.39),false,1.5,true)
 
 func _routes() -> void:
+	Chart.label(self,Vector2(BANNER.position.x,581),"V 0.9.2    "+L.t("特别航线"),25,MINT)
 	for route in range(1,Routes.HEADINGS.size()):
-		var pt := Vector2(BANNER.position.x+69,620+135*(route-1))
+		var pt := Vector2(BANNER.position.x+69,657+127*(route-1))
 		if route>1:
-			var a := Vector2(BANNER.position.x,pt.y-67)
+			var a := Vector2(BANNER.position.x,pt.y-60)
 			draw_line(a,a+Vector2(BANNER.size.x,0),Color(LINE,0.67),1.5,true)
 		var ink: Color = Routes.ACCENTS[route]
 		Chart.glow(self,pt,Vector2(86,69),Color(ink,0.14))

@@ -8,17 +8,23 @@ const ENDLESS_PERIOD := 4
 enum Mode { STANDARD, SURVIVAL, AUTO, RUSH }
 const ROUTES := ["单人航程","深空远征","自律航程","王牌试炼"]
 var mode: int = Mode.STANDARD
-enum { EASY, NORMAL, HARD }
-const LEVELS := ["简单难度","普通难度","困难难度"]
-const STRENGTH := [0.80,0.90,1.0]
-const FREQUENCY := [0.70,0.85,1.0]
+enum { EASY, NORMAL, HARD, EXTREME, ACE }
+const LEVELS := ["简单难度","普通难度","困难难度","极限难度","王牌难度"]
+const STRENGTH := [0.80,0.90,1.0,1.5,2.0]
+const FREQUENCY := [0.70,0.85,1.0,1.0,1.0]
 var difficulty := HARD
 
-# The wave receipt multiplies hull_scale by hit_scale. Each carries
-# one difficulty factor. Ordeal bonuses are applied later, once.
+static func max_level(kind: int) -> int:
+	return ACE if kind==Mode.STANDARD else HARD
+
+# Threat and score diverge above Hard. Ordeals still apply once.
+static func wave_strength(level: int, wave: int) -> float:
+	if level<=HARD: return STRENGTH[level]
+	var progress := clampf((wave-1)/14.0,0.0,1.0)
+	return lerpf(1.0,STRENGTH[level],0.1+0.9*progress*progress)
+
 static func score_multiplier(level: int) -> float:
-	var strength_scale: float = STRENGTH[level]
-	return strength_scale*strength_scale
+	return [0.64,0.81,1.0,1.25,1.5][level]
 
 # Only space out attacks. Keep projectile speed, telegraphs and the
 # duration of an active skill in sync with its original animation.
@@ -28,10 +34,10 @@ func interval(ticks: int) -> int:
 const SIZES := [
 	[],[1,2],[2,2],[2,3],[2],[3,3],[3,3],[3,4],[2],[4,4],[4,4],[4,4],[4,5],[5,5],[3],[4]]
 const NAMES := ["","前哨巡防","侧翼交锋","外围防线","第一哨站","深空走廊","折跃突袭","联合舰队","第二哨站","轨道封锁","碎星海沟","精英巡防","折跃合围","终末卫队","第三哨站","终焉星域"]
-# Offline tuning based on six specialist routes. Index zero is unused.
+# Waves 6–15 add 4% hull and 1.5% damage per step over the original curve.
 # No field here depends on the player's equipment, health or stacks.
-const HULL_CURVE := [0,1.0,1.12,1.29,1.72,2.46,2.57,2.76,3.2,3.58,4.82,6.6,9.59,13.35,20.96,29.27]
-const HIT_CURVE := [0,1.0,1.1,1.21,1.39,1.41,1.43,1.45,1.45,1.5,1.55,1.65,1.72,1.76,1.94,2.21]
+const HULL_CURVE := [0,1.0,1.12,1.29,1.72,2.46,2.6728,2.9808,3.584,4.1528,5.784,8.184,12.2752,17.622,28.5056,40.978]
+const HIT_CURVE := [0,1.0,1.1,1.21,1.39,1.41,1.45145,1.4935,1.51525,1.59,1.66625,1.7985,1.9006,1.9712,2.2019,2.5415]
 # Deep Space receives a single reward after each fight. Smooth out the
 # post-four shop jump, then keep growing after six-piece effects unlock.
 const EXPEDITION_HULL := [0,1.0,1.09,1.20,1.46,1.70,1.90,2.10,2.30,2.50,2.75,3.00,3.25,3.50,3.75,4.00]
@@ -105,6 +111,7 @@ func _init(stage: int, rng: RandomNumberGenerator, head := "", burden: Ordeals=n
 		return
 	if not lane.is_empty():
 		cooperative = true
+		difficulty = clampi(lane.get("difficulty",HARD),HARD,max_level(mode))
 		seat = lane.seat
 		score_rate = 0.0
 		boss_key = head
@@ -118,7 +125,7 @@ func _init(stage: int, rng: RandomNumberGenerator, head := "", burden: Ordeals=n
 		groups = PackedStringArray(lane.groups)
 		for group in groups: total += strength(group)
 		return
-	difficulty = clampi(level,EASY,HARD)
+	difficulty = clampi(level,EASY,max_level(mode))
 	endless = number
 	cleared = kills
 	if burden:
@@ -127,8 +134,9 @@ func _init(stage: int, rng: RandomNumberGenerator, head := "", burden: Ordeals=n
 		bonus_damage = burden.power
 		received = burden.received
 	var expedition := mode==Mode.SURVIVAL
-	hull_scale = (EXPEDITION_HULL[stage] if expedition else HULL_CURVE[stage])*STRENGTH[difficulty]
-	hit_scale = (EXPEDITION_HIT[stage] if expedition else HIT_CURVE[stage])*STRENGTH[difficulty]
+	var scale := wave_strength(difficulty,stage)
+	hull_scale = (EXPEDITION_HULL[stage] if expedition else HULL_CURVE[stage])*scale
+	hit_scale = (EXPEDITION_HIT[stage] if expedition else HIT_CURVE[stage])*scale
 	elite_chance = ELITE_CHANCE[stage]
 	if endless:
 		# Scaling advances only after a boss dies. No hidden wave timer.

@@ -193,7 +193,7 @@ func _header() -> void:
 			var t := ceili(time/1000.0)
 			_label(1580,138,"%02d:%02d"%[t/60,t%60],30,GOLD,176,HORIZONTAL_ALIGNMENT_RIGHT)
 	elif flow.lab.halted:
-		if flow.lab.pilot:
+		if run and run.uses_defense():
 			Dial.draw(self,Vector2(1310,137),run.clock_left(flow.lab.tick),run.final_reserve,1.0,run.defense)
 		_label(1434,138,"已暂停",29,GOLD,321,HORIZONTAL_ALIGNMENT_RIGHT)
 	var amount := entries.size()-cargo.size()-factions.size()

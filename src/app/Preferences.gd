@@ -30,7 +30,7 @@ func open(path := "user://settings.cfg",locale := OS.get_locale_language()) -> v
 		var value: Variant = cfg.get_value("preferences",field,false)
 		set(field,value is bool and value)
 	var level: Variant = cfg.get_value("voyage","difficulty",1)
-	difficulty = clampi(level,0,2) if level is int else 1
+	difficulty = clampi(level,0,preload("res://src/campaign/Voyage.gd").ACE) if level is int else 1
 	tutorial_seen = cfg.get_value("voyage","tutorial_seen",false)==true
 	var width: Variant = cfg.get_value("display","width",1280)
 	resolution = 2

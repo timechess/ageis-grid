@@ -67,9 +67,10 @@ func shock(at: Vector2, _id: int) -> void:
 		var offset: Vector2 = b.pos-at
 		if offset.dot(style.normal)>0 and offset.length_squared()<120*120: b.remaining = 0
 
-# Four successful damage ticks in a rolling 1.6 s. No splash / DoT feedback.
+# Three successful damage ticks in a rolling 2 s. No splash / DoT feedback.
 class HeatLoad:
-	const WINDOW := 96
+	const WINDOW := 120
+	const HITS := 3
 	var times: Array[int] = []
 	func level(now: int) -> int:
 		while not times.is_empty() and now-times[0]>WINDOW: times.pop_front()
@@ -77,7 +78,7 @@ class HeatLoad:
 	func feed(now: int) -> bool:
 		level(now)
 		times.append(now)
-		if times.size()<4: return false
+		if times.size()<HITS: return false
 		times.clear()
 		return true
 

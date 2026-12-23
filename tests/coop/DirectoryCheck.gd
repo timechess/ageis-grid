@@ -55,12 +55,12 @@ func setup() -> void:
 	b.execute("join")
 	if b.party: return finish("no implicit join port")
 	var key := "0123456789abcdef"
-	var row := a.directory.prefix+key+"|1|51620|4|Vega"
+	var row := a.directory.prefix+key+"|1|51620|4|2|Vega"
 	var other := LocalList.PREFIX if automatic else LocalList.AUTO_PREFIX
 	b.directory.receive(row.replace(a.directory.prefix,other).to_utf8_buffer(),"127.0.0.1",Time.get_ticks_msec())
 	if not b.directory.rooms.is_empty(): return finish("cross-mode announcement")
 	var at := Time.get_ticks_msec()
-	for invalid: String in [row.replace(a.directory.prefix,"old|"),row.replace("51620","0"),row.replace("|4|","|5|"),row+"\nX",row.repeat(5)]:
+	for invalid: String in [row.replace(a.directory.prefix,"old|"),row.replace("51620","0"),row.replace("|4|","|5|"),row.replace("|2|","|9|"),row+"\nX",row.repeat(5)]:
 		b.directory.receive(invalid.to_utf8_buffer(),"127.0.0.1",at)
 	if not b.directory.rooms.is_empty(): return finish("invalid announcement")
 	b.directory.receive(row.to_utf8_buffer(),"127.0.0.1",at)
@@ -106,6 +106,12 @@ func _process(_dt: float) -> bool:
 			tag = a.directory.tag
 			if b.directory.rooms.has(tag) and observer.rooms.has(tag):
 				var found: Dictionary = b.directory.rooms[tag]
+				if not automatic and found.difficulty!=Game.Run.Voyage.ACE:
+					a.execute("difficulty 4")
+					return false
+				if automatic and found.difficulty!=Game.Run.Voyage.HARD:
+					finish("invalid auto level")
+					return false
 				if found.name!="Vega" or found.port!=a.party.radio.port or found.ip!="127.0.0.1" or found.count!=1:
 					finish("wrong address or player count")
 					return false
@@ -118,7 +124,7 @@ func _process(_dt: float) -> bool:
 		2:
 			var next: Dictionary = observer.rooms.get(tag,{})
 			if not a.party and b.party.captain() and b.party.ready_links() and next.get("term")==2:
-				if next.name!="星轨" or next.count!=1 or next.port!=b.party.radio.port or observer.rooms.size()!=1:
+				if next.difficulty!=(2 if automatic else 4) or next.name!="星轨" or next.count!=1 or next.port!=b.party.radio.port or observer.rooms.size()!=1:
 					finish("stale host")
 					return false
 				a.open(automatic)

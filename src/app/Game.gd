@@ -327,6 +327,7 @@ func restart() -> void:
 			sector.encountered.connect(flow.session.profile(campaign.mode).discover)
 		sector.setup(current_plan)
 		if fx: fx.terminal.start()
+		if sortie and not sortie.cooperative and sortie.uses_defense(): sortie.start_clock(tick,sector.intro)
 		if sortie and sortie.mode==Run.Mode.AUTO: begin_auto_flight()
 		if campaign and not campaign.endless and sector.ledger.audit:
 			sector.audit = sector.ledger.audit
@@ -335,7 +336,6 @@ func restart() -> void:
 	if not waiting: _sync(true)
 
 func begin_auto_flight() -> void:
-	if not campaign.cooperative: campaign.start_clock(tick,sector.intro)
 	var size := get_viewport_rect().size
 	var cursor := pilot.cursor if pilot else size*0.5+(ship.pos+ship.heading*240.0)*camera.current_zoom
 	pilot = AutoPilot.new(campaign,ship.tune,cursor.clamp(Vector2.ZERO,size-Vector2.ONE))
@@ -1103,8 +1103,8 @@ func _resolve_combat(pre: Vector2,fire: bool) -> void:
 			if manual: flow.wave_cue.enter(current_plan,steady,true)
 			campaign.capture_resources(ship,duel)
 			flow.session.depart()
-			if pilot: campaign.start_clock(tick,sector.intro)
-		elif pilot: campaign.clock_step(tick,duel)
+			if campaign.uses_defense(): campaign.start_clock(tick,sector.intro)
+		elif campaign.uses_defense(): campaign.clock_step(tick,duel)
 		# An encounter updates the codex, never the running battle snapshot.
 		flow.session.profile(campaign.mode).battle_step()
 

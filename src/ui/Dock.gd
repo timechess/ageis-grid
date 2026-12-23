@@ -26,6 +26,7 @@ const D := Run.DATA
 # Effects whose own physical position is checked by DockRun or ModuleFX.
 # An item type alone never restricts placement. Pair conditions still apply.
 const ICON := preload("res://src/render/FactionBadges.gd").BADGES
+const FREE_MARK := preload("res://assets/Free.svg")
 const FONT := preload("res://assets/fonts/Dock.otf")
 const BG := Color("090f14")
 const PANEL := Color("131f27")
@@ -346,6 +347,35 @@ static func shelf_label(n: int,shown: Array) -> String:
 	if Run.EFFECT_SLOT.has(n): return L.t(Run.PART[Run.EFFECT_SLOT[n]]+"位")
 	return L.t(D[n].kind)
 
+func refresh_button() -> void:
+	var box := Rect2(1302,627,155,52)
+	var hover := zone(box,"roll")
+	var count := r.p.free
+	var mint := Color("75f5d3")
+	Chart.control(self,box,mint if count else TEXT,count>0,hover)
+	var hub := Vector2(1326 if count else 1332,653)
+	var ink := mint if count else TEXT
+	draw_arc(hub,12,-0.3,4.7,30,ink,2.5,true)
+	stroke_at(hub,[-4,-18,2,-12,-4,-6],ink)
+	if not read_only: label(1346 if count else 1359,661,"{roll}",19,TEXT if count else DIM,28)
+	if not count:
+		coin(Vector2(1404,653),YELLOW)
+		label(1425,661,"1",21,YELLOW)
+		return
+	var mark := Rect2(1364 if not read_only else 1353,636,70,35)
+	Chart.glow(self,mark.get_center(),Vector2(56,28),Color(mint,0.18 if hover else 0.1))
+	draw_texture_rect(FREE_MARK,mark,false)
+	var digits := str(count)
+	var width := 25+10*(digits.length()-1)
+	var corner := box.position+Vector2(box.size.x+5,-8)
+	var left := corner-Vector2(width,0)
+	var edge := Vector2(-5,21)
+	var badge := PackedVector2Array([left,corner,corner+edge,left+edge])
+	draw_colored_polygon(badge,mint)
+	badge.append(left)
+	draw_polyline(badge,Chart.INK,1.5,true)
+	mid(left.x-2.5,left.y+17,width,digits,17,Chart.INK)
+
 func shelf() -> void:
 	label(364,665,"补给市场",28)
 	rank_marks(505,654,r.tier,YELLOW)
@@ -368,14 +398,7 @@ func shelf() -> void:
 		for side: int in [-1,1]:
 			draw_line(hub+v*8,hub+v*12+v.orthogonal()*side*4,ice,2,true)
 	if not read_only: label(1255,661,"{freeze}",19,ice,31)
-	btn(1302,627,155,52,"","roll",TEXT)
-	draw_arc(Vector2(1332,653),12,-0.3,4.7,30,TEXT,2.5,true)
-	stroke_at(Vector2(1332,653),[-4,-18,2,-12,-4,-6],TEXT)
-	if not read_only: label(1359,661,"{roll}",19,DIM,28)
-	if r.p.free: label(1398,661,"免费",19,AQUA,52)
-	else:
-		coin(Vector2(1404,653),YELLOW)
-		label(1425,661,"1",21,YELLOW)
+	refresh_button()
 	for j in r.offers.size():
 		var rect := offer_rect(j,r.offers.size())
 		var x := rect.position.x

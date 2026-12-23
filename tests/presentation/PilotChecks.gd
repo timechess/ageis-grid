@@ -303,7 +303,7 @@ func _ready() -> void:
 		for i: int in flow.LENGTHS[stage]-1:
 			flow.play_frame()
 			if stage==5:
-				var marks := 4 if flow.school.passed(lab) else flow.DuelEffects.active_marks(lab.duel.scorch,lab.duel.style.now)
+				var marks := 3 if flow.school.passed(lab) else flow.DuelEffects.active_marks(lab.duel.scorch,lab.duel.style.now)
 				if marks!=loads[-1]: loads.append(marks)
 			if flow.frame==flow.panel.last_dash:
 				impulses += 1
@@ -319,7 +319,7 @@ func _ready() -> void:
 			if stage==4 and flow.frame in [116,626]:
 				check(flow.panel.boost and not flow.panel.thrust,"finish the held turn even after perfect drift registers")
 		if stage==4: check(lab.duel.style.counts.has("尾迹聚爆"),"the three-piece drift bursts on a real target")
-		if stage==5: check(loads==[0,1,2,3,4],"flame demo shows four real hits in order")
+		if stage==5: check(loads==[0,1,2,3],"flame demo shows three real hits in order")
 		check(impulses==(2 if stage in [4,7] else 1),"skill impulses "+str(stage))
 		check(lab.trail.clouds.is_empty(),"demonstration cleared")
 		print("TRICK ",stage," ",lab.duel.style.counts," ",lab.tick," ",lab.ship.pos," ",lab.ship.vel," ",lab.hits)

@@ -113,7 +113,7 @@ func solo() -> void:
 	check(restored.defense==0 and not restored.strategy and restored.choose_strategy(S.PRISM),"choose on resume")
 	check(restored.defense==24 and restored.defense_limit()==24 and restored.last_loss==-1,"full at start")
 	r = Run.new()
-	check(r.choose_strategy(S.BARRIER) and r.rescues==Run.RESCUES and r.defense==0 and r.defense_limit()==0,"manual keeps rescues")
+	check(r.choose_strategy(S.BARRIER) and not r.rescues and r.defense==S.limit(S.BARRIER) and r.defense_limit()==r.defense,"manual starts at full defense")
 	for id: int in S.candidates([]):
 		r = Run.new()
 		r.mode = Run.Mode.AUTO

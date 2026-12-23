@@ -2,6 +2,7 @@ extends "res://src/rules/DefenseClock.gd"
 
 # All balance decisions that can affect another lane are made once by the room.
 # Each port still owns its own stock, rolls and loadout.
+const Voyage := preload("res://src/campaign/Voyage.gd")
 const Stats := preload("res://src/enemies/EnemyStats.gd")
 const Stock := preload("res://src/campaign/ShopStock.gd")
 const DATA := Stock.DATA
@@ -21,10 +22,10 @@ const TURN_MS := {"module":10000,"bounty":20000}
 const WAVE := [4,8,14,15]
 const TIER := {4:3,8:5,14:6}
 const SCALE := [0.0,1.0,1.5,2.0,2.5]
-const CORE := {4:1.72,8:3.2,14:20.96,15:29.27}
+const CORE := Voyage.BOSS
 const GROUPS := [[],[1,2],[2,2],[2,3],[2],[3,3],[3,3],[3,4],[2],[4,4],[4,4],[4,4],[4,5],[5,5],[3],[4]]
-const HULL := [0.0,1.0,1.12,1.29,1.72,2.51,2.62,2.82,3.26,3.69,4.96,6.8,9.88,13.75,21.59,30.44]
-const HIT := [0.0,1.0,1.1,1.21,1.39,1.41,1.43,1.45,1.45,1.5,1.55,1.65,1.72,1.76,1.94,2.21]
+const HULL := [0.0,1.0,1.12,1.29,1.72,2.51,2.7248,3.0456,3.6512,4.2804,5.952,8.432,12.6464,18.15,29.3624,42.616]
+const HIT := Voyage.HIT_CURVE
 const ELITE := [0.0,0.0,0.0,0.035,0.05,0.07,0.09,0.11,0.13,0.16,0.18,0.21,0.24,0.27,0.32,0.36]
 
 static func shuffled(items: Array, rng: RandomNumberGenerator) -> Array:
@@ -36,11 +37,11 @@ static func shuffled(items: Array, rng: RandomNumberGenerator) -> Array:
 		deck[k] = item
 	return deck
 
-static func boss_hp(key: String, wave: int, count: int) -> int:
-	return roundi(Stats.ROWS[key][Stats.HP]*CORE[wave]*SCALE[count])
+static func boss_hp(key: String, wave: int, count: int, level := Voyage.HARD) -> int:
+	return roundi(Stats.ROWS[key][Stats.HP]*Voyage.HULL_CURVE[wave]*SCALE[count]*Voyage.wave_strength(level,wave))
 
-static func ordinary_hp(key: String, wave: int) -> int:
-	return roundi(Stats.ROWS[key][Stats.HP]*HULL[wave])
+static func ordinary_hp(key: String, wave: int, level := Voyage.HARD) -> int:
+	return roundi(Stats.ROWS[key][Stats.HP]*(HULL[wave]*Voyage.wave_strength(level,wave)))
 
 static func formation(wave: int, count: int, rng: RandomNumberGenerator) -> String:
 	var normals := "SCV" if wave==1 else ("SCBTLV" if wave==2 else Stats.NORMAL)

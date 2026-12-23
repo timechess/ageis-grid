@@ -20,6 +20,7 @@ var tag := ""
 var term := 0
 var port := 0
 var count := 0
+var difficulty := Rules.Voyage.HARD
 var due := 0
 var name := ""
 
@@ -54,16 +55,18 @@ func receive(packet: PackedByteArray,source: String,now: int) -> void:
 	if not text.begins_with(prefix) or not Radio.valid_host(source): return
 	# The endpoint always uses the actual source IP. No URL, IP address,
 	# room code or reconnect ticket is accepted from an announcement.
-	var fields := text.substr(prefix.length()).split("|",true,4)
-	if fields.size()!=5: return
+	var fields := text.substr(prefix.length()).split("|",true,5)
+	if fields.size()!=6: return
 	var key := fields[0]
 	if key.length()!=16 or not key.is_valid_hex_number(false): return
-	for i in range(1,4):
+	for i in range(1,5):
 		if fields[i].length()>5 or not fields[i].is_valid_int() or str(fields[i].to_int())!=fields[i]: return
 	var generation := fields[1].to_int()
 	var remote_port := Radio.parse_port(fields[2])
 	var seats := fields[3].to_int()
-	var label := fields[4].strip_edges()
+	var level := fields[4].to_int()
+	if level<Rules.Voyage.HARD or level>(Rules.Voyage.HARD if prefix==AUTO_PREFIX else Rules.Voyage.ACE): return
+	var label := fields[5].strip_edges()
 	if generation<1 or not remote_port or seats<0 or seats>Rules.CAPACITY: return
 	if label.is_empty() or label.length()>12 or label!=label.strip_escapes(): return
 	var previous: Dictionary = rooms.get(key,{})
@@ -77,7 +80,7 @@ func receive(packet: PackedByteArray,source: String,now: int) -> void:
 	if not seats:
 		rooms.erase(key)
 		return
-	rooms[key] = {"term":generation,"seen":now,"ip":source,"port":remote_port,"count":seats,"name":label}
+	rooms[key] = {"term":generation,"seen":now,"ip":source,"port":remote_port,"count":seats,"name":label,"difficulty":level}
 
 func advertise(state: Dictionary,host_port: int,now: int) -> void:
 	if tag.is_empty():
@@ -95,13 +98,14 @@ func advertise(state: Dictionary,host_port: int,now: int) -> void:
 				if socket.bind(0,ip)==OK:
 					senders.append(socket)
 					break
-	if now<due and count==state.order.size(): return
+	if now<due and count==state.order.size() and difficulty==state.difficulty: return
+	difficulty = state.difficulty
 	due = now+PERIOD
 	count = state.order.size()
 	_publish(count)
 
 func _publish(seats: int) -> void:
-	var data := (prefix+"%s|%d|%d|%d|%s"%[tag,term,port,seats,name]).to_utf8_buffer()
+	var data := (prefix+"%s|%d|%d|%d|%d|%s"%[tag,term,port,seats,difficulty,name]).to_utf8_buffer()
 	for sender in senders:
 		for offset in Rules.CAPACITY:
 			if sender.set_dest_address(GROUP,FIRST_PORT+offset)==OK: sender.put_packet(data)

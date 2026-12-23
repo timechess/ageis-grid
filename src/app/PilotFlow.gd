@@ -100,7 +100,7 @@ func _ready() -> void:
 func begin_voyage(kind: int = Mode.STANDARD,level := -1) -> void:
 	lab.campaign = Run.new()
 	lab.campaign.mode = kind
-	lab.campaign.difficulty = lab.preferences.difficulty if level<0 else level
+	lab.campaign.difficulty = clampi(lab.preferences.difficulty if level<0 else level,0,Run.Voyage.max_level(kind))
 	lab.campaign.roll_bans()
 	session.start(lab.campaign)
 	hero.hide()
@@ -140,19 +140,19 @@ func rest(start := false) -> void:
 	_start(-1,false)
 	hero.hide()
 	var run: Run = lab.campaign
-	var final := run.wave==14 and run.mode==Mode.AUTO and not run.cooperative
+	var final := run.wave==14 and run.uses_defense() and not run.cooperative
 	dock.open(run)
 	if final and run.wave==15: approach.solo(run.voyage.boss_key,run.defense)
 	dissolve()
 
 func exhausted() -> bool:
 	if not lab.campaign or not lab.duel.finished or lab.duel.armor>0: return false
-	if lab.campaign.mode==Mode.AUTO: return lab.campaign.defense<=0
+	if lab.campaign.uses_defense(): return lab.campaign.defense<=0
 	return lab.campaign.endless or lab.campaign.rescues==0
 
 func after_breach() -> void:
 	var r: Run = lab.campaign
-	if not r or r.cooperative or r.mode!=Mode.AUTO or r.defense<=0: return
+	if not r or r.cooperative or not r.uses_defense() or r.defense<=0: return
 	if r.endless:
 		r.replace_hull()
 		launch(r.voyage)
@@ -341,7 +341,7 @@ func combat_finished() -> void:
 			var boss_clear: bool = lab.sector.boss!=null
 			var label := "首领击破" if boss_clear else "本波肃清"
 			if wave_cue.finale(lab.sector.voyage): label = "航程完成"
-			lab.feedback.finish_delay = wave_cue.clear_field(label,boss_clear,lab.steady)
+			lab.feedback.finish_delay = wave_cue.clear_field(label,boss_clear,lab.steady,lab.sector.voyage)
 	if not _wave_report(): return
 	# A cursor left over the exit during combat must not steal Enter.
 	selected = 0
@@ -464,7 +464,7 @@ func _choose(i: int) -> void:
 		else: book.open(true)
 	elif lab.duel.finished:
 		if lab.campaign and lab.duel.armor>0: post_battle()
-		elif lab.campaign and lab.campaign.mode==Mode.AUTO: after_breach()
+		elif lab.campaign and lab.campaign.uses_defense(): after_breach()
 		elif lab.campaign: retry()
 		else: _start(0,false)
 	else:
@@ -933,7 +933,7 @@ func capture_stacks() -> void:
 		return
 	last_report = Report.Stacks.new(run)
 	if not run.cooperative and lab.duel.armor<=0:
-		last_report.discarded = run.mode!=Mode.AUTO or run.defense<=0
+		last_report.discarded = not run.uses_defense() or run.defense<=0
 
 func dissolve(seconds := 0.26) -> void:
 	if lab.manual: gate.dissolve(0.16 if lab.steady else seconds)
@@ -958,8 +958,8 @@ func _coach() -> void:
 	var row := 142 if demo else 162
 	if lab.lesson==5:
 		_label(Vector2(50,row),"彗尾航社 6 件    {dash} 点火喷焰",25,Chart.GOLD)
-		_label(Vector2(50,row+38),"1.6 秒内命中 4 次聚爆",23,WHITE)
-		var count := 4 if school.passed(lab) else DuelEffects.active_marks(lab.duel.scorch,lab.duel.style.now)
+		_label(Vector2(50,row+38),"2 秒内命中 3 次聚爆",23,WHITE)
+		var count := Duel.HeatLoad.HITS if school.passed(lab) else DuelEffects.active_marks(lab.duel.scorch,lab.duel.style.now)
 		LessonPanel.ignition(self,point,count)
 		if demo and lab.tick==0: LessonPanel.target_arrow(self,pilot,point,true)
 	if lab.lesson in [6,7]:
@@ -1106,7 +1106,7 @@ func _draw() -> void:
 				_button(0,"返回标题")
 				_button(1,"开始新航程")
 				return
-			if lab.campaign and lab.campaign.mode==Mode.AUTO and lab.duel.armor<=0:
+			if lab.campaign and lab.campaign.uses_defense() and lab.duel.armor<=0:
 				primary = "继续无尽" if lab.campaign.endless else "返回休整港"
 			if can_refit(): primary = "立即重试"
 			_button(0,primary)

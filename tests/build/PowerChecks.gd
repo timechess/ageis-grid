@@ -254,13 +254,13 @@ func ribbons() -> void:
 	equip([66,39,5,35,18,78,97,29])
 	fx.drift(false)
 	for i in 4: fx.block(Z,1,R,false)
-	check(p.layers[P.FLAME]==0 and not run.uses.has(66),"66 and 39 reject ignition-only jets")
+	check(p.layers[P.FLAME]==2 and run.gains[5]==2 and not run.uses.has(66),"66 and 39 reject ignition-only jets")
 	for i in 2:
 		fx.block(Z,2,R,true)
 		fx.block(Z,3,R,true)
-	check(p.layers[P.FLAME]==4 and not run.uses.has(66),"66 separates consecutive drifts")
+	check(p.layers[P.FLAME]==6 and not run.uses.has(66),"66 separates consecutive drifts")
 	fx.block(Z,3,R,true)
-	check(p.layers[P.FLAME]==4 and p.layers[P.REPAIR]==4 and p.layers[P.WAVE]==4 and run.gains[66]==8 and run.uses[66]==1,"66 pays for the third interception from one drift")
+	check(p.layers[P.FLAME]==6 and p.layers[P.REPAIR]==4 and p.layers[P.WAVE]==4 and run.gains[66]==8 and run.uses[66]==1,"66 pays for the third interception from one drift")
 	equip([96,85,19,1])
 	p.layers[P.AIM] = 40
 	p.compile_stats()
@@ -323,14 +323,14 @@ func jobs() -> void:
 	check(not p.layers[P.REPAIR],"113 requires high heat")
 	s.energy = p.heat*0.25
 	fx.wrap(Z)
-	check(p.layers[P.REPAIR]==3 and not p.layers[P.COOL],"113 uses the inclusive threshold and active minors only")
+	check(p.layers[P.REPAIR]==4 and not p.layers[P.COOL],"113 uses the inclusive threshold and active minors only")
 	for i in 3: hit(a)
 	check(run.gains.get(24,0)==2,"24 counts short-range hits too")
 	for i in 3: hit(b)
 	check(run.gains.get(24,0)==4,"24 counts each sequence of three")
 	d.shield = 0
 	fx.drift(false)
-	check(p.layers[P.FUEL]==4 and p.layers[P.REPAIR]==3,"57 drift awards only active minor of partner")
+	check(p.layers[P.FUEL]==4 and p.layers[P.REPAIR]==4,"57 drift awards only active minor of partner")
 	d.shield = 1
 	d.pay(1)
 	check(d.shield==0 and fx.ready(86) and d.protected_ticks==0,"86 ignores shield payments")

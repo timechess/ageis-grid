@@ -4,7 +4,7 @@ extends RefCounted
 # reverse proxy. It never sees inputs, play states or spectator packets.
 # Boss snapshots now include sockets. All seats must agree on their
 # meaning, including after a change of captain.
-const PROTOCOL := "ag09-10"
+const PROTOCOL := "ag09-11"
 const AUTO_PROTOCOL := PROTOCOL+"-auto"
 const CAPACITY := 4
 const MAX_CONNECTIONS := 128

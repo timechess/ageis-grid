@@ -99,7 +99,7 @@ func thermal() -> void:
 	s.quiet = 10
 	fx.recovery()
 	fx.wrap(Z)
-	check(s.quiet==10 and p.layers[P.COOL]==3 and s.locked,"113 counts a hot crossing without changing a lock")
+	check(s.quiet==10 and p.layers[P.COOL]==4 and s.locked,"113 counts a hot crossing without changing a lock")
 	s.locked = false
 	s.energy = p.heat
 	fx.recovery()

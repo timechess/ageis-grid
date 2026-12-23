@@ -204,8 +204,8 @@ func gauges() -> void:
 	var charge := Flow.Duel.HeatLoad.new()
 	charge.feed(7)
 	charge.feed(97)
-	check(Flow.DuelEffects.active_marks(charge,103)==2,"last inclusive heat window")
-	check(Flow.DuelEffects.active_marks(charge,104)==1 and charge.times.size()==2,"display does not expire hits")
+	check(Flow.DuelEffects.active_marks(charge,127)==2,"last inclusive heat window")
+	check(Flow.DuelEffects.active_marks(charge,128)==1 and charge.times.size()==2,"display does not expire hits")
 	hud.free()
 
 func inlays() -> void:

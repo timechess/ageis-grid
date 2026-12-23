@@ -372,7 +372,7 @@ func _debrief(d: Duel) -> void:
 	_text(Vector2(x+24,cy+55),message,pt,Chart.GOLD if not won else Sortie.TEAL,946)
 
 # Timers stay near their resources. Tactical advice is available on pause.
-func _status(d: Duel) -> void:
+func _status(d: Duel,x: float) -> void:
 	var wait := 0.0
 	var label := ""
 	var tint := AQUA
@@ -394,12 +394,12 @@ func _status(d: Duel) -> void:
 		tint = ROSE
 		label = L.fmt("%s  -%d / 秒",["护盾" if d.shield>0 else "护甲",Duel.Pacts.HEAT_DRAIN])
 	if label.is_empty(): return
-	var fade := visibility_for(Rect2(42,58,244,37),true)
+	var fade := visibility_for(Rect2(x-6,58,244,37),true)
 	if wait>0: label = L.t(label)+"   %.1f s"%(ceilf(wait*10)/10.0)
-	_engraved(Vector2(49,83),label,19,Color(tint,fade),162 if receipts>=0 else 233)
+	_engraved(Vector2(x,83),label,19,Color(tint,fade),162 if receipts>=0 else 233)
 	if receipts>=0:
 		for j in 3:
-			var p := Vector2(223+18*j,76)
+			var p := Vector2(x+174+18*j,76)
 			draw_line(p-Vector2(2,-5),p+Vector2(2,-5),Color(tint,fade if j<receipts else 0.35*fade),6,true)
 
 # Both meters stay put when a hit changes the number of digits.
@@ -413,12 +413,14 @@ func _gauge(x: float,pattern: String,value: float,capacity: float,tint: Color,se
 func _duel(d: Duel) -> void:
 	var cx := size.x*0.5
 	_gauge(48,"护甲  %d",d.armor,d.pacts.armor,ROSE if d.armor<35 else WHITE,10)
-	_gauge(302 if L.english else 280,"护盾  %d",d.shield,d.pacts.shield,ROSE if d.shield<=0 else AQUA,5)
-	if lab.pilot and lab.campaign and not lab.campaign.cooperative:
-		var x := 302.0 if L.english else 280.0
-		var alpha := visibility_for(Rect2(x,58,226,40),true)
-		Dial.draw(self,Vector2(x,85),lab.campaign.clock_left(lab.tick),lab.campaign.final_reserve,alpha,lab.campaign.defense)
-	if not d.finished: _status(d)
+	var shield_x := 302.0 if L.english else 280.0
+	_gauge(shield_x,"护盾  %d",d.shield,d.pacts.shield,ROSE if d.shield<=0 else AQUA,5)
+	var status_x := 48.0
+	if lab.campaign and lab.campaign.uses_defense() and not lab.campaign.cooperative:
+		var alpha := visibility_for(Rect2(44,55,226,40),true)
+		Dial.draw(self,Vector2(48,83),lab.campaign.clock_left(lab.tick),lab.campaign.final_reserve,alpha,lab.campaign.defense,true)
+		status_x = shield_x
+	if not d.finished: _status(d,status_x)
 	if lab.training:
 		var m := d.meter
 		_center(56,L.t("平均秒伤   %.1f      近 3 秒   %.1f")%[m.average(),m.recent()],30,AQUA)

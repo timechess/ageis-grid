@@ -20,6 +20,6 @@ const TOPICS := [
 	["Overdrive","At full charge, the gun can fire immediately on activation. Advanced Chronos allows activation from 25 energy. Partial charge scales duration and keeps the current firing interval.","Overdrive locks heat. When it ends, heat stays at its current level and normal heating and cooling resume."]],
 	[["叠层","同一效果同时命中多个符合条件的阵营时，各自获得完整层数。同一阵营有多枚徽记，也只结算一次。","若搭档同时拥有已激活的精准、连珠和借时者，折时帆为每个阵营增加 3 层时，一次触发共增加 9 层。"],
 	["Stack awards","When an effect targets several eligible factions, each receives its full award. Multiple copies of the same badge still count as one recipient.","If the partner has active Focus, Volley and Chronos, a grant of 3 stacks to each adds 9 stacks in one trigger."]],
-	[["离港结算","压舱水柜先付款，余款造船厂再按每 2 点一笔结算。普通结算最多两笔，复调航令重复时另付一笔。结算后的余款清零。","离港前有 4 点资金，压舱水柜成功叠层并花费 2 点。普通余款造船厂可再支付 2 点，为层数最低的已激活大阵营增加 8 层。"],
-	["Launch spending","Ballast pays first. Drydock uses the remaining credits in pairs, up to two payments. A repeat from Duet costs one more pair. Unspent credits expire.","Start with 4 credits. A successful Ballast effect costs 2. Standard Drydock spends the last 2 to give 8 stacks to the active major faction with the fewest stacks."]]
+	[["离港结算","压舱水柜先付款，余款造船厂再按每 2 点一笔结算。普通结算最多两笔，复调航令重复时另付一笔。结算后的余款清零。","离港前有 3 点资金，压舱水柜成功叠层并花费 1 点。普通余款造船厂可再支付 2 点，为层数最低的已激活大阵营增加 8 层。"],
+	["Launch spending","Ballast pays first. Drydock uses the remaining credits in pairs, up to two payments. A repeat from Duet costs one more pair. Unspent credits expire.","Start with 3 credits. A successful Ballast effect costs 1. Standard Drydock spends the last 2 to give 8 stacks to the active major faction with the fewest stacks."]]
 ]

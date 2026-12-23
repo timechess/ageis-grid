@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center">
-  <strong>Windows x64 · Linux x64 · Web</strong> · 单人 / 桌面端 2 至 4 人合作 · 简体中文 / English · 试玩版 0.9.2
+  <strong>Windows x64 · Linux x64 · Web</strong> · 单人 / 桌面端 2 至 4 人合作 · 简体中文 / English · 试玩版 0.9.3
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 
 [在 itch.io 玩单人版](https://timechess.itch.io/aegis-grid) · [查看已发布版本](https://github.com/timechess/ageis-grid/releases)
 
-**[0.9.2 特别航线](docs/releases/0.9.2.md)**　深空远征每波从三份补给中选一份，自律航程由星舰自主迎战，王牌试炼用初始星舰连战七位首领。
+**[0.9.3 全面优化](docs/releases/0.9.3.md)**
 
 下载时在 **Assets** 中选择对应的 ZIP。使用键盘和鼠标，桌面版请完整解压。
 
@@ -38,7 +38,7 @@ Linux 解压工具若丢失执行权限，先执行 `chmod +x AegisGrid.x86_64`�
 
 Windows 和 Linux 桌面版可在同一局域网内组队。每人独立装配和作战，各防区的残敌会合并进入实时联防。联防期间保留已有的阵营效果，无法获得新层数。观战画面在本机实时绘制。四场首领战的本体和部位耐久全队共享。战后可查[全队伤害排名](docs/images/coop-ranking.png)和本舰的叠层明细。第 15 波合并全队防线，三分钟后每点再撑一秒。联机独立记录编队通关，不影响单人航程进度和评分。
 
-在「联机航程」点「对局域网开放」。端口可留空自动分配，也可自行指定。好友在右侧「局域网房间」点「加入」，找不到房间时可粘贴 `IP:端口` 直连。房间没有密码，请在可信网络中开放。全员准备好后由房主开航，联机固定困难。请保留程序旁的 WebRTC 库。详见[组队与部署](docs/0.9/组队与部署.md)。
+在「联机航程」点「对局域网开放」。端口可留空自动分配，也可自行指定。好友在右侧「局域网房间」点「加入」，找不到房间时可粘贴 `IP:端口` 直连。房间没有密码，请在可信网络中开放。手动联机由房主选择困难、极限或王牌，房间列表会显示难度。自律联机固定困难。全员准备好后由房主开航。请保留程序旁的 WebRTC 库。详见[组队与部署](docs/0.9/组队与部署.md)。
 
 <table>
   <tr>
@@ -150,8 +150,6 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 
 网页版使用浏览器站点存储，与桌面存档独立。Linux 设置了 XDG_DATA_HOME 时，使用该目录代替 ~/.local/share。
 
-升级至航程规则第 3 版时，四种模式中未完成的旧航程都会清空。已有通关记录、图鉴和设置保留。请在升级前结束想打完的旧航程。
-
 </details>
 
 ## 从源码运行
@@ -199,7 +197,7 @@ python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --player
 进入 **Actions → Game Release → Run workflow**，选择分支。默认读取工程版本，跑完测试后导出三端，检查 Web 包入口，分别在 Windows 和 Ubuntu 上启动桌面包，再将三个 ZIP 和 `SHA256SUMS.txt` 发布到 Releases。
 
 - 只想试构建时，取消勾选「发布到 GitHub Releases」，在本次运行的 **Artifacts** 下载产物。
-- 新版本可直接推送与工程版本匹配的标签，例如 `v0.9.2`。同一版本需要重新打包时，使用新标签，例如 `v0.9.2+1`。发布不会移动已有标签。
+- 新版本可直接推送与工程版本匹配的标签，例如 `v0.9.3`。同一版本需要重新打包时，使用新标签，例如 `v0.9.3+1`。发布不会移动已有标签。
 
 [工作流配置](.github/workflows/release.yml) · [版本与发包说明](docs/架构.md#打包与发布)
 

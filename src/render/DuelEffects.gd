@@ -68,7 +68,8 @@ func _heat_marks(p: Vector2, radius: float, heat: Duel.HeatLoad, now: int) -> vo
 	if amount==0: return
 	var age := now-heat.times[-1]
 	var flash := 1.0-smoothstep(0,10,age)
-	var urgent := amount==3
+	var slots := Duel.HeatLoad.HITS-1
+	var urgent := amount==slots
 	var pulse := 0.5+0.5*sin(age*0.42) if urgent else 0.0
 	var tint := Color("ff6429") if urgent else Color("ffb52e")
 	var r := radius+17+flash*6+3*pulse
@@ -79,8 +80,8 @@ func _heat_marks(p: Vector2, radius: float, heat: Duel.HeatLoad, now: int) -> vo
 		for j in 6:
 			var angle := j*TAU/6-now*0.045
 			draw_arc(p,r+6,angle,angle+0.68,14,Color("ffda6a",0.46+0.5*pulse),3,true)
-	for i in 3:
-		var at := p+Vector2((i-1)*23,-radius-30)
+	for i in slots:
+		var at := p+Vector2((i-(slots-1)*0.5)*23,-radius-30)
 		var gem := PackedVector2Array([Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT])
 		var size: float = 8.0+2*pulse+(4*flash if i==amount-1 else 0)
 		for j in 4: gem[j] = at+gem[j]*size

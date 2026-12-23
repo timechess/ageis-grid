@@ -77,7 +77,7 @@ static func progress(c: Node2D,g: Growth,fx: Variant,p: Vector2) -> void:
 		c.draw_arc(p,63,PI-0.21,PI+0.21,10,COPPER,2.6,true)
 	if g.enabled(62) and g.first_high:
 		gem(c,p+gun*60,gun,AMBER,6)
-	if g.enabled(130) and g.high():
+	if g.enabled(130) and g.graze_heat():
 		c.draw_arc(p,44,0,TAU,30,Color(COPPER,0.55),1.5,true)
 
 static func receipt(c: Node2D,g: Growth,item: Dictionary,p: Vector2) -> void:

@@ -345,7 +345,8 @@ func docking() -> void:
 	r.award(1)
 	r.reset_battle()
 	check(is_equal_approx(r.p.rng.randf(),next) and r.gains[1]==1,"rng and awards rollback")
-	check(r.refit() and r.uses[40]==1 and r.p.funds==7 and r.gains[1]==1,"refit preserves bills")
+	r._restore_berth()
+	check(r.berth.is_empty() and r.uses[40]==1 and r.p.funds==7 and r.gains[1]==1,"refit preserves bills")
 
 func bridges() -> void:
 	var r := build({})

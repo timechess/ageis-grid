@@ -205,6 +205,7 @@ func play_through() -> void:
 		check(r.burden.offer(r) and r.burden.accept(r,0),"early rewards")
 		while r.pending.size(): r.choose(0)
 	r.wave = 13
+	r.defense = r.defense_limit()
 	f.rest()
 	dock.arrival.finish()
 	await paint("port")
@@ -245,6 +246,8 @@ func play_through() -> void:
 	tap("claim %d"%index)
 	check(not dock.modal_open() and r.slots.slice(8).any(func(item: Dictionary) -> bool: return item.get("badge")==badge),"credential stored without a target prompt")
 	dock.arrival.finish()
+	check(f.approach.visible,"manual final approach shows reserve")
+	f.approach.finish()
 	await paint("lastport")
 	check(r.burden.history.size()==3 and not dock.drafting and r.wave==15,"start last port")
 	tap("launch")
@@ -302,6 +305,7 @@ func play_through() -> void:
 	lab.waiting = false
 	d.intro = 0
 	check(d.voyage.endless==5 and r.burden.history.size()==4,"choice enters endless wave five")
+	r.defense = 1
 	d.ledger.loss(2322.28,true)
 	d.armor = 0.0
 	lab.advance(Z,Vector2.RIGHT,false,Z)

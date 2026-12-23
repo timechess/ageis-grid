@@ -52,6 +52,7 @@ func _ready() -> void:
 	rng.seed = 20261222
 	var r := Run.new()
 	r.set_bans([0,1,2]+Run.Stock.DRAWABLE_MINORS.slice(0,4))
+	r.choose_strategy(1)
 	r.wave = 1
 	r.schedule = [1,2,3,4]
 	r.voyage = Save.Plan.new(1,rng)

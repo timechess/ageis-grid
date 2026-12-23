@@ -59,7 +59,7 @@ func paint(c: Control, run: Run, lost: bool) -> void:
 	Chart.label(c,origin+Vector2(0,-48),"本波战斗叠层",23,WHITE,238,CENTER)
 	Chart.label(c,origin+Vector2(0,27),"+%d"%data.combat,66,tint,238,CENTER)
 	var footer := L.t("离港叠层   +%d")%data.launch
-	if data.discarded or (lost and run.mode!=Run.Mode.AUTO): footer = L.t("本次叠层不保留")
+	if data.discarded or (lost and not run.uses_defense()): footer = L.t("本次叠层不保留")
 	Chart.label(c,origin+Vector2(0,72),footer,19,DIM,238,CENTER)
 	if data.combat==0:
 		Chart.label(c,mid+Vector2(-180,-34),"暂无新增层数",28,WHITE,650)

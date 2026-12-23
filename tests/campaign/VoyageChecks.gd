@@ -13,30 +13,6 @@ func check(ok: bool, label: String) -> void:
 	push_error(label)
 	failures += 1
 
-# Transaction fixtures, no pilot, simulated clock or damage benchmark.
-func rollback(r: Lab.Run, refit: bool) -> void:
-	var shop := r.offers.duplicate()
-	var plan := r.voyage
-	var layers := r.p.layers.duplicate()
-	var money := r.p.funds
-	var rescues := r.rescues
-	lab.flow.dock.execute("launch")
-	var launched := r.p.layers.duplicate()
-	r.p.layers[0] += 33
-	r.p.funds += 100
-	lab.duel.armor = 0
-	lab.duel.finished = true
-	if refit:
-		lab.flow.refit()
-		check(lab.flow.dock.visible and r.offers==shop,"reopen the same shop")
-		check(r.p.funds==money and r.p.layers==layers,"reverse combat and departure")
-		lab.flow.dock.execute("launch")
-	else:
-		lab.flow.retry()
-	check(r.rescues==rescues-1,"one rescue")
-	check(r.p.layers==launched and r.p.funds==r.before.funds,"restore the launch snapshot")
-	check(lab.sector.voyage==plan and lab.sector.waves==plan.groups,"retry preserves the formation")
-
 # Inspect actual spawn coordinates and objective accounting. Advance each
 # batch by removing its objectives directly, never by running a combat bot.
 func deployment(d: Sector, plan: Voyage) -> void:
@@ -63,14 +39,19 @@ func deployment(d: Sector, plan: Voyage) -> void:
 		check(d.health==pending and d.finished==(pending==0),"one objective transition "+group)
 
 func difficulty_checks() -> void:
-	for level in 3:
-		var scale: float = [0.8,0.9,1.0][level]
-		var rate: float = [0.7,0.85,1.0][level]
+	check(Voyage.HULL_CURVE.slice(1,6)==[1.0,1.12,1.29,1.72,2.46],"early durability unchanged")
+	check(is_equal_approx(Voyage.HULL_CURVE[15],29.27*1.4) and is_equal_approx(Voyage.HIT_CURVE[15],2.21*1.15),"final curve")
+	for kind: int in [Voyage.Mode.AUTO,Voyage.Mode.SURVIVAL]:
+		var capped := Voyage.new(15,RandomNumberGenerator.new(),"R",null,0,0,{},Voyage.ACE,kind)
+		check(capped.difficulty==Voyage.HARD,"manual difficulties excluded")
+	for level in 5:
+		var scale: float = [0.8,0.9,1.0,1.05,1.1][level]
+		var rate: float = [0.7,0.85,1.0,1.0,1.0][level]
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 9823
 		var plan := Voyage.new(1,rng,"",null,0,0,{},level)
 		var ledger := Lab.Run.new().ledger
-		var expected: int = [64,81,100][level]
+		var expected: int = [64,81,100,125,150][level]
 		check(is_equal_approx(Voyage.score_multiplier(level),expected/100.0) and ledger.award(plan)==expected,"difficulty multiplier matches first wave receipt")
 		plan.groups = PackedStringArray(["S"])
 		plan.total = plan.hp("S")
@@ -87,6 +68,14 @@ func difficulty_checks() -> void:
 		d.pilot(u,ship)
 		check(u.cd==roundi(214/rate),"real cooldown after a shot")
 		var finale := Voyage.new(15,rng,"K",null,0,0,{},level)
+		for wave in range(1,16):
+			var sample := Voyage.new(wave,rng,"",null,0,0,{},level)
+			var factor := Voyage.wave_strength(level,wave)
+			var base: float = 100.0*Voyage.HULL_CURVE[wave]*Voyage.HIT_CURVE[wave]
+			check(Lab.Run.new().ledger.award(sample)==roundi(base*Voyage.score_multiplier(level)),"wave score independent of threat ramp")
+			check(is_equal_approx(sample.hull_scale,Voyage.HULL_CURVE[wave]*factor) and is_equal_approx(sample.hit_scale,Voyage.HIT_CURVE[wave]*factor),"same hull and damage ramp")
+			if level>Voyage.HARD and wave>1: check(factor>Voyage.wave_strength(level,wave-1),"progressive difficulty")
+		check(is_equal_approx(Voyage.wave_strength(level,8),[0.8,0.9,1.0,1.1625,1.325][level]) and is_equal_approx(Voyage.wave_strength(level,15),Voyage.STRENGTH[level]),"midpoint and final strength")
 		finale.score_rate = 1.15
 		var standard: float = 100.0*Voyage.HULL_CURVE[15]*Voyage.HIT_CURVE[15]
 		check(ledger.award(finale)==roundi(standard*Voyage.score_multiplier(level)*1.15),"score multiplier stacks with an ordeal exactly once")
@@ -95,7 +84,7 @@ func difficulty_checks() -> void:
 		d.setup(finale)
 		d._next() # Advance past the escorts to the shared boss implementation.
 		var b := d.boss
-		check(b.core.cap==roundi(2580*Voyage.HULL_CURVE[15]*scale) and is_equal_approx(b.core.attack,10*Voyage.HIT_CURVE[15]*scale),"final boss uses chosen balance")
+		check(b.core.cap==roundi(2580*Voyage.HULL_CURVE[15]*Voyage.STRENGTH[level]) and is_equal_approx(b.core.attack,10*Voyage.HIT_CURVE[15]*Voyage.STRENGTH[level]),"final boss uses chosen balance")
 		b.step(d,ship)
 		var gap := roundi(b.length/rate)-b.length
 		check(b.recovery==gap and b.regalia.next==roundi(158/rate)-1,"boss skill gap and final signature scale")
@@ -111,6 +100,27 @@ func difficulty_checks() -> void:
 	coop.lane = {"seat":1,"hull":1.1,"hit":1.05,"cap":0,"basis":0,"groups":["S"]}
 	coop.enter()
 	check(coop.difficulty==Voyage.HARD and coop.voyage.difficulty==Voyage.HARD and coop.voyage.interval(214)==214 and coop.voyage.hp("S")==238,"co-op ignores saved solo preference and retains its own route balance")
+
+func final_clock_checks() -> void:
+	var r := Lab.Run.new()
+	r.choose_strategy(1)
+	r.wave = 15
+	r.voyage = Voyage.new(15,r.fleet_rng,"K")
+	var field := Sector.new()
+	field.armor = 100
+	r.start_clock(100,90)
+	var deadline := 190+180*60
+	var initial := r.defense
+	r.clock_step(deadline+59,field)
+	check(r.defense==initial and not field.finished,"intro and partial extra second cost nothing")
+	r.clock_step(deadline+60,field)
+	check(r.defense==initial-1,"one defense per full extra second")
+	field.finished = true
+	r.clock_step(deadline+initial*60,field)
+	check(r.defense==initial-1 and not r.timed_out,"last-frame clear takes priority")
+	field.finished = false
+	r.clock_step(deadline+initial*60,field)
+	check(r.defense==0 and r.timed_out and field.finished and field.armor==0,"final timeout ends the voyage")
 
 func template_checks() -> void:
 	const Fixture := preload("res://tests/fixtures/BuildFixture.gd")
@@ -131,6 +141,7 @@ func template_checks() -> void:
 func _ready() -> void:
 	template_checks()
 	difficulty_checks()
+	final_clock_checks()
 	add_child(lab)
 	lab.audio.muted = true
 	lab.set_physics_process(false)
@@ -154,8 +165,8 @@ func _ready() -> void:
 		for j: int in Voyage.SIZES[id].size():
 			var group := plan.groups[j]
 			check(group.length()==Voyage.SIZES[id][j] and group!="H","formation size and independent vessels")
-		if id in [4,13]: rollback(r,id==13)
-		else: lab.flow.dock.execute("launch")
+		lab.flow.dock.execute("launch")
+		check(not r.redeem() and not r.refit() and r.clock_left(lab.tick)==(180000 if plan.boss_key else 120000)+(r.defense*1000 if id==15 else 0),"timed manual wave without rescue")
 		check(lab.sector.total_hull==plan.total and lab.sector.waves==plan.groups,"deployment matches port")
 		deployment(lab.sector,plan)
 		check(r.p.layers==PackedInt32Array(r.opening),"no free stacks on an empty ship")
@@ -174,6 +185,8 @@ func _ready() -> void:
 	check(r.endless and lab.sector.voyage.endless==1 and r.rescues==0,"endless departure")
 	lab.duel.armor = 0
 	lab.duel.finished = true
+	r.defense = 1
+	r.breach(lab.duel)
 	lab.flow._choose(0)
 	check(lab.campaign==null and lab.menu,"endless debrief closes the voyage")
 	lab.queue_free()

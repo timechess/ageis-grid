@@ -26,7 +26,7 @@ var due := 0
 
 func create(id: String, captain: int, callsign: String, seed_value: int,automatic := false) -> void:
 	rng.seed = seed_value
-	s = {"id":id,"host":captain,"term":1,"rev":0,"seq":0,"stage":"lobby","wave":0,"auto":automatic,
+	s = {"id":id,"host":captain,"term":1,"rev":0,"seq":0,"stage":"lobby","wave":0,"auto":automatic,"difficulty":Voyage.HARD,
 		"pilots":{},"order":[],"bans":[],"bosses":[],"lanes":{},"ships":{},"core":{},
 		"queue":[],"pilot":0,"field":[],"wounds":{},"draft":{},"gifts":{},"contracts":{},
 		"report":{},"paid":[],"win":false,"crew":0,"rng":rng.state}
@@ -72,7 +72,8 @@ func reserve() -> int:
 # Check the shape and roster before replacing the last good state. In
 # particular a partial lobby or a stale captain cannot take over a voyage.
 static func readable(state: Dictionary, me: int) -> bool:
-	if state.get("auto",false) is not bool: return false
+	if state.get("auto") is not bool or state.get("difficulty") is not int: return false
+	if state.difficulty<Voyage.HARD or state.difficulty>(Voyage.HARD if state.auto else Voyage.ACE): return false
 	if not state.get("id") is String or state.get("stage") not in STAGES or not state.get("win") is bool: return false
 	for key: String in ["host","term","rev","seq","wave","pilot","crew","rng"]:
 		if not state.get(key) is int: return false
@@ -122,7 +123,7 @@ static func readable(state: Dictionary, me: int) -> bool:
 		if not state.core.has_all(["key","cap","hp","phase","damage","names"]) or state.core.key not in Stats.BOSSES: return false
 		if not state.core.cap is int or state.core.cap<=0 or not state.core.hp is int or not state.core.damage is Dictionary: return false
 		var core: Dictionary = state.core
-		if not Rules.CORE.has(state.wave) or not Parts.readable(core,Rules.boss_hp(core.key,state.wave,1)): return false
+		if not Rules.CORE.has(state.wave) or not Parts.readable(core,Rules.boss_hp(core.key,state.wave,1,state.difficulty)): return false
 		var final := int(state.wave)==15
 		if final and (not core.get("reserve") is Dictionary or core.reserve.size()!=state.crew): return false
 		if not final and core.has("reserve"): return false
@@ -228,6 +229,11 @@ func apply(id: int, seq: int, serial: int, kind: String, data: Array = []) -> bo
 	var p: Dictionary = s.pilots[id]
 	if seq!=s.seq or serial<=p.ack or (p.life<=0 and s.stage not in ["lobby","strategy"]): return false
 	match kind:
+		"difficulty":
+			if id!=s.host or s.stage!="lobby" or s.auto or data.size()!=1 or data[0] is not int: return false
+			if data[0]<Voyage.HARD or data[0]>Voyage.ACE or data[0]==s.difficulty: return false
+			s.difficulty = data[0]
+			for member: int in s.order: s.pilots[member].ready = false
 		"ready":
 			if s.stage not in ["lobby","dock"] or data.is_empty() or not data[0] is bool: return false
 			if approach_left()>0 or port_locked(): return false
@@ -316,7 +322,9 @@ func _port() -> void:
 		var task: Dictionary = s.contracts.get(id,{})
 		var extra: String = task.get("ships","")
 		var groups: Array = Rules.route(s.wave,head(),extra,rng)
-		s.lanes[id] = {"seat":id,"groups":groups,"hull":Rules.HULL[s.wave],"hit":Rules.HIT[s.wave],
+		var scale: float = Voyage.wave_strength(s.difficulty,s.wave)
+		s.lanes[id] = {"seat":id,"groups":groups,"difficulty":s.difficulty,
+			"hull":Rules.HULL[s.wave]*scale,"hit":Rules.HIT[s.wave]*scale,
 			"basis":0,"cap":0,"bounty":task.get("amount",0),"extra":extra.length()}
 		for batch: int in Rules.GROUPS[s.wave].size():
 			var row: String = groups[batch]
@@ -341,7 +349,7 @@ func _launch() -> void:
 	if head()=="":
 		_stage("battle",Rules.BATTLE_MS+START_MS)
 		return
-	var hp := Rules.boss_hp(head(),s.wave,s.crew)
+	var hp := Rules.boss_hp(head(),s.wave,s.crew,s.difficulty)
 	s.core = {"key":head(),"cap":hp,"hp":hp,"phase":1,"parts":{},"damage":{},"names":{},"plans":{},"frames":{}}
 	if s.wave==15: s.core["reserve"] = {}
 	for id: int in crew:
@@ -351,7 +359,7 @@ func _launch() -> void:
 		s.core.frames[id] = s.pilots[id].frame
 		s.core.damage[id] = 0
 		s.lanes[id].cap = hp
-		s.lanes[id].basis = Rules.boss_hp(head(),s.wave,1)
+		s.lanes[id].basis = Rules.boss_hp(head(),s.wave,1,s.difficulty)
 	_stage("boss",Rules.BOSS_MS+START_MS+reserve()*1000)
 
 # The same atomic report can include the last kills, a shell hit and the
@@ -466,7 +474,7 @@ func _save_field(wounds: Dictionary) -> void:
 		var valid := true
 		for n: Variant in a:
 			if not n is int or n < -100000 or n>100000: valid = false
-		if not valid or a[0]<1 or a[0]>Rules.ordinary_hp(s.ships[uid].k,s.wave): continue
+		if not valid or a[0]<1 or a[0]>Rules.ordinary_hp(s.ships[uid].k,s.wave,s.difficulty): continue
 		s.wounds[uid] = a.duplicate()
 
 func _next_pilot() -> void:

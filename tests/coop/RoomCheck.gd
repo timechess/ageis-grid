@@ -20,10 +20,15 @@ func send(id: int, op: String, args: Array = []) -> void:
 	check(Room.readable(room.s,id),"replicable %s"%room.s.stage)
 	check(not room.apply(id,stage,n,op,args),"duplicate %s"%op)
 
-func start(n := 2,automatic := false) -> void:
+func start(n := 2,automatic := false,level := Run.Voyage.HARD) -> void:
 	room = Room.new()
 	room.create("test",1,"North",1337,automatic)
 	for i in range(2,n+1): check(room.add(i,str(i)),"join")
+	if level!=Run.Voyage.HARD:
+		check(not room.apply(2,room.s.seq,1,"difficulty",[level]),"only captain selects difficulty")
+		send(2,"ready",[true])
+		send(1,"difficulty",[level])
+		check(not room.s.pilots[2].ready,"changed difficulty clears ready votes")
 	for id: int in room.active(): send(id,"ready",[true])
 	send(1,"start")
 	# The four players have distinct live strategies and their own reserves.
@@ -752,7 +757,23 @@ func temporary_parts() -> void:
 				Front.shared(d,room.s.core)
 				check(fresh.hp==fresh.cap and fresh.part_slot!=first.part_slot,"no inherited damage on "+part)
 
+func difficulty_checks() -> void:
+	room.create("auto",1,"Test",23,true)
+	check(not room.apply(1,0,1,"difficulty",[Run.Voyage.ACE]),"no high difficulty in auto rooms")
+	for level: int in [Run.Voyage.EXTREME,Run.Voyage.ACE]:
+		start(2,false,level)
+		var scale := 1.5 if level==Run.Voyage.EXTREME else 2.0
+		check(room.s.lanes[1].hull==1.0+(scale-1.0)*0.1 and room.s.lanes[1].hit==room.s.lanes[1].hull,"difficulty applies to each lane")
+		battle(15)
+		var lane: Dictionary = room.s.lanes[1]
+		var plan := Run.Voyage.new(15,room.rng,room.head(),null,0,0,lane)
+		var hp: float = R.Stats.ROWS[room.head()][R.Stats.HP]*29.27*1.4*scale
+		check(plan.difficulty==level and plan.core_hp==roundi(hp*1.5) and plan.part_basis==roundi(hp),"shared HP and parts scale once")
+		check(plan.hp("S")==R.ordinary_hp("S",15,level),"relay HP bound matches combat")
+		check(not room.apply(1,room.s.seq,999,"difficulty",[Run.Voyage.HARD]),"cannot change difficulty in combat")
+
 func _initialize() -> void:
+	difficulty_checks()
 	sealed_port()
 	temporary_parts()
 	death_report()

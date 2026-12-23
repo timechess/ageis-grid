@@ -203,7 +203,7 @@ func _equipment(d: Sector, ship: Sector.Model) -> void:
 	trail_reward = effects.capabilities.has(Trait.TRAIL_HIT)
 	goals = effects.growth.opportunities()
 	if goals.is_empty(): return
-	graze_window = wants(Goal.HOT_GRAZE) and effects.growth.high() and effects.ready(130) and shield>=20
+	graze_window = wants(Goal.HOT_GRAZE) and effects.growth.graze_heat() and effects.ready(130) and shield>=20
 	tricks = effects.flight.actions.duplicate()
 	trail = effects.lab.trail.live()
 	wrapped = frame-effects.wrapped<=120

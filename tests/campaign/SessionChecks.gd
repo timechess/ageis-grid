@@ -154,44 +154,6 @@ func open_run() -> void:
 	f.session.before_exit()
 	check(profile.progress.ledger.dealt==0 and profile.progress.p.layers[0]!=777,"exit never commits unfinished combat")
 
-func fail_wave(refit: bool) -> void:
-	var run := lab.campaign
-	var d := lab.sector
-	var lives := run.rescues
-	var points := run.ledger.score
-	var shelf := run.offers.duplicate()
-	var groups := run.voyage.groups.duplicate()
-	var prefix := profile.prefix
-	profile.prefix = profile.path(profile.revision%2).path_join("blocked")
-	profile.dirty = true
-	profile.battle_step()
-	profile.prefix = prefix
-	d.intro = 0
-	d.protected_ticks = 0
-	d.hurt(5000,S.Kind.FIELD,X)
-	lab.advance(Z,X,false,Z)
-	check(d.finished and d.armor<=0,"defeat")
-	check(not profile.dirty and profile.progress.stop=="rescue","a defeat saves immediately even during the discovery cooldown")
-	check(lab.feedback.finish_delay>0,"the defeat animation is still running")
-	lab._lost_focus()
-	key(KEY_R)
-	key(KEY_ENTER)
-	key(KEY_ESCAPE)
-	check(lab.sector==d and profile.progress.stop=="rescue" and run.rescues==lives,"a pause on the fatal tick cannot spend a rescue")
-	restart_at("rescue")
-	check(lab.flow.session.prompt=="rescue" and not lab.campaign,"resume at rescue decision")
-	key(KEY_ESCAPE)
-	check(profile.progress.rescues==lives and lab.menu,"postpone without using rescue")
-	lab.flow._choose(0)
-	if refit: key(KEY_RIGHT)
-	key(KEY_ENTER)
-	if refit:
-		check(lab.flow.dock.visible and lab.campaign.offers==shelf,"paid return has same shelf")
-		lab.flow.dock.execute("launch")
-	check(not lab.duel.finished and lab.campaign.rescues==lives-1,"exactly one rescue charged after reload")
-	restart_at("battle")
-	check(lab.campaign.rescues==lives-1 and lab.campaign.ledger.score==points and lab.campaign.voyage.groups==groups,"rescue survives second interruption")
-
 func clear_sector() -> void:
 	var d := lab.sector
 	var v := d.voyage
@@ -223,7 +185,6 @@ func resume_and_finish() -> void:
 			check(dock.visible and not dock.drafting and lab.campaign.wave==wave,"single rest %d"%wave)
 			dock.arrival.finish()
 			dock.execute("launch")
-		if wave==5 or wave==9: fail_wave(wave==9)
 		var id := lab.campaign.run_id
 		var d := lab.sector
 		check(is_equal_approx(d.voyage.score_rate,multiplier),"independent score multiplier")
@@ -316,6 +277,15 @@ func resume_and_finish() -> void:
 	var final_score := lab.campaign.ledger.score
 	check(final_score>total and lab.campaign.ledger.campaign_score==total,"separate score totals")
 	restart_at("battle")
+	var remaining := lab.campaign.defense
+	lab.campaign.clock_origin = lab.tick-7200
+	lab.advance(Z,X,false,Z)
+	check(lab.campaign.timed_out and profile.progress.stop=="breach" and not f.can_refit(),"manual endless timeout")
+	var after := lab.campaign.defense
+	check(after<remaining and after>0 and profile.progress.defense==after,"penalty saved once")
+	restart_at("breach")
+	check(lab.campaign.defense==after and lab.campaign.voyage.endless==6,"advance exactly once after breach")
+	lab.campaign.defense = 1
 	var final_duel := lab.sector
 	final_duel.intro = 0
 	final_duel.protected_ticks = 0

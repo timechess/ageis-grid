@@ -155,7 +155,8 @@ static func dispatch_status(r: Run,n: int) -> String:
 	return target
 
 static func roll_hint(r: Run) -> String:
-	var parts := [L.t("免费刷新") if r.p.free else L.t("刷新花费 1")]
+	var parts := [L.t("免费刷新")+" ×%d"%r.p.free if r.p.free else L.t("刷新花费 1")]
+	if r.events.get("supply_roll",false): parts.append(L.t("其中 1 次仅限本港"))
 	if r.keep.size(): parts.append(target_name(r,21))
 	if r.config.is_empty() and r.orders.is_empty(): return "    ·    ".join(parts)
 	# A paid roll grants stacks before held goods are redeemed. Returning stock

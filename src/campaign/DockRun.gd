@@ -52,7 +52,7 @@ const BossRush := preload("BossRush.gd")
 var mode: int = Mode.STANDARD:
 	set(value):
 		mode = value
-		if value==Mode.AUTO: rescues = 0
+		rescues = RESCUES if value==Mode.SURVIVAL else 0
 var survival: Survival
 var rush: BossRush
 var difficulty := Voyage.HARD
@@ -72,7 +72,7 @@ func locked_port() -> bool:
 
 # Shared by restarting from launch and refitting. Intentionally outside both snapshots.
 const RESCUES := 2
-var rescues := RESCUES
+var rescues := 0
 const Rules := preload("res://src/rules/DefenseClock.gd")
 var defense := 0 # Not assigned until strategy confirmation.
 var last_loss := -1
@@ -104,10 +104,10 @@ func clock_step(tick: int, field: Variant) -> void:
 		field.cues.append("loss")
 
 func uses_defense() -> bool:
-	return cooperative or mode==Mode.AUTO
+	return cooperative or mode in [Mode.STANDARD,Mode.AUTO]
 
 func breach(field: Variant) -> void:
-	if cooperative or mode!=Mode.AUTO or last_loss>=0: return
+	if cooperative or not uses_defense() or last_loss>=0: return
 	var cost: int = Rules.LOSS_CAP if field.voyage.boss_key!="" else field.outstanding()
 	last_loss = mini(defense,cost)
 	defense -= last_loss
@@ -638,9 +638,10 @@ func enter() -> void:
 	if locked_port() or wave>=15 or pending.size(): return
 	actions.return_crew()
 	actions.graduate()
-	# Manifest grants one free roll per reservation. A retry restores
-	# combat stats from a separate snapshot, so use the launch balance.
-	p.free = mini(int(berth.get("free",p.free)),orders.size())
+	# Combat snapshots omit shop currency. Keep the launch balance, excluding
+	# only the unspent dock-only voucher from Supply.
+	if not berth.is_empty():
+		p.free = maxi(0,berth.free-int(berth.get("events",{}).get("supply_roll",false)))
 	berth.clear()
 	before.clear()
 	changes.clear()
@@ -648,11 +649,12 @@ func enter() -> void:
 		var diff := p.layers[t]-opening[t]
 		if diff>0: changes.append(Vector2i(t,diff))
 	opening = p.layers.duplicate()
+	if not wave and uses_defense() and not cooperative and not strategy: defense = Strategy.limit(0)
 	wave += 1
 	last_discovery = 0
 	if schedule.is_empty(): schedule = Voyage.draw_bosses(fleet_rng)
 	var head := str(schedule[Voyage.BOSS.find(wave)]) if wave in Voyage.BOSS else ""
-	if cooperative: difficulty = Voyage.HARD
+	if cooperative: difficulty = lane.get("difficulty",Voyage.HARD)
 	voyage = Voyage.new(wave,fleet_rng,head,burden,0,0,lane,difficulty,mode)
 	uses.clear()
 	shared.clear()
@@ -749,7 +751,9 @@ func refresh() -> void:
 	if locked_port(): return
 	var paid := p.free==0
 	if paid and not pay(1): return
-	if not paid: refunds += 1
+	if not paid:
+		refunds += 1
+		events.erase("supply_roll")
 	p.refresh()
 	if paid:
 		paid_rolls += 1
@@ -1159,7 +1163,7 @@ func refit() -> bool:
 	return true
 
 func regroup() -> bool:
-	if cooperative or mode!=Mode.AUTO or defense<=0 or wave!=15 or endless or berth.is_empty(): return false
+	if cooperative or not uses_defense() or defense<=0 or wave!=15 or endless or berth.is_empty(): return false
 	_restore_berth()
 	note = ""
 	return true

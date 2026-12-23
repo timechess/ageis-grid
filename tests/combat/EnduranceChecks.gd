@@ -221,6 +221,7 @@ func endless_debt() -> void:
 	var r := Run.new()
 	r.set_bans([1,2,5,7,9,11,16])
 	r.wave = 14
+	r.defense = r.defense_limit()
 	r.tier = 6
 	install(r,0,76)
 	install(r,1,119)
@@ -261,6 +262,7 @@ func endless() -> void:
 	var r := Run.new()
 	r.fleet_rng.seed = 76321
 	r.wave = 14
+	r.defense = r.defense_limit()
 	r.tier = 6
 	r.burden.hull = 1.11
 	r.burden.power = 1.13
@@ -412,8 +414,10 @@ func endless() -> void:
 	d.intro = 0
 	d.protected_ticks = 0
 	var remaining := d.shield+d.armor
+	r.defense = 1
 	d.hurt(2000,S.Kind.FIELD,R)
 	d.resolve(lab.ship,lab.ship.pos)
+	r.breach(d)
 	check(d.finished and d.armor==0 and f.exhausted() and not f.can_refit(),"destruction is final")
 	check(r.ledger.extra_taken==remaining and r.ledger.taken==9.25+remaining,"only actual damage after overkill")
 	f.retry()
@@ -453,23 +457,21 @@ func all_ports() -> void:
 		check(d.voyage==plan and d.ledger==r.ledger,"battle owns correct plan and log")
 		check(d.audit==audit and audit.row.wave==wave and audit.row.ticks==0 and not audit.persist,"fresh in-memory flight record")
 		lab.waiting = false
-		if wave in [5,9]:
+		if wave==15:
 			d.intro = 0
 			d.protected_ticks = 0
 			d.hurt(5000,S.Kind.FIELD,R)
 			lab.advance(Z,R,false,Z)
-			check(d.finished and f.can_refit() and r.ledger.taken>0,"rescue available")
+			check(d.finished and not f.can_refit() and r.ledger.taken>0 and r.last_loss==10,"final defeat costs ten defense")
 			check(audit.last.outcome=="lost" and audit.last.enemy_armor>0 and audit.row.is_empty(),"lost attempt logged exactly once")
 			lab.feedback.finish_delay = 0
-			if wave==5: f.retry()
-			else:
-				f.refit()
-				check(r.voyage==plan and stock==r.offers and not f.dock.drafting,"same plan and stock after return")
-				f.dock.execute("launch")
+			var reserve := r.defense
+			f.after_breach()
+			check(r.voyage==plan and stock==r.offers and not f.dock.drafting,"same plan and stock after return")
+			f.dock.execute("launch")
 			d = lab.sector
 			lab.waiting = false
-			check(not d.finished and d.voyage==plan and r.rescues==2-contracts and r.burden.history.size()==contracts,"single redemption keeps burden")
-			check(audit.last.event=="rescue" and audit.last.decision==("retry" if wave==5 else "refit") and audit.last.attempt==audit.serial-1,"only successful redemptions logged")
+			check(not d.finished and d.voyage==plan and r.defense==reserve and r.burden.history.size()==contracts,"regroup keeps burden and depleted defense")
 		for batch in plan.groups.size():
 			d.intro = 0
 			d.protected_ticks = 99
@@ -496,16 +498,17 @@ func all_ports() -> void:
 			contracts += 1
 			check(r.normals(n).size()==1 and r.burden.history.size()==contracts and not r.burden.required(wave),"permanent award exactly once")
 	check(f.dock.visible and r.fitting and contracts==3 and seen==r.schedule and r.ledger.bosses==4,"four bosses then one last fit")
-	check(r.ledger.taken>0 and r.rescues==0,"rescues retain battle statistics")
+	check(r.ledger.taken>0 and r.rescues==0,"regroup retains battle statistics")
 	var slots := r.slots.duplicate(true)
 	f.dock.execute("launch")
 	lab.waiting = false
 	var d := lab.sector
 	check(r.endless and d.ledger.bosses==4 and d.ledger.extra_wave==1 and r.slots==slots and r.burden.history.size()==3,"one-way handoff")
-	check(not d.audit and audit.serial==17 and audit.row.is_empty(),"no endless samples in the fifteen-wave dataset")
+	check(not d.audit and audit.serial==16 and audit.row.is_empty(),"no endless samples in the fifteen-wave dataset")
 	check(d.voyage.bonus_hull==r.burden.hull and d.voyage.received==r.burden.received and d.voyage.bonus_damage==r.burden.power,"all three contracts in endless")
 	d.intro = 0
 	d.protected_ticks = 0
+	r.defense = 1
 	d.hurt(5000,S.Kind.FIELD,R)
 	lab.advance(Z,R,false,Z)
 	lab.feedback.finish_delay = 0

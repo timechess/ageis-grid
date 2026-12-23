@@ -105,7 +105,9 @@ func options(mode: int,focus: StringName = &"") -> void:
 
 func levels(mode: int,index: int) -> void:
 	kind = mode
-	_screen(LEVELS,[&"easy",&"normal",&"hard"],index)
+	var choices := [&"easy",&"normal",&"hard"]
+	if mode==Mode.STANDARD: choices.append_array([&"extreme",&"ace"])
+	_screen(LEVELS,choices,clampi(index,0,choices.size()-1))
 
 func return_to_route(mode: int) -> void:
 	if mode==Mode.STANDARD:
@@ -230,7 +232,9 @@ func box(i: int) -> Rect2:
 			return Rect2(1801-(actions.size()-i)*292,900,272,68)
 		SWAP: return Rect2(137+(i%4)*418,523+(i/4)*222,389,188)
 		INTERVAL: return Rect2(137,554+i*110,704,88)
-		LEVELS: return Rect2(137,430+i*129,705,103)
+		LEVELS:
+			if kind==Mode.STANDARD: return Rect2(137,417+i*96,705,83)
+			return Rect2(137,430+i*129,705,103)
 		_: return Rect2(137,427+i*108,694,86)
 
 func _focus(i: int) -> void:
@@ -265,7 +269,7 @@ func handle(event: InputEvent) -> void:
 		if key==KEY_ESCAPE and page==REWARD: _roster()
 		elif key in [KEY_ESCAPE,KEY_BACKSPACE]: back()
 		elif key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]: choose(selected)
-		elif key>=KEY_1 and key<=KEY_8 and (key<KEY_4 or page==SWAP):
+		elif key>=KEY_1 and key<=KEY_8 and (key<KEY_4 or page==SWAP or (page==LEVELS and key-KEY_1<actions.size())):
 			if page==LEVELS: _focus(key-KEY_1)
 			else: choose(key-KEY_1)
 		elif key in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_TAB]:
@@ -380,7 +384,7 @@ func _resume(saved: Dictionary) -> String:
 	var line := progress(saved)
 	if kind==Mode.RUSH: return L.t(Stats.caption(opponent))+"    /    "+line
 	if saved.stop=="reward": line = L.t("第 %d 波    ·    待选补给")%(saved.wave+saved.plan.endless)
-	elif saved.stop=="rescue" and kind!=Mode.AUTO: line += L.t(" · 等待救援")
+	elif saved.stop=="rescue" and kind==Mode.SURVIVAL: line += L.t(" · 等待救援")
 	elif saved.stop=="breach": line += "    /    "+L.t("防线强度 %d")%saved.defense
 	elif saved.stop=="fitting": line = L.t("无尽前整备")
 	elif saved.stop=="draft": line += L.t(" · 苦难奖励")
@@ -424,22 +428,22 @@ func _levels() -> void:
 		_masthead(HEADINGS[kind],"特别航线",ACCENTS[kind])
 		_text(141,324,COPY[kind],29,DIM,736)
 	_text(141,397,"威胁等级",23,DIM)
-	_text(491,397,"敌舰强度" if kind==Mode.SURVIVAL else "分数倍率",23,DIM,284,HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in 3:
+	if kind!=Mode.SURVIVAL: _text(491,397,"分数倍率",23,DIM,284,HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in actions.size():
 		var b := box(i)
 		var lit := i==selected
-		var p := b.position
-		var tint: Color = [Color("7cdac9"),Color("c3d8ee"),Color("f5af72")][i]
+		var p := b.get_center()-Vector2(b.size.x/2,52)
+		var tint: Color = [Color("7cdac9"),Color("c3d8ee"),Color("f5af72"),Color("ff8178"),Color("ce9aff")][i]
 		Chart.control(self,b,tint,lit,b.has_point(pointer))
-		for k in 3:
-			Chart.chevron(self,p+Vector2(46+k*16,52),13,tint if k<=i else Color(tint,0.17),4.2)
+		for k in actions.size():
+			Chart.chevron(self,p+Vector2(32+k*16,52),13,tint if k<=i else Color(tint,0.17),4.2)
 		_text(p.x+121,p.y+64,Run.Voyage.LEVELS[i],33,WHITE if lit else DIM,277)
 		if kind==Mode.SURVIVAL:
 			var records: Array = flow.session.profile(kind).records
 			var best: int = records[0].best.get(i,0) if not records.is_empty() else 0
-			if best>0: _text(p.x+360,p.y+62,L.t("最远 %d 波")%best,22,DIM,156)
-		var multiplier: float = Run.Voyage.STRENGTH[i] if kind==Mode.SURVIVAL else Run.Voyage.score_multiplier(i)
-		_text(p.x+413,p.y+64,"×%.2f"%multiplier,32,tint,225,HORIZONTAL_ALIGNMENT_RIGHT)
+			if best>0: _text(p.x+413,p.y+62,L.t("最远 %d 波")%best,25,DIM,225,HORIZONTAL_ALIGNMENT_RIGHT)
+		else:
+			_text(p.x+413,p.y+64,"×%.2f"%Run.Voyage.score_multiplier(i),32,tint,225,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _interval() -> void:
 	var wins := run.rush.cleared
@@ -508,7 +512,7 @@ const OPENING := [
 	"带盾冲撞造成伤害。冲刺撞击免伤、回盾，可连撞。",
 	"主炮命中充能 +3，满能量超频 8 秒。",
 	"主炮叠加刻痕，持续伤害 10 秒，最多 10 层。",
-	"漂移喷焰。1.6 秒内命中同一目标 4 次聚爆。",
+	"漂移回油 5 点并喷焰。2 秒内烧中同一目标 3 次聚爆。",
 	"护盾上限 +5。每发消耗 1 点盾追加伤害，超频免耗。"
 ]
 
@@ -517,7 +521,7 @@ const UPGRADE := [
 	"额外护盾上限等于护甲上限的 {0}%。",
 	"25 能量可超频。能量耗尽后消耗盾甲续时，最多 3 秒。",
 	"尾迹也能叠刻痕，刻痕伤害 +30%。",
-	"点火即喷焰，焰流伤害 +5%。",
+	"点火即喷焰，焰流伤害 +30%。",
 	"半盾以下开火免耗盾。"
 ]
 

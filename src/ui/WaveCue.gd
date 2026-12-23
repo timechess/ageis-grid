@@ -16,6 +16,7 @@ var label := ""
 var detail := ""
 var tint := Chart.MINT
 var compact := false
+var auto_clear := false
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -23,6 +24,7 @@ func _ready() -> void:
 
 func finish() -> void:
 	clearing = false
+	auto_clear = false
 	hide()
 	set_process(false)
 
@@ -40,6 +42,7 @@ static func finale(plan: Voyage) -> bool:
 
 func enter(plan: Voyage, reduced: bool, continuing := false) -> void:
 	clearing = false
+	auto_clear = false
 	compact = continuing
 	var target := plan.boss_key
 	tint = Chart.MINT
@@ -68,12 +71,18 @@ func enter(plan: Voyage, reduced: bool, continuing := false) -> void:
 	else:
 		_begin(0.21,0.90,reduced)
 
-func clear_field(message: String, boss: bool, reduced: bool) -> float:
+func clear_field(message: String, boss: bool, reduced: bool, plan: Voyage = null) -> float:
+	auto_clear = plan!=null and plan.mode==Voyage.Mode.AUTO and finale(plan) and not plan.cooperative
 	clearing = true
 	compact = false
 	label = L.t(message)
 	detail = ""
 	tint = Chart.GOLD if boss else Chart.MINT
+	if auto_clear:
+		detail = L.t("自律航程")+"   ·   15 / 15"
+		# Keep the last strike visible, then trace the fifteen completed stops.
+		_begin(0.90,1.10 if reduced else 2.10,reduced)
+		return duration-age
 	var span := BOSS_TIME if boss else CLEAR_TIME
 	# Leave the explosion visible before the crest comes into focus.
 	_begin(span-0.99,0.99,reduced)
@@ -94,6 +103,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("041323",0.18 if compact else 0.38))
 	draw_set_transform(size/2,0,Vector2.ONE*zoom)
 	Arrival.dial(self,age,not steady,tint)
+	if auto_clear: _route_arc()
 	var y := 24.0 if detail=="" else 8.0
 	var width := 442
 	var pt := L.fitted(Chart.FONT,label,width,73)
@@ -108,3 +118,18 @@ func _draw() -> void:
 		for j in 3:
 			var a := x*(35+23*j)+Vector2.UP*(100 if detail!="" else 79)
 			draw_line(a,a+x*14,Color(tint,0.90-0.24*j),3.2,true)
+
+func _route_arc() -> void:
+	var progress := 1.0 if steady else smoothstep(0.16,1.42,age)
+	var start := PI*0.78
+	var sweep := PI*0.56
+	draw_arc(Vector2.ZERO,182,start-sweep,start,64,Color(tint,0.24),2,true)
+	if progress>0: draw_arc(Vector2.ZERO,182,start-sweep*progress,start,64,tint,3,true)
+	for i in 15:
+		var point := Vector2.from_angle(start-sweep*i/14.0)*182
+		var lit := i<=progress*14
+		var ink := tint if lit else Chart.DIM
+		draw_circle(point,8,Chart.INK)
+		if i+1 in Voyage.BOSS: Chart.flare(self,point,14 if lit else 8,ink)
+		else: draw_circle(point,4,ink)
+	if not steady: Chart.flare(self,Vector2.from_angle(start-sweep*progress)*182,17,Chart.WHITE)

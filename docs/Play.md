@@ -1,4 +1,4 @@
-# Aegis Grid · Flight manual 0.9.2
+# Aegis Grid · Flight manual 0.9.3
 
 Use a keyboard and mouse. Extract the whole desktop archive before launching.
 
@@ -10,7 +10,7 @@ Use a keyboard and mouse. Extract the whole desktop archive before launching.
 
 The game offers Flight School before your first manual flight. You can skip it and return from the title screen.
 
-In solo play, click a difficulty or use the arrow keys or **1–3** and press **Enter**. The score multipliers are ×0.64 on Easy, ×0.81 on Normal and ×1.00 on Hard. The first choice defaults to Normal. Later voyages remember your selection. Continuing a save keeps its difficulty.
+In a manual solo voyage, click a difficulty or use the arrow keys or **1–5** and press **Enter**. The score multipliers are ×0.64 on Easy, ×0.81 on Normal, ×1.00 on Hard, ×1.25 on Extreme and ×1.50 on Ace. In manual solo and co-op play, hull and damage rise gradually from 105% to 150% of Hard on Extreme and from 110% to 200% on Ace. Growth starts slowly and reaches its full value on wave 15. Attack cadence matches Hard. Solo Autopilot offers Easy, Normal and Hard. The first choice defaults to Normal. Later voyages remember your selection. Continuing a save keeps its difficulty.
 
 **Flight School** has seven lessons. During a demo, click a lesson number or press **1–7** to jump straight to it. Press **Enter** to skip the demo or **V** to replay it during practice.
 
@@ -27,7 +27,7 @@ Choose one of 21 strategies after reviewing the pool in a regular voyage or Auto
 
 - **Active strategies** — Click the pennant at the top of the dock, pick any required targets and confirm. Check your order here before launch.
 - **Passive strategies** — These trigger automatically. Six strategies change when you first launch with six pieces of their major faction. Drop below six and the combat effect pauses until you have six again.
-- **Defense** — Autopilot and co-op start with the full value of your chosen strategy, from 23 to 32. Manual solo voyages still use rescues.
+- **Defense** — Manual voyages, Autopilot and co-op start with 23 to 32 points based on your strategy. The run ends when Defense runs out.
 - **Co-op picks** — Pilots pick in random order with 30 seconds per turn. Pass once on your first turn to go to the end of the queue. Each strategy goes to one pilot. A timeout grants an available strategy at random and skips blocked six-piece builds. Pilots can still use the same modules.
 - **Clears** — The picker counts clears with each strategy across difficulties, manual voyages, Autopilot and co-op. Pennant frames change at 1, 3 and 5 clears. Your crew sees your chosen pennant with its frame. Frames are cosmetic.
 
@@ -55,7 +55,7 @@ With advanced Vanguard, Autopilot leads a moving boss, closes under shield and i
 
 Solo pilots have unlimited time in port. Regular waves last two minutes. Boss waves allow three minutes, including the guards. Esc pauses the fight and the clock.
 
-In solo Autopilot, your strategy sets your starting Defense. If your ship falls or time runs out, lose one point per surviving enemy, including reserves, or ten for a boss wave. On wave 15, each point buys one extra second after the countdown. If your ship falls and you still have Defense after the loss, return to port for another attempt.
+In both manual and Autopilot solo voyages, your strategy sets your starting Defense. If your ship falls or time runs out, lose one point per surviving enemy, including reserves, or ten for a boss wave. On wave 15, each point buys one extra second after the countdown. If your ship falls and you still have Defense after the loss, return to port for another attempt.
 
 Solo clears unlock Endless for that run and appear in the Autopilot **Run Log**. For a LAN crew of 2–4 on desktop, everyone enters through Autopilot.
 
@@ -88,7 +88,7 @@ The desktop download includes the WebRTC library. Hosting starts a temporary con
 Play with friends on a trusted LAN. Lobbies have no password. Anyone who can reach the host’s port can request a seat until launch, so check the roster before you start. Avoid public Wi-Fi and do not forward the port to the internet.
 
 1. Use matching desktop builds on the same LAN. In **Co-op voyage**, enter your callsign and select **Open to LAN**. Leave the host port blank to let the game pick one, or enter a free port from 1024 to 65535.
-2. Friends can select **Join** beside the host's callsign under **LAN games**. If the game doesn't appear, ask the host to select **Copy IP and port**. Paste the address (e.g. `192.168.1.20:51620`) in the IP field and select **Join by IP**. The captain starts once everyone is ready. Co-op always uses Hard with its own balance.
+2. Friends can select **Join** beside the host's callsign under **LAN games**. If the game doesn't appear, ask the host to select **Copy IP and port**. Paste the address (e.g. `192.168.1.20:51620`) in the IP field and select **Join by IP**. The captain starts once everyone is ready. The captain selects Hard, Extreme or Ace in the lobby. The LAN list shows the current difficulty. Everyone must ready up again after a change. Autopilot co-op stays on Hard.
 3. [Choose your strategies](#strategies) in turn, then dock. Ports last 90 seconds. Ready up to fly early. A red glow marks the last ten seconds. The shop locks for the final second. Finish purchases, loadout changes, strategy orders and ready votes before then. Clear your lane in 120 seconds. A downed or timed-out pilot watches the crew take on the remaining ships, including future groups. Cleared pilots take turns in finish order, sharing another 120 seconds. Up to five ships fight at once. They heal only on entering joint defense. **You cannot gain faction stacks during joint defense.** Existing stacks stay active and stacking modules keep their remaining triggers, even when another pilot takes over.
 4. Each pilot starts with the Defense of their chosen strategy. Each ship left after joint defense costs its original pilot one point, up to ten per wave. Defense appears below each pennant. When the wave ends, the number flashes red and shows the actual loss. At zero, watch or leave. While active, **Esc** opens your ship loadout while the clock runs. Confirming **Leave room** forfeits your unfinished lane and bounty. You cannot rejoin that voyage. If the captain leaves, command passes to the next active pilot in join order.
 5. Waves 4, 8, 14 and 15 share boss health. Damage to matching boss parts carries across lanes. If a teammate breaks a dragon segment or a mirror image, it disappears for everyone. The three-minute timer includes the guards. Attack as soon as your lane opens. Standings show how much of the boss’s starting health each pilot removed. Equal damage earns the same rank. Losing an early boss costs ten points per pilot and skips its reward. The crew pools its remaining Defense for the final fight. Each point buys one extra second once the timer runs out. In both manual and Autopilot co-op, losing the last ship or running out of extra time ends the voyage in defeat.
@@ -110,7 +110,7 @@ After a win, press **Enter** to take the highlighted action on the right, such a
 
 At port, open **Battle report** above the cargo hold to review these figures until you launch again or leave the voyage.
 
-Solo voyages, Deep Space and solo Autopilot save separately. The game saves your dock decisions, launch and results. Leaving a fight restarts the wave with the same formation and loadout. If you lost, any pending rescue choice carries over. Starting a new run asks before replacing your save on that route.
+Solo voyages, Deep Space and solo Autopilot save separately. The game saves your dock decisions, launch and results. Leaving a fight restarts the wave with the same formation and loadout. Resuming after a breach never charges Defense twice. Starting a new run asks before replacing your save on that route.
 
 Leaving a supply drop preserves the same three cards. Ace Trials keeps a separate checkpoint for the current boss. Encounters count toward the same enemy archive across routes.
 
@@ -118,7 +118,7 @@ Leaving a supply drop preserves the same three cards. Ace Trials keeps a separat
 - Co-op clears show each pilot’s strategy, remaining Defense and damage against the final boss. Pilots still in the room share the clear. Endless does not count as a second clear.
 - **Modules** lists 148 modules and 18 factions. **Tab** cycles through factions, modules and the glossary. Filter by faction and page through results with the wheel or arrows. New Colors shows 13 possible badges before the exclusions for your current run.
 - **Enemies** shows silhouettes until you meet each ship. You do not have to win. Use **1**, **2**, **3** or **Tab** for standard ships, elites and bosses. Use the arrows or wheel to browse. **Space** switches between maneuver diagrams and class comparisons, or between skill pages for a boss. Cyan arrows mark flight paths. Gold reticles mark targets. Select a bar in the comparison to view that ship.
-- When upgrading to voyage ruleset 3, unfinished voyages from older builds are cleared in all four modes. Your run history, enemy sightings and settings stay intact. To back up a desktop save, close the game and copy `settings.cfg` and all files starting with `voyage-`, `survival-`, `auto-` and `rush-` from your save directory.
+- To back up a desktop save, close the game and copy `settings.cfg` and all files starting with `voyage-`, `survival-`, `auto-` and `rush-` from your save directory.
 
 - Windows — %APPDATA%\Godot\app_userdata\星轨协议 · 试玩版
 - Linux — ~/.local/share/godot/app_userdata/星轨协议 · 试玩版 by default. A custom XDG_DATA_HOME replaces ~/.local/share.
@@ -144,7 +144,7 @@ The blue ring marks the 52-pixel hit radius even when shields are down. Shielded
 
 - When a hit breaks the shield, half the overflow reaches armor. A ship with no shield takes full damage. Passing from one formation to the next grants no automatic repair or fuel.
 - Ignition can borrow up to 5 fuel. Regeneration waits the usual 0.5 seconds and repays the debt before filling the gauge.
-- With Comet, every third trail interception restores 4 fuel. The 0.5-second cooldown discards missed payouts.
+- With Comet, drifts restore 5 fuel, or 13 in total for a perfect drift. Three burns on one ship in two seconds trigger a burst for 240% trail damage. Nearby ships take half.
 - Volley and the drift engine fire side shots for 40% of gun damage at launch. Critical hits and Prism damage on impact do not increase that amount.
 - A shielded Vanguard dash ram protects the ship for 0.4 seconds, including repeat hits. A precise ram clears ordinary shots in the forward semicircle within 120 pixels. Fuel recovery on a precise ram requires a module.
 
@@ -166,7 +166,7 @@ After each of the first three bosses, choose one of three free modules at tier *
 
 Each reward carries an **Ordeal**. Reforge raises enemy durability. Frenzy raises enemy damage. Plating reduces damage until you expose the target. The effect starts on the next wave, stacks multiplicatively and carries through bosses and Endless.
 
-The first wave scores 64 on Easy, 81 on Normal and 100 on Hard. Multiply the wave’s base score by the difficulty and Ordeal multipliers, then round once per wave. Flight chains are rated separately. Ordeal ranks I, II and III grant 1, 2 or 3 temporary credits and multiply future scores by 1.05, 1.10 or 1.15. Temporary credits are spent first at the next dock.
+The first wave scores 64 on Easy, 81 on Normal, 100 on Hard, 125 on Extreme and 150 on Ace. Multiply the wave’s base score by the difficulty and Ordeal multipliers, then round once per wave. Flight chains are rated separately. Ordeal ranks I, II and III grant 1, 2 or 3 temporary credits and multiply future scores by 1.05, 1.10 or 1.15. Temporary credits are spent first at the next dock.
 
 ## Dock
 
@@ -183,11 +183,12 @@ Press **Tab** on the opening pool screen to see exclusions and **Enter** to pick
 - Click a faction on the left to view the current run's pool by tier. Dim rows require higher shop tiers. Gold stars mark owned models. Click an entry to inspect, and press **Esc** to back out one level.
 - Distinct models count toward factions. Majors activate at 3 and advance at 6. Fitted Honor modules add one to every major's count, once per ship. Only real badges, including transferred ones, determine membership, partner conditions and stack targets.
 - Named rewards can bank stacks before activation. Effects that specify active factions check them when triggered. Removing a badge preserves stacks. Fortune, Dividend and Research also count in cargo.
-- When several factions gain stacks from the same effect, they all use the Research bonus from before that effect. Lost Ticket keeps rerolls reserved by Manifest, spends at most two other free rerolls per dock and cannot repeat.
+- When several factions gain stacks from the same effect, they all use the Research bonus from before that effect. Lost Ticket counts free rerolls used at this dock without spending unused ones.
+- Free rerolls stack and carry over to later docks. The reroll button shows the remaining count. Dock-only rerolls are spent first and expire on departure.
 - Only one copy of a passive works. Fitted copies take priority, then elite grade, then earlier slots. Instant items resolve individually. Pickups trigger on each acquisition. A triple triggers the elite pickup once. Moving gear and refitting do not trigger pickups.
 - Fit Echo Plate alongside Star Gauge to repeat the pickup at each arrival. Duet repeats a partner’s successful launch stack effect. Shunt raises a partner’s combat stack limit. You still have to perform the action.
 - Each additional stack gives the same base gain. Probabilities, extra shots and trigger counts retain their own caps. Each faction can hold 999 stacks. Click Etch for damage at the current mark limit. Last Lens raises the cap from 10 to 14 (16 elite) and increases damage taken per mark.
-- A regular solo voyage gives you **two rescues**. After defeat, retry with **R** or return to the previous dock for a refit. Either choice spends one rescue. Returning restores the shop, credits and enemy formation from before launch. Defeat does not pay out.
+- Solo waves allow two minutes, or three for bosses. Defeat or timeout costs one Defense per surviving enemy or ten for a boss wave. If Defense remains, advance to the next dock without a clear reward. On wave 15, each point buys one extra second. If you lose your ship with Defense to spare, regroup at the same dock.
 
 With **Crosslink**, pair Brass Rivet with Tenth Mark in a different mount. When Volley and Ember are both active, each gains 5 stacks on launch. Fit Duet beside Brass Rivet to repeat that gain. Replace growth modules before the final boss while keeping the factions you need active.
 

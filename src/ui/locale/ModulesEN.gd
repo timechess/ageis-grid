@@ -29,9 +29,9 @@ const CARDS := {
 		"Each new route on the chart leads to a freighter waiting to dock."],
 	5: [
 		"Crescent",
-		"Perfect drifts give +1 Comet.",
-		"Perfect drifts give +2 Comet.",
-		"Comet need not be active to gain stacks.",
+		"Drifting grants +2 Comet.",
+		"Drifting grants +4 Comet.",
+		"Normal and perfect drifts count even when Comet is inactive.",
 		"The first pilots steered by the moon. We draw our own crescent with the engines."],
 	6: [
 		"Tide Gauge",
@@ -71,8 +71,8 @@ const CARDS := {
 		"Before the furnace takes the old plate, a smith stamps its name into the next."],
 	15: [
 		"Star Chain",
-		"Every 15 main gun shots give +1 Volley.",
 		"Every 15 main gun shots give +2 Volley.",
+		"Every 15 main gun shots give +4 Volley.",
 		"Shots count even if they miss.",
 		"Leave each shot hanging in space and your course becomes a constellation."],
 	16: [
@@ -611,8 +611,8 @@ const CARDS := {
 		"Three lights come on in turn along the darkest lane."],
 	113: [
 		"Heat Sink",
-		"Wrap at 75% or more heat for +3 to each active minor faction here.",
-		"Wrap at 75% or more heat for +6 to each active minor faction here.",
+		"Wrap at 75% or more heat for +4 to each active minor faction here.",
+		"Wrap at 75% or more heat for +8 to each active minor faction here.",
 		"Only heat at the crossing matters. Max heat and added minor badges count.",
 		"Beyond the border lies a sea colder than zero."],
 	114: [
@@ -713,9 +713,9 @@ const CARDS := {
 		"The barrage shattered the jet’s shell. The thread of light left in its wake could still cut through armor."],
 	130: [
 		"Sun Gauge",
-		"Graze at high heat for +4 Redline.",
-		"Graze at high heat for +8 Redline.",
-		"An earlier overload does not lower the high heat threshold.",
+		"Graze at 30% heat or higher for +4 Redline.",
+		"Graze at 30% heat or higher for +8 Redline.",
+		"Heat is checked on a graze. Blocks do not count.",
 		"Only the scale nearest the fire was clear, she said."],
 	131: [
 		"Ship Shadow",
@@ -733,12 +733,12 @@ const CARDS := {
 		"Mailbag",
 		"Your first paid reroll grants 1 free reroll. Your first free reroll gives +3 Comet.",
 		"Your first paid reroll grants 2 free rerolls. Your first free reroll gives +6 Comet.",
-		"All free rerolls count and can accumulate this dock.",
+		"Free rerolls from any source count. Unused Mailbag rerolls stack and carry over to later docks.",
 		"There’s a voucher sewn into the lining. Mind the scissors."],
 	135: [
 		"Ballast",
-		"Spend 2 credits on launch for +6 Prism.",
-		"Spend 2 credits on launch for +12 Prism.",
+		"Spend 1 credit on launch for +6 Prism.",
+		"Spend 1 credit on launch for +12 Prism.",
 		"Pays before Drydock. Can spend temporary credits.",
 		"The captain ordered the last of the budget pumped into the shield."],
 	136: [

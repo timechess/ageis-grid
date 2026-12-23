@@ -109,6 +109,7 @@ func move(ship: Variant, drift: bool) -> void:
 	if ship.boosted: ignition = now
 	if drift:
 		last_drift = now
+		if ship.pacts.active(ship.pacts.FLAME): ship.refuel(5)
 		var good: bool = ship.perfect_turn
 		add("完美漂移" if good else "漂移",150 if good else 50)
 		if good:

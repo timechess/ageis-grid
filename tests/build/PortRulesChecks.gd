@@ -68,7 +68,8 @@ func layout() -> void:
 	var saved := r.p.layers.duplicate()
 	r.reset_battle()
 	check(r.p.layers==saved,"battle retry does not repeat launch")
-	check(r.refit(),"return to port")
+	r._restore_berth()
+	check(r.berth.is_empty(),"return to port")
 	r.exchange(3,4)
 	r.leave()
 	check(r.p.layers[P.TIME]==saved[P.TIME]-6,"same cards, different pair")
@@ -105,7 +106,35 @@ func layout() -> void:
 	r.rebuild()
 	check(not r.use_strategy([0]),"no wasted drill on an already capped fifth trick")
 
+func carry_rolls() -> void:
+	for spend in 3:
+		var r := Run.new()
+		r.set_bans([1,2,3,7,8,10,16])
+		r.choose_strategy(S.SUPPLY)
+		r.enter()
+		r.slots[0] = r.card(134,true)
+		r.rebuild()
+		r.refresh()
+		check(r.p.free==3,"two Mailbag rolls plus one local Supply roll")
+		r = Save.restore(Save.capture(r,"dock"))
+		for i in spend: r.refresh()
+		var expected := 2 if spend<2 else 1
+		r.leave()
+		r = Save.restore(Save.capture(r,"battle"))
+		r.reset_battle()
+		r.enter()
+		check(r.p.free==expected,"spend local roll first and keep bank on reload")
+		r.leave()
+		r.enter()
+		check(r.p.free==expected,"unused rolls survive a second dock")
+		var money := r.p.funds
+		r.refresh()
+		check(r.p.free==expected-1 and r.p.funds==money and r.gains[134]==6,"carried roll triggers next dock's first free reward")
+	var pair := sample([5,139])
+	check(pair.p.active(P.ASH) and not pair.p.active(P.FLAME),"two tier-one modules activate Ash without a major faction")
+
 func shops() -> void:
+	carry_rolls()
 	var r := sample([11,29,134,39,142,144],S.SUPPLY)
 	r.refresh()
 	check(r.p.free==2 and r.p.layers[P.LUCK]==3,"both gifts wait for an actual free roll")
@@ -145,10 +174,23 @@ func saved_orders() -> void:
 		r.set_bans([1,2,3,7,8,10,16])
 		check(r.choose_strategy(id) and not r.choose_strategy(id),"strategy is permanent")
 		r.enter()
+		if id==S.FOCUS:
+			var ids := [5,11,105,139]
+			for i in ids.size():
+				var n: int = ids[i]
+				r.slots[i] = r.card(n)
+				r.pool[n] -= 1
+			r.rebuild()
+			check(r.use_strategy([1]) and r.use_strategy([0]),"focus can change target")
+			check(not r.actions.forecast([0]).is_empty() and r.p.layers[P.FLAME]==0,"focus preview grants nothing")
 		r.events["receipt"] = true
 		var d := Save.capture(r,"dock")
 		var copy := Save.restore(d)
 		check(copy!=null and copy.strategy==id and copy.defense==S.limit(id) and copy.events.has("receipt"),"saved order %d"%id)
+		if id==S.FOCUS and copy!=null:
+			copy.leave()
+			copy.reset_battle()
+			check(copy.p.layers[P.FLAME]==5 and copy.p.layers[P.ASH]==5 and copy.p.layers[P.FUEL]==0,"saved focus applies once to final target")
 		d.defense = S.limit(id)+1
 		check(not Save.valid(d),"reject defense overflow")
 
@@ -232,7 +274,7 @@ func strategy_orders() -> void:
 			check(not info.is_empty() and r.stock_rng.state==stock and r.p.funds==funds,"preview %d"%id)
 			check(r.use_strategy(choices[0]) and funds-r.p.funds==card.cost,"order %d"%id)
 		r.settle()
-		check(r.strategy==id and r.defense_limit()==0,"standard settlement %d"%id)
+		check(r.strategy==id and r.defense_limit()==S.limit(id) and r.defense==r.defense_limit(),"standard settlement %d"%id)
 
 func _ready() -> void:
 	strategy_orders()

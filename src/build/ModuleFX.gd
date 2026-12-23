@@ -277,6 +277,7 @@ func drift(overlap: bool) -> void:
 	guns.drift()
 	first_block = true
 	last_drift = now
+	growth.record(Event.DRIFT)
 	if ship.perfect_turn: growth.record(Event.PERFECT_TURN)
 	if overlap: growth.record(Event.TRAIL_OVERLAP,ship.pos)
 	if pulse_age: growth.record(Event.RAPID_TURN)

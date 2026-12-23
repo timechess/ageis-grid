@@ -109,7 +109,9 @@ func refresh(paid: bool) -> void:
 		if r.has(134) and not r.events.get("tailwind",false):
 			r.events.tailwind = true
 			r.p.free += r.quality(134)
-		if r.strategy==S.SUPPLY and r.paid_rolls==1: r.p.free += 1
+		if r.strategy==S.SUPPLY and r.paid_rolls==1:
+			r.events.supply_roll = true
+			r.p.free += 1
 	else:
 		r.events.free_rolls = int(r.events.get("free_rolls",0))+1
 		r.award(39)

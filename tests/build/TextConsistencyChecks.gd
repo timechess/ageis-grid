@@ -7,7 +7,7 @@ const CARDS := preload("res://src/ui/locale/ModulesEN.gd").CARDS
 # Per-card exceptions for amounts implemented inline in orders and combat controllers.
 const INLINE := {
 	S.TRAIN:[1], S.RELAUNCH:[3], S.RETEST:[1], S.VETERANS:[1], S.CROSS:[20],
-	S.FIREPOWER:[2,10], S.FOCUS:[2,5], S.REQUISITION:[3,1], S.RELIEF:[4,8,12],
+	S.FIREPOWER:[2,10], S.FOCUS:[5], S.REQUISITION:[3,1], S.RELIEF:[4,8,12],
 	S.GRADUATE:[3], S.COPY:[5,10], S.BARRIER:[3,15], S.SALVAGE:[50],
 	S.FURNACE:[1,25], S.DELIVERY:[2], S.ANALYSIS:[1,2], S.FORECAST:[50], S.PRISM:[1,6,4]
 }

@@ -294,7 +294,7 @@ func _launch() -> void:
 	flow.dock.hide()
 	run.finish_orders()
 	run.lane = state.lanes[me]
-	run.voyage = Run.Voyage.new(state.wave,run.fleet_rng,party.room.head(),null,0,0,run.lane,Run.Voyage.HARD,run.mode)
+	run.voyage = Run.Voyage.new(state.wave,run.fleet_rng,party.room.head(),null,0,0,run.lane,state.difficulty,run.mode)
 	run.leave()
 	front = Front.new()
 	local_done = false
@@ -674,6 +674,8 @@ func execute(key: String) -> void:
 		"copy":
 			DisplayServer.clipboard_set(party.radio.invite)
 			_note(art.tr_("已复制 IP 和端口","IP and port copied"))
+		"difficulty":
+			if party and party.captain() and not automatic: party.action("difficulty",[index])
 		"ready": toggle_ready()
 		"start": party.action("start")
 		"pick","inspect":

@@ -113,7 +113,7 @@ func finish(run: Run, duel: Variant, ship: Variant) -> void:
 			saved.remember(run,"reward")
 			return
 	if duel.armor<=0:
-		if run.mode==Mode.AUTO:
+		if run.uses_defense():
 			run.breach(duel)
 			if run.defense>0: saved.remember(run,"breach")
 			else: saved.retire(run)
@@ -179,7 +179,7 @@ func resume(kind: int = Mode.STANDARD) -> void:
 	if not run:
 		saved.warning = "当前存档无法恢复"
 		return
-	if saved.progress.stop=="rescue" and kind==Mode.AUTO:
+	if saved.progress.stop=="rescue" and run.uses_defense():
 		# Older checkpoints did not record a surviving fleet. Replay this wave once.
 		restore(run,"battle")
 		return

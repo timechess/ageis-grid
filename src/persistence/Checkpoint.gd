@@ -94,8 +94,8 @@ static func capture(run: Run, stop: String) -> Dictionary:
 	result.tactics = run.tactics.duplicate(true)
 	result.events = run.events.duplicate(true)
 	if run.mode!=Plan.Mode.STANDARD: result.mode = run.mode
+	if run.uses_defense() and (run.strategy or run.wave): result.defense = run.defense
 	if run.mode==Plan.Mode.AUTO:
-		if run.strategy or run.wave: result.defense = run.defense
 		result.pilot_ticks = run.pilot_ticks
 		result.pilot_since = run.pilot_since
 	if run.survival:
@@ -134,13 +134,13 @@ static func valid(d: Dictionary) -> bool:
 	if id is not int or (id!=0 and (survival or not Run.Strategy.valid(id))): return false
 	if d.get("tactics",{}) is not Dictionary or d.get("events",{}) is not Dictionary: return false
 	if d.has("defense"):
-		if not auto or d.defense is not int or d.defense<1 or d.defense>Run.Strategy.limit(id): return false
+		if survival or d.defense is not int or d.defense<1 or d.defense>Run.Strategy.limit(id): return false
 		if d.stop=="rescue" or d.rescues!=0: return false
 	if d.stop=="breach":
-		if not auto or not d.has("defense"): return false
+		if survival or not d.has("defense"): return false
 		if not d.endless and d.wave==15 and d.get("berth",{}).is_empty(): return false
 	if not complete(d,["p","fleet","stock","bans","burden","ledger","berth","before","plan"]): return false
-	if d.get("difficulty") is not int or d.difficulty<Plan.EASY or d.difficulty>Plan.HARD: return false
+	if d.get("difficulty") is not int or d.difficulty<Plan.EASY or d.difficulty>Plan.max_level(d.get("mode",Plan.Mode.STANDARD)): return false
 	if d.get("waiting") is not Array: return false
 	for item: Variant in d.waiting:
 		if item is not Dictionary or item.get("stock") is not bool or item.get("id") is not int: return false
@@ -202,6 +202,7 @@ static func restore(saved: Dictionary) -> Run:
 	if run.mode==Plan.Mode.AUTO:
 		run.pilot_ticks = data.get("pilot_ticks",0)
 		run.pilot_since = data.get("pilot_since",run.pilot_ticks)
+	if run.uses_defense():
 		if run.wave or run.strategy:
 			run.defense = data.get("defense",Run.Strategy.limit(run.strategy))
 		run.rescues = 0
@@ -218,6 +219,13 @@ static func restore(saved: Dictionary) -> Run:
 		Fields.restore(run.voyage,data.plan,FORMATION)
 		run.voyage.difficulty = run.difficulty
 		run.voyage.mode = run.mode
+		# Earlier manual checkpoints stored the final difficulty multiplier on every wave.
+		if run.difficulty>Plan.HARD and run.wave<15 and not data.has("defense"):
+			var scale := Plan.wave_strength(run.difficulty,run.wave)
+			run.voyage.hull_scale = Plan.HULL_CURVE[run.wave]*scale
+			run.voyage.hit_scale = Plan.HIT_CURVE[run.wave]*scale
+			run.voyage.total = 0
+			for group in run.voyage.groups: run.voyage.total += run.voyage.strength(group)
 	rewind_rng(run.stock_rng,data.stock)
 	rewind_rng(run.fleet_rng,data.fleet)
 	run.rebuild()
