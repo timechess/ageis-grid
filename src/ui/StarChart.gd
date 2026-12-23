@@ -1,15 +1,14 @@
 extends RefCounted
 
-const Tokens := preload("UiTokens.gd")
 const L := preload("res://src/ui/FlightText.gd")
 # Shared instrument surfaces. All points are in the caller's local coordinates.
 const FONT := preload("res://assets/fonts/Dock.otf")
-const WHITE := Tokens.TEXT
-const MINT := Tokens.ACCENT_CYAN
-const INK := Tokens.INK
-const DIM := Tokens.TEXT_DIM
-const LINE := Tokens.LINE
-const GOLD := Tokens.GOLD
+const WHITE := Color("edf5f6")
+const MINT := Color("82e2e2")
+const INK := Color("0e171e")
+const DIM := Color("aec1ca")
+const LINE := Color("3d505a")
+const GOLD := Color("ffc16b")
 static var bloom: GradientTexture2D
 
 static func glow(c: CanvasItem,p: Vector2,r: Vector2,color: Color) -> void:
@@ -39,7 +38,7 @@ static func console(c: CanvasItem,b: Rect2,head := 0.0,ink := MINT) -> void:
 	trim.film(b.grow(9),Color("05090ca1"),Color("020508c8"))
 	trim.film(b,Color("18232b"),Color("0b1217"))
 	if head>0:
-		trim.film(Rect2(b.position,Vector2(b.size.x,head)),Tokens.PANEL_HI,Color("151f25"))
+		trim.film(Rect2(b.position,Vector2(b.size.x,head)),Color("29353d"),Color("151f25"))
 		trim.edge(b.position+Vector2(0,head),Vector2(b.end.x,b.position.y+head),LINE,1.8)
 	trim.spine(b.position.x,b.position.y,b.end.y,1)
 	trim.spine(b.end.x,b.position.y,b.end.y,-1)
@@ -68,7 +67,7 @@ static func header(c: CanvasItem,view: Rect2,origin: Vector2,height: float) -> v
 	var d := Color("111a21")
 	c.draw_polygon(PackedVector2Array([p,q,q+down,p+down]),PackedColorArray([a,a,d,d]))
 	c.draw_line(p+down,q+down,LINE,3)
-	c.draw_line(p+down+Vector2(0,4),q+down+Vector2(0,4),Tokens.BED,4)
+	c.draw_line(p+down+Vector2(0,4),q+down+Vector2(0,4),Color("080e13"),4)
 	for j in 3:
 		var mark := origin+Vector2(j*10,0)
 		c.draw_line(mark,mark+Vector2(21,-39),GOLD,5.0,true)
@@ -112,27 +111,6 @@ static func chevron(c: CanvasItem,p: Vector2,h: float,color: Color,w := 2.5) -> 
 
 # A switch has one illuminated contact when latched. Hover brings up a
 # separate short underline, preserving both states without relying on hue.
-enum Action { PRIMARY, SECONDARY, GHOST, DISABLED, SELECTED }
-
-static func action(c: CanvasItem,b: Rect2,state: Action,over := false) -> Color:
-	match state:
-		Action.PRIMARY:
-			launch(c,b,0.0,false,over)
-			return INK
-		Action.GHOST:
-			var tone := WHITE if over else MINT
-			var end := b.end-Vector2(0,4)
-			c.draw_line(end-Vector2(b.size.x,0),end,tone,2.5 if over else Tokens.STROKE,true)
-			return tone
-		Action.DISABLED:
-			plate(c,b,INK,LINE,Tokens.CUT,Tokens.STROKE_HAIR)
-			return Tokens.TEXT_FAINT
-		Action.SELECTED:
-			control(c,b,MINT,true,over)
-			return WHITE
-	plate(c,b,Tokens.PANEL_HI,MINT if over else DIM,Tokens.CUT,2.5 if over else Tokens.STROKE)
-	return WHITE
-
 static func control(c: CanvasItem,b: Rect2,ink: Color,on: bool,over: bool) -> void:
 	var p := b.position
 	var q := b.end

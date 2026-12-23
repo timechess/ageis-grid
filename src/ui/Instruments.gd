@@ -1,5 +1,4 @@
 extends Control
-const Tokens := preload("UiTokens.gd")
 const Hints := preload("res://src/ui/CombatHints.gd")
 const CampaignText := preload("res://src/ui/CampaignText.gd")
 
@@ -16,11 +15,11 @@ const Unit := preload("res://src/enemies/FleetUnit.gd")
 const FlightTriggers := preload("res://src/build/FlightTriggers.gd")
 const ClockBoss := preload("res://src/enemies/bosses/LastHour.gd")
 const ROSE := Color("ff6884")
-const VIOLET := Tokens.PURPLE
-const GOLD := Tokens.WARN
+const VIOLET := Color("d0b7ff")
+const GOLD := Color("ffbc62")
 var font := FontVariation.new()
 const WHITE := Color("effaff")
-const AQUA := Tokens.PLAYER
+const AQUA := Color("60f1d0")
 const SOFT := Color("95b5d0")
 const INK := Color("0a1526")
 var lab: Node2D
@@ -88,7 +87,7 @@ func _draw() -> void:
 	var tip := Vector2(size.x-355,35)
 	for j in (2 if s.burst else 1):
 		Chart.chevron(self,tip-Vector2(11*drive*j,0),9*drive,jet,2)
-	_text(Vector2(size.x-343,45),"%d"%roundi(s.vel.length()),Tokens.FONT_HUD,jet,66,HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(size.x-343,45),"%d"%roundi(s.vel.length()),24,jet,66,HORIZONTAL_ALIGNMENT_RIGHT)
 	var speed := clampf(s.vel.length()/s.tune.boost_speed,0,1)
 	for i in 24:
 		var v := Vector2(size.x-53-i*9,31)
@@ -97,7 +96,7 @@ func _draw() -> void:
 	if lab.training:
 		_text(Vector2(48,size.y-42),"T  装配     C  清空统计     R  重练",19,SOFT)
 
-const Badges := preload("res://src/render/FactionBadges.gd")
+const BADGES := preload("res://src/render/FactionBadges.gd").BADGES
 const COLORS := preload("EffectText.gd").ACCENT
 
 func _layer_gains() -> void:
@@ -126,7 +125,7 @@ func _layer_gains() -> void:
 		var tint := Color(COLORS[t]).lerp(WHITE,0.18)
 		var text := "+%d"%entry.amount
 		Chart.glow(self,pos+Vector2(32,16),Vector2(64,33),Color(INK,0.72*alpha))
-		draw_texture_rect(Badges.texture(t,27),Rect2(pos+Vector2(2,3),Vector2(27,27)),false,Color(tint,alpha))
+		draw_texture_rect(BADGES[t],Rect2(pos+Vector2(2,3),Vector2(27,27)),false,Color(tint,alpha))
 		var at := pos+Vector2(32,25)
 		draw_string_outline(font,at,text,HORIZONTAL_ALIGNMENT_LEFT,-1,23,5,Color(INK,alpha*0.97))
 		_text(at,text,23,Color(tint,alpha))
@@ -135,9 +134,9 @@ func _meter(p: Vector2, w: float, ratio: float, color: Color, count: int) -> voi
 	for i in count:
 		var x := p+Vector2(w*i/count,0)
 		var span := w/count-3
-		draw_rect(Rect2(x,Vector2(span,8)),Color(color,0.17*color.a))
+		draw_rect(Rect2(x,Vector2(span,6)),Color(color,0.17*color.a))
 		var f := clampf(ratio*count-i,0,1)
-		if f>0: draw_rect(Rect2(x,Vector2(span*f,8)),color)
+		if f>0: draw_rect(Rect2(x,Vector2(span*f,6)),color)
 
 func _center(y: float, msg: String, point_size: int, color: Color) -> void:
 	_text(Vector2(0,y),msg,point_size,color,size.x,HORIZONTAL_ALIGNMENT_CENTER)
@@ -180,8 +179,8 @@ func _boss(d: Duel) -> void:
 	Chart.glow(self,Vector2(x,35),Vector2(w*0.89,72),Color(ink,0.66*density))
 	var inset := 172.0 if L.english else 0.0
 	_engraved(Vector2(left,39),L.t(mode)+"   "+L.t(name_),25,GOLD if plan.enhanced else WHITE,320 if L.english else -1)
-	_engraved(Vector2(left+inset,39),phase+"    "+L.t(boss.title()),24,Color(hue,density),w-inset,HORIZONTAL_ALIGNMENT_CENTER)
-	_engraved(Vector2(left,39),"%d%%"%ceili(ratio*100),Tokens.FONT_HUD,Color(AQUA if boss.stun else WHITE,density),w,HORIZONTAL_ALIGNMENT_RIGHT)
+	_engraved(Vector2(left+inset,39),phase+"    "+L.t(boss.title()),22,Color(hue,density),w-inset,HORIZONTAL_ALIGNMENT_CENTER)
+	_engraved(Vector2(left,39),"%d%%"%ceili(ratio*100),23,Color(AQUA if boss.stun else WHITE,density),w,HORIZONTAL_ALIGNMENT_RIGHT)
 	var bar := Rect2(left,y,w,8)
 	draw_rect(bar.grow(2),Color(ink,0.83*density))
 	draw_rect(bar,Color(hue,0.23*density))
@@ -201,9 +200,9 @@ func _boss(d: Duel) -> void:
 		draw_line(front-Vector2.DOWN*4,front+Vector2.DOWN*4,Color(WHITE,density),2,true)
 	for q in boss.thresholds:
 		var p := Vector2(left+w*q,y+4)
-		draw_line(p-Vector2.DOWN*8,p+Vector2.DOWN*8,Color(INK,density),8,true)
+		draw_line(p-Vector2.DOWN*6,p+Vector2.DOWN*6,INK,6,true)
 		var mark := Color(WHITE if ratio>=q else hue.darkened(0.4),density)
-		draw_colored_polygon(PackedVector2Array([p+Vector2(-5,0),p+Vector2(0,-9),p+Vector2(5,0),p+Vector2(0,9)]),mark)
+		draw_colored_polygon(PackedVector2Array([p+Vector2(-4,0),p+Vector2(0,-7),p+Vector2(4,0),p+Vector2(0,7)]),mark)
 	for side: int in [-1,1]:
 		var p := Vector2(x+side*(w*0.5+15),y+4)
 		var v := Vector2.RIGHT*side
@@ -397,7 +396,7 @@ func _status(d: Duel) -> void:
 	if label.is_empty(): return
 	var fade := visibility_for(Rect2(42,58,244,37),true)
 	if wait>0: label = L.t(label)+"   %.1f s"%(ceilf(wait*10)/10.0)
-	_engraved(Vector2(49,83),label,22,Color(tint,fade),162 if receipts>=0 else 233)
+	_engraved(Vector2(49,83),label,19,Color(tint,fade),162 if receipts>=0 else 233)
 	if receipts>=0:
 		for j in 3:
 			var p := Vector2(223+18*j,76)
@@ -408,7 +407,7 @@ func _gauge(x: float,pattern: String,value: float,capacity: float,tint: Color,se
 	var field := 120.0 if L.english else 98.0
 	var bar := x+field+14.0
 	var ink := Color(tint,visibility_for(Rect2(x-4,14,bar-x+106,44)))
-	_engraved(Vector2(x,46),L.t(pattern)%ceili(value),Tokens.FONT_HUD,ink,field)
+	_engraved(Vector2(x,46),L.t(pattern)%ceili(value),23,ink,field)
 	_meter(Vector2(bar,34),102,value/capacity,ink,segments)
 
 func _duel(d: Duel) -> void:
@@ -439,7 +438,7 @@ func _duel(d: Duel) -> void:
 		elif n>0: title = L.t("无尽    %02d")%n
 		if lab.pilot: title = L.t("自律")+"   /   "+title
 		var batches: int = lab.sector.waves.size()
-		_engraved(Vector2(cx-204,39),title,24,WHITE,390-batches*21)
+		_engraved(Vector2(cx-204,39),title,22,WHITE,390-batches*21)
 		for j in batches:
 			var point := Vector2(cx+194-(batches-1-j)*21,31)
 			Chart.flare(self,point,7,GOLD if j==lab.sector.wave else (AQUA if j<lab.sector.wave else SOFT.darkened(0.48)))
@@ -471,7 +470,7 @@ func _duel(d: Duel) -> void:
 			elif not lab.pilot and d.charge>=Duel.Pacts.TIME_MIN and available: label = L.t("{overdrive}超频    %.1f / 100")%d.charge
 		if active and lab.fx and lab.fx.flight.deferred>0:
 			label += L.t("   ·   待结算伤害 %.1f")%lab.fx.flight.balance_due()
-		_engraved(Vector2(0,clock_y-14),label,Tokens.FONT_TITLE,Color(VIOLET if active or (available and d.charge==100) else WHITE,power_alpha),size.x,HORIZONTAL_ALIGNMENT_CENTER)
+		_engraved(Vector2(0,clock_y-14),label,24,Color(VIOLET if active or (available and d.charge==100) else WHITE,power_alpha),size.x,HORIZONTAL_ALIGNMENT_CENTER)
 		var remaining := d.pulse/float(d.pulse_duration) if active else d.charge/100.0
 		if d.sustaining_time: remaining = 1.0-d.borrowed_ticks/float(Duel.Pacts.TIME_LIMIT)
 		_meter(Vector2(cx-156,clock_y),312,remaining,Color(ROSE if d.sustaining_time else VIOLET,power_alpha),20)

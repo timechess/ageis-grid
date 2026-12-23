@@ -1,5 +1,4 @@
 extends Control
-const Tokens := preload("UiTokens.gd")
 const CampaignText := preload("res://src/ui/CampaignText.gd")
 
 const StackTable := preload("StackTable.gd")
@@ -26,15 +25,15 @@ const P := Run.P
 const D := Run.DATA
 # Effects whose own physical position is checked by DockRun or ModuleFX.
 # An item type alone never restricts placement. Pair conditions still apply.
-const Badges := preload("res://src/render/FactionBadges.gd")
+const ICON := preload("res://src/render/FactionBadges.gd").BADGES
 const FONT := preload("res://assets/fonts/Dock.otf")
-const BG := Tokens.BG
-const PANEL := Tokens.PANEL
+const BG := Color("090f14")
+const PANEL := Color("131f27")
 const LINE := Color("3c4a54")
 const TEXT := Color("eff5f5")
-const DIM := Tokens.TEXT_FAINT
+const DIM := Color("a6b7c3")
 const AQUA := Color("88dce4")
-const YELLOW := Tokens.GOLD
+const YELLOW := Color("ffc16b")
 var flow: Control
 var r: Run
 var read_only := false
@@ -131,10 +130,10 @@ func btn(x: float,y: float,w: float,h: float,s: String,key: String,ink := TEXT,o
 	var rect := Rect2(x,y,w,h)
 	var lit := zone(rect,key)
 	Chart.control(self,rect,ink,on,lit)
-	mid(x,y+h/2+8,w,s,Tokens.FONT_BUTTON,TEXT if on else ink)
+	mid(x,y+h/2+8,w,s,22,TEXT if on else ink)
 
 func icon(t: int,x: float,y: float,size_px: float,c := TEXT) -> void:
-	draw_texture_rect(Badges.texture(t,size_px),Rect2(x,y,size_px,size_px),false,c)
+	draw_texture_rect(ICON[t],Rect2(x,y,size_px,size_px),false,c)
 
 func active_mark(at: Vector2) -> void:
 	draw_circle(at,7,Color("081928"),true,-1,true)
@@ -221,7 +220,7 @@ func available_factions() -> void:
 		label(147,y-13,P.NAMES[i],23,TEXT)
 		label(147,y+17,L.t(METHODS[i]).replace("  ·  "," · "),17,accent,167)
 		if step>110:
-			label(147,y+47,L.t("%d 件激活     %d 件进阶")%[r.p.required(i),r.p.required(i,true)],Tokens.FONT_HINT,Tokens.TEXT_DIM,167)
+			label(147,y+47,L.t("%d 件激活     %d 件进阶")%[r.p.required(i),r.p.required(i,true)],17,DIM,167)
 		row += 1
 	hangar.observatory()
 
@@ -386,9 +385,7 @@ func shelf() -> void:
 		var n := r.offers[j]
 		if not n:
 			hangar.rack(rect,Color.TRANSPARENT,false)
-			var sold := Rect2(x+12,y+120,w-24,48)
-			var muted := Chart.action(self,sold,Chart.Action.DISABLED)
-			mid(x,y+153,w,"售  罄",Tokens.FONT_BUTTON,muted)
+			mid(x,y+153,w,"售  罄",21,DIM)
 			continue
 		var d: Dictionary = D[n]
 		var shown := r.offer_tags(j)
@@ -397,8 +394,7 @@ func shelf() -> void:
 		hangar.rack(rect,art.fleet(shown),lit)
 		var use := EffectText.usage(d,true)
 		var use_ink := YELLOW if d.get("consume",false) else DIM
-		draw_rect(Rect2(x+7,y+9,48,27),Tokens.BG)
-		label(x+10,y+30,L.t("%d阶")%d.tier,19,YELLOW if d.tier>=5 else Tokens.TEXT_DIM,42,HORIZONTAL_ALIGNMENT_CENTER)
+		label(x+10,y+28,L.t("%d阶")%d.tier,18,YELLOW if d.tier>=5 else DIM)
 		if not use.is_empty(): label(x+w-12-EffectText.text_width(use,18),y+28,use,18,use_ink)
 		var center := offer_center(j,r.offers.size())
 		art.paint(self,offset,n,center,98,shown)
@@ -555,7 +551,7 @@ func fittings(preview := -1) -> void:
 		elif r.has(36) and r.echoes.has(n):
 			label(x+8,y+16,"%03d"%n,13,AQUA)
 	lights.overflow = not r.waiting.is_empty()
-	var alert := Tokens.DANGER
+	var alert := Color("ff8272")
 	label(365,473,L.t("货舱    %d / 10")%(10-r.slots.slice(8).count({})),23,alert if lights.overflow else TEXT)
 	var review: bool = not r.fitting and not read_only and flow!=null and flow.dock==self and flow.last_report!=null
 	if lights.overflow:
@@ -711,7 +707,7 @@ func inspector(preview := -1) -> void:
 	if slot<0:
 		var note_y := 550 if d.get("instant",false) else 706
 		var notes := EffectText.effect_lines(L.module_text(n,"note"),352,17)
-		for i in notes.size(): label(x,note_y+i*22,notes[i],Tokens.FONT_HINT,Tokens.TEXT_DIM)
+		for i in notes.size(): label(x,note_y+i*22,notes[i],17,DIM)
 	if read_only or (preview>=0 and preview!=offer): return
 	if slot>=0:
 		if not r.fitting and drag_from<0 and Rect2(x,789,168,50).has_point(pointer):
@@ -1030,15 +1026,16 @@ func discovery(j: int) -> void:
 	var action := "领取" if task==0 else "确定置换"
 	if task in [4,9]:
 		action = L.t("上架" if task==4 else "预订")+L.t("  ·  预计 %d 资金")%r.quoted(n,int(task==4))
-	_choice_button(hit,806,action,hot,over)
-
-func _choice_button(area: Rect2,y: float,caption: String,primary: bool,over: bool) -> void:
-	var w := minf(area.size.x*0.90,408)
-	var b := Rect2(area.get_center().x-w/2,y-31,w,62)
-	var tone := Chart.action(self,b,Chart.Action.PRIMARY if primary else Chart.Action.SECONDARY,over)
-	var span := w-(87 if primary else 30)
-	var pt := L.fitted(FONT,L.t(caption),span,25)
-	mid(b.position.x+15,y+9,span,caption,pt,tone)
+	award.selector(hit,hot,false)
+	if hot:
+		var span := minf(w*0.84,408)-100
+		var fs := L.fitted(FONT,L.t(action),span,25)
+		mid(mid_x-span/2,815,span,action,fs,BG)
+	elif task in [4,9]: mid(x+5,848,w-10,action,19,DIM)
+	else:
+		var idle := minf(w*0.48,170)
+		draw_rect(Rect2(mid_x-idle*0.5,782,idle,48),Color("0a1117"))
+		mid(mid_x-idle*0.5,814,idle,action,22,DIM)
 
 func discovery_header(title: String,task: int) -> void:
 	var ink := YELLOW if task==0 else AQUA
@@ -1052,7 +1049,7 @@ func discovery_header(title: String,task: int) -> void:
 		label(645,66,L.t("还可领取 %d 件")%left,24,YELLOW,575)
 	if task==59: btn(1550,26,213,54,"返回   Esc","reselect",DIM)
 	else: label(1298,65,L.t("候选    %02d")%options.size(),22,DIM,472,HORIZONTAL_ALIGNMENT_RIGHT)
-	if not read_only: label(146,959,"单击选择    /    ←  →  切换目标    /    Enter  确认",22,Tokens.TEXT_DIM,790)
+	if not read_only: label(146,959,"单击选择    /    ←  →  切换目标    /    Enter  确认",22,DIM,790)
 	if task==0 and promotion_slot>=0 and r.slots[promotion_slot].get("elite",false):
 		var promoted := L.fmt("%s 已升为精锐    /    %s",[D[r.at(promotion_slot)].name,berth(promotion_slot)])
 		label(953,959,promoted,22,YELLOW,812,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -1285,7 +1282,7 @@ func _draw() -> void:
 	inspector(preview)
 	departure()
 	if not r.waiting.is_empty():
-		mid(1484,1018,406,L.t("出击将放弃 %d 件奖励")%r.waiting.size(),20,Tokens.DANGER)
+		mid(1484,1018,406,L.t("出击将放弃 %d 件奖励")%r.waiting.size(),20,Color("ff8272"))
 	elif not r.fitting and key_at(pointer)=="launch":
 		var loss := int(Forecast.departure(r).events.balance)
 		var summary := CampaignText.reserve(r)
@@ -1298,7 +1295,7 @@ func _draw() -> void:
 			if flow.coop.state.pilots[member].ready: ready_count += 1
 		mid(1484,1017,406,L.t("队伍就绪    %d / %d")%[ready_count,crew.size()],20,AQUA)
 	elif not r.fitting:
-		mid(1484,1018,406,CampaignText.reserve(r),Tokens.FONT_BUTTON,AQUA if r.uses_defense() else Tokens.TEXT_DIM)
+		mid(1484,1018,406,CampaignText.reserve(r),20,AQUA if r.uses_defense() else DIM)
 	if modal=="阵营羁绊": faction_popup()
 	elif modal=="退出航程": exit_popup()
 	elif modal_open(): popup()
@@ -1786,7 +1783,12 @@ func active_station() -> int:
 func claim_button(i: int,box_: Rect2,caption: String,hot: bool) -> void:
 	var b := Rect2(box_.position.x,825,box_.size.x,78)
 	zone(b,"claim %d"%i)
-	_choice_button(b,863,caption,hot,b.has_point(pointer))
+	award.selector(b,hot,i==reward_index,863.0)
+	if hot:
+		mid(b.get_center().x-151,872,302,caption,25,BG)
+	else:
+		draw_rect(Rect2(b.get_center().x-154,834,308,58),Color("15232c"))
+		mid(b.get_center().x-144,872,288,caption,23,TEXT)
 
 func ordeals() -> void:
 	ship.hide()

@@ -1,5 +1,4 @@
 extends "Ink.gd"
-const CombatInk := preload("res://src/ui/UiTokens.gd")
 
 const Crab := preload("res://src/enemies/bosses/ForgeCrab.gd")
 const Lyre := preload("res://src/enemies/bosses/StarLyre.gd")
@@ -126,7 +125,7 @@ func newcomers(d: Variant, b: Flight, weight: float, p: Vector2, scale_: float, 
 			stamp(q,-PI/2+y.twin.face.angle(),scale_*0.71)
 			moth(y.fold,0,y.twin.flash/6.0,true)
 			stamp()
-			sigil(q,89,CombatInk.ENEMY if y.twin.vulnerable else IRIS,t)
+			sigil(q,89,ICE if y.twin.vulnerable else IRIS,t)
 			recall(q,104,y.length-y.skill_tick)
 		stamp(p,y.orientation-PI/2,scale_)
 		moth(lerpf(y.fold,0.92,charge),maxf(y.flicker,0.56*accent),flash,false)
@@ -342,10 +341,10 @@ func lyre(pluck: float, tonic: float, flash: float) -> void:
 	lamp(bridge_pin,9,SEA)
 
 func moth(fold: float, flicker: float, flash: float, ghost: bool) -> void:
-	var accent := CombatInk.ENEMY if ghost else ROSE
-	var rim := Color(CombatInk.ENEMY,0.76) if ghost else IRIS
-	var blue := Color("77488e",0.56) if ghost else PERIWINKLE
-	var purple := Color("e38097",0.62) if ghost else VIOLET
+	var accent := ICE if ghost else ROSE
+	var rim := SEA if ghost else IRIS
+	var blue := MALACHITE if ghost else PERIWINKLE
+	var purple := TURQUOISE if ghost else VIOLET
 	var ink := purple.lerp(IVORY,flash)
 	var beat := 0.47+0.53*sin(t*3.7+float(ghost)*PI)
 	var spread := (1.0-0.50*fold)*(0.78+beat*0.22)
@@ -411,6 +410,6 @@ func moth(fold: float, flicker: float, flash: float, ghost: bool) -> void:
 		lamp(whisker[-1],6,accent)
 	for i in 5:
 		jewel(Vector2(0,-105+i*23),-PI/2,25,11+i*4,blue,rim)
-	jewel(Vector2(0,16),PI/2,62,33,ICE if ghost else ink,GOLD if not ghost else rim)
+	jewel(Vector2(0,16),PI/2,62,33,ink,GOLD if not ghost else rim)
 	lamp(Vector2(0,28),16,accent)
 	star(Vector2(0,29),14,IVORY)

@@ -11,7 +11,7 @@ const EffectText := preload("res://src/ui/EffectText.gd")
 const Run := preload("res://src/campaign/DockRun.gd")
 const P := Run.P
 const FONT := preload("res://assets/fonts/Dock.otf")
-const Badges := preload("res://src/render/FactionBadges.gd")
+const ICON := preload("res://src/render/FactionBadges.gd").BADGES
 const BG := Color("10191f")
 const EDGE := Chart.LINE
 const TEXT := Chart.WHITE
@@ -111,7 +111,7 @@ func label(x: float,y: float,msg: String,sz := 22,c := TEXT,w := -1.0,align := H
 	L.draw(self,FONT,Vector2(x,y),msg,align,w,sz,c)
 
 func badge(t: int,x: float,y: float,side: float,c: Color) -> void:
-	draw_texture_rect(Badges.texture(t,side),Rect2(x,y,side,side),false,c)
+	draw_texture_rect(ICON[t],Rect2(x,y,side,side),false,c)
 
 func banner(disabled: bool,y: float) -> void:
 	var ink := RED if disabled else MINT

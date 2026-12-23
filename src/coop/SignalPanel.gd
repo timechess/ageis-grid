@@ -16,7 +16,7 @@ const MID := HORIZONTAL_ALIGNMENT_CENTER
 const HOLD_MS := 240
 
 # The palette is only used in desktop rooms. Load it once in the lobby so
-# a first reaction during combat never has to build and upload the atlas.
+# a first reaction during combat never has to decode and upload the atlas.
 var atlas: Texture2D
 var crew: Control
 var party: Party
@@ -48,7 +48,7 @@ func _process(_dt: float) -> void:
 	if party!=crew.party:
 		finish()
 		party = crew.party
-		atlas = preload("SignalPortraits.gd").atlas()
+		atlas = load("res://assets/mascots_192.png")
 		seat = party.self_id
 		selected = 0
 		show()

@@ -10,7 +10,7 @@ const Dial := preload("DefenseDial.gd")
 const L := Chart.L
 const Text := preload("EffectText.gd")
 const Effects := preload("PactEffects.gd")
-const Badges := preload("res://src/render/FactionBadges.gd")
+const ICONS := preload("res://src/render/FactionBadges.gd").BADGES
 const WHITE := Chart.WHITE
 const DIM := Chart.DIM
 const MINT := Chart.MINT
@@ -166,7 +166,7 @@ func _label(x: float,y: float,s: String,pt := 24,ink := WHITE,w := -1.0,align :=
 	Chart.label(self,Vector2(x,y),s,pt,ink,w,align)
 
 func _icon(t: int,center: Vector2,side: int,ink: Color) -> void:
-	draw_texture_rect(Badges.texture(t,side),Rect2(center-Vector2.ONE*side*0.5,Vector2.ONE*side),false,ink)
+	draw_texture_rect(ICONS[t],Rect2(center-Vector2.ONE*side*0.5,Vector2.ONE*side),false,ink)
 
 func _source() -> String:
 	if not run:

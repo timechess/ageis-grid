@@ -1,5 +1,4 @@
 extends "Arsenal.gd"
-const CombatInk := preload("res://src/ui/UiTokens.gd")
 const Kite := preload("res://src/enemies/bosses/SunKite.gd")
 const Clock := preload("res://src/enemies/bosses/LastHour.gd")
 const Wyrm := preload("res://src/enemies/bosses/SkyWyrm.gd")
@@ -32,7 +31,7 @@ func draw(canvas: Node2D, d: Variant, top: bool, blend := 1.0) -> void:
 		var fade := 1.0-smoothstep(0,15,z.age-z.duration-z.windup)
 		if fade<0.01: continue
 		var progress := z.ramp()
-		var color := Color(CHERRY if top else CombatInk.TELEGRAPH.lerp(CHERRY,smoothstep(0.55,1.0,progress)),fade)
+		var color := Color(CHERRY if top else AMBER.lerp(CHERRY,smoothstep(0.55,1.0,progress)),fade)
 		if z.spent and not z.tag.begins_with("phase_"): color = Color(Color("c38290"),0.53*fade)
 		match z.shape:
 			Zone.Shape.RAIL: rail(z,top,color,progress)

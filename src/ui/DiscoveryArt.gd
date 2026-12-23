@@ -143,3 +143,21 @@ func projector(b: Rect2,center: Vector2,hot: bool,held: bool,t: float,lift: floa
 	edge(cap-x*0.53,cap+x*0.53,RIM,6)
 	lamp(cap-x*0.31,cap+x*0.31,highlight,4)
 	flush()
+
+func selector(b: Rect2,hot: bool,held: bool,level := 806.0) -> void:
+	var p := Vector2(b.get_center().x,level)
+	var x := Vector2(minf(b.size.x*0.42,204),0)
+	var y := Vector2(0,31)
+	if hot:
+		var cut := Vector2(17,0)
+		sheet(p-x+cut-y,p+x-y,p-x+y,p+x-cut+y,Color("ffce84"),SAFFRON)
+		edge(p-x+cut-y,p+x-y,Color("ffeac7"),2.2)
+		edge(p-x+y,p+x-cut+y,Color("c47c24"),2.5)
+		slashes(p-x+Vector2(17,11),3,Color("805a2f"),9,22)
+		pointer(p+x-Vector2(31,0),9,BED)
+	else:
+		var hue := SIGNAL if held else RIM
+		lamp(p-x*0.23,p+x*0.23,hue,3.4)
+		for side: int in [-1,1]:
+			edge(p+x*side*0.74-y*0.25,p+x*side*0.74+y*0.25,hue,2.5)
+	flush()

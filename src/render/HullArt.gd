@@ -1,5 +1,4 @@
 extends RefCounted
-const CombatInk := preload("res://src/ui/UiTokens.gd")
 
 const Hull := preload("res://src/build/HullControl.gd")
 const Mark := preload("GrowthArt.gd")
@@ -55,7 +54,7 @@ static func draw(c: Node2D,h: Hull) -> void:
 		var at: Vector2 = drop.pos
 		var usable: bool = h.lab.duel.shield<h.p.shield
 		var life := clampf((drop.expires-now)/300.0,0.0,1.0)
-		var ink := CombatInk.PICKUP if usable else STEEL
+		var ink := ICE if usable else STEEL
 		var v := at.direction_to(p)
 		if v.is_zero_approx(): v = Vector2.UP
 		const SIDES := 6
