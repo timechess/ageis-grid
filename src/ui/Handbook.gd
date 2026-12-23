@@ -44,7 +44,7 @@ const LESSONS := [
 	["管理市场",FROZEN,[
 		[Rect2(580,619,188,68),"商店升阶","每港可升 1 阶，解锁更高阶插件。3 阶和 5 阶各多一个货位。"],
 		[Rect2(1182,619,118,68),"冻结货架   {freeze}","冻结后把整排商品留到下一港。再按 {freeze} 或刷新即可解冻。"],
-		[Rect2(1300,619,164,68),"刷新商品   {roll}","每次 1 点，优先使用免费次数。预订的插件先上架。"]]],
+		[Rect2(1300,619,164,68),"刷新商品   {roll}","每次 1 点，优先使用免费次数。"]]],
 	["舰体装配",FIT,[
 		[Rect2(358,446,1105,156),"货舱","拖到装配位即可安装。\n左上角有箱形标记的插件在货舱内生效。\n幸运签、分红、共研在舱内也计件。"],
 		[Rect2(1064,149,140,35),"部位与搭档","八个槽位均可安装插件。\n同一部位的不同型号互为搭档。\n金框表示精锐。"],
@@ -54,8 +54,8 @@ const LESSONS := [
 		[Rect2(35,424,294,344),"未激活阵营","提前存下的层数会在阵营激活时生效。"],
 		[Rect2(354,160,407,276),"构筑与成长","换下插件仍保留层数。按 Esc 查看星舰配置。"]]],
 	["调度与出击",ORDERS,[
-		[Rect2(354,478,121,135),"货舱调度","在货舱点选定向遗迹，选一个已激活的阵营。"],
-		[Rect2(1501,566,366,70),"指定目标","下次付费刷新时，优先上架该阵营有货的最高阶插件。"],
+		[Rect2(354,478,121,135),"货舱调度","转职凭证和复铸令可存放在货舱，跨港保留。"],
+		[Rect2(1688,784,180,62),"指定目标","在货舱中选中凭证或复铸令，点「使用」，再选目标插件。"],
 		[Rect2(1480,866,413,116),"出击","单人主航程有两次救援。打完 15 波可进入无尽。"]]]
 ]
 
@@ -323,7 +323,7 @@ func show_example(state: int) -> void:
 		r.slots[3] = r.card(105)
 		r.slots[8] = r.card(1)
 	elif state in [FULL,ORDERS]:
-		var ids := [1,85,5,105,32,86,19,92,82 if state==ORDERS else 26,22]
+		var ids := [1,85,5,105,32,86,19,92,28 if state==ORDERS else 26,22]
 		for j in ids.size(): r.slots[j] = r.card(ids[j],j==0)
 		r.p.layers[0] = 68
 		r.p.layers[10] = 31
@@ -487,7 +487,7 @@ func module_page() -> void:
 		index_art.entry(rect,accent,selected==n,rect.has_point(pointer),d.tier)
 		art.paint(self,offset,n,Vector2(x+61,y+65),104,d.tags)
 		ModuleArt.Marks.rank(self,d.tier,Vector2(x+277,y+23),23)
-		var single_use: bool = d.get("instant",false)
+		var single_use: bool = d.get("instant",false) or d.get("stored",false)
 		if d.cargo and not single_use:
 			draw_circle(Vector2(x+22,y+23),16,Chart.INK)
 			ModuleArt.cargo_mark(self,Vector2(x+22,y+23))
@@ -504,7 +504,7 @@ func module_page() -> void:
 	var d: Dictionary = DATA[selected]
 	art.paint(self,offset,selected,Vector2(1714,274),149,d.tags)
 	label(1120,250,d.name,40)
-	var instant: bool = d.get("instant",false)
+	var instant: bool = d.get("instant",false) or d.get("stored",false)
 	var use := EffectText.usage(d)
 	var category := L.t("%s 阶")%L.ROMAN[d.tier]
 	label(1120,298,category if use.is_empty() else category+"    ·    "+use,22,Color("ccdae7"))

@@ -61,14 +61,6 @@ func ram_target(amount: float) -> bool:
 	damage_target(amount,Source.IMPACT)
 	return true
 
-# An interception crossing inside the cooldown is spent, never queued.
-func intercepts(ship: Model, before: int, after: int, tick: int) -> void:
-	if not pacts.active(Pacts.FLAME) or tick-style.last_block<30: return
-	if floori(after/3.0)<=floori(before/3.0): return
-	ship.refuel(4)
-	style.last_block = tick
-	style.add("拦截回能",55)
-
 func shock(at: Vector2, _id: int) -> void:
 	for b in active:
 		if not b.trail_blockable: continue

@@ -73,7 +73,7 @@ static func route(wave: int, boss: String, bounty: String, rng: RandomNumberGene
 static func modules(rank: int, bans: Array) -> Array:
 	var choices := []
 	for n: int in DATA:
-		if DATA[n].tier!=rank or DATA[n].get("instant",false): continue
+		if DATA[n].tier!=rank or DATA[n].get("instant",false) or DATA[n].get("stored",false): continue
 		if Stock.blocked_by(n,bans).is_empty(): choices.append(n)
 	return choices
 

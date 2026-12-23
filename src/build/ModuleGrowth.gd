@@ -42,7 +42,7 @@ func record(event: Event, pos := Vector2.INF, axis := Vector2.ZERO, amount := 1.
 	for n: int in listeners[event]:
 		var spec: Dictionary = Run.DATA[n]
 		if spec.has("min_fuel") and lab.ship.fuel<r.p.fuel*spec.min_fuel: continue
-		if spec.has("every") and not r.tick(n,spec.every,amount,counter): continue
+		if spec.has("every") and not r.tick(n,spec.every,amount,"" if n==29 else counter): continue
 		earn(n,pos,axis,spec.get("hot_bonus",0) if hot else 0)
 
 func enabled(n: int) -> bool:
@@ -124,7 +124,7 @@ func launch(info: Dictionary) -> void:
 		hot_ticks = 0
 
 func hit(info: Dictionary,point: Vector2) -> void:
-	record(Event.DIRECT_HIT,point,Vector2.ZERO,1.0,"",info.get("high",false))
+	record(Event.DIRECT_HIT,point,Vector2.ZERO,1.0,"",info.get("hot",false))
 	if first_high and high():
 		first_high = false
 		record(Event.FIRST_HOT_HIT,point)

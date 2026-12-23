@@ -23,7 +23,6 @@ var capabilities := {}
 var coast_side: int
 var rhythm: Rhythm
 var drift_fit := false
-var swivel := false
 var profile_ram := false
 var advanced_ram := false
 var focus_id := 0
@@ -60,7 +59,6 @@ func setup(run: Run,tuning: Dictionary) -> void:
 	coast_side = 1
 	capabilities = run.capabilities()
 	drift_fit = pact.active(P.FLAME) or capabilities.has(Trait.DRIFT)
-	swivel = capabilities.has(Trait.SWIVEL)
 	profile_ram = pact.active(P.RAM)
 	advanced_ram = pact.advanced(P.RAM)
 
@@ -125,6 +123,8 @@ func _intercept() -> Vector2:
 func lead(shooter: Vector2,time: float) -> Vector2:
 	var v := route.velocity
 	var pt := target.point
+	if route.view.laser:
+		return shooter.direction_to(target.at(time))
 	var drift := target.speed
 	if rhythm.grade==Grade.ROOKIE and rhythm.slip==1 and rhythm.age<96: drift *= 0.32
 	var travel := 0.0
@@ -153,11 +153,16 @@ func _try(action: String,dir: Vector2,move: bool,dash: bool,bias: float) -> void
 	var weight := 0.56 if route.view.locked or venting or growth.annealing else (1.9 if route.view.rapid else 1.14)
 	if route.passage and not target: weight = 0.0
 	elif action=="gun":
-		if route.precise: bias -= 1.1
+		if route.precise:
+			var clear := not route.passage and not profile_ram and not route.view.wants(Goal.HOT_COMBO) \
+					and not route.view.wants(Goal.FUEL_DRIFT) and route.view.warnings.is_empty() and route.nearby<2
+			bias -= 2.1 if clear else 1.1
+		if growth.safe and route.view.first_after_lock and route.view.wants(Goal.RECOVERY_SHOT): bias -= 1.8
 		if growth.fire or growth.strict: bias -= 0.72
 	var cost := bias+angle*weight+hand_turn*0.31
 	if action==choice and direction.dot(dir)>0.82: cost -= 0.78
 	if dash and route.view.fuel<39: cost += 1.75
+	if dash and growth.reserve_fuel and not threatened_soon(): cost += 4.5
 	if cost>=best and not (use_ram and dash): return
 	cost += route.risk(dir,move,dash,lag,use_ram,target,best-cost)
 	if cost>=best: return
@@ -317,7 +322,10 @@ func _routes() -> void:
 	if growth.cross:
 		var exit := growth.shortcut(route,target.point,hand)
 		if exit!=Z:
-			_try("cross",exit,true,false,-2.4)
+			if growth.dash_wrap and can_dash:
+				_try("cross",exit,false,true,-6.3)
+			else:
+				_try("cross",exit,true,false,-4.0 if growth.hot_exit else -2.4)
 	if growth.dash and can_dash:
 		var sweep := line.rotated(coast_side*(1.02 if close else 0.52))
 		_try("ignition",sweep,false,true,-3.6)
@@ -341,7 +349,6 @@ func _routes() -> void:
 	var prefer := 0.35
 	if speed<255 or (boss and speed<390): prefer -= 3.15
 	if lateral<195 and (threatened or boss): prefer -= 1.6
-	if swivel and speed<430: prefer -= 0.65
 	if exposed_front: prefer -= 2.4
 	if drifting: prefer -= 1.1
 	if drift_fit and speed<425: prefer -= 1.15
@@ -351,6 +358,8 @@ func _routes() -> void:
 		var sweep := route.velocity.normalized().orthogonal()
 		if sweep.dot(line)<0: sweep = -sweep
 		var bonus := 1.6 if plume else 0.0
+		if growth.weave and view.wants(Goal.FUEL_DRIFT) and speed>=Model.PERFECT_DRIFT_SPEED and not growth.reserve_fuel:
+			bonus += 1.4
 		_try("curve",sweep,false,true,-4.2-bonus)
 		_try("curve",-sweep,false,true,-3.9-bonus)
 	for side: int in [coast_side,-coast_side]:
@@ -391,6 +400,12 @@ func _allow_fire(v: Sight,steady: bool,spare: bool) -> bool:
 	if v.full_heat: return spare and steady and not exposed_front
 	if v.rapid or pulse: return true
 	var red := pact.active(P.HEAT)
+	# Use fast restart to earn a recovery shot. Keep the gun hot through
+	# an imminent crossing, without locking it just before the boundary.
+	var restart := v.wants(Goal.RECOVERY_SHOT) and capabilities.has(Trait.FAST_RESTART) and not pact.advanced(P.HEAT)
+	if growth.safe and (restart or growth.lining_up):
+		venting = false
+		return v.cool>=Model.SHOT_HEAT or (restart and steady)
 	if growth.cool and v.heat_cycle and v.cool<0.4*v.heat_max: venting = true
 	var resume := 0.42 if red and not growth.cool else growth.RESUME_AT
 	if venting and v.cool>=v.heat_max*resume: venting = false
@@ -422,12 +437,10 @@ func _fire(gauges: Sight = null) -> void:
 			pulse = expiring or not capabilities.has(Trait.DEFER_DAMAGE)
 		return
 	var margin := atan2(target.radius+12.0,maxf(range_,110.0))+0.044
-	if capabilities.has(Trait.GUIDANCE): margin += 0.11 if capabilities[Trait.GUIDANCE]==1 else 0.18
 	var angle := absf(gun_line.angle_to(route.gun if route.precise else route.heading))
 	var steady := angle<margin+0.10 and absf(gun_line.angle_to(direction))<0.34
 	if route.precise or growth.strict:
 		margin = atan2(target.radius+6.0,maxf(range_+target.radius,100.0))+0.026
-		if capabilities.has(Trait.GUIDANCE): margin += 0.08
 		steady = angle<margin+0.03 and absf(gun_line.angle_to(direction))<0.18
 	var rush := route.nearby>=4 and capabilities.has(Trait.PULSE_CLEAR)
 	var ready := v.charge>=100 or (time and v.charge>=P.TIME_MIN and (v.cool<28 or v.charge>=52 or rush))
@@ -440,15 +453,36 @@ func _fire(gauges: Sight = null) -> void:
 			pulse = not steady or not spare or exposed_front
 		elif time and v.rapid and route.shelter and not capabilities.has(Trait.DEFER_DAMAGE):
 			pulse = true
+	var meter := gauges if gauges else v
+	var recovery := meter.first_after_lock and route.view.wants(Goal.RECOVERY_SHOT) and not meter.urgent
+	if recovery and (not steady or angle>margin or absf(meter.gun.angle_to(gun_line))>margin): return
+	# Paid Fold rounds reset shield regeneration. Advanced Fold is free below half.
+	if growth.conserve and v.shield>=v.shield_max*0.35 and not pulse and not v.rapid \
+			and pact.active(P.FOLD) and not pact.advanced(P.FOLD):
+		return
 	if not _allow_fire(v,steady,spare): return
 	if not v.rapid and not pulse and pact.active(P.FOLD) and not pact.advanced(P.FOLD) and can_ram and v.shield<=5 and range_<250: return
 	trigger = steady or (angle<margin and not exposed_front)
-	if route.precise and absf(direction.angle_to(gun_line))>0.45 and range_>300: trigger = false
+	if not route.precise: return
+	var turn := absf(direction.angle_to(gun_line))
+	var leaving := turn>0.45 and range_>300
+	if leaving: trigger = false
+	# Preserve the approach for rams and the accuracy required by streaks.
+	if not profile_ram and not recovery and not exposed_front and not v.full_heat and not growth.strict and not v.wants(Goal.HOT_COMBO):
+		# Aim for the next available round, not the heading at the start of this beat.
+		var wait := minf(v.shot_wait,Rhythm.STEP-1)/60.0
+		var gap := route.gun.angle_to(gun_line)
+		var closing := clampf(v.yaw*wait*signf(gap),0.0,angle)
+		if turn<0.18 and angle-closing<margin+0.075:
+			trigger = true
+		elif leaving:
+			trigger = v.shot_wait<=1 and angle<margin
 
 # Keep the same navigation and collision checks. A missed burst, late
 # lead or early ignition gets one short window before the pilot corrects.
 func _mistake(v: Sight) -> void:
 	if not target or route.shelter or rhythm.age>=96: return
+	if v.wants(Goal.RECOVERY_SHOT) and (v.locked or v.first_after_lock): return
 	if rhythm.slip==0 and not v.locked and not v.full_heat and absf(gun_line.angle_to(route.heading))<0.35:
 		trigger = true
 	elif rhythm.slip==2 and not can_dash and throttle and now-last_dash>42 and v.fuel<13:

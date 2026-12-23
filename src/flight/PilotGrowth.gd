@@ -14,6 +14,10 @@ var weave := false
 var intercept := false
 var trail_hit := false
 var cross := false
+var dash_wrap := false
+var hot_exit := false
+var lining_up := false
+var reserve_fuel := false
 var dash := false
 var impact := false
 var conserve := false
@@ -40,15 +44,25 @@ func read(route: Route) -> void:
 			or (v.wants(Goal.HOT_COMBO) and v.cool<=v.heat_max*0.25))
 	conserve = safe and v.recovering
 	var spare := safe and v.fuel>=39
-	impact = spare and v.shield>=24 and (v.wants(Goal.RAM) or (v.wants(Goal.DRIFT_RAM) and v.drifted) or v.new_trick("ram"))
+	impact = spare and v.shield>=24 and (v.wants(Goal.RAM) or (v.wants(Goal.DRIFT_RAM) and v.drifted))
 	dash = spare and v.shield>8 and (v.wants(Goal.SHIELDED_DASH) or (v.wants(Goal.DODGE) and threats>0))
 	intercept = spare and threats>0 and (v.wants(Goal.INTERCEPT) or v.new_trick("block"))
 	trail_hit = spare and v.trail_reward
-	weave = spare and (v.wants(Goal.DRIFT) or (v.wants(Goal.FUEL_DRIFT) and v.fuel>v.fuel_max*0.5+23) or v.new_trick("drift")
+	# Budget the initial ignition and one beat of sustained thrust.
+	reserve_fuel = safe and v.wants(Goal.FUEL_DRIFT) and v.fuel<=v.fuel_max*0.5+23
+	weave = spare and (v.wants(Goal.DRIFT) or (v.wants(Goal.FUEL_DRIFT) and not reserve_fuel) or v.new_trick("drift") or v.new_trick("perfect")
 			or (v.wants(Goal.CHAIN_DRIFT) and v.trail) or (v.wants(Goal.RAPID_DRIFT) and v.rapid) or (v.wants(Goal.LOW_SHIELD_DRIFT) and v.shield<v.shield_max*0.5)
 			or (v.wants(Goal.WRAP_DRIFT) and v.wrapped) or (v.wants(Goal.HOT_DRIFT) and v.cool<=v.heat_max*0.25) or (v.wants(Goal.DRIFT_COOL) and v.cool<=v.heat_max*0.7) or intercept)
+	dash_wrap = spare and not reserve_fuel and not v.mirror and v.wants(Goal.DASH_WRAP)
+	hot_exit = safe and not v.mirror and v.wants(Goal.HOT_WRAP) and v.cool<=0.25*v.heat_max
+	lining_up = safe and not v.mirror and v.wants(Goal.HOT_WRAP) and v.cool<=0.40*v.heat_max and nearing_edge(route)
+	if lining_up:
+		# Do not vent below the required heat before we reach the seam.
+		cool = false
+		annealing = false
+		fire = true
 	cross = safe and not v.mirror and (v.new_trick("wrap")
-			or (v.wants(Goal.WRAP_DRIFT) and not v.wrapped and spare) or (v.wants(Goal.HOT_WRAP) and v.cool<=0.25*v.heat_max))
+			or (v.wants(Goal.WRAP_DRIFT) and not v.wrapped and spare) or hot_exit or dash_wrap)
 
 # During Redline, catch a turn between bursts. Leave heat for a late
 # round and finish any full-heat or sustained-fire payout first.
@@ -66,6 +80,13 @@ func preference(v: Sight,c: Sight.Contact) -> float:
 	if v.wants(Goal.FINISH_MARKED) and c.marks>0 and c.hull<0.4: points += 1.8
 	return points
 
+func nearing_edge(route: Route) -> bool:
+	for axis in 2:
+		var travel := route.velocity[axis]*signf(route.origin[axis])
+		var remaining := route.view.span[axis]*0.5-absf(route.origin[axis])-Model.Tuning.ENTRY
+		if travel>220 and remaining>0 and remaining<travel*0.45: return true
+	return false
+
 # Take an exit already on course. Never circle back to farm a boundary.
 func shortcut(route: Route,target: Vector2,hand: Vector2) -> Vector2:
 	var pos := route.origin
@@ -78,9 +99,15 @@ func shortcut(route: Route,target: Vector2,hand: Vector2) -> Vector2:
 		var travel := speed[axis]*side
 		if travel<220.0: continue
 		var distance := span[axis]*0.5-absf(pos[axis])-Model.Tuning.ENTRY
-		if distance>minf(230,travel*0.30): continue
-		# A crossing already within a single press doesn't need a U-turn.
 		var powered := travel+hand[axis]*side*impulse
+		if dash_wrap:
+			if distance<=0: continue
+			# If the current aim can carry us across this beat, turn after ignition.
+			if distance<=powered*0.1 and powered>220: return hand
+			if distance<travel*0.1: continue
+			if distance<minf(180,travel*0.22+impulse*0.1): return speed.normalized()
+			continue
+		if distance>minf(230,travel*0.30): continue
 		if distance<=powered*Route.DT and powered>220: return hand
 		var jump := Vector2.ZERO
 		jump[axis] = period[axis]*side

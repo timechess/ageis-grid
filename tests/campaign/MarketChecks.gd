@@ -25,15 +25,15 @@ func distribution() -> void:
 		var d: Dictionary = Run.DATA[n]
 		var tags: Array = d.tags
 		if n==Run.TRANSFER:
-			check(tags.is_empty() and d.tier==6 and d.instant,"dynamic credential")
+			check(tags.is_empty() and d.tier==6 and d.stored,"dynamic credential")
 		else:
-			check(tags.size() in [1,2] and tags.all(func(t: int) -> bool: return t>=0 and t<P.NAMES.size()),"valid printed badges "+str(n))
+			check(tags.size() in [1,2,3] and tags.all(func(t: int) -> bool: return t>=0 and t<P.NAMES.size()),"valid printed badges "+str(n))
 		if d.kind=="战力":
 			check(d.role in ["生存续航","阵营强化","战力终端"],"combat design role "+str(n))
 		check(not d.has("part"),"no module class tied to a socket "+str(n))
 		check(not unique.has(d.name),"duplicate name "+str(n))
 		unique[d.name] = true
-		check(d.normal.ends_with("。") and d.elite.ends_with("。") and (d.normal!=d.elite or d.get("instant",false) or d.get("elite_cd",d.cd)<d.cd),"complete effect and upgrade "+str(n))
+		check(d.normal.ends_with("。") and d.elite.ends_with("。") and (d.normal!=d.elite or d.get("stored",false) or d.get("instant",false) or d.get("elite_cd",d.cd)<d.cd),"complete effect and upgrade "+str(n))
 		check((d.kind=="叠层")==(d.has("target") or d.has("relay")),"one purpose "+str(n))
 		if d.has("target"):
 			var limit: int = maxi(1,d.cap)
@@ -72,7 +72,7 @@ func pools() -> void:
 			r.set_bans(banned)
 			for t: int in banned:
 				var excluded: int = r.excluded[t].size()
-				if t<6 and excluded!=[13,13,12,13,13,14][t]:
+				if t<6 and excluded!=[13,13,12,14,13,13][t]:
 					check(false,"wrong exclusion count for "+str(banned))
 					return
 				if t>=6: largest = maxi(largest,excluded)
@@ -97,7 +97,7 @@ func pools() -> void:
 					return
 	check(largest==11 and 360.0/largest>=30,"densest minor exclusion list fits the panel")
 	check(combinations==4200 and carry>0,"all choices of three majors and four minors")
-	check(minimum==84 and maximum==96,"restricted major supply preserved")
+	check(minimum==79 and maximum==93,"restricted major supply preserved")
 	print("Market pools ",combinations," inventories, ",minimum,"..",maximum," models, ",carry," retained restricted minors")
 
 # Advance all fifteen ports with active major and Share badges. Earn nothing
@@ -115,14 +115,14 @@ func no_passive_growth() -> void:
 			slot += 1
 			if slot==6: break
 		r.slots[8] = r.card(73)
-		r.slots[9] = r.card(82)
+		r.slots[9] = r.card(145)
 		r.p.layers[t] = 200
 		r.p.layers[P.SHARE] = 80
-		var initial := r.p.layers.duplicate()
 		for wave in range(1,16):
 			r.enter()
 			r.leave()
-			check(r.wave==wave and r.p.active(t) and r.p.active(P.SHARE) and r.p.layers==initial and r.gains.is_empty(),"no passive growth %d wave %d"%[t,wave])
+			var gift := r.p.gift_layers()
+			check(r.wave==wave and r.p.active(t) and r.p.active(P.SHARE) and r.p.layers[t]==r.p.layers[P.SHARE]+120 and gift>0 and r.gains.is_empty(),"only departure Research growth %d wave %d"%[t,wave])
 	# These three specify no slot conditions. Moving the same cards can
 	# neither grant a matching bonus nor alter a ram's damage.
 	var parts := [20,63,114]
@@ -173,7 +173,7 @@ func economy(elite: bool) -> void:
 	check(r.uses.get(14)==1 and r.sale_bonus(11)==(3 if elite else 0),"only elite 14 and 26 pay twice")
 	r.sell(11)
 	check(not r.sale_bonus(12) and r.uses.get(26)==q and r.uses.get(14)==q,"third sale returns to base value")
-	r = build({8:8,4:14,5:102},elite)
+	r = build({8:8,4:14,5:86},elite)
 	check(not r.earnings(),"8 cargo inactive")
 	r.exchange(8,5)
 	check(not r.earnings() and not r.sale_bonus(5),"8 cannot pay after arrival and is not Vanguard")
@@ -226,23 +226,21 @@ func star_chart() -> void:
 	r.tier = 2
 	r.offers.assign([4,0,0])
 	for n: int in r.pool: r.pool[n] = 0
-	r.pool[12] = 5
+	r.pool[55] = 5
 	r.pool[1] = 8
 	r.blocked[1] = true
 	var balance := r.p.funds
 	r.buy(0)
 	check(r.pending.is_empty() and r.offers[0]==4 and r.p.funds==balance and not r.uses.has(50),"4 no over-tier or blocked options, no charge")
 	r.pool[5] = 1
-	r.pool[9] = 3
+	r.pool[4] = 3
 	r.buy(0)
 	check(r.pending.size()==1,"4 lower tiers and instant stock remain available")
 	if r.pending.is_empty(): return
 	var choices: Array = r.pending[0].choices
-	check(choices.size()==2 and 5 in choices and 9 in choices and r.pool[5]==1 and r.pool[9]==3,"4 unique shop models, no reservation before picking")
-	r.choose(choices.find(9))
-	check(r.offers[0]==9 and r.price(0)==1 and r.receipts[0]==4 and r.pool[9]==2 and r.pool[5]==1,"4 instant stocked in original berth")
-	r.buy(0)
-	check(r.pending.size()==1 and r.pending[0].choices==[5],"9 reservation still excludes instant stock")
+	check(choices.size()==2 and 5 in choices and 4 in choices and r.pool[5]==1 and r.pool[4]==4,"4 unique shop models, no reservation before picking")
+	r.choose(choices.find(4))
+	check(r.offers[0]==4 and r.price(0)==1 and r.receipts[0]==4 and r.pool[4]==3 and r.pool[5]==1,"4 instant stocked in original berth")
 	r = build({0:1})
 	r.tier = 6
 	r.offers.assign([4,0,0])
@@ -274,11 +272,11 @@ func docking() -> void:
 		r.sell(8)
 		check(not r.p.layers[P.HEAT],"70 no sale of low-tier fodder")
 		r.sell(9)
-		check(r.p.layers[P.HEAT]==(10 if elite else 7),"70 eligible sale to actual partner")
-		r = build({0:1,1:85,6:83,7:27},elite)
+		check(r.p.layers[P.HEAT]==(14 if elite else 7),"70 eligible sale to actual partner")
+		r = build({0:1,1:85,6:83,7:122},elite)
 		r.leave()
 		check(not r.p.layers[P.SHARE],"83 one active minor insufficient")
-		r = build({0:1,1:85,2:27,3:5,6:83},elite)
+		r = build({0:1,1:85,2:145,3:5,6:83},elite)
 		r.leave()
 		check(not r.uses.has(83),"83 requires three active stackable minor factions")
 		r = build({0:24,1:85,2:136,8:73},elite)
@@ -288,23 +286,23 @@ func docking() -> void:
 		r.refresh()
 		check(r.p.layers[P.AIM]==0 and r.p.active(P.SOLO),"free refresh is not an order")
 		for j in 4: r.refresh()
-		var per_roll := 5 if elite else 3
-		check(r.p.layers[P.AIM]==2*per_roll and r.uses[73]==2,"paid order respects its cap")
+		var per_roll := 8 if elite else 4
+		check(r.p.layers[P.AIM]==3*per_roll and r.uses[73]==3,"paid order respects its cap")
 		r.dispatch(73,P.AIM)
 		check(not r.config.has(73),"cancel the standing instruction after the last use")
 		r.dispatch(73,P.AIM)
 		r.refresh()
-		check(r.p.layers[P.AIM]==2*per_roll and r.uses[73]==2,"reassigning does not buy a third proc")
+		check(r.p.layers[P.AIM]==3*per_roll and r.uses[73]==3,"reassigning does not buy a fourth proc")
 		r.leave()
 		r.enter()
 		r.refresh()
-		check(r.p.layers[P.AIM]==3*per_roll and r.uses[73]==1,"new dock keeps Joint Order and resets its allowance")
+		check(r.p.layers[P.AIM]==4*per_roll and r.uses[73]==1,"new dock keeps Joint Order and resets its allowance")
 		r.exchange(1,9)
 		r.refresh()
 		check(r.config.get(73)==P.AIM and r.uses[73]==1,"an inactive target pauses without spending a use")
 		r.exchange(1,9)
 		r.refresh()
-		check(r.p.layers[P.AIM]==4*per_roll and r.uses[73]==2,"reactivated order resumes automatically")
+		check(r.p.layers[P.AIM]==5*per_roll and r.uses[73]==2,"reactivated order resumes automatically")
 		r.exchange(1,9)
 		r.dispatch(73,P.AIM)
 		check(not r.config.has(73),"even a suspended order can be cancelled")
@@ -316,7 +314,7 @@ func docking() -> void:
 		r.config[73] = P.HEAT
 		r.refresh()
 		check(not r.p.layers[P.HEAT],"major not selectable in the core either")
-		r.slots[5] = r.card(21)
+		r.slots[5] = r.card(57)
 		r.rebuild()
 		check(r.p.advanced(P.HEAT),"a five-piece major gains one honorary seat")
 		r.exchange(4,9)
@@ -329,7 +327,7 @@ func docking() -> void:
 		r.slots[8].elite = elite
 		r.rebuild()
 		r.settle()
-		var layers := 6 if elite else 4
+		var layers := 8 if elite else 4
 		check(r.p.layers[P.SHARE]==layers and r.p.layers[P.PAY]==0 and r.gains[22]==layers,"three distinct cargo models bank Research")
 		check(r.p.pieces[P.SHARE]==1 and r.p.pieces[P.PAY]==1 and not r.p.active(P.SHARE),"22 cargo counts once for research")
 		r.award(22)
@@ -337,7 +335,7 @@ func docking() -> void:
 	r = build({0:1,1:46,2:160,3:22,4:85})
 	r.award(1)
 	r.award(46)
-	check(r.gains[1]==2 and r.gains[46]==4,"one research bonus per receiving faction, no other gain")
+	check(r.gains[1]==1 and r.gains[46]==4,"no Research gifts on direct awards")
 	r = build({8:40,6:7,0:1,1:85})
 	r.p.funds = 12
 	r.pay(6)
@@ -368,12 +366,12 @@ func bridges() -> void:
 	check(not r.p.active(P.SEAT) and not r.p.advanced(P.HEAT) and not r.p.active(P.RAM) and r.p.required(P.RAM)==3,"stored honor cannot reduce thresholds")
 	r = build({0:1,8:160,9:22,10:22,11:45,12:83,13:143})
 	check(r.p.pieces[P.SHARE]==3 and r.p.active(P.SHARE) and r.p.active(P.PAY),"each distinct research cargo badge counts once")
-	check(not r.has(83) and not r.has(45) and r.has(22) and not r.p.active(P.VOLLEY),"cargo faction count does not run an installed-only trigger")
+	check(r.has(83) and not r.has(45) and r.has(22) and not r.p.active(P.VOLLEY),"83 works from cargo but 45 requires installation")
 	r.award(1)
 	r.award(1)
-	check(r.p.layers[P.HEAT]==3 and not r.p.layers[P.SHARE],"no automatic layers and one shared bonus per receiver")
+	check(r.p.layers[P.HEAT]==2 and not r.p.layers[P.SHARE],"no Research before departure")
 	r.settle()
-	check(r.p.layers[P.SHARE]==5 and r.p.layers[P.PAY]==0 and not r.uses.has(83),"Research bonus once and no free Dividend")
+	check(r.p.layers[P.SHARE]==5 and r.p.layers[P.PAY]==1 and not r.uses.has(83),"Research includes active Dividend")
 	r = build({0:2,1:108})
 	check(r.p.active(P.WAVE) and not r.p.active(P.RAM),"two hulls bridge into tide independently")
 	r = build({0:106,1:106,8:108})

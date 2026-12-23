@@ -242,6 +242,12 @@ func risk(dir: Vector2,move: bool,boost: bool,lag: int,ram: bool,focus: Sight.Co
 			if distance>154.0*154.0: continue
 			var margin := sqrt(distance)-BODY-b.radius
 			var penalty := (5.3 if margin<0 else 0.0)+maxf(0,1.0-margin/52.0)*1.8
+			# Only discount a clean pass in the outer part of the graze zone.
+			# Never reduce the penalty for a near collision.
+			if view.graze_window and not view.urgent and b.blockable and i<3 and not jump \
+					and margin>=19 and margin<31 and vel.length_squared()>300*300 \
+					and gap.dot(step-travel)<0 and (gap+step-travel).dot(step-travel)>=0:
+				penalty = 0.0
 			if precise and margin<12: penalty += 18.0
 			danger += penalty*trust
 			if margin<=0 or (penalty>0 and not precise): seen |= 1<<j

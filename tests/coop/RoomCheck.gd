@@ -26,13 +26,12 @@ func start(n := 2,automatic := false) -> void:
 	for i in range(2,n+1): check(room.add(i,str(i)),"join")
 	for id: int in room.active(): send(id,"ready",[true])
 	send(1,"start")
-	# Four distinct strategies with the same 29-point reserve keep loss
-	# attribution independent of the randomly drawn pick order.
-	var lineup := [0,Run.Strategy.TRAIN,Run.Strategy.CROSS,Run.Strategy.FOCUS,Run.Strategy.LISTENER]
+	# The four players have distinct live strategies and their own reserves.
+	var lineup := [0,Run.Strategy.TRAIN,Run.Strategy.CROSS,Run.Strategy.FOCUS,Run.Strategy.RELIEF]
 	for turn in n:
 		var id := room.strategy_turn()
 		send(id,"strategy",[lineup[id]])
-		check(room.s.pilots[id].life==29,"strategy sets defense")
+		check(room.s.pilots[id].life==Run.Strategy.limit(lineup[id]),"strategy sets defense")
 	check(room.s.stage=="dock" and room.s.wave==1,"open first port")
 	check(room.s.bans.size()==7,"compatible shelves")
 
@@ -262,7 +261,7 @@ func four() -> void:
 	check(room.count(1)==0 and room.count(2)==2,"personal leak view includes reserve")
 	timeout()
 	for id: int in room.active():
-		check(room.s.pilots[id].life==(27 if id==2 else 29),"per owner")
+		check(room.s.pilots[id].life==Run.Strategy.limit(room.s.pilots[id].strategy)-int(id==2)*2,"per owner")
 	start(4)
 	for id in range(1,4): room.s.contracts[id] = {"ships":"gE","amount":3}
 	battle(9)

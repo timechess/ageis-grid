@@ -86,26 +86,24 @@ func begin() -> void:
 func clock(held: bool,live: bool,hot: bool) -> void:
 	var permitted := held and not ship.locked
 	if red and hot and live and rail_wait>0: rail_wait -= 1
-	beam_live = permitted and now<beam_end
-	if beam_live: sweep()
-
-func sweep() -> void:
-	if now<beam_at or beam_count>=12: return
-	beam_at = now+15
-	beam_count += 1
-	var start: Vector2 = ship.pos+ship.gun*lab.MUZZLE_OFFSET
-	var value := p.shot(false,1.0)*Mod.vent_ratio(r.quality(101))
-	fx.beam(start,fx.edge(start,ship.gun),value,"9fdef1",false,null,3,101)
-	if beam_count%4==1: lab.audio.notify("ping",1.21)
+	beam_live = permitted and (now<beam_end or now<fx.guns.pierce_end)
 
 func launch(info: Dictionary) -> void:
 	if now<anneal_end and not ship.locked and not lab.duel.pulse:
 		anneal_end = -1
 		beam_end = now+180
-		beam_at = now
 		beam_count = 0
+	if now<beam_end or now<fx.guns.pierce_end:
+		var source := 85 if now<fx.guns.pierce_end else 101
+		info.laser = source
+		if source==101 and red:
+			info.hot = true
+			info.main = p.shot(info.rapid,1.0)
+		info.main *= r.magnitude(source)
 		beam_live = true
-		sweep()
+		beam_at = now+8
+		beam_count += 1
+		if beam_count%4==1: lab.audio.notify("ping",1.21)
 	if info.hot and p.sparks(true):
 		last_sparks = now
 	if not r.has(96): return

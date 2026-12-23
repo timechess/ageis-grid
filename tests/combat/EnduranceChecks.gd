@@ -68,7 +68,7 @@ func drafts() -> void:
 				if n==r.TRANSFER:
 					any_badge = true
 					j = i
-					check(w==14 and item.tag in r.transfer_pool() and not b.targets(r,i).is_empty(),"legal late credential")
+					check(w==14 and item.tag in r.transfer_pool() and not r.badge_targets(item.tag).is_empty(),"legal late credential")
 					if r.p.active(item.tag): matches += 1
 				else:
 					if w==14: ordinary = true
@@ -79,13 +79,13 @@ func drafts() -> void:
 			check(names.size()==3 and kinds.size()==3 and grades.size()==3,"different choices, effects and intensities")
 			check(matches>=expected.size()-int(names.has(Run.TRANSFER)),"active affiliations have priority")
 			var item := b.choices[j]
-			var dest := -1
+			var dest := r.space()
+			check(b.accept(r,j) and b.choices.is_empty(),"take one")
+			check(r.p.funds==bank and not b.accept(r,j) and not b.offer(r),"free once")
 			if item.id==r.TRANSFER:
-				check(not b.accept(r,j,8) and b.choices==options,"cargo is not a badge target")
-				dest = b.targets(r,j)[0]
-			check(b.accept(r,j,dest) and b.choices.is_empty(),"take one")
-			check(r.p.funds==bank and not b.accept(r,j,dest) and not b.offer(r),"free once")
-			if dest>=0: check(item.tag in r.tags(dest),"credential adds chosen affiliation")
+				check(r.at(dest)==r.TRANSFER and r.slots[dest].badge==item.tag and r.pending.is_empty(),"credential waits in cargo")
+				var target: int = r.transfer_targets(dest)[0]
+				check(r.transfer(dest,target) and item.tag in r.tags(target),"credential adds chosen affiliation")
 			while r.pending.size(): r.choose(0)
 			match int(item.kind):
 				0: hull *= 1+item.percent*0.01
@@ -170,7 +170,7 @@ func award_ui() -> void:
 		r.wave = 3
 		f.rest()
 		if scenario in [0,3]:
-			for i in range(8,18): install(r,i,[1,2,3,5,6,7,8,10,11,12][i-8])
+			for i in range(8,18): install(r,i,[1,2,3,5,6,7,8,10,11,14][i-8])
 		dock.execute("launch")
 		lab.sector.finished = true
 		f._choose(0)

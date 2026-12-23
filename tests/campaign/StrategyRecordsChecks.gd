@@ -46,7 +46,7 @@ func _ready() -> void:
 		reloaded.profile(mode).open("user://",mode)
 	var wins := reloaded.strategy_clears()
 	check(wins[24]==5 and wins[0]==0 and S.frame(wins[24])==3,"all difficulties in one tally")
-	for i in range(1,25):
+	for i: int in S.candidates([]):
 		wins[i] = [0,1,3,5][(i-1)%4]
 		for tier in 4:
 			var image := Marks.raster(i,48,tier)
@@ -54,7 +54,7 @@ func _ready() -> void:
 			if tier: check(image.get_data()!=Marks.raster(i,48,tier-1).get_data(),"distinct frame")
 	var packed := S.ribbons(wins)
 	check(packed>1<<32 and S.valid_ribbons(packed),"last strategy need not fit in a 32-bit word")
-	for i in range(1,25): check(S.ribbon(packed,i)==(i-1)%4,"two bits per border")
+	for i: int in S.candidates([]): check(S.ribbon(packed,i)==(i-1)%4,"two bits per border")
 	var room := Room.new()
 	room.create(stamp,1,"A",9115)
 	room.add(2,"B")

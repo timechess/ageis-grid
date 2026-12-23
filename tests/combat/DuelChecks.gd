@@ -387,16 +387,8 @@ func mechanic_boundaries() -> void:
 	d.begin(ship,0,false)
 	check(d.pulse==0 and ship.energy==8.0,"overdrive ends without cooling")
 	ship.fuel = 20
-	d.intercepts(ship,2,3,10)
-	check(ship.fuel==20,"no Comet intercept reward before activation")
 	d.pacts.pieces[Duel.Pacts.FLAME] = 3
-	d.intercepts(ship,2,3,10)
-	d.intercepts(ship,5,6,39)
-	check(ship.fuel==24,"no replay during cooldown")
-	d.intercepts(ship,6,7,40)
-	check(ship.fuel==24,"no delayed reward")
-	d.intercepts(ship,7,12,41)
-	check(ship.fuel==28,"one payout per step even with two thresholds")
+	check(not d.has_method("intercepts") and ship.fuel==20,"Comet no longer converts interceptions into fuel")
 
 func _ready() -> void:
 	mechanic_boundaries()

@@ -148,8 +148,7 @@ func score_checks() -> void:
 				var card := r.burden.choices[i]
 				check(card.funds==card.grade+1 and card.score==card.funds*5,"all grades tied to allowances and points")
 				if card.grade==count_contracts: pick = i
-			var choices := r.burden.targets(r,pick)
-			check(r.burden.accept(r,pick,choices[0] if choices.size() else -1),"draft awarded")
+			check(r.burden.accept(r,pick),"draft awarded")
 			count_contracts += 1
 			next_cash = count_contracts
 			factor *= 1+count_contracts*0.05

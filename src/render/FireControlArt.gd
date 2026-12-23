@@ -24,34 +24,6 @@ static func plate(c: Node2D,a: Vector2,b: Vector2,w: float,ink: Color,elite := f
 	c.draw_line(h+n,b,Color(WHITE,ink.a),2.3,true)
 	if elite: c.draw_line(a,h-n*0.58,Color(GOLD,ink.a),2.0,true)
 
-static func cross(c: Node2D,g: Gun) -> void:
-	if not g.r.effect_enabled(12): return
-	var p: Vector2 = g.lab.hull.position
-	var v := g.ship.gun
-	if g.now<g.mirror_end:
-		var size := minf(1.0,(g.mirror_end-g.now)/14.0)
-		var front := g.mirror_dir
-		var turn := front.orthogonal()
-		var at := g.mirror
-		var radius := 21*size
-		c.draw_arc(at,radius,front.angle()+1.57,front.angle()+4.71,20,SILT,3,true)
-		for side: int in [-1,1]:
-			plate(c,at-turn*side*radius,at+front*12,7*size,ICE,g.r.quality(12)==2)
-		Cut.gem(c,at+front*8,front,WHITE,5+6*g.crossing/15.0)
-	elif g.subject and g.now<=g.aim_end:
-		var at := g.subject.at(g.lab.fraction)
-		var radius := g.subject.radius+20
-		var angle := g.origin.angle()
-		var span := clampf(g.bearing,-Gun.REQUIRED_ANGLE,Gun.REQUIRED_ANGLE)
-		c.draw_arc(at,radius,angle-Gun.REQUIRED_ANGLE,angle+Gun.REQUIRED_ANGLE,21,Color(SILVER,0.52),2,true)
-		if absf(span)>0.001: c.draw_arc(at,radius,angle,angle+span,12,ICE,4,true)
-		for j: int in [-1,0,1]:
-			var dir := g.origin.rotated(j*Gun.REQUIRED_ANGLE)
-			Cut.cut(c,at+dir*(radius-8),at+dir*(radius+6),SILVER if j else ICE)
-		Cut.gem(c,at+g.previous*radius,g.previous,WHITE,7)
-
-# Keep stored charges clear of the heat/fuel arcs. A full star has a
-# light center and two polished facets even at the 720p viewport size.
 static func magazine(c: Node2D,g: Gun,p: Vector2,v: Vector2,w: Vector2) -> void:
 	for j in 3:
 		var pos := p-v*(83.0-6*absi(j-1))+w*(j-1)*29
@@ -113,7 +85,6 @@ static func gunner(c: Node2D,g: Gun) -> void:
 	var v := g.ship.gun
 	var w := v.orthogonal()
 	var now := g.now
-	cross(c,g)
 	wings(c,g,p,v,w)
 	if now<g.echo_end:
 		for side: int in [-1,1]:
@@ -144,11 +115,6 @@ static func gunner(c: Node2D,g: Gun) -> void:
 			var f := clampf((g.pierce_end-now)/42.0-j,0,1)
 			var base := p+v*16+w*(j-2)*6
 			if f>0: Cut.cut(c,base,base+v*(22+12*f-4*absf(j-2)),ICE if j%2 else WHITE)
-	else:
-		for u: Gun.Unit in g.first_hits:
-			if now-g.first_hits[u]>180 or not g.fx.valid(u): continue
-			var tip := u.at(g.lab.fraction)-Vector2.RIGHT*(u.radius+11)
-			Cut.cut(c,tip-Vector2.UP*9,tip+Vector2.UP*9,ICE)
 	if g.voices.size()>=12:
 		for step: int in [11,23]:
 			if step>=g.voices.size(): continue

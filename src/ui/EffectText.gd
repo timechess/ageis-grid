@@ -131,11 +131,13 @@ static func amounts(canvas: Control,at: Vector2,body: String,sz: int,text: Color
 
 # Only label exceptions to normal fitting. Instant goods never enter the hold.
 static func usage(d: Dictionary, compact := false) -> String:
+	if d.get("stored",false): return L.t("货舱使用")
 	if d.get("instant",false): return L.t("即时" if compact else "即时使用")
 	if d.cargo: return L.t("货舱" if compact else "货舱有效")
 	return ""
 
 static func copy_rule(d: Dictionary) -> String:
+	if d.get("stored",false): return L.t("没有精锐效果的消耗品不能三连。")
 	if d.get("instant",false): return L.t("每件单独结算，购买后立即使用。")
 	if d.get("when","")=="obtain": return L.t("每次获得均生效，换槽不触发。")
 	return L.t("同款只生效一件。优先装配中的插件，再看精锐，最后按槽位顺序。")
@@ -144,7 +146,7 @@ static func limits(d: Dictionary, actual := -1,elite := false) -> String:
 	var cap: int = d.get("elite_cap",d.cap) if elite else d.cap
 	if actual>=0: cap = actual
 	if d.get("on_triple",false): return L.t("每次三连消耗 1 件")
-	if d.get("consume",false): return L.t("一次性" if d.get("instant",false) else "每港限用 1 件")
+	if d.get("consume",false): return L.t("一次性" if d.get("instant",false) or d.get("stored",false) else "每港限用 1 件")
 	if d.get("when","")=="obtain": return L.t("每次获得均生效")
 	if d.get("hybrid",false): return L.t("港内外共用 %d 次")%cap
 	if d.has("relay"): return L.t("仅作用于同部位的搭档")
@@ -199,7 +201,7 @@ const TERMS := {
 	"副弹":"随主炮射出，造成本次主炮伤害的 40%。",
 	"基础撞击":"连撞、精准冲撞和插件加成前的伤害。",
 	"带盾":"舰体自身还有护盾。",
-	"三连":"集齐 3 件同款普通插件，自动合成精锐并触发发现。",
+	"三连":"3 件同款普通插件合成精锐并触发发现，限有精锐效果的型号。",
 	"精锐":"同款普通插件集齐 3 件自动合成，并触发一次发现。",
 	"发现":"合成精锐后免费选一件奖励，比商店高一阶，最高六阶。"
 }

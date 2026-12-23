@@ -19,7 +19,7 @@ const SHIELD_ACTIVE := -8
 const PAIR_ACTIVE := -9
 const COST := [0,4,7,9,11,13,0]
 const CARGO_PACTS := Loadout.CARGO_PACTS
-const DIRECTED := [18,21,59,73,82,137,152]
+const DIRECTED := [18,59,73,137]
 const Strategy := preload("res://src/build/Strategies.gd")
 const Orders := preload("StrategyOrders.gd")
 const Port := preload("PortGrowth.gd")
@@ -263,11 +263,30 @@ func printed(i: int) -> Array:
 
 func tags(i: int) -> Array:
 	if mode==Mode.SURVIVAL: return []
+	if at(i)==TRANSFER and slots[i].has("badge"): return [slots[i].badge]
 	return Loadout.tags(slots[i],bans) if at(i) and at(i) not in blocked else []
 
 # Honor changes faction totals only. A partner must carry the actual badge.
 func belongs(i: int,t: int) -> bool:
 	return t in tags(i)
+
+func partners(n: int) -> Array:
+	var result := []
+	var local := local_partner(n)
+	if local>=0: result.append(local)
+	var linked := actions.remote(n,local)
+	if linked>=0 and linked!=local: result.append(linked)
+	return result
+
+func partner_tags(n: int) -> Array:
+	var result := []
+	for i: int in partners(n):
+		for t: int in tags(i):
+			if t not in result: result.append(t)
+	return result
+
+func partner_has(n: int,t: int) -> bool:
+	return t in partner_tags(n)
 
 func partner(n: int) -> int:
 	return actions.remote(n,local_partner(n))
@@ -306,6 +325,7 @@ func active_minor(a: Array) -> Array:
 
 func rebuild() -> void:
 	Loadout.resolve(p,slots,owners,blocked,bans,[] if fitting or endless else events.get("temporary",[]),mode==Mode.SURVIVAL)
+	actions.update_stats()
 
 # Passives read only the equipped partner. Repeats reuse a successful event,
 # never dispatch a second launch or simulate a purchase.
@@ -346,7 +366,7 @@ func strategy_layers(targets: Array,amount: int) -> void:
 		if p.active(t): grants[t] = amount
 	apply_layers(0,grants)
 
-func distribute(n: int,grants: Dictionary,count := 1,again := false,recipient := -1) -> Dictionary:
+func distribute(n: int,grants: Dictionary,count := 1,again := false,_recipient := -1) -> Dictionary:
 	var given := {}
 	if p.lock_layers or locked_port() or count<1: return given
 	if DATA[n].get("when","")!="obtain" and not effect_enabled(n): return given
@@ -358,7 +378,6 @@ func distribute(n: int,grants: Dictionary,count := 1,again := false,recipient :=
 	if not again or unlimited(n): uses[n] = int(uses.get(n,0))+count
 	elif launch_growth(n):
 		events.get_or_add("repeats",{})[n] = int(events.get("repeats",{}).get(n,0))+1
-	if recipient>=0: actions.assist(recipient,given.keys())
 	return given
 
 func award(n: int,times := 1,extra := 0) -> void:
@@ -367,11 +386,9 @@ func award(n: int,times := 1,extra := 0) -> void:
 	if count<=0: return
 	var grants := {}
 	for t: int in stack_targets(n): grants[t] = (stack_value(n,t)+extra)*count
+	if n==11 and p.active(P.FUEL): grants[P.FUEL] = 2*quality(n)*count
 	var assist := partner(n) if n in [37,54,57,70,117] else -1
-	var given := distribute(n,grants,count,false,assist)
-	if n==61 and given.size():
-		for i: int in [4,5]:
-			if owns_slot(i) and common(tags(i),given.keys()).size(): actions.assist(i,given.keys())
+	distribute(n,grants,count,false,assist)
 
 func _obtain(n: int,elite: bool,times := 1,replay := false,prior := -1) -> void:
 	port.obtain(n,elite,times,replay,prior)
@@ -440,26 +457,33 @@ func eligible_cards(rank := 0, include: Array = [], exclude: Array = [], shelf :
 	for n: int in DATA:
 		var d: Dictionary = DATA[n]
 		if n in blocked or pool[n]<=0 or n in exclude: continue
-		if d.get("instant",false) and not shelf: continue
+		if (d.get("instant",false) or d.get("stored",false)) and not shelf: continue
 		if (rank and d.tier!=rank) or (not rank and d.tier>tier): continue
 		if include.size() and common(available_tags(n),include).is_empty(): continue
 		candidates.append(n)
 	return candidates
 
-func refill(manual: bool, paid := false) -> void:
+func refill(manual: bool, paid := false, directed := -1) -> void:
 	if locked_port(): return
 	receipts.clear()
 	echoes.clear()
 	frequency.clear()
 	_return_stock(manual)
 	var queue := stock_queue() if manual else []
-	var priority := _reserve_priority(paid,queue)
+	var priority := []
+	var room := offers.count(0)-queue.size()
+	if room>0 and p.active(P.LUCK) and p.layers[P.LUCK]>=100:
+		var top := eligible_cards(tier,[directed] if directed>=0 else [],queue,true)
+		if top.is_empty(): top = eligible_cards(tier,[],queue,true)
+		priority = Stock.draw(top,pool,stock_rng,1)
+	if directed>=0 and room>priority.size():
+		priority.append_array(Stock.draw(eligible_cards(0,[directed],queue+priority,true),pool,stock_rng,room-priority.size()))
 	var orders_first := port.priority(queue,paid,priority) if manual else []
 	var fresh := []
 	for j in offers.size():
 		if offers[j]: continue
 		var chosen: int = priority.pop_front() if priority.size() else 0
-		if chosen: receipts[j] = 82
+		if chosen and directed>=0 and directed in available_tags(chosen): receipts[j] = 82
 		if not chosen and queue.size():
 			chosen = queue.pop_front()
 			receipts[j] = 9
@@ -478,24 +502,23 @@ func refill(manual: bool, paid := false) -> void:
 	if manual: rolls += 1
 	if fresh.size(): _reward_refresh(fresh,manual)
 
+func return_offer(j: int) -> void:
+	var traded: Dictionary = tactics.get("traded",{})
+	var item: Dictionary = traded.get(j,{})
+	pool[offers[j]] += int(item.get("stock",3 if item.get("elite",false) else 1))
+	traded.erase(j)
+
 func _return_stock(manual: bool) -> void:
-	# A berth mark pins the offer itself, including its badge and discount.
-	# Auto-resupply leaves it alone. The pilot's next roll redeems it.
-	if not eligible_economy(21): keep.clear()
-	keep = keep.filter(func(j: int) -> bool: return j>=0 and j<offers.size() and offers[j]>0)
-	if keep.size()>quality(21): keep.resize(quality(21))
+	keep.clear()
 	for j in offers.size():
 		if (manual or not frozen) and j not in keep and offers[j]:
 			events.get("frozen",{}).erase(j)
-			pool[offers[j]] += 1
+			return_offer(j)
 			offers[j] = 0
 			badges.erase(j)
 			discounts.erase(j)
-		elif manual and j in keep:
-			receipts[j] = 21
-			discounts[j] = int(discounts.get(j,0))+1
 	offers.resize(4+int(tier>=3)+int(tier>=5))
-	if manual and keep.size(): consume(21)
+
 
 func toggle_mark(j: int) -> void:
 	if j not in dispatch_targets(21): return
@@ -505,7 +528,6 @@ func toggle_mark(j: int) -> void:
 		keep.append(j)
 	note = ""
 
-# Legacy Recast orders and active dispatch items share the same port menu.
 func can_assign(n: int) -> bool:
 	# Joint Order can be redirected for the next visit even after its last use.
 	return not locked_port() and (has(n) if n==73 and wave<15 else eligible_economy(n))
@@ -519,52 +541,36 @@ func dispatch_targets(n: int) -> Array:
 			for i in 8:
 				if at(i)==n or not actions.fits(i): continue
 				if actions.active_tags(i).any(func(t: int) -> bool: return t>=6): result.append(i)
-		152:
-			for t: int in Orders.MINOR:
-				if t in Orders.COMBAT and p.active(t): result.append(t)
-		21:
-			for j in offers.size():
-				if offers[j]: result.append(j)
 		59:
 			for i in range(8,18):
 				if not trade_candidates(i).is_empty(): result.append(i)
 		73: return active_minor(range(6,P.NAMES.size()))
-		82:
-			for t in P.NAMES.size():
-				if p.active(t): result.append(t)
 	return result
 
 func dispatch(n: int, target: int) -> void:
-	if n not in [18,73,82,137,152] or not can_assign(n): return
+	if n not in [18,73,137] or not can_assign(n): return
 	if (n==18 and target==0) or (n==137 and target==-1) or config.get(n)==target: config.erase(n)
 	elif target in dispatch_targets(n): config[n] = target
 	else: return
 	note = ""
 
-# Recast is paid for only after selecting an original.
+# Only a confirmed copy consumes the stored voucher.
 func recast_targets() -> Array:
 	var result := []
 	if locked_port() or not pending.is_empty(): return result
 	for i in slots.size():
 		var n := at(i)
-		if n and not slots[i].elite and n not in blocked and not DATA[n].get("instant",false):
+		if n and not slots[i].elite and n not in blocked and not DATA[n].get("instant",false) and not DATA[n].get("stored",false):
 			result.append(i)
 	return result
 
 func recast(j: int,i: int) -> bool:
 	if i not in recast_targets(): return false
 	var n := at(i)
-	if j<0 or j>=offers.size() or offers[j]!=28: return false
-	if space()<8 and normals(n).size()<2:
-		note = "货舱已满。装配或出售插件后可继续购买。"
-		return false
-	var paid := price(j)
-	if not pay(paid): return false
-	take_offer(j,paid)
+	if j<8 or at(j)!=28: return false
+	spend_token(j)
 	# A copy does not require a matching module in the stockpile.
-	var from_stock: bool = pool[n]>0
-	if from_stock: pool[n] -= 1
-	acquire(n,0,-1,from_stock)
+	acquire(n,0,j,false)
 	return true
 
 # Work out the exact reservations that fit before rolling for Relic Hunt.
@@ -577,19 +583,16 @@ func stock_queue() -> Array:
 		if n not in blocked and pool.get(n,0)>queue.count(n): queue.append(n)
 	return queue
 
-func priority_room(queue: Array) -> int:
-	return mini(quality(82),maxi(0,offers.count(0)-queue.size()))
+func direct_choices() -> Array:
+	return range(P.NAMES.size()).filter(func(t: int) -> bool: return p.active(t))
 
-func _reserve_priority(paid: bool,queue: Array) -> Array:
-	var priority := []
-	if paid and eligible_economy(82) and config.has(82):
-		var tag: int = config[82]
-		if tag in dispatch_targets(82):
-			for rank in range(tier,0,-1):
-				priority = sample_cards(priority_room(queue),rank,[tag],queue)
-				if not priority.is_empty(): break
-			if not priority.is_empty(): consume(82)
-	return priority
+func direct_buy(j: int,t: int) -> bool:
+	if locked_port() or j<0 or j>=offers.size() or offers[j]!=82 or pending.size() or t not in direct_choices(): return false
+	var paid := price(j)
+	if not pay(paid): return false
+	take_offer(j,paid)
+	refill(true,false,t)
+	return true
 
 func _reward_refresh(fresh: Array,manual := true) -> void:
 	var held := {}
@@ -675,17 +678,24 @@ func enter() -> void:
 	_arrive()
 	rebuild()
 	refill(false)
+	unpack()
+	if (strategy==Strategy.RELIEF and wave in [4,8,12]) or (strategy==Strategy.COPY and wave in [5,10]):
+		reward(TRANSFER if strategy==Strategy.RELIEF else 28,false)
 	if full(2) and has(8): cash(8,quality(8))
 	note = ""
 
 # Keep chosen rewards separate from the hold until they fit. A full hold
 # never replaces equipment or fires a pickup effect for an unclaimed card.
 func can_receive(n: int) -> bool:
-	return space()>=8 or normals(n).size()>=2
+	return space()>=8 or triple_parts(n).size()>=2
 
-func reward(n: int,from_stock := true) -> void:
+func reward(n: int,from_stock := true,badge := -1) -> void:
 	if from_stock: pool[n] -= 1
-	waiting.append({"id":n,"stock":from_stock})
+	var item := {"id":n,"stock":from_stock}
+	if n==TRANSFER:
+		var allowed := transfer_pool()
+		item.badge = badge if badge>=0 else allowed[stock_rng.randi_range(0,allowed.size()-1)]
+	waiting.append(item)
 	unpack()
 
 func unpack() -> void:
@@ -696,16 +706,24 @@ func unpack() -> void:
 		var n: int = waiting[i].id
 		if can_receive(n):
 			var item: Dictionary = waiting.pop_at(i)
-			acquire(n,0,space(),item.stock)
+			acquire(n,0,space(),item.stock,item.get("badge",-1))
 			# A triple can make room for an earlier reward.
 			i = 0
 		else: i += 1
 	unpacking = false
 
-func expire_rewards() -> void:
+func expiring_rewards() -> int:
+	var count := 0
 	for item in waiting:
+		if not DATA[item.id].get("stored",false): count += 1
+	return count
+
+func expire_rewards() -> void:
+	for i in range(waiting.size()-1,-1,-1):
+		var item: Dictionary = waiting[i]
+		if DATA[item.id].get("stored",false): continue
 		if item.stock: pool[item.id] += 1
-	waiting.clear()
+		waiting.remove_at(i)
 
 func finish_orders() -> void:
 	if not cooperative: return
@@ -768,7 +786,7 @@ func base_price(n: int) -> int:
 	return 2 if rank==1 else (4 if rank>=5 else 3)
 
 func shelf_price(j: int) -> int:
-	return maxi(1,base_price(offers[j])-int(discounts.get(j,0))) if offers[j] else 0
+	return maxi(1,base_price(offers[j])-int(discounts.get(j,0))-int(p.active(P.PAY) and p.layers[P.PAY]>=150)) if offers[j] else 0
 
 func price(j: int) -> int:
 	var n := offers[j]
@@ -776,13 +794,18 @@ func price(j: int) -> int:
 	return quoted(n,int(discounts.get(j,0)))
 
 func quoted(n: int, discount := 0) -> int:
-	var cost_ := maxi(1,base_price(n)-discount)
+	var cost_ := maxi(1,base_price(n)-discount-int(p.active(P.PAY) and p.layers[P.PAY]>=150))
 	if eligible_economy(50):
 		cost_ = maxi(1,cost_-quality(50))
 	return maxi(1,cost_-actions.discount(n))
 
+func triple_parts(n: int) -> Array:
+	if not DATA.has(n) or not Catalog.has_elite(DATA[n]): return []
+	return normals(n)
+
 func normals(n: int) -> Array:
 	var a := []
+	if not DATA.has(n) or DATA[n].get("stored",false): return a
 	for i in 18:
 		if at(i)==n and not slots[i].elite: a.append(i)
 	return a
@@ -823,9 +846,14 @@ func take_offer(j: int, paid: int) -> void:
 	port.buy(n,j)
 	note = ""
 
+func spend_token(i: int) -> void:
+	pool[at(i)] += stock_count(i)
+	slots[i] = {}
+	rebuild()
+
 func transfer_targets(j: int) -> Array:
-	if locked_port() or not pending.is_empty() or j<0 or j>=offers.size() or offers[j]!=TRANSFER: return []
-	return badge_targets(badges.get(j,-1))
+	if locked_port() or pending.size() or j<8 or at(j)!=TRANSFER: return []
+	return badge_targets(slots[j].get("badge",-1))
 
 func badge_targets(t: int) -> Array:
 	var choices := []
@@ -845,11 +873,9 @@ func transfer(j: int, i: int) -> bool:
 	if i not in transfer_targets(j):
 		note = "请指定尚无该阵营的已装配插件"
 		return false
-	var paid := price(j)
-	if not pay(paid): return false
-	var t: int = badges[j]
-	if not add_badge(i,t): return false
-	take_offer(j,paid)
+	if not add_badge(i,slots[j].badge): return false
+	spend_token(j)
+	unpack()
 	note = ""
 	return true
 
@@ -858,15 +884,14 @@ func buy(j: int) -> void:
 	if j<0 or j>=offers.size(): return
 	var n := offers[j]
 	if not n or n in blocked or pending.size(): return
-	if n==28:
-		note = "请选择要复制的普通插件"
+	if n==82:
+		note = "请先选择已激活的阵营"
 		return
-	if n==TRANSFER:
-		note = "请先选择转职目标"
-		return
+	var badge: int = badges.get(j,-1)
+	var traded: Dictionary = tactics.get("traded",{}).get(j,{})
 	var dest := space()
 	var instant: bool = DATA[n].get("instant",false)
-	if not instant and dest<8 and normals(n).size()<2:
+	if not instant and dest<8 and (triple_parts(n).size()<2 or traded.get("elite",false)):
 		note = "货舱已满。装配或出售插件后可继续购买。"
 		return
 	var paid := price(j)
@@ -875,29 +900,54 @@ func buy(j: int) -> void:
 		return
 	var options := []
 	if instant:
-		options = shop_draw(2) if n==4 else sample_cards(3)
+		options = shop_draw(2)
 		if options.is_empty():
 			note = "没有符合条件的候选"
 			return
 	if not pay(paid): return
 	take_offer(j,paid)
 	if instant:
-		if n==9: p.free += 1
 		pending.append({"type":n,"slot":j,"choices":options,"left":1})
-	else: acquire(n,paid,dest)
+	elif traded.get("elite",false):
+		tactics.traded.erase(j)
+		slots[dest] = traded
+		slots[dest].paid = paid
+		slots[dest].born = wave
+		rebuild()
+	else:
+		tactics.get("traded",{}).erase(j)
+		acquire(n,paid,dest,traded.get("stock",1)>0,badge,traded.get("added",[]))
 
 # Shared gifts and copies made without available stock never replenish a
 # personal shop. Merged elites remember how many originals came from it.
 func stock_count(i: int) -> int:
 	return slots[i].get("stock",3 if slots[i].elite else 1)
 
-func acquire(n: int, paid: int, dest: int, from_stock := true) -> void:
+func acquire(n: int, paid: int, dest: int, from_stock := true, badge := -1, retained := []) -> void:
 	if not DATA.has(n) or n in blocked or DATA[n].get("instant",false): return
+	var owned := false
+	var had_elite := false
+	for i in 18:
+		if at(i)==n:
+			owned = true
+			if slots[i].elite: had_elite = true
+	if not owned and n!=34: award(34)
+	if DATA[n].get("stored",false):
+		if dest<8 or at(dest): dest = space()
+		if dest<8: return
+		slots[dest] = card(n,false,paid)
+		slots[dest].stock = int(from_stock)
+		slots[dest].born = wave
+		if n==TRANSFER:
+			var tags_ := transfer_pool()
+			slots[dest].badge = badge if badge>=0 else tags_[stock_rng.randi_range(0,tags_.size()-1)]
+		rebuild()
+		return
 	var prior := port.others(P.TIME) if n==132 else -1
-	var a := normals(n)
+	var a := triple_parts(n)
 	var merge := a.size()>=2
 	var target := dest if dest>=0 and not at(dest) else space()
-	var added := []
+	var added: Array = retained.duplicate()
 	var copies := int(from_stock)
 	if merge:
 		target = a[0]
@@ -914,19 +964,22 @@ func acquire(n: int, paid: int, dest: int, from_stock := true) -> void:
 	if copies<(3 if merge else 1): slots[target].stock = copies
 	if added.size(): slots[target].added = added
 	rebuild()
-	_obtain(n,merge,1,false,prior)
+	if n==145:
+		_obtain(n,false,1,false,int(owned))
+		if merge: _obtain(n,true,1,false,int(had_elite))
+	else: _obtain(n,merge,1,false,prior)
 	if merge:
 		if n!=160: award(160)
 		triples += 1
 		note = ""
-		discover(n!=42)
+		discover(n)
 	unpack()
 
-func discover(can_expand := true) -> void:
+func discover(merged := 0) -> void:
 	var choices := sample_cards(3,mini(6,tier+1))
 	if choices.is_empty(): return
 	var picks := 1
-	if can_expand and has(42) and choices.size()>1:
+	if merged!=42 and has(42) and choices.size()>1:
 		picks += quality(42)
 		consume(42)
 	pending.append({"type":0,"choices":choices,"left":mini(picks,choices.size())})
@@ -934,7 +987,7 @@ func discover(can_expand := true) -> void:
 # A cradle cannot take an elite or itself. Eligibility and preview use
 # the same unweighted pool, without advancing the shop generator.
 func trade_input(i: int) -> bool:
-	return i>=8 and at(i)!=0 and at(i)!=59 and not slots[i].elite
+	return i>=8 and at(i) not in [0,59,TRANSFER,28] and not slots[i].elite
 
 func trade_candidates(i: int) -> Array:
 	if not trade_input(i): return []
@@ -1012,7 +1065,7 @@ func choose(j: int) -> void:
 
 func replace_offer(j: int, n: int) -> void:
 	if n in blocked or pool[n]<=0: return
-	if offers[j]: pool[offers[j]] += 1
+	if offers[j]: return_offer(j)
 	receipts.erase(j)
 	events.get("frozen",{}).erase(j)
 	keep.erase(j)
@@ -1023,6 +1076,7 @@ func replace_offer(j: int, n: int) -> void:
 
 # Preserve dispatch orders when unrelated equipment moves.
 func unbind(i: int, merging := false, spent_order := false) -> void:
+	if i>=0 and slots[i].get("pupil",false): tactics.lessons = 0
 	if config.get(137,-1)==i: config.erase(137)
 	var n := at(i)
 	if merging or n not in DIRECTED or owners.get(n,-1)!=i: return
@@ -1037,11 +1091,14 @@ func unbind(i: int, merging := false, spent_order := false) -> void:
 func exchange(i: int, j: int) -> void:
 	if endless or not burden.choices.is_empty(): return
 	if i==j: return
+	if (i<8 and at(j) in [28,TRANSFER]) or (j<8 and at(i) in [28,TRANSFER]): return
 	if config.get(137,-1)==i: config[137] = j
 	elif config.get(137,-1)==j: config[137] = i
 	var temp := slots[i]
 	slots[i] = slots[j]
 	slots[j] = temp
+	for index: int in [i,j]:
+		if index>=8 and slots[index].erase("pupil"): tactics.lessons = 0
 	rebuild()
 	unpack()
 	note = ""
@@ -1080,8 +1137,8 @@ func sell(i: int) -> void:
 	note = ""
 
 func leave() -> void:
-	expire_rewards()
 	if locked_port(): return
+	expire_rewards()
 	# Only these values may be mutated by settlement or combat. Keep the
 	# same stocked goods, bans, upgrade state, pending orders and formation.
 	berth = {"slots":slots.duplicate(true),"tactics":tactics.duplicate(true),"events":events.duplicate(true),

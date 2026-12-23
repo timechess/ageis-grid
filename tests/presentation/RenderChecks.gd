@@ -116,7 +116,7 @@ func handbook() -> void:
 		if full: check(book.sample.r.p.active(0) and book.sample.r.p.layers[0]==68,"tutorial stacks")
 		if state==book.BUY: check(book.sample.armed_id==5 and book.sample.offer==0,"tutorial buy")
 		if state==book.FROZEN: check(book.sample.r.frozen,"tutorial frozen shelf")
-		if state==book.ORDERS: check(book.sample.selected==8 and book.sample.r.slots[8].id==82,"tutorial cargo order")
+		if state==book.ORDERS: check(book.sample.selected==8 and book.sample.r.slots[8].id==28,"tutorial selects a stored recast order")
 		if state not in states:
 			var lit := 0
 			for y in range(12,1080,12):
@@ -346,7 +346,11 @@ func _ready() -> void:
 	dock.execute("offer 0")
 	dock.execute("offer 0")
 	await RenderingServer.frame_post_draw
-	check(dock.options.size()==1 and dock.modal_open(),"credential fit selection")
+	check(not dock.modal_open() and custom.at(8)==Lab.Run.TRANSFER and custom.tags(8)==[Lab.Pacts.ETCH],"issued credential first appears in cargo")
+	dock.execute("slot 8")
+	dock.execute("use_token")
+	await RenderingServer.frame_post_draw
+	check(dock.options.size()==1 and dock.modal_open(),"credential fit selection on use")
 	dock.execute("transfer 0")
 	await RenderingServer.frame_post_draw
 	check(custom.tags(0)==[0,7,3] and dock.selected==0,"issued badge on fitted card")

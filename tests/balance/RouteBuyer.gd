@@ -90,7 +90,7 @@ func utility(n: int, fight: bool) -> float:
 		val += (5.5 if fight else 3.7)*rank_of(plan.assist,n)
 		if n==126: val += minf(14,(r.p.active_layers(P.AIM)+r.p.active_layers(P.VOLLEY))*0.3)
 		if n in [74,85,87,107,104]: val += 1.8
-		if n in [12,20,51,52,55,63,71,72,77,90,97,116] and not own: val -= 5
+		if n in [20,51,52,55,63,71,72,77,90,97,116] and not own: val -= 5
 		if n in [52,63,97] and r.p.layers[route]<12: val -= 2
 		if n==41 and r.wave>6: val -= 3
 		if n==56 and route!=P.TIME: val -= 2
@@ -117,7 +117,7 @@ func remember() -> void:
 		var n := r.at(i)
 		if not n: continue
 		held_names[n] = true
-		if not r.slots[i].elite: held[n] = int(held.get(n,0))+1
+		if not r.slots[i].elite and Run.Catalog.has_elite(D[n]): held[n] = int(held.get(n,0))+1
 		if i>=8: all_spares.append(i)
 
 func one_short() -> bool:
@@ -129,18 +129,16 @@ func market_value(n: int) -> float:
 	if n==Run.TRANSFER: return -99
 	if copies>=2: return 21.0+maxf(0.0,utility(n,boss)*0.48)
 	if n in held_names:
-		if copies!=1 or r.wave>=14 or D[n].get("consume",false): return -99
+		if copies!=1 or r.wave>=14: return -99
 		if n in plan.fight or n in plan.grow or n in [7,40]:
 			return 8.6+1.0*int(n in plan.grow) if r.wave<=10 else 2.8
 		return -99
 	var own: bool = route in D[n].tags
 	match n:
 		4: return 10.2 if r.p.funds>=4 and route in [P.HEAT,P.FOLD,P.ETCH,P.TIME] else -99
-		9: return 10.3 if r.p.funds>=4 and r.orders.is_empty() and r.rolls<4 else -99
 		7: return 12.4 if r.wave<10 else -99
 		8: return 9.8 if r.wave<=6 else -99
 		14: return 8.8 if own or r.wave<=6 else -99
-		21: return 7.4 if not r.uses.has(21) and r.p.funds>=4 and r.wave<=4 else -99
 		22:
 			# One spare makes the cargo trigger real. Price the eventual dividend
 			# or research bonus only when at least one relevant badge is present.
@@ -161,7 +159,7 @@ func market_value(n: int) -> float:
 	if n in [54,117,70,118] and r.p.active(route) and r.wave<14: val += 4
 	if n==62 and r.wave<13 and not r.slots.any(func(v: Dictionary) -> bool: return v.get("elite",false)): val -= 6
 	if n in plan.fight and r.wave>=8: val += 2
-	if r.wave<=5 and n in [74,87,107,104,85,86,102]: val += 2.8
+	if r.wave<=5 and n in [74,87,107,104,85,86]: val += 2.8
 	if boss and r.wave<14 and n in plan.grow: val = maxf(val,utility(n,false)*0.62)
 	if own and not r.p.advanced(route):
 		val += 3.5
@@ -242,7 +240,7 @@ func fit(fight: bool) -> void:
 	var remaining := chosen.duplicate()
 	lane = [0,0,0,0,0,0,0,0]
 	# Priority sockets with a real condition, followed by a compatible mate.
-	for n: int in [12,3,56,117,54,57,70,37,123,124,125,2,61,14,8,41]:
+	for n: int in [3,56,117,54,57,70,37,123,124,125,2,61,14,8,41]:
 		if n not in remaining: continue
 		var part: int = Run.EFFECT_SLOT.get(n,StrategySpec.PREFERRED_PAIR.get(n,-1))
 		var start := 2*part
@@ -300,7 +298,7 @@ func fit(fight: bool) -> void:
 	prices.clear()
 
 func best_target(j: int) -> int:
-	return badge_slot(r.transfer_targets(j))
+	return badge_slot(r.badge_targets(r.badges.get(j,-1)))
 
 func badge_slot(targets: Array) -> int:
 	var pick := -1
@@ -321,7 +319,7 @@ func recast_slot() -> int:
 	var target := -1
 	for i: int in r.recast_targets():
 		var n := r.at(i)
-		var triple := int(held.get(n,0))>=2
+		var triple := r.triple_parts(n).size()>=2
 		if r.space()<8 and not triple: continue
 		var score := market_value(n)+(24 if triple else 0)
 		if score>best:
@@ -364,10 +362,6 @@ func configure_orders() -> void:
 			if t in r.dispatch_targets(73):
 				r.config[73] = t
 				break
-	if route in r.dispatch_targets(82): r.config[82] = route
-	if r.eligible_economy(21):
-		for j in r.offers.size():
-			if r.offers[j] and r.keep.size()<r.quality(21) and shelf_value(j)>8: r.keep.append(j)
 
 func liquidate(i: int) -> void:
 	var n := r.at(i)
@@ -402,7 +396,21 @@ func handle_trade() -> void:
 		resolve()
 		fit(false)
 
+func use_token(slot: int) -> void:
+	if r.at(slot)==28:
+		r.recast(slot,recast_slot())
+	elif r.at(slot)==Run.TRANSFER:
+		var tag: int = r.slots[slot].badge
+		var target := badge_slot(r.transfer_targets(slot))
+		if not r.transfer(slot,target): return
+		issued.append([r.at(target),tag])
+		transfer_count += 1
+		record("transfer",tag)
+
 func shop() -> void:
+	for i in range(8,18):
+		use_token(i)
+		resolve()
 	assert(not r.excluded_major(route))
 	boss = r.wave in Run.Voyage.BOSS
 	purchases = 0
@@ -430,9 +438,6 @@ func shop() -> void:
 			record("tier",r.tier)
 	for round_ in 48:
 		if not r.p.free and r.p.funds<1 and all_spares.is_empty(): break
-		if r.orders.size() and (r.p.free or r.p.funds>0):
-			restock()
-			continue
 		var score_floor := 6.8 if r.wave<=3 else (8.1 if r.wave<=7 else 10.0)
 		if r.wave>=12: score_floor = 12.2
 		if boss and r.wave<=8 and r.slots.slice(0,8).count({})>=2: score_floor = 6.5
@@ -476,18 +481,13 @@ func shop() -> void:
 			continue
 		if sacrifice>=0: liquidate(sacrifice)
 		var id := r.offers[best]
-		if id==Run.TRANSFER:
-			var target := best_target(best)
-			var tag: int = r.badges[best]
-			if not r.transfer(best,target): break
-			issued.append([r.at(target),tag])
-			transfer_count += 1
-			record("transfer",tag)
+		if id==82:
+			if not r.direct_buy(best,route): break
 		else:
-			if id==28:
-				if not r.recast(best,recast_slot()): break
-			else: r.buy(best)
+			var dest := r.space()
+			r.buy(best)
 			if r.offers[best]: break
+			if id in [28,Run.TRANSFER]: use_token(dest)
 			record("buy",id)
 			remember()
 			resolve()
@@ -495,7 +495,6 @@ func shop() -> void:
 		purchases += 1
 		fit(false)
 		handle_trade()
-		if id==82 and r.eligible_economy(82) and r.p.funds>=1: restock()
 	fit(false)
 	before_swap.clear()
 	for i in 8:
@@ -536,33 +535,23 @@ func reward() -> bool:
 	remember()
 	var best := -INF
 	var selected := -1
-	var target := -1
 	for j in r.burden.choices.size():
 		var item: Dictionary = r.burden.choices[j]
 		var n: int = item.id
-		var options: Array = r.burden.targets(r,j)
-		var dest := -1
 		var value := 0.0
 		if n==Run.TRANSFER:
-			dest = badge_slot(options)
-			if dest<0 and options.size(): dest = options[0]
-			if dest<0: continue
 			value = 26 if item.tag==route else (20 if item.tag in plan.minor else 8)
 		else:
 			value = maxf(utility(n,true),utility(n,false) if r.wave<14 else 0)
 			if held_names.has(n): value = (28.0 if held.get(n,0)>=2 else 1.0)
-			if options.size():
-				dest = options[0]
-				for i: int in options:
-					if reserve_value(i)<reserve_value(dest): dest = i
-				value -= maxf(0,reserve_value(dest))
 		value -= 2.1*item.grade
 		if item.kind==2: value -= 0.7
 		if value>best:
 			selected = j
-			target = dest
 			best = value
-	if not r.burden.accept(r,selected,target): return false
+	var dest := r.space()
+	if not r.burden.accept(r,selected): return false
+	if dest>=8: use_token(dest)
 	remember()
 	resolve()
 	return true

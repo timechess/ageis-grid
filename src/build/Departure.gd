@@ -65,14 +65,23 @@ static func quote(r: Variant,n: int,repeat := false,ceiling := 0) -> Quote:
 			for i: int in [4,5]:
 				if r.owns_slot(i) and r.at(i)==r.tactics.get("shields",{}).get(i,0): qty += 1
 		48:
-			var partner: int = r.at(r.partner(48))
-			if not partner: return result
-			qty = mini(3,absi(D[partner].tier-D[n].tier))
+			qty = 0
+			for slot: int in r.partners(48):
+				qty += mini(3,absi(D[r.at(slot)].tier-D[n].tier))
+		53:
+			var old: Array = r.tactics.get("previous_fit",[]).duplicate()
+			if not r.tactics.has("previous_fit"): return result
+			qty = 0
+			for i in 8:
+				var model: int = r.at(i)
+				if not model: continue
+				if model in old: old.erase(model)
+				else: qty += 1
+			qty = mini(2,qty)
 		64:
 			qty = 0
 			for i in range(0,8,2):
 				if r.owns_slot(i) and r.owns_slot(i+1) and (P.TIME in r.printed(i) or P.TIME in r.printed(i+1)): qty += 1
-			qty = mini(3,qty)
 		79:
 			if r.events.balance<2: return result
 			amount = spec.departure_values[rank]
@@ -80,14 +89,15 @@ static func quote(r: Variant,n: int,repeat := false,ceiling := 0) -> Quote:
 		118: targets = [r.yard_target] if r.yard_target>=0 else []
 		137:
 			assist = r.config.get(n,-1)
-			if assist>=0: amount = 4 if rank else 3
+			if assist>=0: amount = 6 if rank else 3
 		140:
-			if r.paid_rolls: return result
+			if not r.frozen: return result
 		141:
 			qty = 0
 			for i in range(8,18):
 				if not r.at(i): qty += 1
 			qty = qty/2
+		159: qty = r.events.get("free_rolls",0)
 		157: assist = 0 if r.at(0) else 1
 	var charge: int = spec.get("payment",0)
 	var cost: int = spec.get("refresh_cost",0)
@@ -101,6 +111,6 @@ static func quote(r: Variant,n: int,repeat := false,ceiling := 0) -> Quote:
 	result.payment = charge*qty
 	result.refreshes = cost*qty
 	for t: int in targets:
-		var amount_for := (6 if rank else 4) if n==157 and t>=6 else amount
+		var amount_for := (8 if rank else 4) if n==157 and t>=6 else amount
 		result.grants[t] = mini(amount_for*qty,ceiling) if ceiling>0 else amount_for*qty
 	return result

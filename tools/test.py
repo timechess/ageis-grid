@@ -27,10 +27,10 @@ DEFAULT_GODOT = "Godot_v4.7.1-stable_win64_console.exe"
 # Same ownership as tools/Test-FlightLab.ps1: each suite belongs to one group.
 GROUPS = {
     "Core": [
-        "CombatOrders", "Pact", "PortRules", "RuleSource", "TextConsistency", "SchemaCoverage", "Power", "Relay", "Trigger", "Value",
+        "CombatOrders", "Pact", "PortRules", "RuleSource", "TextConsistency", "SchemaCoverage", "Power", "Relay", "Review", "Trigger", "Value",
         "Archive", "Dock", "Market", "ModeFlow", "Modes", "Session", "StrategyRecords",
         "Voyage", "Boss", "Duel", "Endurance", "Fleet", "NewFleet", "Passage", "Sector",
-        "BossTrace", "Control", "Flight", "Rebound", "Style", "Pilot", "Visual", "Signal",
+        "BossTrace", "Control", "Flight", "PilotInput", "Rebound", "Style", "Pilot", "Visual", "Signal",
         "Music", "Interface", "Render", "Shutdown",
     ],
     "Coop": ["Feed", "StrategyDraft", "Room", "Peers"],
@@ -208,6 +208,9 @@ def run_suite(godot: str, name: str, args, work: Path, suites: dict) -> dict:
     ok = code == 0 and match is not None and not problems
     checks = int(match.group(1)) if match else None
     message = match.group(0) if match else ""
+    if name == "Autopilot" and ok:
+        metrics = [line for line in lines if line.startswith(("Pilot range:", "Range "))]
+        message = "\n".join([*metrics, message])
     if not ok:
         message = (problems[:1] or [line for line in lines if line.strip()][-1:] or ["no output"])[0]
     return {

@@ -33,7 +33,7 @@ func reset(counts := PackedInt32Array()) -> void:
 	keyboard = false
 
 static func cell(id: int) -> Rect2:
-	var index := id-1
+	var index := S.candidates([]).find(id)
 	return Rect2(66+298*(index%GRID_COLS),242+114*(index/GRID_COLS),282,101)
 
 static func note(id: int) -> String:
@@ -48,7 +48,7 @@ static func paragraph(c: Control,pos: Vector2,w: float,body: String,pt: int,ink:
 		E.amounts(c,pos+Vector2(0,j*(pt+10)),lines[j],pt,ink,accent)
 
 func _point(point: Vector2) -> int:
-	for id in range(1,S.CARDS.size()):
+	for id: int in S.candidates([]):
 		if cell(id).has_point(point): return id
 	return 0
 
@@ -69,13 +69,15 @@ func _pass(c: Variant) -> void:
 func handle(c: Variant,event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		keyboard = true
+		var ids := S.candidates([])
+		var index := ids.find(focus)
 		var pick := hovered
 		hovered = 0
 		match event.keycode:
-			KEY_LEFT: focus = wrapi(focus-1,1,S.CARDS.size())
-			KEY_RIGHT: focus = wrapi(focus+1,1,S.CARDS.size())
-			KEY_UP: focus = wrapi(focus-GRID_COLS,1,S.CARDS.size())
-			KEY_DOWN: focus = wrapi(focus+GRID_COLS,1,S.CARDS.size())
+			KEY_LEFT: focus = ids[posmod(index-1,ids.size())]
+			KEY_RIGHT: focus = ids[posmod(index+1,ids.size())]
+			KEY_UP: focus = ids[posmod(index-GRID_COLS,ids.size())]
+			KEY_DOWN: focus = ids[posmod(index+GRID_COLS,ids.size())]
 			KEY_ENTER,KEY_KP_ENTER,KEY_SPACE:
 				if pick and pick!=focus: focus = pick
 				else: _commit(c)
@@ -226,7 +228,7 @@ func draw(c: Variant) -> void:
 	Chart.control(c,POOL,MINT,false,POOL.has_point(c.pointer))
 	c.label(1266,72,L.t("本局阵营")+"     Tab",22,MINT,351,CENTER)
 	_strip(c,room,me)
-	for id in range(1,S.CARDS.size()): _tile(c,id,room)
+	for id: int in S.candidates([]): _tile(c,id,room)
 	_detail(c,shown,room)
 	var message := "方向键选择    ·    回车确认    ·    Tab 查看阵营"
 	if room: message = "每人选不同策略。首次可让选到队尾，超时随机分配。"

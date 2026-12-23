@@ -148,7 +148,7 @@ func _process(_dt: float) -> bool:
 			if a.state.stage=="dock" and b.state.stage=="dock" and observer.rooms.is_empty():
 				if not b.directory.senders.is_empty() or not b.party.radio.locked: return fail("open after launch")
 				for ui: Session in [a,b]:
-					if ui.lab.campaign.strategy!=(18 if ui.me==1 else 13) or ui.lab.campaign.defense!=(32 if ui.me==1 else 26): return fail("strategy mismatch")
+					if ui.lab.campaign.strategy!=(18 if ui.me==1 else 13) or ui.lab.campaign.defense!=Session.Run.Strategy.CARDS[ui.lab.campaign.strategy].defense: return fail("strategy mismatch")
 					if ui.state.auto!=automatic or (ui.lab.campaign.mode==Session.Run.Mode.AUTO)!=automatic: return fail("changed room mode")
 				if incompatible.problem!="version" or incompatible.joined(): return fail("incompatible pilot admitted")
 				if not automatic:

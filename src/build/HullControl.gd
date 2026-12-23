@@ -47,13 +47,16 @@ func reset_batch() -> void:
 func release_arrow(f: Dictionary) -> void:
 	# trace() stops the outgoing round on the expanded rim. Reusing the
 	# outbound radius here can miss even a stationary target by one ULP.
-	fx.beam(f.a,f.b,f.damage,"edc780",false,null,ARROW_RADIUS,100)
+	if f.has("seam"):
+		fx.beam(f.a,f.seam[1],f.damage,"edc780",false,null,ARROW_RADIUS,100)
+		fx.beam(f.seam[0],f.b,f.damage,"edc780",false,null,ARROW_RADIUS,100)
+	else: fx.beam(f.a,f.b,f.damage,"edc780",false,null,ARROW_RADIUS,100)
 	lab.audio.cue("reprise")
 
 func ignition(origin := Vector2.INF) -> void:
 	ignition_point = origin if origin.is_finite() else ship.pos
 	if lab.sector.intro or lab.duel.shield<=0 or not r.has(20): return
-	wedge_end = now+9
+	wedge_end = now+18
 	blocks = r.quality(20)
 
 func parry(toward: Vector2,at: Vector2) -> bool:
@@ -118,7 +121,7 @@ func anchor(endpoint := Vector2.INF) -> void:
 func repair() -> void:
 	if not fx.flight.eligible(110) or lab.duel.armor<=0 or lab.duel.armor>=p.armor: return
 	fx.flight.start(110)
-	lab.duel.armor = minf(p.armor,lab.duel.armor+fx.flight.level(110,7,11))
+	lab.duel.armor = minf(p.armor,lab.duel.armor+fx.flight.level(110,7,14))
 	fx.glow(ship.pos-ship.heading*105,ship.pos,"a9e6d1",0,18,110)
 
 func outer(size: float,duration: int) -> void:

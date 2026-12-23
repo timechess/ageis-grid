@@ -9,12 +9,10 @@ const COMBAT := [HEAT,RAM,TIME,ETCH,FLAME,FOLD,AIM,VOLLEY,REPAIR,ASH,COOL,FUEL,W
 const MINORS := [AIM,VOLLEY,REPAIR,ASH,COOL,FUEL,LUCK,PAY,WAVE,SHARE]
 const CARGO := [LUCK,PAY,SHARE]
 const LAYER_CAP := 999
-const DIVIDEND_CAP := 40
-const SHARE_STEP := 10
-const SHARE_MAX := 4
+const SHARE_STEP := 25
 const VOLLEY_STEP := 30
 const VOLLEY_MAX := 4
-const RAM_SHIELD := 0.25
+const RAM_SHIELD := 0.50
 const FOLD_RATIO := 0.10
 const FOLD_COST := 1.0
 const FOLD_FREE_BELOW := 0.50
@@ -36,6 +34,8 @@ const HEAT_DRAIN := 5.0
 const REDLINE_PEAK := 1.30
 var funds := 0
 var free := 0
+var cannon_bonus := 0.0
+var hull_bonus := 0.0
 var pay_this_wave := 0
 
 func _init() -> void:
@@ -91,6 +91,8 @@ func compile_stats() -> void:
 	shield = SHIELD*(1.08+0.012*layers[WAVE]) if active(WAVE) else SHIELD
 	shield_regen = REGEN+1+0.12*layers[WAVE] if active(WAVE) else REGEN
 	immune = minf(0.65,0.03+0.0019*layers[WAVE]) if advanced(WAVE) else 0.0
+	armor += ARMOR*hull_bonus
+	shield += SHIELD*hull_bonus
 	if advanced(RAM): shield += armor*RAM_SHIELD
 	if active(FOLD): shield += 5+0.225*layers[FOLD]
 	# The shield already grows with Fold. A flat layer bonus keeps its
@@ -102,28 +104,29 @@ func compile_stats() -> void:
 	no_heat = minf(0.85,0.05+0.0032*layers[COOL]) if advanced(COOL) else 0.0
 	fuel = TANK*(1.08+0.007*layers[FUEL]) if active(FUEL) else TANK
 	cost = maxf(0.60,0.95-0.002*layers[FUEL]) if advanced(FUEL) else 1.0
-	base = CANNON*1.25 if active(SOLO) else CANNON
+	var neutral := CANNON*(1.4 if active(SOLO) else 1.0)
+	base = neutral+CANNON*cannon_bonus
 	bonus = 0.06+0.009*layers[AIM] if active(AIM) else 0.0
 	crit = minf(1.0,0.04+0.0032*layers[AIM]) if advanced(AIM) else 0.0
 	rate = 1.06+0.0065*layers[VOLLEY] if active(VOLLEY) else 1.0
 	extra = mini(VOLLEY_MAX,layers[VOLLEY]/VOLLEY_STEP) if advanced(VOLLEY) else 0
 	duration = TIME_PULSE if active(TIME) else BASE_PULSE
-	trail = base*(1.06+0.009*layers[ASH]) if active(ASH) else base
+	trail = neutral*(1.06+0.009*layers[ASH]) if active(ASH) else neutral
 	durability = roundi(65+0.65*layers[ASH]) if active(ASH) else TRAIL_HP
 	var extension := trail_extension()
 	life = roundi(TRAIL_TICKS*(1+extension))
 	# No double conversion. Ash extends lifetime instead of multiplying jet damage twice.
 	if active(FLAME):
-		trail *= (1.06+1.72*major_scale(FLAME))*(1.05 if advanced(FLAME) else 1.0)
+		trail *= (1.06+1.72*major_scale(FLAME))*(1.30 if advanced(FLAME) else 1.0)
 
 func trail_extension() -> float:
 	return 0.12+0.004*layers[ASH] if advanced(ASH) else 0.0
 
 func refresh_chance() -> float:
-	return minf(0.65,0.1+0.004*layers[LUCK])
+	return minf(0.75,0.1+0.003*layers[LUCK])
 
 func gift_layers() -> int:
-	return mini(SHARE_MAX,1+layers[SHARE]/SHARE_STEP)
+	return 1+layers[SHARE]/SHARE_STEP
 
 static func heat_power(fraction: float,cap: float) -> float:
 	if cap<=0.0: return 0.0
@@ -170,7 +173,7 @@ func refresh() -> void:
 func space_for(i: int) -> int:
 	if lock_layers or i in [SEAT,SOLO]: return 0
 	var left := LAYER_CAP-layers[i]
-	return mini(left,DIVIDEND_CAP-pay_this_wave) if i==PAY else left
+	return left
 
 func grant(i: int, count: int, allow_inactive := false) -> void:
 	if count<=0 or (not allow_inactive and not active(i)): return
@@ -183,17 +186,14 @@ func grant(i: int, count: int, allow_inactive := false) -> void:
 		if active(PAY): funds += 2*(floori(layers[i]/10.0)-floori(before/10.0))
 	layers_gained.emit(i,gained)
 
-# A simultaneous award sees the same Share tier for every recipient.
-# The caller owns first-use history so rollback and forecasts stay independent.
 func grant_batch(grants: Dictionary, shared: Dictionary, bans: Array) -> Dictionary:
 	var actual := {}
 	if lock_layers: return actual
-	var gift := gift_layers() if active(SHARE) else 0
 	for t: int in grants:
 		if grants[t]<=0 or t<0 or t>=NAMES.size() or t in [SEAT,SOLO]: continue
 		if t<6 and t in bans: continue
 		var prior := layers[t]
-		grant(t,grants[t]+(0 if shared.has(t) else gift),true)
+		grant(t,grants[t],true)
 		if layers[t]>prior:
 			shared[t] = true
 			actual[t] = layers[t]-prior

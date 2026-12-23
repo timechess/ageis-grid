@@ -57,29 +57,6 @@ static func exchange(r: Run,i: int) -> Array:
 	var count := mini(r.trade_candidates(i).size(),r.quality(59))
 	return [L.t(D[n].name),L.t("%s 阶 → %s 阶    ·    可选 %d 件")%[L.ROMAN[D[n].tier],L.ROMAN[rank],count],lost_badges(r,i)]
 
-static func target(r: Run,t: int) -> Array:
-	var q := preview(r)
-	q._return_stock(true)
-	var queue := q.stock_queue()
-	var available := []
-	var tier := q.tier
-	while tier>0:
-		available = q.eligible_cards(tier,[t],queue)
-		if available.size(): break
-		tier -= 1
-	var count := mini(q.priority_room(queue),available.size()) if q.p.active(t) else 0
-	if not count:
-		return [L.t(P.NAMES[t]),L.t("待补货") if q.p.active(t) else L.t("未激活"),""]
-	q.consume(82)
-	var low := 99
-	var high := 0
-	for id: int in available:
-		var cost := q.quoted(id)
-		low = mini(cost,low)
-		high = maxi(cost,high)
-	var price := str(low) if low==high else L.t("%d 至 %d")%[low,high]
-	return [L.t(P.NAMES[t]),L.t("付费刷新    ·    %s 阶    × %d")%[L.ROMAN[tier],count],L.t("单价    %s")%price]
-
 static func order(r: Run,n: int,j: int) -> Array:
 	var q := preview(r)
 	var id := r.offers[j] if n==21 else r.at(j)
@@ -88,28 +65,25 @@ static func order(r: Run,n: int,j: int) -> Array:
 		if j not in q.keep: q.toggle_mark(j)
 		q._return_stock(true)
 		return [title,L.t("售价    %d → %d")%[r.price(j),q.price(j)],L.t("保留    %d / %d")%[q.receipts.size(),r.quality(21)]]
-	var triple := r.normals(id).size()>=2
+	if not Run.Catalog.has_elite(Run.DATA[id]): return [title,L.t("没有精锐效果的消耗品不能三连。"),L.t("获得一件同款普通插件")]
+	var triple := r.triple_parts(id).size()>=2
 	var supply := L.t("三连发现 %s 阶")%L.ROMAN[mini(6,r.tier+1)] if triple else L.t("普通插件 %d / 3")%(r.normals(id).size()+1)
-	return [title,supply,L.t("货舱已满") if r.space()<8 and not triple else L.t("获得一件同款普通插件")]
+	return [title,supply,L.t("获得一件同款普通插件")]
 
 static func option(r: Run,n: int,key: String,j: int,offer: int) -> Array:
-	if key=="transfer": return transfer(r,r.badges[offer],j)
+	if key=="transfer": return transfer(r,r.slots[offer].badge,j)
 	if key=="recast": return order(r,28,j)
 	if key=="trade": return exchange(r,j)
 	if n==18:
-		return [L.t("原搭档" if j else P.NAMES[P.REPAIR]),L.t("卖出上波出战的插件"),L.t("各 +%d 层")%(5 if r.quality(18)==2 else 3) if j else L.t(" +%d 层")%r.stack_value(n)]
+		return [L.t("原搭档" if j else P.NAMES[P.REPAIR]),L.t("卖出上波出战的插件"),L.t("各 +%d 层")%(6 if r.quality(18)==2 else 3) if j else L.t(" +%d 层")%r.stack_value(n)]
 	if n==137 and j<0:
 		return [L.t(P.NAMES[P.VOLLEY]),L.t("同阶搭档"),L.t(" +%d 层")%r.stack_value(n)]
 	if n==137:
 		var tags := r.actions.active_tags(j).filter(func(t: int) -> bool: return t>=6)
 		var words := PackedStringArray()
 		for t: int in tags: words.append(L.t(P.NAMES[t]))
-		var amount := 4 if r.quality(n)==2 else 3
+		var amount := 6 if r.quality(n)==2 else 3
 		return [L.t(D[r.at(j)].name),L.list(words),L.t("各 +%d 层")%amount if words.size()>1 else L.t(" +%d 层")%amount]
-	if n==152:
-		var stock := r.eligible_cards(0,[j])
-		return [L.t(P.NAMES[j]),L.t("免费刷新") if r.p.active(j) else L.t("未激活"),L.t("%d 款")%stock.size() if stock.size() else L.t("待补货")]
-	if n==82: return target(r,j)
 	if n==73:
 		var title := L.t(P.NAMES[j])
 		if not r.p.active(j): return [title,L.t("未激活"),""]
@@ -194,10 +168,6 @@ static func roll_hint(r: Run) -> String:
 		if gain>0: parts.append(target_name(r,73)+L.t(" +%d 层")%gain)
 	q._return_stock(true)
 	var queue := q.stock_queue()
-	if not q.p.free and q.config.has(82) and q.priority_room(queue):
-		var t: int = q.config[82]
-		if t in q.dispatch_targets(82) and not q.eligible_cards(0,[t],queue).is_empty():
-			parts.append(target_name(r,82)+L.t(" 定向上架"))
 	if queue.size()==1: parts.append(L.t("预订")+"  "+L.t(D[queue[0]].name))
 	elif queue.size()>1: parts.append(L.t("预订 %d 件")%queue.size())
 	return "    ·    ".join(parts)
@@ -227,8 +197,6 @@ static func mode(r: Run,n: int) -> String:
 			return L.t("搭档没有战斗叠层效果")
 		return L.fmt("%s    次数上限 %d → %d",[D[id].name,D[id].cap,r.trigger_limit(id)])
 	match n:
-		12:
-			return L.t("绕敌移动 35° 后夹射 3 秒" if r.effect_enabled(12) else "装入武器位生效")
 		41:
 			return L.t("漂移后每炮多发 %d 枚副弹")%int(r.magnitude(41)) if r.effect_enabled(41) else L.t("装入引擎位生效")
 		51:
@@ -245,7 +213,7 @@ static func mode(r: Run,n: int) -> String:
 			if not r.p.active(P.FLAME): return L.t("需要激活彗尾航社")
 			return L.t("耐久归零后仍能引发聚爆")
 		126:
-			return L.t("当前激光    %.0f%% 基础主炮伤害")%(Mod.lance(r.p,r.quality(126))*100)
+			return L.t("当前激光    %.0f%% 主炮伤害")%(Mod.lance(r.p,r.quality(126))*100)
 	return ""
 
 static func refit(r: Run,source: int,dest: int) -> String:

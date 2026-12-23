@@ -392,7 +392,8 @@ func shelf() -> void:
 		var lit := (zone(rect,"offer %d"%j) and drag_from<0) or armed
 		hangar.rack(rect,art.fleet(shown),lit)
 		Inlay.Marks.rank(self,d.tier,Vector2(x+w-32,y+26))
-		if d.get("instant",false): label(x+10,y+32,"即时",18,YELLOW,65)
+		if d.get("stored",false): label(x+10,y+32,"货舱",18,YELLOW,65)
+		elif d.get("instant",false): label(x+10,y+32,"即时",18,YELLOW,65)
 		elif d.cargo: Inlay.cargo_mark(self,Vector2(x+23,y+25))
 		var center := offer_center(j,r.offers.size())
 		art.paint(self,offset,n,center,94,shown)
@@ -407,13 +408,15 @@ func shelf() -> void:
 		elif d.kind=="战力": part_mark(0,mark,DIM)
 		elif d.kind=="经济": coin(mark,DIM)
 		else: mid(x+6,y+205,w-12,shelf_label(n,shown),18,DIM)
-		var own := r.normals(n).size()
+		var traded_elite: bool = r.tactics.get("traded",{}).get(j,{}).get("elite",false)
+		var own := 0 if traded_elite else r.triple_parts(n).size()
 		lights.market.cards.append(rect)
 		lights.market.copies.append(own)
 		var price := r.price(j)
 		var ink := YELLOW if price<=r.p.funds else DIM
 		var info := ""
-		if j in r.keep: info = "保留"
+		if traded_elite: info = L.t("精锐")
+		elif j in r.keep: info = "保留"
 		elif r.receipts.has(j): info = {21:"留货",4:"星图",9:"预订",28:"复铸",82:"定向"}[r.receipts[j]]
 		elif r.base_price(n)>price: info = L.t("省%d")%(r.base_price(n)-price)
 		if j in r.keep or r.receipts.get(j,0)==21:
@@ -427,7 +430,7 @@ func shelf() -> void:
 			var enough := price<=r.p.funds
 			var band := (YELLOW if own==2 else Plate.MINT) if enough else Color("e0af87")
 			draw_rect(Rect2(x-4,y+232,w+8,52),band.darkened(0.04))
-			info = "选目标" if n in [28,Run.TRANSFER] else "购买"
+			info = "选阵营" if n==82 else "购买"
 			if not enough: info = "资金不足"
 			ink = BG
 		if info!="":
@@ -445,7 +448,7 @@ static func slot_rect(i: int) -> Rect2:
 func delivery_slot() -> int:
 	if not armed_id or offer<0 or r.offers[offer]!=armed_id: return -1
 	if D[armed_id].get("instant",false) or r.price(offer)>r.p.funds: return -1
-	var same := r.normals(armed_id)
+	var same := [] if r.tactics.get("traded",{}).get(offer,{}).get("elite",false) else r.triple_parts(armed_id)
 	if same.size()>=2: return same[0]
 	var dest := r.space()
 	return dest if dest>=8 else -1
@@ -571,7 +574,7 @@ func fittings(preview := -1) -> void:
 	var review: bool = not r.fitting and not read_only and flow!=null and flow.dock==self and flow.last_report!=null
 	if lights.overflow:
 		Chart.frame(self,Rect2(361,489,1100,112),alert,15,2)
-		label(566,473,L.t("待入舱 %d 件    腾出空位自动领取，出击时清空余件")%r.waiting.size(),21,alert,530 if review else 705)
+		label(566,473,L.t("待入舱 %d 件    腾出空位后自动领取")%r.waiting.size(),21,alert,530 if review else 705)
 	if not r.fitting and not read_only:
 		if review: btn(1114,442,164,43,"战斗回顾","receipt",AQUA)
 		btn(1292,442,165,43,"本轮账单","ledger",YELLOW)
@@ -701,7 +704,7 @@ func inspector(preview := -1) -> void:
 	draw_line(Vector2(x,317),Vector2(1864,317),LINE)
 	var mark := YELLOW if elite else AQUA
 	draw_line(Vector2(x,330),Vector2(x,351),mark,3.6)
-	var grade := L.t("一次性" if d.get("instant",false) else ("精锐" if elite else "普通"))
+	var grade := L.t("一次性" if (not Run.Catalog.has_elite(d)) else ("精锐" if elite else "普通"))
 	var usage := EffectText.usage(d)
 	label(x+13,350,grade if usage.is_empty() else grade+"    /    "+usage,19,mark)
 	effect_text(x,383,354,n,elite,19)
@@ -709,10 +712,10 @@ func inspector(preview := -1) -> void:
 	if slot>=0 and n==73 and not r.fitting:
 		label(x,493,L.t("本港剩余 %d 次")%(d.cap-int(r.uses.get(n,0))),18,DIM)
 		if r.gains.get(n,0): label(x,493,L.t("+%d 层")%r.gains[n],20,YELLOW,352,HORIZONTAL_ALIGNMENT_RIGHT)
-	elif not d.get("instant",false):
+	elif Run.Catalog.has_elite(d):
 		label(x,493,"本港次数已用完" if spent else EffectText.limits(d,r.trigger_limit(n) if slot>=0 and not d.has("elite_cap") else -1,elite),18,YELLOW if spent else DIM)
 	draw_line(Vector2(x,510),Vector2(1864,510),LINE)
-	if not d.get("instant",false):
+	if Run.Catalog.has_elite(d):
 		var other := AQUA if elite else YELLOW
 		draw_line(Vector2(x,526),Vector2(x,547),other,3.6)
 		label(x+13,546,"普通" if elite else "精锐",19,other)
@@ -720,12 +723,14 @@ func inspector(preview := -1) -> void:
 			label(x+75,546,EffectText.limits(d,-1,not elite),18,DIM,277,HORIZONTAL_ALIGNMENT_RIGHT)
 		effect_text(x,579,354,n,not elite,19)
 	if slot<0:
-		var note_y := 550 if d.get("instant",false) else 706
+		var note_y := 550 if (not Run.Catalog.has_elite(d)) else 706
 		var notes := EffectText.effect_lines(L.module_text(n,"note"),352,17)
 		for i in notes.size(): label(x,note_y+i*22,notes[i],17,DIM)
 	if read_only or (preview>=0 and preview!=offer): return
 	if slot>=0:
-		if not r.fitting and drag_from<0 and Rect2(x,789,168,50).has_point(pointer):
+		if n in [28,Run.TRANSFER]:
+			label(x,717,"在货舱中选择使用，随后指定目标。",18,AQUA,352)
+		elif not r.fitting and drag_from<0 and Rect2(x,789,168,50).has_point(pointer):
 			var lines := EffectText.effect_lines("\n".join(Forecast.sale(r,slot)),352,17)
 			for k in mini(5,lines.size()): label(x,687+k*21,lines[k],17,AQUA if not k else TEXT)
 		else: _slot_status(x,slot,n,d)
@@ -733,7 +738,9 @@ func inspector(preview := -1) -> void:
 		mid(x,820,350,"拖动装配    ·    Esc 取消",20,AQUA)
 	elif selected>=0 and not r.fitting:
 		btn(x,789,168,50,L.t("出售  +%d")%r.sell_value(selected),"sell",YELLOW)
-		btn(x+182,789,170,50,"查看档案","info",AQUA)
+		if r.at(selected) in [28,Run.TRANSFER]:
+			btn(x+182,789,170,50,"使用","use_token",AQUA)
+		else: btn(x+182,789,170,50,"查看档案","info",AQUA)
 	else:
 		btn(x,789,352,50,"查看档案","info",AQUA)
 
@@ -785,6 +792,9 @@ func _slot_status(x: float,slot: int,n: int,d: Dictionary) -> void:
 func effect_text(x: float,y: float,w: float,n: int,elite: bool,sz: int,measure := false) -> float:
 	var body := L.effect(n,elite)
 	var lines := EffectText.effect_lines(body,w,sz)
+	while w<=354 and lines.size()>4 and sz>16:
+		sz -= 1
+		lines = EffectText.effect_lines(body,w,sz)
 	for line: String in lines:
 		if not measure:
 			EffectText.amounts(self,Vector2(x,y),line,sz,TEXT,YELLOW if elite else AQUA)
@@ -802,12 +812,10 @@ func select_transfer(j: int) -> void:
 	if targets.is_empty():
 		r.note = "没有可追加该阵营的已装配插件"
 		return
-	if r.p.funds<r.price(j):
-		r.note = "资金不足"
-		return
+	current = Run.TRANSFER
 	options.clear()
-	var t: int = r.badges[j]
-	modal = L.fmt("追加%s    /    选择已装配插件    ·    支付 %d 资金",[P.NAMES[t],r.price(j)])
+	var t: int = r.slots[j].badge
+	modal = L.fmt("追加%s    /    选择已装配插件",[P.NAMES[t]])
 	for i: int in targets:
 		var id := r.at(i)
 		var text := berth(i)+"    "+L.t(D[id].name)
@@ -820,12 +828,9 @@ func select_recast(j: int) -> void:
 	if targets.is_empty():
 		r.note = "没有可复制的普通插件"
 		return
-	if r.p.funds<r.price(j):
-		r.note = "资金不足"
-		return
 	current = 28
 	options.clear()
-	modal = L.t("复铸令    /    选择普通插件    ·    支付 %d 资金")%r.price(j)
+	modal = L.t("复铸令    /    选择普通插件")
 	for i: int in targets:
 		var id := r.at(i)
 		option(berth(i)+"    "+L.t(D[id].name),"recast %d"%i,id)
@@ -1020,7 +1025,7 @@ func discovery(j: int) -> void:
 	art.paint(self,offset,n,center,minf(227,w*0.63),r.available_tags(n))
 	label(x+inset,190,"%02d"%(j+1),34 if wide else 29,ink)
 	Inlay.Marks.rank(self,d.tier,Vector2(hit.end.x-inset-22,178),32 if wide else 24)
-	if d.cargo and not d.get("instant",false): Inlay.cargo_mark(self,Vector2(x+inset+14,214))
+	if d.cargo and Run.Catalog.has_elite(d): Inlay.cargo_mark(self,Vector2(x+inset+14,214))
 	mid(x+8,456,w-16,d.name,36 if wide else 28,YELLOW if hot else TEXT)
 	reward_badges(n,x,CHOICE_BADGE_Y,w)
 	draw_line(Vector2(x+inset,519),Vector2(hit.end.x-inset,519),LINE,1.5)
@@ -1118,9 +1123,9 @@ func popup() -> void:
 		art.paint(self,offset,current,Vector2(416,370),171,shown)
 		mid(270,555,292,d.name,38)
 		strip(current,270,588,292,49,shown)
-		label(601,253,EffectText.limits(d) if d.get("instant",false) else L.t("普通    ")+EffectText.limits(d),23,DIM)
+		label(601,253,EffectText.limits(d) if (not Run.Catalog.has_elite(d)) else L.t("普通    ")+EffectText.limits(d),23,DIM)
 		effect_text(601,300,970,current,false,23)
-		if not d.get("instant",false):
+		if Run.Catalog.has_elite(d):
 			label(601,453,"精锐",23,YELLOW)
 			if d.has("elite_cd") or d.has("elite_cap"): label(700,453,EffectText.limits(d,-1,true),23,DIM)
 			effect_text(601,500,970,current,true,23)
@@ -1182,6 +1187,7 @@ func popup() -> void:
 			var action := ("取消指定" if over else "已指定") if assigned else "指定目标"
 			if assigned and ((current==137 and part==-1) or (current==18 and part==0)): action = "默认"
 			if entry[1].begins_with("trade"): action = "查看候选"
+			if entry[1].begins_with("direct"): action = "立即刷新"
 			if over or assigned: mid(tile.position.x,606,tile.size.x,action,20,YELLOW if assigned else hue)
 			continue
 		var entry: Array = options[j]
@@ -1214,7 +1220,7 @@ func popup() -> void:
 
 	var parts: PackedStringArray = options[active][1].split(" ")
 	if parts[0] in ["transfer","recast","trade","set","keep"]:
-		var lines := Forecast.option(r,current,parts[0],parts[1].to_int(),offer)
+		var lines := Forecast.option(r,current,parts[0],parts[1].to_int(),selected if parts[0]=="transfer" else offer)
 		var frame := Rect2(300,696,1290,234)
 		draw_rect(frame,BG)
 		draw_line(frame.position,frame.position+Vector2(frame.size.x,0),LINE,2)
@@ -1301,8 +1307,11 @@ func _draw() -> void:
 	fittings(preview)
 	inspector(preview)
 	departure()
-	if not r.waiting.is_empty():
-		mid(1484,1018,406,L.t("出击将放弃 %d 件奖励")%r.waiting.size(),20,Color("ff8272"))
+	var expiring := r.expiring_rewards()
+	if expiring:
+		mid(1484,1018,406,L.t("出击将放弃 %d 件奖励")%expiring,20,Color("ff8272"))
+	elif not r.waiting.is_empty():
+		mid(1484,1018,406,L.t("待入舱的凭证和复铸令会保留"),19,AQUA)
 	elif not r.fitting and key_at(pointer)=="launch":
 		var loss := int(Forecast.departure(r).events.balance)
 		var summary := CampaignText.reserve(r)
@@ -1598,7 +1607,7 @@ func execute(key: String) -> void:
 			"slot","all": flow.lab.audio.notify("ui_detent",1.0 if selected>=0 else 0.84)
 			"keep","set": flow.lab.audio.notify("ui_clasp")
 			"lock": flow.lab.audio.notify("freeze" if r.frozen else "thaw")
-	if visible and key.get_slice(" ",0) in ["offer","take","claim","set","keep","transfer","choice","trade","reselect","recast","lock","roll","up","sell","order_apply","order_clear"]:
+	if visible and key.get_slice(" ",0) in ["offer","direct","claim","set","keep","transfer","choice","trade","reselect","recast","lock","roll","up","sell","order_apply","order_clear"]:
 		checkpoint()
 
 func _action(key: String) -> void:
@@ -1636,9 +1645,6 @@ func _action(key: String) -> void:
 					flow.launch(r.voyage)
 			elif drafting: begin_claim(j)
 			return
-		"take":
-			if drafting: commit_claim(j)
-			return
 		"exit":
 			modal = "退出航程"
 		"bans": flow.bans.open(r)
@@ -1673,15 +1679,23 @@ func _action(key: String) -> void:
 			if r.pending.is_empty(): lights.deliver(slot_rect(j))
 		"reselect":
 			if r.back_from_trade(): configure(59)
+		"use_token":
+			if r.at(selected)==Run.TRANSFER: select_transfer(selected)
+			elif r.at(selected)==28: select_recast(selected)
+		"direct":
+			if r.direct_buy(offer,j):
+				offer = -1
+				flow.lab.audio.notify("buy")
 		"transfer":
-			if r.transfer(offer,j):
+			if r.transfer(selected,j):
 				r.note = L.fmt("%s 已追加 %s",[D[r.at(j)].name,P.NAMES[r.slots[j].added.back()]])
 				lights.deliver(slot_rect(j))
 				flow.lab.audio.notify("upgrade")
 				selected = j
 				offer = -1
 		"recast":
-			if r.recast(offer,j):
+			if r.recast(selected,j):
+				selected = -1
 				flow.lab.audio.notify("buy")
 				lights.deliver(slot_rect(j))
 			offer = -1
@@ -1706,9 +1720,12 @@ func _action(key: String) -> void:
 		"offer":
 			selected = -1
 			if j==offer and armed_id!=0 and armed_id==r.offers[j]:
-				if armed_id==Run.TRANSFER:
-					select_transfer(j)
-				elif armed_id==28: select_recast(j)
+				if armed_id==82:
+					current = 82
+					options.clear()
+					for t: int in r.direct_choices(): option(L.t(P.NAMES[t]),"direct %d"%t)
+					if options.size(): modal = L.t("定向遗迹    /    选择阵营并立即刷新")
+					else: r.note = "请先激活一个阵营"
 				else:
 					r.buy(j)
 					if r.offers[j]!=armed_id:
@@ -1844,7 +1861,7 @@ func ordeals() -> void:
 		award.projector(rect,center,hot,false,age,float(hot))
 		Inlay.Marks.rank(self,d.tier,Vector2(rect.end.x-55,176),32)
 		if n==Run.TRANSFER: label(x+30,183,"转职",20,TEXT)
-		elif d.get("instant",false): label(x+30,183,"即时",20,YELLOW)
+		elif not Run.Catalog.has_elite(d): label(x+30,183,EffectText.usage(d,true),20,YELLOW)
 		elif d.cargo: Inlay.cargo_mark(self,Vector2(x+44,176))
 		art.paint(self,offset,n,center,211,a)
 		for k in a.size():
@@ -1874,10 +1891,10 @@ func ordeals() -> void:
 		Chart.trophy(self,bonus+Vector2(120,0),YELLOW)
 		label(bonus.x+148,796,"+%d%%"%r.burden.bonus(choice.grade),25,YELLOW)
 		var select := "领取插件"
-		if choice.id==Run.TRANSFER: select = "指定转职目标"
+		if choice.id==Run.TRANSFER: select = "领取转职凭证"
 		elif not r.can_receive(choice.id): select = "暂存至下次出击前"
 		claim_button(i,rect,select,hot)
-		if r.normals(n).size()>=2:
+		if r.triple_parts(n).size()>=2:
 			for j in 3: Chart.flare(self,Vector2(center.x-32+j*32,829),9,YELLOW)
 	label(184,978,L.t("当前苦难    /    ")+CampaignText.summary(r.burden),21,warm,884)
 	label(1124,978,L.fmt("航程 %d 分     ·     计分 ×%s",[r.ledger.score,r.ledger.multiplier(r.burden.score_rate)]),22,AQUA,610,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -1885,22 +1902,7 @@ func ordeals() -> void:
 func begin_claim(i: int) -> void:
 	if i<0 or i>=r.burden.choices.size(): return
 	reward_index = i
-	var targets := r.burden.targets(r,i)
-	if not targets.size():
-		commit_claim(-1)
-		return
-	options.clear()
-	var choice := r.burden.choices[i]
-	modal = L.t("追加%s    /    选择已装配插件")%L.t(P.NAMES[choice.tag])
-	for dest: int in targets:
-		var id := r.at(dest)
-		var pos := berth(dest)
-		var status := L.t("精锐" if r.slots[dest].elite else "普通")
-		if r.slots[dest].has("added"): status += L.t(" · 已转职")
-		option(L.fmt("%s    %s    /    %s",[pos,D[id].name,status]),"take %d"%dest,id)
-
-func commit_claim(target: int) -> void:
-	if r.burden.accept(r,reward_index,target):
+	if r.burden.accept(r,i):
 		flow.lab.audio.notify("upgrade")
 		options.clear()
 		finish_draft()

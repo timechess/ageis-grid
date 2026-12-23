@@ -230,7 +230,7 @@ func _ready() -> void:
 		check(glossary.size()<=4,"module glossary rows %d"%id)
 		check(EffectText.text_width(EffectText.limits(d),21)<=352,"dock limit fits %d"%id)
 		if id==28:
-			check(d.tier==4 and d.instant and "普通插件" in d.normal and "持有" in d.normal,"Recast is an instant ordinary-model purchase")
+			check(d.tier==4 and d.stored and "普通插件" in d.normal and "持有" in d.normal,"Recast is a stored token for ordinary models")
 		elif id==42:
 			check("两件" in d.normal and "全部" in d.elite,"Second Look grants multiple claims")
 		elif id==59:
@@ -271,7 +271,7 @@ func _ready() -> void:
 		check("{" not in text[0]+text[1] and not text[0].is_empty() and bool(Run.P.SECOND[t])==(not text[1].is_empty()),"effect tiers %d"%t)
 		if t==0: check("111.2%" in text[0] and "308.2%" in text[0] and "75%" in text[0] and "5 点" in text[1] and "冷却" in text[1],"heat tiers")
 		if t==3: check("13.2" in text[0] and "17.16" in text[1],"etch tiers")
-		if t==16: check("4 层" in text[0],"share gift")
+		if t==16: check("+11" in text[0],"share gift")
 	for ch in chs:
 		if ch.strip_edges()!="" and not ui.FONT.has_char(ch.unicode_at(0)) and ch not in missing: missing += ch
 	check(missing=="","missing glyphs: "+missing)
@@ -444,10 +444,10 @@ func _ready() -> void:
 	check(r.p.layers[4]==0,"ordinary drifts do not count")
 	lab.ship.perfect_turn = true
 	lab.fx.drift(false)
-	check(r.p.layers[4]==2 and r.p.layers[9]==0 and r.p.layers[11]==0,"one recipient per stacker")
+	check(r.p.layers[4]==1 and r.p.layers[9]==0 and r.p.layers[11]==0,"one recipient per stacker")
 	check(not r.p.active(4) and r.p.trail==10 and lab.fx.gains.size()==1,"stored layers do not activate stats")
 	for i in 3: lab.fx.drift(false)
-	check(lab.fx.gains[4].amount==6,"same tick gains merge")
+	check(lab.fx.gains[4].amount==3,"same tick gains merge")
 	lab.restart()
 	check(r.p.layers[4]==0 and lab.fx.gains.is_empty(),"no stale gain after restart")
 	r.p.layers[4] = 998
@@ -474,11 +474,11 @@ func _ready() -> void:
 	gate.rebuild()
 	gate.p.pieces[Run.P.SHARE] = 2
 	gate.award(43,2)
-	check(gate.gains[43]==6+gate.p.gift_layers() and not gate.p.layers[Run.P.SHARE],"share amplifies actual events")
+	check(gate.gains[43]==6 and not gate.p.layers[Run.P.SHARE],"share waits until launch")
 	gate.award(43)
-	check(gate.gains[43]==9+gate.p.gift_layers(),"share triggers once per recipient")
+	check(gate.gains[43]==9,"no mid-port share bonus")
 	for n: int in Run.DATA:
-		if Run.DATA[n].get("instant",false): continue
+		if Run.DATA[n].get("instant",false) or Run.DATA[n].get("stored",false): continue
 		for elite: bool in [false,true]:
 			var run := Run.new()
 			run.enter()
@@ -518,13 +518,13 @@ func _ready() -> void:
 	var packed := Run.new()
 	packed.enter()
 	for i in range(8,18):
-		packed.slots[i] = packed.card(100+i-8)
+		packed.slots[i] = packed.card(100+i-8 if i!=10 else 110)
 		packed.pool[packed.at(i)] -= 1
 	packed.rebuild()
 	packed.replace_offer(0,1)
 	packed.buy(0)
 	check(packed.p.funds==4 and packed.offers[0]==1 and not packed.at(0),"full cargo cannot auto-equip")
-	for id: int in [4,9]:
+	for id: int in [4]:
 		packed.replace_offer(0,id)
 		var cash := packed.p.funds
 		packed.buy(0)

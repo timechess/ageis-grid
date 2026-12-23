@@ -39,7 +39,7 @@ func pool() -> void:
 	check(not unlocked.is_empty() and not gated.is_empty(),"both unconditional and conditional rewards exist")
 	for n: int in gated:
 		check(Run.DATA[n].has("requires") or Run.DATA[n].has("needs_layers"),"gate is declared by the plugin %d"%n)
-	check(23 in unlocked and 102 in unlocked and 164 in gated and 166 in gated and 169 in gated,"support equipment needs its actual combat trigger")
+	check(23 in unlocked and 102 not in Run.DATA and 164 in gated and 166 in gated and 169 in gated,"support equipment needs its actual combat trigger")
 	check(91 in unlocked and 108 in unlocked and 114 in gated and 56 in gated,"real prerequisites")
 	for t: int in S.FACTIONS:
 		run.p.pieces[t] = P.FIRST[t]
@@ -192,13 +192,13 @@ func rack() -> void:
 		r.survival.choices.assign([{"kind":S.FIT,"id":n},{"kind":S.OPEN,"id":0},{"kind":S.OPEN,"id":3}])
 		check(r.survival.choose(r,0),"fill empty slot")
 	check(r.p.pieces.count(0)==18,"module badges never activate factions")
-	r.survival.choices.assign([{"kind":S.FIT,"id":12},{"kind":S.OPEN,"id":0},{"kind":S.FIT,"id":41}])
+	r.survival.choices.assign([{"kind":S.FIT,"id":101},{"kind":S.OPEN,"id":0},{"kind":S.FIT,"id":41}])
 	var copy := r.slots.duplicate(true)
 	check(not r.survival.choose(r,0) and not r.survival.choose(r,0,8) and r.slots==copy,"discard is atomic")
 	r = restore(r,"reward")
 	if not r: return
 	var retained := restore(r,"reward")
-	check(r.survival.choose(r,0,7) and r.where(12,0) and r.has(74) and not r.has(126),"make room for a weapon")
+	check(r.survival.choose(r,0,7) and r.at(7)==101 and r.has(74) and not r.has(1016),"make room for a flexible item")
 	check(retained.survival.choose(retained,2,6) and retained.where(41,1) and retained.has(89) and not retained.has(106),"make room for an engine")
 	r.survival.offer(r)
 	var current := r.slots.duplicate(true)

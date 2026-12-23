@@ -101,7 +101,7 @@ func relay_opening(elite: bool) -> void:
 	for i in 5:
 		d.battle += 20 if not i else 10
 		hit(d.units[0])
-	check(d.charge==(40 if elite else 28),"103 grants only four hits in the new relay batch")
+	check(d.charge==(56 if elite else 28),"103 grants only four hits in the new relay batch")
 	state.field.append(111)
 	state.ships[111] = {"k":"T","prize":0}
 	front.sync(d,s,state)
@@ -128,36 +128,6 @@ func market_items(elite: bool) -> void:
 	r.p.funds = 10
 	r.buy(0)
 	check(not r.discounts.has(0) and inventory(r),"4 spent discount removed")
-	r = port_with({},2,false)
-	list_offer(r,1,9)
-	r.buy(1)
-	var orders := []
-	while r.pending.size():
-		if r.pending[0].type==9: orders.append(r.pending[0].choices[0])
-		r.choose(0)
-	r.leave()
-	r.reset_battle()
-	r.enter()
-	check(r.p.free==1 and r.orders==orders,"9 carries the reserved offer and its free roll through a restart and arrival")
-	var funds := r.p.funds
-	r.refresh()
-	check(not r.has(9) and orders.size()==1 and r.p.funds==funds and r.paid_rolls==0,"9 covers one refresh")
-	for i in orders.size(): check(r.offers[i]==orders[i],"9 orders have priority")
-	check(inventory(r) and r.orders.is_empty() and r.receipts.get(0)==9,"9 redeems exactly once")
-	r = port_with({6:21,2:50},6,elite)
-	list_offer(r,0,105)
-	list_offer(r,1,78)
-	r.keep.assign([0,1])
-	r.refresh()
-	check(not r.has(21) and r.price(0)==1 and r.discounts.size()==q,"21 keeps and discounts the permitted count")
-	r.buy(0)
-	check(not r.uses.has(50),"50 cannot be spent on an already minimum price")
-	list_offer(r,1,78)
-	var paid := r.price(1)
-	r.buy(1)
-	check(paid==maxi(1,4-int(elite)-q) and r.uses.has(50),"50 is consumed only for an actual cut")
-	r.refresh()
-	check(r.discounts.is_empty() and inventory(r),"21 no discount after reroll")
 	r = port_with({8:42,9:1,10:1},3,false)
 	list_offer(r,2,1)
 	r.buy(2)
@@ -213,55 +183,17 @@ func market_items(elite: bool) -> void:
 	if elite: r.choose(0)
 	check(r.at(9)==80,"59 sixth tier has only the other major model")
 	check(inventory(r),"59 at the cap conserves stock")
-	r = port_with({0:1,1:19,2:92,8:82},6,elite)
-	r.dispatch(82,P.HEAT)
-	r.leave()
-	r.enter()
-	check(r.has(82) and r.config.get(82)==P.HEAT and not r.receipts.has(0),"arrival keeps an unpaid Relic Hunt without spending it")
-	r.p.free = 1
-	r.refresh()
-	check(not r.uses.has(82) and r.config.get(82)==P.HEAT and r.note.is_empty(),"82 in cargo preserves orders on free rolls")
-	r.refresh()
-	for j in q: check(r.offers[j] in [62,80],"82 produces a real on-tier option")
-	check(not r.has(82) and r.uses[82]==1 and (not elite or r.offers[0]!=r.offers[1]) and inventory(r),"82 stocks distinct models")
-	r.refresh()
-	check(r.uses[82]==1 and inventory(r),"82 single use")
-	r = port_with({0:1,1:19,2:92,6:82},6,elite)
-	r.config[82] = P.TIME
-	r.refresh()
-	check(not r.uses.has(82) and inventory(r),"82 cannot force an inactive major")
-	r.exchange(6,9)
-	check(r.has(82) and r.config.has(82),"82 orders stay on board when moved")
-	r.sell(9)
-	check(not r.config.has(82) and inventory(r),"82 sale clears the dispatch target")
-	r = port_with({6:21},3,elite)
-	r.keep.assign([0])
-	r.frozen = true
-	var marked := r.offers[0]
-	r.leave()
-	r.enter()
-	check(r.has(21) and r.keep==[0] and r.offers[0]==marked,"a frozen offer keeps its mark across docks")
-	r.leave()
-	r.enter()
-	check(r.has(21) and r.keep==[0] and r.offers[0]==marked,"arrival also respects a single berth mark on an unfrozen shelf")
-	r.toggle_mark(1)
-	check(r.keep==([0,1] if elite else [1]),"selecting another item updates the mark directly")
-	r.toggle_mark(2)
-	check(r.keep==([1,2] if elite else [2]),"a full reservation shifts to the new target")
-	var last := r.offers[2]
-	r.leave()
-	r.enter()
-	r.refresh()
-	check(not r.has(21) and r.keep.is_empty() and r.offers[2]==last and r.discounts.size()==q and inventory(r),"21 is spent only on the next manual roll")
-	r = port_with({6:21},3,elite)
-	r.toggle_mark(0)
-	r.sell(6)
-	check(r.keep.is_empty() and inventory(r),"21 sold card no longer marks the shelf")
+	r = port_with({0:1,1:19,2:92},6,elite)
+	list_offer(r,0,82)
+	check(not r.direct_buy(0,P.TIME) and r.offers[0]==82,"82 rejects inactive factions")
+	check(r.direct_buy(0,P.HEAT) and inventory(r),"82 pays for one directed refresh")
+	for j in r.offers.size():
+		if r.receipts.get(j)==82: check(P.HEAT in r.offer_tags(j),"directed item carries requested faction")
 	r = port_with({6:83,7:118,0:1,1:85,2:19,3:92,4:31,5:2},6,elite)
 	r.p.layers[P.AIM] = 10
 	r.p.layers[P.SHARE] = 8
 	r.leave()
-	check(r.p.layers[P.SHARE]>10 and r.gains[118]==(22 if elite else 16)+r.p.gift_layers(),"83 enhances actual settlement on this departure")
+	check(r.p.layers[P.SHARE]>10 and r.gains[118]==(32 if elite else 16),"83 enhances actual settlement on this departure")
 
 func triggers(elite: bool) -> void:
 	equip([5,78,80,19,92],elite)
@@ -283,32 +215,32 @@ func triggers(elite: bool) -> void:
 	for j in 5: d.hit_unit(a,a.p,R,false,1,P.Source.MAIN)
 	check(not run.uses.has(43),"43 waits for six marks")
 	d.hit_unit(a,a.p,R,false,1,P.Source.MAIN)
-	check(run.gains.get(43)==(10 if elite else 6) and p.layers[P.ETCH]==p.layers[P.COOL],"43 six marks pay both active tags")
+	check(run.gains.get(43)==(12 if elite else 6) and p.layers[P.ETCH]==p.layers[P.COOL],"43 six marks pay both active tags")
 	equip([6,79,86],elite)
 	d.shield = 2
 	d.protected_ticks = 0
 	d.hurt(6,d.Kind.FIELD,R)
-	check(d.shield==0 and fx.depleted and d.protected_ticks==(120 if elite else 72),"86 protects a real break")
+	check(d.shield==0 and fx.depleted and d.protected_ticks==(144 if elite else 72),"86 protects a real break")
 	d.shield = 0.49*p.shield
 	fx.recovery()
 	check(not run.uses.has(79),"79 below half does not pay")
 	d.shield = 0.50*p.shield
 	fx.recovery()
-	check(run.gains.get(79)==(13 if elite else 9) and not run.uses.has(6),"79 pays at half, 6 needs shield slots on departure")
+	check(run.gains.get(79)==(18 if elite else 9) and not run.uses.has(6),"79 pays at half, 6 needs shield slots on departure")
 	d.shield = 0
 	fx.recovery()
 	d.shield = p.shield
 	fx.recovery()
 	check(run.uses.get(79)==1 and not run.uses.has(6),"79 only pays once per fight")
-	equip([6,79,0,0,12,30],elite)
-	check(run.gains.get(6)==(6 if elite else 4),"6 rewards the filled shield pair before combat")
+	equip([6,79,0,0,51,30,89],elite)
+	check(run.gains.get(6)==(8 if elite else 4),"6 rewards the filled shield pair before combat")
 	equip([79],elite)
 	d.shield = 0
 	fx.paid(1,true)
 	d.shield = 0.5*p.shield
 	fx.recovery()
 	check(run.uses.get(79,0)==1,"79 observes zero after cannon payment before regeneration")
-	equip([51,12,30,85],elite)
+	equip([51,106,30,85,1],elite)
 	p.layers[P.AIM] = 40
 	p.layers[P.FOLD] = 200
 	p.compile_stats()
@@ -357,7 +289,7 @@ func triggers(elite: bool) -> void:
 	s.pos = Z
 	fx.step()
 	check(fx.exhaust.rings.is_empty() and 3000-a.hp==3*roundi(p.trail*(9 if elite else 6)),"87 either ring can be collected first")
-	equip([101,107,103,106,100],elite)
+	equip([101,107,103,1,100],elite)
 	var segment := d.make("scale",R*320,1000)
 	segment.owner = a
 	var pod := d.make("pod",R*440,1000,a)
@@ -366,16 +298,17 @@ func triggers(elite: bool) -> void:
 	var point := segment.p
 	fx.heat.anneal_end = lab.tick+240
 	var shot: Dictionary = fx.fire(Z,R,false,true,false,10)
-	fx.part_hit(segment,0,point,shot)
-	var ray := roundi(p.shot(false)*(1.2 if elite else 0.8))
+	fx.laser(shot)
+	var ray := roundi(p.shot(false)*0.8)
 	check(a.hp==3000-ray and b.hp==3000-ray,"101 firing releases a single beam through both ships")
 	check(segment.hp==1000 and pod.hp==1000 and bell.hp==1000-ray,"101 no overlapping hull damage, free-standing objects still take damage")
 	p.pieces[P.HEAT] = 3
 	p.compile_stats()
+	fx.heat.beam_end = -1
 	run.progress["107:"] = 9.0
 	shot = fx.fire(Z,R,false,true,true,10)
 	fx.part_hit(segment,0,point,shot)
-	var burst := roundi(10*(6.75 if elite else 4.5))
+	var burst := roundi(10*(9.0 if elite else 4.5))
 	check(a.hp==3000-ray-burst and b.hp==3000-ray and segment.hp==1000,"107 part releases one blast, not one per hitbox")
 	a.guard = 1
 	fx.blast(point,115,10,"48f8cd")
@@ -400,7 +333,7 @@ func dispatch_checks() -> void:
 	fitted.exchange(8,7)
 	check("差 1 件" in Forecast.spark_preview(r,false) and "过载每炮" in Forecast.mode(fitted,72),"72 gives a detailed forecast in the dossier")
 	check("赤线重工  2 → 3" in Forecast.refit(r,8,7) and "过载每炮" not in Forecast.refit(r,8,7) and "差 1 件" not in Forecast.refit(r,8,0),"refit preview only shows badge changes")
-	r = port_with({0:58,6:21,8:1,9:36},3,false)
+	r = port_with({0:58,8:1,9:36},3,false)
 	r.slots[8].elite = true
 	r.uses.clear()
 	r.frequency.clear()
@@ -410,25 +343,13 @@ func dispatch_checks() -> void:
 	r.offers.assign([1,2,3,19])
 	r._reward_refresh([1,2])
 	check(r.uses[36]==2 and r.uses.get(58)==1,"three distinct on-tier models including a retained one")
-	r = port_with({0:28,1:85,6:21,7:56},3,false)
+	r = port_with({0:1,1:85,6:30,7:56},3,false)
 	var seed_before := r.stock_rng.state
 	var offers := r.offers.duplicate()
 	var slots := r.slots.duplicate(true)
-	Forecast.order(r,21,0)
-	Forecast.order(r,28,1)
+	Forecast.order(r,56,1)
 	Forecast.transfer(r,P.FUEL,6)
-	check(r.stock_rng.state==seed_before and r.slots==slots and r.keep.is_empty() and r.offers==offers and inventory(r),"dispatch forecasts do not mutate cards or consume stock")
-	r = port_with({0:1,1:19,2:92,8:82,9:62,10:80},6,true)
-	r.dispatch(82,P.HEAT)
-	check("定向上架" in Forecast.roll_hint(r),"out-of-stock tier six falls back to the highest available tier")
-	r.refresh()
-	check(not r.has(82) and r.receipts.get(0)==82 and r.DATA[r.offers[0]].tier==5 and inventory(r),"the lower available tier fills an order")
-	r = port_with({0:1,1:19,2:92,8:82,9:62,10:80},6,true)
-	r.dispatch(82,P.HEAT)
-	r.sell(9)
-	check("定向上架" in Forecast.roll_hint(r) and inventory(r),"selling stock reactivates the standing forecast")
-	r.refresh()
-	check(r.receipts.get(0)==82 and r.offers[0]==62 and inventory(r),"the freed model is delivered")
+	check(r.stock_rng.state==seed_before and r.slots==slots and r.offers==offers and inventory(r),"dispatch forecasts do not mutate cards or consume stock")
 	r = port_with({0:85,2:1,9:85},3,false)
 	r.refresh()
 	list_offer(r,1,28)
@@ -436,22 +357,25 @@ func dispatch_checks() -> void:
 	desk.r = r
 	desk.execute("offer 1")
 	desk.execute("offer 1")
-	check(r.offers[1]==28 and not r.has(28) and desk.options.size()==3,"recast waits for confirmation before charging")
+	check(r.at(8)==28 and not desk.modal_open(),"28 bought into cargo")
+	desk.execute("slot 8")
+	desk.execute("use_token")
+	check(desk.options.size()==3,"28 shows targets only on request")
 	check(r.recast_targets()==[0,2,9],"28 lists both fitted and stored normal copies")
-	var fee := r.price(1)
 	var balance := r.p.funds
 	desk.execute("recast 0")
 	check(r.slots[0].elite and r.pending.front().type==0 and inventory(r),"28 copies a fitted model and immediately triggers a triple")
-	check(r.p.funds==balance-fee and not r.offers[1] and not r.has(28),"28 costs exactly the displayed price")
+	check(r.p.funds==balance and not r.offers[1] and not r.has(28),"28 costs exactly the displayed price")
 	r.choose(0)
 	list_offer(r,1,28)
 	check(not r.recast(1,0) and r.offers[1]==28,"elite models cannot be copied")
 	r = port_with({0:85,9:1},4,false)
 	list_offer(r,0,28)
-	check(r.recast(0,9) and r.normals(1).size()==2 and inventory(r),"a stored model can be copied")
+	r.buy(0)
+	check(r.recast(8,9) and r.normals(1).size()==2 and inventory(r),"a stored model can be copied")
 	r = port_with({0:85,2:1},4,false)
 	balance = r.p.funds
-	check(not r.recast(-1,2) and r.normals(1).size()==1 and r.p.funds==balance and not r.has(28) and inventory(r),"recast requires a live offer")
+	check(not r.recast(-1,2) and r.normals(1).size()==1 and r.p.funds==balance and not r.has(28) and inventory(r),"recast requires a cargo token")
 	r = port_with({0:85,9:85},4,false)
 	var remaining: int = r.pool[85]
 	r.reward(85,false)
@@ -483,16 +407,16 @@ func dispatch_checks() -> void:
 	r = port_with({0:1,1:85,2:46,3:15,4:83,5:22},4,false)
 	r.p.layers[P.AIM] = 7
 	r.leave()
-	check(r.p.layers[P.AIM]==7 and r.p.layers[P.VOLLEY]==5 and r.p.layers[P.SHARE]==5,"83 chooses the two lowest including active research")
+	check(r.p.layers[P.AIM]==8 and r.p.layers[P.VOLLEY]==5 and r.p.layers[P.SHARE]==5,"83 chooses the two lowest including active research")
 	r = port_with({0:54,1:85},4,false)
 	r.award(54)
 	check(not r.uses.has(54),"no eligible partner faction does not spend a trigger")
 	r = port_with({0:46,1:1,2:85,3:15,4:160,5:22},4,false)
 	r.award(46,9)
-	check(r.gains[46]==26 and r.uses[46]==3 and r.p.layers[P.HEAT]==13 and r.p.layers[P.VOLLEY]==13,"one trigger per event, first research bonus per recipient")
+	check(r.gains[46]==24 and r.uses[46]==3 and r.p.layers[P.HEAT]==12 and r.p.layers[P.VOLLEY]==12,"one trigger per event, research waits until launch")
 	r = port_with({0:37,1:85,2:16,3:1,4:83},4,false)
 	r.leave()
-	check(r.p.layers[P.AIM]==5 and not r.p.layers[P.HEAT],"37 only feeds partner minor once per mixed pair")
+	check(r.p.layers[P.AIM]==6 and not r.p.layers[P.HEAT],"37 only feeds partner minor once per mixed pair")
 	r = port_with({0:46,1:85,2:1,3:15},4,false)
 	r.p.layers[P.HEAT] = 998
 	r.p.layers[P.VOLLEY] = 998
@@ -536,11 +460,14 @@ func transfers() -> void:
 	r.badges[0] = P.RAM
 	desk.execute("offer 0")
 	desk.execute("offer 0")
-	check(desk.modal_open() and desk.options.size()==2 and r.p.funds==35,"121 choose before paying")
+	check(not desk.modal_open() and r.at(8)==121 and r.p.funds==31,"121 pays once and waits in cargo")
+	desk.execute("slot 8")
+	desk.execute("use_token")
+	check(desk.modal_open() and desk.options.size()==2,"121 only prompts on use")
 	desk.execute("close")
-	check(not desk.modal_open() and r.offers[0]==Run.TRANSFER and inventory(r),"121 cancel preserves card and funds")
-	desk.execute("offer 0")
-	desk.execute("offer 0")
+	check(not desk.modal_open() and r.at(8)==Run.TRANSFER and r.p.funds==31 and inventory(r),"121 cancel preserves card and funds")
+	if desk.selected!=8: desk.execute("slot 8")
+	desk.execute("use_token")
 	desk.execute("transfer 0")
 	check(r.tags(0)==[3,6,1] and r.p.funds==31 and r.offers[0]==0 and not r.has(Run.TRANSFER) and inventory(r),"121 paid once, disappears without overwriting original tags")
 	check(r.p.active(P.AIM) and P.AIM in r.bans and r.p.pieces[P.RAM]==1,"banned minor online with a transferred major")
@@ -551,7 +478,8 @@ func transfers() -> void:
 	r.exchange(8,0)
 	list_offer(r,0,Run.TRANSFER)
 	r.badges[0] = P.ASH
-	check(r.transfer(0,0),"second copy can have a different transferred badge")
+	r.buy(0)
+	check(r.transfer(8,0),"second copy can have a different transferred badge")
 	list_offer(r,0,16)
 	r.buy(0)
 	check(r.quality(16)==2 and r.tags(0)==[3,6,9,1] and inventory(r),"triple retains union of the actual two fitted badges")
@@ -564,15 +492,16 @@ func transfers() -> void:
 	r.p.funds = 0
 	check(not r.transfer(0,0) and inventory(r) and r.tags(0)==[0,7],"121 insufficient funds does not mutate")
 	r.p.funds = 4
-	check(r.transfer(0,0) and r.p.active(P.WAVE),"121 recomputes pieces immediately")
+	r.buy(0)
+	check(r.transfer(8,0) and r.p.active(P.WAVE),"121 recomputes pieces immediately")
 	r.award(46)
-	check(not r.p.layers[P.WAVE] and r.p.layers[P.HEAT]==5 and not r.p.layers[P.VOLLEY],"121 activates Wave but 46 grants only its printed factions")
+	check(not r.p.layers[P.WAVE] and r.p.layers[P.HEAT]==4 and not r.p.layers[P.VOLLEY],"121 activates Wave but 46 grants only its printed factions")
 	r.slots[6] = r.card(43)
 	r.pool[43] -= 1
 	r.rebuild()
 	check(r.add_badge(6,P.WAVE),"121 also fits an open-ended effect")
 	r.award(43)
-	check(r.p.layers[P.WAVE]==4,"an unqualified active faction effect includes a transferred badge")
+	check(r.p.layers[P.WAVE]==3,"an unqualified active faction effect includes a transferred badge")
 	r.leave()
 	check(r.refit() and r.p.active(P.WAVE) and not r.offers[0] and inventory(r),"refitting cannot refund a committed transfer")
 
@@ -618,8 +547,8 @@ func live_guides() -> void:
 	hit(a)
 	check(not p.layers[P.FOLD],"24 resets on a miss")
 	hit(a)
-	check(p.layers[P.FOLD]==1 and d.shield==0,"24 counts three consecutive hits at any range")
-	equip([30,51,12,6,79,89])
+	check(p.layers[P.FOLD]==2 and d.shield==0,"24 counts three consecutive hits at any range")
+	equip([30,51,106,6,79,89])
 	d.shield = 0
 	for i in 10: hit(a)
 	check(p.layers[P.FOLD]==4 and not run.uses.has(30),"zero-shield hits cannot advance 30")
@@ -655,9 +584,9 @@ func _ready() -> void:
 		relay_opening(elite)
 		market_items(elite)
 		triggers(elite)
-	equip([0,0,0,0,117,125,102,86])
-	for action: String in ["drift","graze","block","wrap","ram"]: flight.log_action(action)
-	check(run.uses[117]==5 and run.gains[117]==20 and fx.growth.seals.size()==5,"117 with 125 earns and displays all five receipts")
+	equip([0,0,0,0,117,125,84,86])
+	for action: String in ["drift","graze","block","wrap","perfect"]: flight.log_action(action)
+	check(run.uses[117]==4 and run.gains[117]==16 and fx.growth.seals.size()==4,"117 with 125 earns and displays all four receipts")
 	lab.ordnance.queue_redraw()
 	await get_tree().process_frame
 	await get_tree().process_frame

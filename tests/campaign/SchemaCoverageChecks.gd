@@ -65,7 +65,7 @@ func _ready() -> void:
 	check(Run.FORECAST_STATE==Save.PORT+["mode","cooperative","strategy","events","tactics","bounty","waiting","bans","blocked"],"Forecast scope")
 	var other := Run.new()
 	verify(r.port,other.port,[],["_host","r"])
-	verify(r.p,other.p,Save.FACTIONS,DERIVED+["rng"])
+	verify(r.p,other.p,Save.FACTIONS,DERIVED+["rng","cannon_bonus","hull_bonus"])
 	verify(r.burden,other.burden,Save.CONTRACT,[])
 	verify(r.ledger,other.ledger,Save.LOGBOOK,["audit"])
 	verify(r.voyage,Save.Plan.new(1,rng),Save.FORMATION,

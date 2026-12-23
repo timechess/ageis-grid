@@ -49,7 +49,6 @@ static func drive(r: Run) -> Dictionary:
 	var hot_fraction := hot/(ramp+hot)
 	var off_hz := (ramp*cold_hz+hot*hot_hz)/cycle
 	var gain := off_hz*(P.TIME_PER_HIT if p.active(P.TIME) else Duel.HIT_CHARGE)+Duel.DRIFT_CHARGE/TURN
-	if r.has(23): gain += (9.0 if r.quality(23)==2 else 6.0)/cd(23)
 	var charge := 100.0
 	if r.has(103) and r.wave not in Run.Voyage.BOSS:
 		# One batch-start bonus per reference interval. Additional batches
@@ -80,25 +79,28 @@ static func guns(r: Run, state: Dictionary) -> Array:
 			var hz := P.BASE_HZ*p.fire_rate(rapid,power)
 			var shot := p.shot(rapid,power)
 			var mult := 1.0+p.crit+p.SIDE_RATIO*p.extra+p.sparks(hot)*p.spark_ratio()
-			if r.has(85):
-				var duty := minf(1.0,Run.DATA[85].duration/(60.0*cd(85)))
-				other += share*hz*shot*duty*r.magnitude(85)
+			# Replacement beams share the gun interval and pierce the second lane.
+			var pierce := minf(1.0,state.peak*Run.DATA[85].duration/60.0) if r.has(85) else 0.0
+			var anneal := minf(1.0-pierce,3.0*state.vent) if r.has(101) else 0.0
+			var beams := pierce*0.5*r.magnitude(85) if pierce else 0.0
+			if anneal: beams += anneal*r.magnitude(101)
+			other += share*hz*shot*beams
+			direct += share*hz*shot*(beams-pierce-anneal)*(1.0+p.crit)
 			if r.effect_enabled(41): mult += p.SIDE_RATIO*r.magnitude(41)*minf(1.0,Run.DATA[41].duration/(60.0*TURN))
 			if hot and r.has(96): mult += r.magnitude(96)*0.01*minf(1.0,1.0/(hz*0.65))
 			if hot and r.has(107): mult += Mod.piston_ratio(r.quality(107))/Mod.PISTON_INTERVAL
-			if r.has(126): direct += share*hz*p.base*Mod.lance(r.p,r.quality(126))/Mod.LANCE_INTERVAL
+			if r.has(126): direct += share*hz*shot*Mod.lance(r.p,r.quality(126))/Mod.LANCE_INTERVAL
 			if rapid and r.has(99): mult += r.magnitude(99)*0.05/hz
-			if r.has(74): mult += r.magnitude(74)*0.01*24.0/(5.6*hz)
+			if r.has(74): mult += r.magnitude(74)*0.01*6.0/5.6
 			var shield := p.attached
 			if r.has(51) and p.active(P.FOLD): shield *= 1+Mod.well_bonus(r.p,r.quality(51))
 			direct += share*hz*(shot*mult+shield)
 			if r.has(100): direct += share*minf(hz,1/cd(100))*shot*r.magnitude(100)/100
-			if r.has(89): other += share*minf(hz,1/cd(89))*(p.base+p.attached)*r.magnitude(89)/100
+			if r.has(89): other += share*hz*(p.base+p.attached)*r.magnitude(89)/100
 			hits += hz*share
 	if r.has(52):
-		direct += (r.p.base*r.magnitude(52))*FX.discharge_count(r,roundi(state.pulse*60.0))/state.period
-	if r.has(101): direct += p.shot(false,1.0)*Mod.vent_ratio(r.quality(101))*minf(12*state.vent,4.0)
-	if r.has(104): other += 2*p.base*Mod.link_ratio(r.quality(104))*4*minf(1/cd(104),hits/10.0)
+		direct += (r.p.shot(true)*r.magnitude(52))*FX.discharge_count(r,roundi(state.pulse*60.0))/state.period
+	if r.has(104) and p.active(P.ETCH): other += p.shot(false)*r.magnitude(104)*4*hits/10.0
 	return [direct,other,hits]
 
 static func dots(r: Run, hz: float, wake_hits: float) -> float:
@@ -108,7 +110,7 @@ static func dots(r: Run, hz: float, wake_hits: float) -> float:
 	var stamps := 0.0
 	if r.has(116): stamps += stacks*Mod.etch_repeats(r.quality(116))*minf(hz,1/cd(116))
 	var quake := FX.Etch.quake_value(r,roundi(stacks))*6/cd(90) if r.has(90) else 0.0
-	if r.has(71): stamps += 2*r.quality(71)*stacks*minf(wake_hits,1/cd(71))
+	if r.has(71): stamps += 8*r.quality(71)*stacks*minf(wake_hits,1/cd(71))
 	return p.tick_damage()*(stacks*60.0/P.BASE_INTERVAL+stamps)+quake
 
 static func rams(r: Run) -> float:
@@ -145,7 +147,7 @@ static func evaluate(r: Run) -> Array:
 	if r.has(98): extra += p.shield*Mod.thunder_ratio(r.quality(98))*5/cd(98)
 	var amp := 1.0
 	if r.has(88): amp += r.magnitude(88)/100*minf(8.0,state.pulse+4.0)/state.period
-	amp *= p.mark_multiplier(p.etch_limit())
+	amp += p.mark_multiplier(p.etch_limit())-1.0
 	return [solo*amp,(solo+extra)*amp,main[0]*amp,stream*amp,dot*amp,contacts*amp]
 
 # Sensitivity only. Keep the active pieces, promotions, modules and

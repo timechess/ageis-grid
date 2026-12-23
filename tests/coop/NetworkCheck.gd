@@ -17,6 +17,7 @@ var freeze := 0
 var switched := 0
 var failed := false
 var offset := 0
+var life_before_disconnect := 0
 
 func _initialize() -> void:
 	Engine.max_fps = 120
@@ -154,6 +155,7 @@ func _process(_delta: float) -> bool:
 				next += 1
 		14:
 			if together("dock",[2,4]) and b.room.s.wave==2:
+				life_before_disconnect = d.room.s.pilots[4].life
 				b.close()
 				offset += Party.LOST+5
 				next += 1
@@ -163,7 +165,7 @@ func _process(_delta: float) -> bool:
 				next += 1
 		16:
 			if d.captain() and d.room.active()==[4]:
-				if d.room.s.pilots[4].life!=29 or d.room.s.wave!=2: finish("grace mutated progress")
+				if d.room.s.pilots[4].life!=life_before_disconnect or d.room.s.wave!=2: finish("grace mutated progress")
 				elif d.room.remaining()<Rules.PORT_MS-2000: finish("grace consumed port time")
 				else: finish()
 	return false

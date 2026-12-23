@@ -20,7 +20,12 @@ const PER_PAGE := 6
 const ROWS := 8
 
 # Only for reading clear reports. Resuming a voyage uses the live loadout rules.
-const RETIRED := {13:{"name":"冬眠金库","tier":1,"tags":[13,16]},
+const RETIRED := {9:{"name":"明日舱单","tier":1,"tags":[12, 16]},
+	12:{"name":"隔舱准线","tier":3,"tags":[5, 6]},
+	21:{"name":"泊位留痕","tier":1,"tags":[15]},
+	102:{"name":"掠险舷窗","tier":1,"tags":[11]},
+	152:{"name":"签筒雷达","tier":4,"tags":[12]},
+	13:{"name":"冬眠金库","tier":1,"tags":[13,16]},
 	17:{"name":"拾火网","tier":2,"tags":[9]},
 	25:{"name":"拟态甲片","tier":2,"tags":[8,10]},
 	27:{"name":"疾时瓣","tier":2,"tags":[2,11]},
@@ -495,7 +500,7 @@ func contracts(view: Dictionary, legacy: bool) -> void:
 			text(1625,y+38,L.t("分数 +%d%%")%c.score,20,WHITE,197,HORIZONTAL_ALIGNMENT_RIGHT)
 			continue
 		var y := 396+j*183
-		var n: int = c.recipient if c.id==Run.TRANSFER else c.id
+		var n: int = c.get("recipient",c.id) if c.id==Run.TRANSFER else c.id
 		var card := report_card(n,legacy,not list()[selected].has("strategy"))
 		var tone := art.fleet(card.tags,art.NEUTRAL)
 		var reward: String = L.t(card.name)
@@ -537,7 +542,7 @@ func crew(view: Dictionary) -> void:
 		registers.etching(Rect2(566,y,1283,116),tone,entry.self)
 		Pennant.paint(self,entry.strategy,Vector2(632,y+57),82,Color.WHITE,entry.frame)
 		text(698,y+48,entry.name,24,WHITE,324)
-		text(698,y+85,Run.Strategy.CARDS[entry.strategy].name,22,tone,324)
+		text(698,y+85,Run.Strategy.CARDS[entry.strategy].name if Run.Strategy.valid(entry.strategy) else "已退役策略",22,tone,324)
 		text(1074,y+44,"防线强度",20,DIM)
 		text(1074,y+85,"%d / %d"%[entry.life,Run.Strategy.limit(entry.strategy)],26,WHITE)
 		text(1356,y+44,"最终首领伤害",20,DIM,400)

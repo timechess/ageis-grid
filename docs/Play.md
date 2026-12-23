@@ -23,11 +23,11 @@ In lesson 2, land five overdrive shots on the moving target. In lesson 3, block 
 
 ## Strategies
 
-Choose one of 24 strategies after reviewing the pool in a regular voyage or Autopilot. In solo play you have unlimited time. Browse with the arrows, check factions with **Tab**, then press **Enter** to confirm. You can also click a pennant and confirm the selection with the button below its description.
+Choose one of 21 strategies after reviewing the pool in a regular voyage or Autopilot. In solo play you have unlimited time. Browse with the arrows, check factions with **Tab**, then press **Enter** to confirm. You can also click a pennant and confirm the selection with the button below its description.
 
 - **Active strategies** — Click the pennant at the top of the dock, pick any required targets and confirm. Check your order here before launch.
 - **Passive strategies** — These trigger automatically. Six strategies change when you first launch with six pieces of their major faction. Drop below six and the combat effect pauses until you have six again.
-- **Defense** — Autopilot and co-op start with the full value of your chosen strategy, from 24 to 32. Manual solo voyages still use rescues.
+- **Defense** — Autopilot and co-op start with the full value of your chosen strategy, from 23 to 32. Manual solo voyages still use rescues.
 - **Co-op picks** — Pilots pick in random order with 30 seconds per turn. Pass once on your first turn to go to the end of the queue. Each strategy goes to one pilot. A timeout grants an available strategy at random and skips blocked six-piece builds. Pilots can still use the same modules.
 - **Clears** — The picker counts clears with each strategy across difficulties, manual voyages, Autopilot and co-op. Pennant frames change at 1, 3 and 5 clears. Your crew sees your chosen pennant with its frame. Frames are cosmetic.
 
@@ -116,7 +116,7 @@ Leaving a supply drop preserves the same three cards. Ace Trials keeps a separat
 
 - **Run Log** records your strategy, bosses, gear, cargo, stacks, Ordeals and wave scores at your first clear of wave 15 in each run. **Tab** switches to Endless results when available. Use the arrows and Page Up / Page Down to browse.
 - Co-op clears show each pilot’s strategy, remaining Defense and damage against the final boss. Pilots still in the room share the clear. Endless does not count as a second clear.
-- **Modules** lists 153 modules and 18 factions. **Tab** cycles through factions, modules and the glossary. Filter by faction and page through results with the wheel or arrows. New Colors shows 13 possible badges before the exclusions for your current run.
+- **Modules** lists 148 modules and 18 factions. **Tab** cycles through factions, modules and the glossary. Filter by faction and page through results with the wheel or arrows. New Colors shows 13 possible badges before the exclusions for your current run.
 - **Enemies** shows silhouettes until you meet each ship. You do not have to win. Use **1**, **2**, **3** or **Tab** for standard ships, elites and bosses. Use the arrows or wheel to browse. **Space** switches between maneuver diagrams and class comparisons, or between skill pages for a boss. Cyan arrows mark flight paths. Gold reticles mark targets. Select a bar in the comparison to view that ship.
 - When upgrading to voyage ruleset 3, unfinished voyages from older builds are cleared in all four modes. Your run history, enemy sightings and settings stay intact. To back up a desktop save, close the game and copy `settings.cfg` and all files starting with `voyage-`, `survival-`, `auto-` and `rush-` from your save directory.
 
@@ -175,9 +175,9 @@ Press **Tab** on the opening pool screen to see exclusions and **Enter** to pick
 - Eight slots flank the ship. Cargo and the shop sit below it. Hover over an offer or select a fitted module to compare its full standard and elite effects. Click the offer again to buy. Right-click or choose **Details** for notes and the glossary. **R** rerolls. **F** freezes unsold stock for the next dock or thaws it. The shop can level once per visit. Tiers 3 and 5 add shelf space.
 - Income rises from 4 to 10. A reroll normally costs 1. Ordinary gear costs 2 to 4 and consumables cost 1 to 4. Sell standard gear for 1 and elites for 3. Ballast pays first, then Drydock. Unspent credits expire on launch.
 - Count the marks along the top of the icon frame to read the tier. A tinted offer shows its major faction. Other offers keep the dark shop background.
-- A gold sweep marks an offer only if you have a standard copy fitted or stored. An elite alone does not light it up. Three gold diamonds mean a purchase will merge three copies into one elite and offer a **Discovery**. A gold outline marks elite modules in fitted slots and cargo. The shelf rail turns ice blue when frozen.
+- A gold sweep marks an offer only if you have a standard copy of an eligible model fitted or stored. An elite alone does not light it up. Three gold diamonds mean a purchase will merge three copies into one elite and offer a **Discovery**. A gold outline marks elite modules in fitted slots and cargo. The shelf rail turns ice blue when frozen.
 - In **Discovery**, click a reward to take it, or use **←** or **→** to highlight an item and **Enter** to confirm. The lower right shows where the new elite is fitted or stored.
-- **Full cargo** flashes red for unclaimed Discovery and boss rewards. The dock lists the waiting modules and shows how many you will forfeit. Fit or sell a module to receive the next reward automatically. An immediate triple can merge even with a full hold. Unclaimed rewards expire at launch, including timed co-op departures.
+- **Full cargo** flashes red for unclaimed Discovery and boss rewards. The dock lists the waiting modules and shows how many you will forfeit. Fit or sell a module to receive the next reward automatically. An immediate triple can merge even with a full hold. Unclaimed Recast and New Colors tokens carry over to the next dock. Other unclaimed rewards expire at launch.
 - In the title screen catalog, open **Modules**, press **F** and select a faction. Results run from the lowest tier to the highest. **Show all** clears the filter.
 - Drag from cargo to a slot or swap with the item inside it. Any module fits any of the eight slots. Weapon, Engine, Shield and Core each have two. A partner is the active module in the other slot of the same pair. Position matters when an effect specifies it.
 - Click a faction on the left to view the current run's pool by tier. Dim rows require higher shop tiers. Gold stars mark owned models. Click an entry to inspect, and press **Esc** to back out one level.
@@ -198,11 +198,11 @@ Instant effects resolve on purchase. Cargo modules work straight from the hold. 
 - **Star Chart** draws up to two models from the current shop pool, including lower tiers and instant modules. Pick one to stock at a discount of 1 credit. You still need to buy it.
 - **Pilot Pass** works from cargo. It saves 1 credit on each of your first two eligible purchases per dock, or 2 credits each at elite. Other discounts apply first. An item already at the 1-credit minimum leaves both uses intact.
 - **Nameplate** adds 2 credits to the first sale of a different Vanguard model per dock. **Return Slip** adds 1 credit to your first sale of any other model. Both work from cargo and can apply to the same sale. Elite versions cover two sales each.
-- **Berth Mark** holds individual offers and takes 1 credit off each on your next manual reroll. **Manifest** carries your reservation and its free reroll to the next dock.
-- **Recast** is a tier 4 instant purchase. Select any standard module in a fitted slot or in cargo to receive a standard copy. It can complete a triple. Transferred badges stay on the original.
-- **Relic Hunt** stocks your chosen major faction at shop tier on a paid reroll. **Joint Order** gives your chosen minor faction stacks on three paid rerolls per dock.
-- **Cradle** replaces standard cargo with a random module from the same faction one tier higher. At elite, choose between two. **Second Look** is consumed on the next triple and lets you take two Discovery rewards, or all three at elite.
-- **New Colors** can appear in a tier 6 shop or as a wave 14 reward. It grants one eligible faction, excluding Solo, Honor, Fortune, Research and Dividend. Pick a fitted module without that badge. Confirm to add it. The badge survives moves and triples but leaves with a sold or replaced module. This item is excluded from Discovery rewards.
+- **Consumables with an elite effect can merge.** Second Look and Cradle each form triples. Star Chart, Relic Hunt, Recast and New Colors do not.
+- **Recast** and **New Colors** stay in cargo until you use them. Purchases are paid for once. Strategy rewards are free. Choose a target when you use the token. Cancel to keep it. Recast copies a standard module from your ship or cargo without its extra badges. The copy can complete a triple. Strategy 16 grants Recast at docks 5 and 10.
+- **Relic Hunt** immediately rerolls the shop when purchased, favoring the active faction you choose. **Joint Order** gives your chosen minor faction stacks on three paid rerolls per dock.
+- **Cradle** replaces standard cargo with a random module from the same faction one tier higher. At elite, choose between two. **Second Look** survives its own triple. It is consumed when a different model merges and lets you take two Discovery rewards, or all three at elite.
+- **New Colors** can appear in a tier 6 shop or as a wave 14 reward. Strategy 12 grants one at docks 4, 8 and 12. It grants one eligible faction, excluding Solo, Honor, Fortune, Research and Dividend. Pick a fitted module without that badge. Confirm to add it. The badge survives moves and triples but leaves with a sold or replaced module. This item is excluded from Discovery rewards.
 
 ### What to look for in flight
 

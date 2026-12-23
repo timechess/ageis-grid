@@ -151,7 +151,7 @@ func transfer() -> void:
 			if second.hp<second.cap: break
 			lab.advance(Z,to,false,Z)
 		check(second.hp<second.cap and style.chain==2 and not style.repeat_contact,"transfer hit on moving escort")
-		check(r.p.layers[Lab.Pacts.RAM]==(9 if elite else 6) and not r.p.layers[Lab.Pacts.SHARE],"47 on the second impact, inactive research skipped")
+		check(r.p.layers[Lab.Pacts.RAM]==(12 if elite else 6) and not r.p.layers[Lab.Pacts.SHARE],"47 grants only Vanguard stacks on the second impact")
 		check(style.targets.size()==2 and field.protected_ticks==24 and ship.rebound_left>0,"new hull keeps guard, decay and fresh window")
 		check(style.redirect>style.now,"another ignition is available")
 		lab.flow.title()

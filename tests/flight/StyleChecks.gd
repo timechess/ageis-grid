@@ -63,7 +63,10 @@ func _ready() -> void:
 	for k in 140: lab.flow.school.play(lab)
 	var s := lab.duel.style
 	check(s.counts.get("尾迹聚爆",0)>=1,"real jet trigger")
-	check(lab.duel.meter.sources[P.Source.TRAIL]>=roundi(2.4*lab.duel.pacts.trail)+4*roundi(lab.duel.pacts.trail),"dummy records explosion")
+	# The training meter sums fractional damage. Only live hulls round each hit.
+	var four_hits_and_blast := (4.0+2.4)*lab.duel.pacts.trail
+	var recorded: float = lab.duel.meter.sources[P.Source.TRAIL]
+	check(recorded>four_hits_and_blast or is_equal_approx(recorded,four_hits_and_blast),"dummy records four hits and a 240% explosion")
 	lab.flow._start(6,false)
 	lab.duel.protected_ticks = 24
 	lab.ship.pos = lab.duel.sentry-R*103

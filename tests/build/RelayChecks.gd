@@ -6,11 +6,11 @@ const Save := preload("res://src/persistence/Checkpoint.gd")
 func honor() -> void:
 	var r := Run.new()
 	r.set_bans([P.TIME,P.RAM,P.FLAME,P.FUEL,P.ASH,P.LUCK,P.COOL])
-	for i in 3: r.slots[i] = r.card([124,21,57][i])
+	for i in 3: r.slots[i] = r.card([124,98,57][i])
 	r.rebuild()
 	check(r.p.count_for(P.SEAT)==1 and r.p.pieces[P.SEAT]==3,"different honors share one seat")
 	for t in 6:
-		check(r.p.count_for(t)==1 and not r.p.active(t) and not r.p.pieces[t],"all major counts gain one "+str(t))
+		check(r.p.count_for(t)==1+int(t==P.FOLD) and not r.p.active(t) and r.p.pieces[t]==int(t==P.FOLD),"all major counts gain one "+str(t))
 		check(not r.belongs(0,t) and t not in r.tags(0),"honor grants no membership "+str(t))
 	r.slots[4] = r.card(1)
 	r.slots[5] = r.card(19)
@@ -19,10 +19,10 @@ func honor() -> void:
 	var restored := Save.restore_pacts(Save.pack_pacts(r.p))
 	check(restored.active(P.HEAT) and restored.honors(P.TIME),"honor state survives checkpoint")
 	for i in 3: r.exchange(i,i+8)
-	check(not r.p.active(P.HEAT) and r.p.count_for(P.SEAT)==0 and r.has(21),"no wildcard from working cargo")
+	check(not r.p.active(P.HEAT) and r.p.count_for(P.SEAT)==0 and not r.has(98),"no wildcard from working cargo")
 	r = port_with({0:75,1:2},6,false)
 	check(r.p.count_for(P.RAM)==3 and r.p.active(P.RAM) and r.p.count_for(P.FOLD)==1,"a real badge and the fleet count both apply")
-	r = port_with({0:54,1:124,2:1,3:19,4:12,5:51},6,false)
+	r = port_with({0:54,1:124,2:1,3:19,4:30,5:51},6,false)
 	check(r.p.active(P.FOLD) and r.p.active(P.HEAT) and r.stack_targets(54).is_empty(),"a partner's virtual majors never receive layers")
 	r.award(54)
 	check(not r.uses.has(54),"no spend without recipients")
@@ -44,15 +44,15 @@ func port_events(elite: bool) -> void:
 	for i in 3:
 		list_offer(r,0,122)
 		r.buy(0)
-		check(inventory(r) and r.p.layers[P.AIM]==[3,6,11][i],"one pickup event per purchase, elite on merge "+str(i))
+		check(inventory(r) and r.p.layers[P.AIM]==[3,6,12][i],"one pickup event per purchase, elite on merge "+str(i))
 	check(r.triples==1 and r.slots[8].elite and r.uses[122]==3 and not r.p.active(P.AIM),"pickup can bank layers before activation")
 	r.exchange(8,0)
 	r.exchange(0,1)
 	r.rebuild()
-	check(r.p.layers[P.AIM]==11,"movement cannot retrigger pickup")
+	check(r.p.layers[P.AIM]==12,"movement cannot retrigger pickup")
 	r = port_with({0:123,1:16,2:123,3:122},4,elite)
 	r.enter()
-	var gain := q*(2+q*r.tier)
+	var gain := q*q*(2+r.tier)
 	check(r.p.layers[P.ETCH]==gain and not r.p.layers[P.AIM],"first active pickup relay only")
 	r.leave()
 	check(r.refit() and r.p.layers[P.ETCH]==gain,"refit is not an arrival")
@@ -61,14 +61,14 @@ func port_events(elite: bool) -> void:
 	check(r.p.layers[P.ETCH]==gain,"retry does not replay pickup")
 	r = port_with({0:3,1:124},4,elite)
 	r.leave()
-	check(r.p.layers[P.TIME]==(5 if elite else 3)*2 and r.uses[3]==1 and r.events.repeats[3]==1,"honor cannot give Chronos partner credit on repeated launch")
-	r = port_with({0:61,1:12,2:1,3:19,4:98,5:124},6,elite)
+	check(r.p.layers[P.TIME]==3*q*(q+1) and r.uses[3]==1 and r.events.repeats[3]==q,"honor cannot give Chronos partner credit on repeated launch")
+	r = port_with({0:61,1:30,2:1,3:19,4:98,5:124},6,elite)
 	r.enter()
-	check(r.p.layers[P.FOLD]==(11 if elite else 7) and not r.p.layers[P.HEAT],"arrival reads real shield-slot badges, not virtual majors")
+	check(r.p.layers[P.FOLD]==(14 if elite else 7) and not r.p.layers[P.HEAT],"arrival reads real shield-slot badges, not virtual majors")
 	r = port_with({0:70,1:1,8:96,9:19},5,elite)
 	r.sell(8)
 	r.sell(9)
-	check(r.p.layers[P.HEAT]==2*(10 if elite else 7) and not r.p.active(P.HEAT),"sales bank partner's printed major")
+	check(r.p.layers[P.HEAT]==2*(14 if elite else 7) and not r.p.active(P.HEAT),"sales bank partner's printed major")
 	r = port_with({0:73,1:122,2:1},6,elite)
 	r.config[73] = P.AIM
 	r.p.free = 1
@@ -103,7 +103,7 @@ func combat_events(elite: bool) -> void:
 	for i in 4: fx.fire(Z,R,i==2,true,false,10)
 	check(a.hp==3000 and b.hp==3000,"laser requires five primary shots")
 	fx.fire(Z,R,false,true,false,10)
-	var loss := roundi(p.base*((0.90+90*0.12) if elite else (0.60+90*0.08)))
+	var loss := roundi(p.base*((0.90+90*0.04) if elite else (0.60+90*0.02)))
 	check(a.hp==3000-loss and b.hp==3000-loss and pod.hp==200,"one lance pierces both ships without double-counting attached pods")
 	check(fx.rays.back().kind==126 and d.charge==0 and is_zero_approx(run.progress["126:"]),"lane effect is visible and never feeds gun counters")
 	run.exchange(1,8)
@@ -111,21 +111,8 @@ func combat_events(elite: bool) -> void:
 	for i in 5: fx.fire(Z,R,false,true,false,10)
 	check(a.hp==3000-loss-(9 if elite else 6),"banked inactive minor levels give no power")
 	equip([106],elite)
-	a.p = R.rotated(deg_to_rad(6))*400
-	b.p = U*680
-	var info: Dictionary = fx.fire(Z,R,false,true,false,10)
-	check(info.get("guide")==a and not fx.fire(Z,-R,false,true,false,10).has("guide"),"lock only inside the forward cone")
-	var v := R*1500
-	var prior := v
-	a.p = U*400+R*88
-	for i in 24:
-		v = fx.guns.steer(info,Z,v)
-		check(absf(prior.angle_to(v))<=deg_to_rad(0.901) and absf(v.length()-1500)<0.02,"bounded steering with constant speed")
-		prior = v
-	check(is_equal_approx(absf(R.angle_to(v)),deg_to_rad(12 if elite else 8)),"finite total turn budget")
-	a.p = R*120
-	info = fx.fire(Z,R,false,true,false,10)
-	check(fx.guns.steer(info,R*130,v)==v and is_zero_approx(info.budget),"overshot target cannot pull a shot backwards")
+	var bonus := 1.0 if elite else 0.5
+	check(fx.guns.distance_bonus(R*400)==1 and fx.guns.distance_bonus(R*600)==1+bonus/2 and fx.guns.distance_bonus(R*900)==1+bonus,"106 scales between 400 and 800 and caps at long range")
 	equip([127],elite)
 	var direct := d.spawn(d.Kind.DIRECT,R*140,U*140,3,8,180)
 	var strong := d.spawn(d.Kind.ROW,R*800,U*140,8,10,180,true)
@@ -136,7 +123,7 @@ func combat_events(elite: bool) -> void:
 	d.shield = 2
 	d.protected_ticks = 0
 	d.hurt(4,d.Kind.DIRECT,R)
-	var delay := 150 if elite else 90
+	var delay := 180 if elite else 90
 	check(not direct.remaining and not strong.remaining and field.remaining>0,"blackout clears the full playfield, sparing hazards")
 	check(a.stunned_until==d.time+delay and b.stunned_until==a.stunned_until,"stun is applied to both live enemies")
 	var point := a.p
@@ -208,7 +195,7 @@ func heat_bands(rank: int) -> void:
 	p.layers[P.COOL] = 65
 	p.compile_stats()
 	check(is_equal_approx(p.heat,160.0) and is_zero_approx(p.no_heat),"fixed coolant fixture")
-	var gate: float = [0.75,0.50,0.30][rank]
+	var gate: float = [0.75,0.50,0.25][rank]
 	var rounds := ceili(p.heat*gate/4.0)
 	var consistent := true
 	var shots := 0
@@ -264,7 +251,7 @@ func ember(rank: int) -> void:
 		check(not path.live() and path.covered(a.p,a.radius).is_empty(),"ordinary jet lost with durability")
 		return
 	check(path.live() and path.covered(a.p,a.radius).size()==1 and ribbon.durability==0,"spent jet is still a damage zone")
-	var power := 1.25*(1.25 if rank==2 else 1.0)
+	var power := 1.25*(1.50 if rank==2 else 0.75)
 	var damage_ := roundi(power*p.trail)
 	for i in 3:
 		a.trail_cd = 0

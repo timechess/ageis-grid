@@ -26,7 +26,7 @@ static func draw(c: Node2D,h: Heat) -> void:
 			Face.plate(c,root+v*8,to,5.1,COPPER.lerp(GOLD,fire))
 			if fire>0: Mark.cut(c,to,to+v*18*fire,Color(WHITE,fire),2.8)
 	if now<h.arc:
-		var life := clampf((h.arc-now)/(60*h.tier(86,1.2,2.0)),0,1)
+		var life := clampf((h.arc-now)/(60*h.tier(86,1.2,2.4)),0,1)
 		c.draw_arc(p,73,-PI/2,TAU*life-PI/2,54,GOLD,3.0,true)
 		for i in 8:
 			var a := TAU*i/8+now*0.012
@@ -58,9 +58,15 @@ static func draw(c: Node2D,h: Heat) -> void:
 		for side: int in [-1,1]:
 			var axis := Vector2.LEFT.rotated(-0.06+side*(0.39*t+0.08))
 			Mark.cut(c,p+axis*68,p+axis*82,ICE,3.6)
-	if now<h.anneal_end or now<h.beam_end:
+	if now<h.anneal_end or now<h.beam_end or now<h.fx.guns.pierce_end:
+		var pulse_ := 0.5+0.5*cos(now*0.18)
+		for side: int in [-1,1]:
+			var at := p+w*side*(16+3*pulse_)
+			c.draw_line(at-v*25,at+v*30,Color(ICE,0.18+0.16*pulse_),12,true)
+			c.draw_line(at-v*19,at+v*26,Color(ICE,0.78),3,true)
 		var armed := now<h.anneal_end
 		var remaining := (h.anneal_end-now)/240.0 if armed else (h.beam_end-now)/180.0
+		if now<h.fx.guns.pierce_end: remaining = (h.fx.guns.pierce_end-now)/300.0
 		for side: int in [-1,1]:
 			var root := p+v*34+w*side*13
 			Face.plate(c,root,root+v*34-w*side*7,4,ICE)

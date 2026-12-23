@@ -28,99 +28,35 @@ func neutral_hull() -> void:
 			var old := a.hp
 			d.hit_unit(a,a.p-R*40,-R,false,10,source)
 			check(old-a.hp==10,"no global damage multiplier for source "+str(source))
-		equip([43,55,34,90,16,102,116,77],elite)
+		equip([43,55,34,90,16,104,116,77],elite)
 		p.layers[P.ETCH] = 350
 		p.compile_stats()
 		for i in 10: a.etch.apply()
 		a.cd = 800
 		b.cd = 800
 		for frame in 60: lab.advance(Z,R,false,Z)
-		var total := 2*roundi(10.0*(0.07+0.005*350)*1.30*10*(1.20 if elite else 1.15))
+		var total := 2*roundi(10.0*(0.07+0.005*350)*1.30*10*(1.30 if elite else 1.15))
 		check(a.hp==3000-total and d.dealt[P.Source.DOT]==total,"350 etch, full shield, no extra transcription while idle")
 
 func lines() -> void:
 	for elite: bool in [false,true]:
 		equip([85,1],elite)
-		var child := d.make("scale",R*485,5000)
-		child.owner = a
-		var far := d.make("S",R*850,5000)
-		var behind := d.make("S",R*270,5000)
 		var info: Dictionary = fx.fire(Z,R,false,true,false,100.0)
-		fx.hit(a,0,a.p-R*44,info)
-		fx.miss()
-		hit(b)
-		check(a.hp==3000 and b.hp==3000,"85 first hits on different targets")
-		jump(180)
+		check(not info.has("laser"),"85 waits for an overheat recovery")
+		fx.guns.pierce_end = lab.tick+300
 		for stacks: int in [0,10,40,60,200]:
 			p.layers[P.AIM] = stacks
 			p.compile_stats()
 			var base := a.hp
 			var other := b.hp
-			fx.hit(a,0,a.p-R*44,info)
-			var raw := (150.0+2.0*stacks) if elite else (100.0+1.5*stacks)
-			check(base==a.hp and other-b.hp==roundi(raw),"85 linear piercing damage only on a second hull at "+str(stacks))
-			check(child.hp==5000 and far.hp==5000 and behind.hp==5000 and d.charge==0,"85 one distinct rear hull, no recursion")
-		jump(210)
-		var before := b.hp
-		hit(a)
-		jump(150)
-		hit(a)
-		check(b.hp==before,"85 no precharge during cooldown")
-	equip([85])
-	b.p = Vector2(630,45)
-	var leading := d.make("N",R*660,3000)
-	for i in 2: hit(a)
-	check(leading.hp==2990 and b.hp==3000,"85 uses the first hull surface")
-	check(is_equal_approx(fx.rays.back().b.x,leading.p.x-leading.radius-3),"beam stops where the hull begins")
-	equip([85])
-	a.cd = 800
-	b.cd = 800
-	for frame in 64:
-		if lab.hits==5: break
-		lab.advance(Z,R,true,Z)
-	check(lab.hits==5 and d.charge==5,"five real impacts, no charge from the beam")
-	check(a.hp==2950 and b.hp==2960 and d.dealt[P.Source.MAIN]==50 and d.dealt[P.Source.SIDE]==40,"85 four active shots after one primer")
+			info = fx.fire(Z,R,false,true,false,100.0)
+			fx.laser(info)
+			var raw := 150.0+stacks*(3.0 if elite else 1.5)
+			check(base-a.hp==roundi(raw) and other-b.hp==roundi(raw),"85 pierces both hulls at "+str(stacks))
+			jump(60)
+		check(not fx.fire(Z,R,false,true,false,100.0).has("laser"),"85 returns to ordinary fire after five seconds")
 
 func fire_windows() -> void:
-	equip([12])
-	hit(a)
-	var guns: Variant = fx.guns
-	s.pos = a.p-R.rotated(deg_to_rad(34))*400
-	guns.clock(true,true)
-	check(guns.mirror_end<0,"12 waits for 35 degrees")
-	s.pos = a.p-R.rotated(deg_to_rad(35))*400
-	for i in 15:
-		guns.clock(true,true)
-		jump(1)
-	check(a.hp==2994 and guns.mirror_end>lab.tick,"12 opens by movement, not a second hit")
-	var point: Vector2 = guns.mirror
-	a.hp = 0
-	guns.clock(true,true)
-	check(guns.mirror==point and guns.mirror_end>lab.tick,"12 keeps position after death")
-	equip([12])
-	hit(a)
-	s.pos = R*840
-	fx.wrap(s.pos)
-	fx.guns.clock(true,true)
-	check(fx.guns.mirror_end<0,"12 teleporting over a seam is not a flank")
-	for elite: bool in [false,true]:
-		equip([102],elite)
-		var outer := 8 if elite else 5
-		flight.dodge(true)
-		check(fx.outer==outer and not flight.eligible(102),"102 parry receives outer shield")
-		flight.dodge(false)
-		hit(a)
-		check(fx.outer==outer and b.hp==3000,"102 graze shares cooldown and cannot pierce")
-		var round_ := d.spawn(d.Kind.DIRECT,U*50,R*100,8,12,60)
-		d.protected_ticks = 0
-		d.shield = 40
-		d._apply_contact(12,d.Kind.DIRECT,R,round_)
-		check(d.shield==28+outer and not fx.outer and d.armor==100,"102 outer shield absorbs before base shield")
-		equip([102],elite)
-		flight.dodge(false)
-		check(fx.outer==outer,"102 active on graze")
-		jump(180)
-		check(fx.absorb(10)==10 and not fx.outer,"102 effect expires at 3s")
 	equip([104,106,103])
 	d.shield = p.shield
 	d.pulse = 10
@@ -135,7 +71,7 @@ func fire_windows() -> void:
 	for j in 3:
 		jump(45)
 		flight.imprint()
-	check(a.hp==2980 and b.hp==2980,"104 four beats with no new hits")
+	check(a.hp==3000 and b.hp==3000,"104 requires ten marks before firing")
 	equip([89])
 	b.guard = 10
 	var far := d.make("S",a.p+R*361,3000)
@@ -143,7 +79,7 @@ func fire_windows() -> void:
 	check(fx.ready(89) and b.hp==3000,"89 protected ships are not targets")
 	far.p -= R
 	hit(a)
-	check(far.hp==2986 and not fx.ready(89),"89 finds an unprotected second choice at range 360")
+	check(far.hp==2986 and fx.ready(89),"89 finds an unprotected second choice at range 360")
 
 func heat_step(fire: bool, activate := false) -> void:
 	d._timers(s,activate)
@@ -182,7 +118,7 @@ func full_heat_combo() -> void:
 		fx.recovery()
 		if s.heat<=p.heat*0.45: break
 	check(fx.heat.anneal_end>lab.tick and run.gains.get(68,0)==5 and run.gains.get(19,0)==5,"a natural cooldown through 60% and 45% pays 19 and primes 101 once")
-	fx.fire(Z,R,false,true,false,10)
+	fx.laser(fx.fire(Z,R,false,true,false,10))
 	check(a.hp<3000 and b.hp<3000 and fx.heat.anneal_end<0,"101 pierces after a natural cooling cycle")
 	var cuts := PackedVector2Array()
 	for ray: Dictionary in fx.rays:
@@ -270,17 +206,17 @@ func costs() -> void:
 	check(not d.pulse and d.charge==P.TIME_MIN and s.spent>0,"partial Chronos activation cannot bypass full heat")
 	# The two sources of shield loss share a bar, but the furnace is
 	# time-based and must never count as Fold ammunition.
-	equip([1,85,96,67,51,12])
+	equip([1,85,96,67,51,30])
 	p.promoted = P.HEAT
 	s.energy = 0
 	d.shield = 35
 	a.cd = 600
 	b.cd = 600
 	d.protected_ticks = 600
-	for i in 8:
+	for i in 15:
 		s.fire_cd = 0
 		lab.advance(Z,R,true,Z)
-	check(run.uses.get(67,0)==1 and is_equal_approx(d.shield,27-8*P.HEAT_DRAIN/60) and not d.taken,"separate eight Fold payments and eight reactor ticks")
+	check(run.uses.get(67,0)==1 and is_equal_approx(d.shield,20-15*P.HEAT_DRAIN/60) and not d.taken,"separate fifteen Fold payments and fifteen reactor ticks")
 	equip([1,19,92,107])
 	s.energy = 4
 	d.shield = 18
@@ -364,7 +300,7 @@ func ribbons() -> void:
 		s.vel = R*450
 		s.heading = U
 		fx.step()
-		check(front.remaining and side.remaining and pierce.remaining and d.protected_ticks==(120 if elite else 72),"86 protects the whole ship without removing bullets")
+		check(front.remaining and side.remaining and pierce.remaining and d.protected_ticks==(144 if elite else 72),"86 protects the whole ship without removing bullets")
 		var amount := roundi(p.shield*(0.70 if elite else 0.45))
 		for i in 8:
 			hit(a)
@@ -374,12 +310,12 @@ func ribbons() -> void:
 		equip([101],elite)
 		fx.heat.anneal()
 		s.gun = U
-		fx.fire(Z,U,false,true,false,10)
-		for i in 179:
-			jump(1)
-			if i==59: s.gun = R
-			fx.firing_clock(true,false)
-		check(fx.heat.beam_count==12 and a.hp==3000-8*(12 if elite else 8),"101 eight usable sweeps after a wasted first second")
+		fx.laser(fx.fire(Z,U,false,true,false,10))
+		jump(60)
+		for i in 8:
+			fx.laser(fx.fire(Z,R,false,true,false,10))
+			jump(15)
+		check(a.hp==3000-8*8 and not fx.fire(Z,R,false,true,false,10).has("laser"),"101 eight shots before the three second window expires")
 
 func jobs() -> void:
 	equip([24,30,57,84,113,86,92,89])
@@ -389,9 +325,9 @@ func jobs() -> void:
 	fx.wrap(Z)
 	check(p.layers[P.REPAIR]==3 and not p.layers[P.COOL],"113 uses the inclusive threshold and active minors only")
 	for i in 3: hit(a)
-	check(run.gains.get(24,0)==1,"24 counts short-range hits too")
+	check(run.gains.get(24,0)==2,"24 counts short-range hits too")
 	for i in 3: hit(b)
-	check(run.gains.get(24,0)==2,"24 counts each sequence of three")
+	check(run.gains.get(24,0)==4,"24 counts each sequence of three")
 	d.shield = 0
 	fx.drift(false)
 	check(p.layers[P.FUEL]==4 and p.layers[P.REPAIR]==3,"57 drift awards only active minor of partner")

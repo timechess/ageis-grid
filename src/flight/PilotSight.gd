@@ -140,6 +140,9 @@ var last_impact := -999
 var drifted := false
 var hot := false
 var recovering := false
+var graze_window := false
+var laser := false
+var first_after_lock := false
 var heat_cycle := false
 var trail_reward := false
 var focus := 0
@@ -170,10 +173,14 @@ func _equipment(d: Sector, ship: Sector.Model) -> void:
 	if not d.mods: return
 	var effects: Variant = d.mods
 	reserved = effects.flight.balance_due()+effects.flight.owed
+	# Visible beam mode and the first round after a heat lock. A beam has no flight time.
+	laser = frame<effects.guns.pierce_end or frame<effects.heat.beam_end or (frame<effects.heat.anneal_end and not rapid and not locked)
+	first_after_lock = effects.growth.recovery_shot
 	heat_cycle = effects.growth.needs_cooling or effects.growth.near_limit
-	trail_reward = effects.capabilities.has(Trait.TRAIL_HIT) or effects.r.strategy==effects.r.Strategy.TURRET
+	trail_reward = effects.capabilities.has(Trait.TRAIL_HIT)
 	goals = effects.growth.opportunities()
 	if goals.is_empty(): return
+	graze_window = wants(Goal.HOT_GRAZE) and effects.growth.high() and effects.ready(130) and shield>=20
 	tricks = effects.flight.actions.duplicate()
 	trail = effects.lab.trail.live()
 	wrapped = frame-effects.wrapped<=120

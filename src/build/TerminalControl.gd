@@ -18,7 +18,6 @@ var fx: Variant:
 	get: return lab.fx
 var now: int:
 	get: return lab.tick
-var first_etch := {}
 var segments := {}
 var seekers: Array[Dictionary] = []
 var frost := 0.0
@@ -30,7 +29,6 @@ var organ_rounds := 0
 var auto_until := -1
 var shield_hits := 0
 var bursts := 0
-var next_barrier := 0
 var direct_multiplier := 1.0
 var is_furnace := false
 var is_salvage := false
@@ -39,18 +37,13 @@ var is_analysis := false
 var is_forecast := false
 var is_prism := false
 var shots := {}
-var barrier := false
-var turret := false
 
 func _init(host: Node2D,run: Run) -> void:
 	lab = host
 	r = run
 	p = r.p
 	ship = host.ship
-	direct_multiplier += r.actions.direct_bonus()
 	var hook := r.actions.battle_hook()
-	barrier = hook==&"barrier"
-	turret = hook==&"turret"
 	is_furnace = hook==&"furnace"
 	is_salvage = hook==&"salvage"
 	is_delivery = hook==&"delivery"
@@ -60,7 +53,6 @@ func _init(host: Node2D,run: Run) -> void:
 
 func start() -> void:
 	if not lab.sector or ((r.endless or r.rush) and not r.transition.is_empty()): return
-	lab.duel.charge = minf(100.0,lab.duel.charge+r.actions.cross_charge())
 
 func level(n: int,normal: float,elite: float) -> float:
 	return elite if r.quality(n)==2 else normal
@@ -73,7 +65,7 @@ func bonus(hot: bool) -> float:
 	return direct_multiplier*(1.25 if hot and is_furnace else 1.0)
 
 func overdrive() -> void:
-	if not is_delivery or bursts>=2: return
+	if not is_delivery: return
 	bursts += 1
 	lab.duel.pulse += 120
 	lab.duel.bridge_ticks += 120
@@ -85,7 +77,7 @@ func paid(amount: float) -> void:
 	if shield_cash+0.00001<6.0: return
 	shield_cash -= 6
 	trigger(169)
-	restore(level(169,3,5))
+	restore(level(169,4,8))
 
 func restore(amount: float) -> void:
 	lab.duel.shield = minf(p.shield,lab.duel.shield+amount)
@@ -126,7 +118,7 @@ func fire(at: Vector2,dir: Vector2) -> void:
 		var u: Unit = fx.nearest(at)
 		if not u: return
 		trigger(147)
-		var force := p.base*(level(147,1.3,1.9)+level(147,0.025,0.038)*p.layers[P.VOLLEY])
+		var force := p.base*(level(147,1.3,1.9)+level(147,0.025,0.05)*p.layers[P.VOLLEY])
 		for j in 4: seek(u,at,dir.rotated((j-1.5)*0.5),force,147)
 
 func seek(u: Unit,at: Vector2,dir: Vector2,amount: float,n: int) -> void:
@@ -134,10 +126,6 @@ func seek(u: Unit,at: Vector2,dir: Vector2,amount: float,n: int) -> void:
 
 func step() -> void:
 	if lab.sector.intro>0: return
-	if barrier and lab.sector.boss and lab.sector.battle>=next_barrier:
-		next_barrier = lab.sector.battle+900
-		fx.hull.outer(10,480)
-		fx.glow(ship.pos,ship.pos,"a6fff4",76,26,178)
 	for j in range(seekers.size()-1,-1,-1):
 		var m := seekers[j]
 		if now>=m.expires or not fx.valid(m.target):
@@ -167,12 +155,11 @@ func hammer() -> void:
 	fx.area_damage(targets,amount,ship.pos)
 
 func begin_etch(u: Unit,side: Vector2) -> void:
-	if not r.has(166) or u.etch.stacks or int(first_etch.get(u.get_instance_id(),0))>now: return
-	first_etch[u.get_instance_id()] = now+360
-	for i in 1+r.quality(166): u.etch.apply(side,p.etch_limit())
+	if not r.has(166) or not p.active(P.ETCH): return
+	for i in r.quality(166): u.etch.apply(side,p.etch_limit())
 	fx.glow(u.p,u.p,"cf9efc",u.radius+28,16)
 
-func primary(u: Unit,point: Vector2,info: Dictionary,count: int,shielded: bool) -> void:
+func primary(u: Unit,point: Vector2,info: Dictionary,_count: int,shielded: bool) -> void:
 	if is_prism and shielded:
 		shield_hits += 1
 		if shield_hits%6==0:
@@ -180,9 +167,9 @@ func primary(u: Unit,point: Vector2,info: Dictionary,count: int,shielded: bool) 
 			restore(4)
 			fx.glow(ship.pos,point,"77f7d6",0,17,184)
 			if fx.valid(u): fx.damage(u,p.attached+float(info.get("moon",0.0)),point)
-	if count%4==0 and p.active(P.AIM) and fx.ready(146):
+	if p.active(P.AIM) and r.tick(146,4):
 		trigger(146)
-		var value := p.base*(level(146,1.6,2.4)+level(146,0.065,0.095)*p.layers[P.AIM])
+		var value := p.base*(1.6+level(146,0.05,0.10)*p.layers[P.AIM])
 		var origin: Vector2 = info.get("start",ship.pos)
 		var axis := origin.direction_to(point)
 		if axis.is_zero_approx(): axis = info.dir
@@ -203,8 +190,8 @@ func primary(u: Unit,point: Vector2,info: Dictionary,count: int,shielded: bool) 
 		fx.etch.strike(u,p.tick_damage()*u.etch.stacks*2,116)
 		fx.glow(point,u.p,"e4b6ff",u.radius,12,182)
 
-func trail_contact(key: int,point: Vector2,u: Unit = null) -> void:
-	if not (r.has(149) or turret): return
+func trail_contact(key: int,point: Vector2,_u: Unit = null) -> void:
+	if not r.has(149): return
 	if not segments.has(key) and segments.size()>=48: segments.erase(segments.keys()[0])
 	var seen: Dictionary = segments.get_or_add(key,{})
 	if not seen.has(149) and fx.ready(149) and p.active(P.ASH):
@@ -212,15 +199,4 @@ func trail_contact(key: int,point: Vector2,u: Unit = null) -> void:
 		if target:
 			seen[149] = true
 			trigger(149)
-			seek(target,point,point.direction_to(target.p),p.base*(level(149,4,6)+level(149,0.15,0.22)*p.layers[P.ASH]),149)
-	if not u or not lab.sector._main(u): return
-	if not turret or seen.has("turret"): return
-	seen.turret = true
-	if now<auto_until or not fx.valid(u): return
-	auto_until = now+120
-	var dir := ship.pos.direction_to(u.p)
-	var value := p.shot(lab.duel.pulse>0,ship.redline())
-	var info := {"dir":dir,"start":ship.pos,"shield":lab.duel.shield>0,"main":value,"rapid":false,"hot":false,"auto":true}
-	fx.glow(ship.pos,point,"ffe1a0",0,12,177)
-	if lab.sector.hit_unit(u,point,-dir,true,value,P.Source.MAIN):
-		fx.hit(u,u.etch.stacks,point,info)
+			seek(target,point,point.direction_to(target.p),p.shot(lab.duel.pulse>0,ship.redline())*(level(149,4,6)+level(149,0.06,0.12)*p.layers[P.ASH]),149)

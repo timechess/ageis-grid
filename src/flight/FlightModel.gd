@@ -36,6 +36,7 @@ var fuel_spent := 0.0
 var heat_waivers := 0
 var high_salvo: Array[bool] = []
 var lock_steps := LOCK_STEPS
+var fire_interval_scale := 1.0
 var interval_error := 0.0
 var salvo: Array[float] = []
 var hot_start := -1
@@ -381,7 +382,7 @@ func step(drive: Vector2, look: Vector2, trigger: bool, impulse: Vector2, held :
 			if not rapid:
 				if pacts.roll(pacts.no_heat): heat_waivers += 1
 				else: add_heat(SHOT_HEAT,true)
-			interval_error += 60.0/(Pacts.BASE_HZ*pacts.fire_rate(rapid,power))
+			interval_error += 60.0*fire_interval_scale/(Pacts.BASE_HZ*pacts.fire_rate(rapid,power))
 			if tune.recoil: vel -= gun*4.0
 			if interval_error<1.0 and full_heat() and spent==0: _meter_heat(true)
 		fire_cd = floori(interval_error)

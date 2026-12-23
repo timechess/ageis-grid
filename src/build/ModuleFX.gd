@@ -285,7 +285,6 @@ func drift(overlap: bool) -> void:
 		wrapped = -999
 
 func wrap(landing: Vector2) -> void:
-	guns.wrap(landing)
 	flight.wrap(landing)
 	wrapped = now
 	growth.entrance = landing
@@ -320,7 +319,6 @@ func count_hit(info: Dictionary, _part := false) -> void:
 func shed_marks(u: DuelUnit) -> void:
 	exhaust.shed(u)
 	etch.shed(u)
-	guns.clear_subject(u)
 	flight.clear_subject(u)
 	dials.erase(u)
 	if same==u.get_instance_id():
@@ -366,12 +364,38 @@ func hit(u: Variant, dots: int, point: Vector2, info: Dictionary) -> void:
 	flight.primary_hit(u,dots,point,info)
 	if u.guard>0: return
 	flight.chord_hit(u)
-	etch.primary(u)
+	etch.primary(u,info.get("main",p.base))
 	return_shot(point,info)
+
+# One launch pays heat and shield once. Each intersected hull receives a real direct hit.
+func laser(info: Dictionary) -> void:
+	var a: Vector2 = info.start
+	var b := edge(a,info.dir)
+	var hits := {}
+	for u: DuelUnit in lab.sector.units:
+		if not valid(u): continue
+		var entry := Duel.contact(a-u.p,b-a,u.radius+3.0)
+		if entry<=1: hits[u] = entry
+	var targets := hits.keys()
+	targets.sort_custom(func(x: DuelUnit,y: DuelUnit) -> bool: return hits[x]<hits[y])
+	var cuts := PackedVector2Array()
+	for u: DuelUnit in targets:
+		if not valid(u) or u.parent in hits or (u.k=="scale" and u.owner in hits): continue
+		var point := a.lerp(b,hits[u])
+		var value: float = info.main*terminal.bonus(info.hot)*guns.distance_bonus(u.p)
+		if not lab.sector.hit_unit(u,point,-info.dir,info.rapid,value,Source.MAIN,false,info.get("moon",0.0),false,a): continue
+		cuts.append(point)
+		if lab.sector._main(u): hit(u,u.etch.stacks,point,info)
+		elif u.owner or u.parent: part_hit(u,u.etch.stacks,point,info)
+	if cuts.is_empty(): miss()
+	if info.has("path"): heat.trace(info,b)
+	glow(a,b,"9fdef1",0,9,101)
+	rays.back().contacts = cuts
 
 func return_shot(point: Vector2, info: Dictionary) -> void:
 	if info.shield and ready(100):
 		glow(point,info.start,"ffe094",Hull.ARROW_RADIUS,Hull.RETURN_WAIT,100,float(info.get("main",p.base))*use(100)/100)
+		if info.has("seam"): rays.back().seam = info.seam
 
 func drift_rounds() -> int:
 	return guns.echo_power if now<guns.echo_end and r.effect_enabled(41) else 0
@@ -408,8 +432,10 @@ func fire(a: Vector2, dir: Vector2, rapid: bool, shield: bool, hot: bool, main: 
 	growth.record(Event.FIRE)
 	if rapid and pulse_age>0 and pulse_age<=240 and dial_mode==Dial.MARK: info.dial = r.magnitude(88)/100.0
 	if r.tick(126,Mod.LANCE_INTERVAL):
-		beam(a,edge(a,dir),p.base*Mod.lance(r.p,r.quality(126)),"a2f6fc",false,null,6,126)
-		lab.audio.notify("ping",1.28)
+		var target := nearest(a)
+		if target:
+			beam(a,edge(a,a.direction_to(target.p)),info.main*Mod.lance(r.p,r.quality(126)),"a2f6fc",false,null,6,126)
+			lab.audio.notify("ping",1.28)
 	return info
 
 func reset_batch() -> void:
@@ -471,7 +497,7 @@ func pulse(_full: bool) -> void:
 			lance_wait = 36
 			lance_fired = 0
 			lance_contacts.clear()
-			lance_damage = (r.p.base*r.magnitude(52))
+			lance_damage = p.shot(true,ship.redline())*r.magnitude(52)
 			next_lance = now
 		guns.voices.clear()
 		pulse_age = 0

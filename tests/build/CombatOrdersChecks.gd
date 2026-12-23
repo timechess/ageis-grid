@@ -9,9 +9,9 @@ func small_pacts() -> void:
 		for i in 3: hit(a)
 		fx.miss()
 		for i in 3: hit(a)
-		check(not fx.terminal.shots.has(146),"a miss breaks the four-hit sequence")
+		check(fx.terminal.shots.has(146),"progress survives a miss")
 		hit(a)
-		var beam := p.base*(4.3 if elite else 2.9)
+		var beam := p.base*(3.6 if elite else 2.6)
 		check(is_equal_approx(b.hp,3000-beam),"beam hits a second hull at printed damage")
 		equip([147,137],elite)
 		p.layers[P.VOLLEY] = 10
@@ -22,7 +22,7 @@ func small_pacts() -> void:
 		for i in 26:
 			jump(1)
 			fx.terminal.step()
-		var volley := roundi(p.base*(2.28 if elite else 1.55))*4
+		var volley := roundi(p.base*(2.4 if elite else 1.55))*4
 		check(is_equal_approx(a.hp,3000-volley) and b.hp==3000,"four missiles on nearest target")
 		equip([148,138],elite)
 		p.layers[P.REPAIR] = 20
@@ -43,7 +43,7 @@ func small_pacts() -> void:
 		for i in 15:
 			jump(1)
 			fx.terminal.step()
-		check(is_equal_approx(a.hp,3000-roundi(p.base*(8.2 if elite else 5.5))),"ember hit")
+		check(is_equal_approx(a.hp,3000-roundi(p.base*(7.2 if elite else 4.6))),"ember hit")
 		equip([150,140],elite)
 		s.cooled = 28
 		s.heat_waivers = 1
@@ -112,9 +112,9 @@ func utility() -> void:
 	for elite: bool in [false,true]:
 		equip([166,16,10],elite)
 		check(d.hit_unit(a,a.p,-R,true,10,P.Source.MAIN),"etch contact")
-		check(a.etch.stacks==(4 if elite else 3),"extra marks before the first main mark")
+		check(a.etch.stacks==(3 if elite else 2),"extra marks before the first main mark")
 		fx.terminal.begin_etch(b,R)
-		check(b.etch.stacks==(3 if elite else 2),"separate mark cooldown")
+		check(b.etch.stacks==(2 if elite else 1),"extra marks per direct hit")
 		equip([169],elite)
 		d.shield = 10
 		fx.paid(6,false)
@@ -122,40 +122,18 @@ func utility() -> void:
 		check(d.shield==10,"only paid main salvos count")
 		fx.paid(1,true)
 		fx.paid(6,true)
-		check(d.shield==(15 if elite else 13) and fx.terminal.shield_cash==0,"valve ignores shots in cooldown")
+		check(d.shield==(18 if elite else 14) and fx.terminal.shield_cash==0,"valve ignores shots in cooldown")
 
 func generic() -> void:
 	equip([1,2,19,47,62,53],false,S.CROSS)
-	check(d.charge==30,"three cross-major bridges")
+	check(is_equal_approx(p.base,1.6*P.CANNON),"three cross-major bridges")
 	equip([146,136,147,137,148,138,149,139],false,S.FIREPOWER)
-	check(is_equal_approx(fx.terminal.bonus(false),1.12),"four combat factions")
+	check(is_equal_approx(p.base,1.20*P.CANNON),"four combat factions")
 	equip([146,136,147,137,7,142,160,143],false,S.FIREPOWER)
-	check(fx.terminal.bonus(false)==1.0,"economy is not firepower")
-	equip([],false,S.TURRET)
-	fx.terminal.trail_contact(1,Z)
-	check(a.hp==3000,"no turret proc on block")
-	fx.terminal.trail_contact(1,a.p,a)
-	check(a.hp==2990,"one extra direct main hit")
-	jump(120)
-	fx.terminal.trail_contact(1,a.p,a)
-	check(a.hp==2990,"same drift not reused")
-	fx.terminal.trail_contact(2,a.p,a)
-	check(a.hp==2980,"next drift")
-	equip([],false,S.BARRIER)
-	fx.terminal.step()
-	check(fx.outer==0,"boss only")
-	d.boss = Sector.Boss.new()
-	d.boss.core = a
-	d.battle = 1
-	fx.terminal.step()
-	check(fx.outer==10 and fx.until==fx.now+480,"protection at boss entry")
-	fx.outer = 0
-	d.battle += 899
-	fx.terminal.step()
-	check(fx.outer==0,"no early renewal")
-	d.battle += 1
-	fx.terminal.step()
-	check(fx.outer==10,"renew exactly at fifteen seconds")
+	check(is_equal_approx(p.base,1.1*P.CANNON),"economy is not firepower")
+	check(not S.valid(S.TURRET),"turret retired")
+	equip([1,2],true,S.BARRIER)
+	check(is_equal_approx(p.base,1.3*P.CANNON) and is_equal_approx(p.armor,1.3*P.ARMOR),"low-tier elites add base gun and armor")
 
 func flip() -> void:
 	equip([1,19,46,62,68],false,S.FURNACE)
@@ -175,7 +153,7 @@ func flip() -> void:
 	equip([3,33,38,48,64,132],false,S.DELIVERY)
 	d.pulse = 300
 	for j in 3: fx.terminal.overdrive()
-	check(d.pulse==540 and fx.terminal.bursts==2,"first two overdrives only")
+	check(d.pulse==660 and fx.terminal.bursts==3,"all overdrives")
 	equip([10,16,34,43,65,77],false,S.ANALYSIS)
 	for j in p.etch_limit(): a.etch.apply(R,p.etch_limit())
 	hit(a)

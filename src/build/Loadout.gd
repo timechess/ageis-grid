@@ -30,7 +30,7 @@ static func resolve(p: P, slots: Array, owners: Dictionary, blocked: Dictionary,
 	p.promoted = -1
 	for i in slots.size():
 		var n: int = slots[i].get("id",0)
-		if not DATA.has(n) or n in blocked: continue
+		if not DATA.has(n) or DATA[n].get("stored",false) or n in blocked: continue
 		if i<8 or DATA[n].cargo:
 			if not owners.has(n) or (slots[i].elite and not slots[owners[n]].elite and (i<8 or owners[n]>=8)):
 				owners[n] = i
@@ -38,7 +38,7 @@ static func resolve(p: P, slots: Array, owners: Dictionary, blocked: Dictionary,
 		var counted := {}
 		for i in slots.size():
 			var n: int = slots[i].get("id",0)
-			if not DATA.has(n) or n in blocked or (i<8 and owners.get(n,-1)!=i): continue
+			if not DATA.has(n) or DATA[n].get("stored",false) or n in blocked or (i<8 and owners.get(n,-1)!=i): continue
 			var actual := tags(slots[i],bans)
 			for t: int in actual:
 				if i>=8 and t not in CARGO_PACTS: continue

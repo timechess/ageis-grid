@@ -108,7 +108,6 @@ func setup(plan: Voyage) -> void:
 	_install_wave()
 
 func _install_wave() -> void:
-	if mods: mods.terminal.next_barrier = 0
 	waves = voyage.groups
 	total_hull = voyage.total
 	health = total_hull
@@ -326,7 +325,7 @@ func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _hal
 			var shared_before := shared_damage+(boss.part_total if boss else 0)
 			var clock: Variant = boss if victim.k=="O" and boss and boss.core==victim else null
 			var pending: int = clock.pending if clock else 0
-			apply_damage(victim,maxi(1,roundi(dot*(mods.exposure(victim) if mods else 1.0))),false,Source.DOT)
+			apply_damage(victim,maxi(1,roundi(dot*(1.0+(mods.exposure(victim)-1.0)/pacts.mark_multiplier(marks) if mods else 1.0))),false,Source.DOT)
 			if hp>victim.hp or shared_damage+(boss.part_total if boss else 0)>shared_before: ink.contact(marks)
 			elif clock and clock.pending>pending: ink.contact(marks,true)
 	steer_rounds()
@@ -810,7 +809,9 @@ func kill(u: Unit, derived := false) -> void:
 func _destroy(u: Unit,derived: bool) -> void:
 	u.dead = true
 	if u.fleet_id>0: defeated.append(u.fleet_id)
-	if mods: mods.growth.decode(u)
+	if mods:
+		mods.growth.decode(u)
+		if _main(u): mods.hull.repair()
 	u.hp = 0
 	if mods and not derived and (u.parent or u.owner): mods.flight.break_skill()
 	if u.k=="mine" and u.seq==1 and u.owner and u.owner.hp>0:
@@ -911,8 +912,7 @@ func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := Pac
 		factor *= 0.11
 		u.load += 1
 	if u.exposed>0: factor *= 1.42
-	if mods: factor *= mods.exposure(u)
-	if u.etch.stacks: factor *= pacts.mark_multiplier(u.etch.stacks)
+	factor *= pacts.mark_multiplier(u.etch.stacks)+(mods.exposure(u)-1.0 if mods else 0.0)
 	if u.k=="scale": factor *= 1.55 if u.weak else 0.7
 	if u.k=="M" and not live("pod",u).is_empty(): factor *= 0.46
 	var amount := roundi((amount_for(base,kind)+extra)*factor)
@@ -932,7 +932,9 @@ func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := Pac
 	if (kind==Source.MAIN and pacts.active(Pacts.ETCH)) or (kind==Source.TRAIL and not derived and pacts.advanced(Pacts.ETCH)):
 		if mods and kind==Source.MAIN: mods.terminal.begin_etch(u,side)
 		u.etch.apply(side,pacts.etch_limit())
-		if mods: mods.growth.etched(u)
+		if mods:
+			mods.growth.etched(u)
+			mods.flight.spread(u)
 	if not rapid and kind==Source.MAIN: power(hit_charge())
 	apply_damage(u,amount,derived,kind)
 	return true

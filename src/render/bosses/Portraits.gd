@@ -198,6 +198,32 @@ func draw(canvas: Node2D, d: Variant, weight := 1.0, steady := false) -> void:
 			var angle := t+i*TAU/6
 			arc(p,core.radius+35,Color(ICE,0.38+0.28*f),3+3*f,angle,angle+0.93*f)
 
+# Pearl lacquer above a dark spar. All joins are interpolated on the
+# moving wing so the reflection folds with the tips during a dive.
+func leading_foil(tip: Vector2, n: Vector2, hinge: Vector2, glow: Color, tint: Color) -> void:
+	var shoulder := X*30+n*112
+	var heel := hinge-X*7
+	var nose := X*73
+	var shade := Color("48738c").lerp(tint,0.17)
+	var crest := shoulder.lerp(heel,0.42)
+	tri(nose,shoulder,crest,glow,WHITE,glow)
+	tri(nose,crest,heel,glow,glow,shade)
+	tri(crest,shoulder,tip,glow,WHITE,shade)
+	tri(crest,heel,tip,glow,shade,PEARL)
+	edge(nose,shoulder,WHITE,2.6)
+	edge(shoulder,tip,glow,2.6)
+	edge(heel,tip,NAVY,4.0)
+	edge(crest,tip,Color(WHITE,0.77),2.0)
+	if economy: return
+	for i in 3:
+		var f := 0.13+i*0.24
+		var a := shoulder.lerp(tip,f)
+		var b := heel.lerp(tip,f+0.10)
+		var shine := 0.5+0.5*sin(t*1.7-i*1.5)
+		tri(a,b,a.lerp(tip,0.19),Color(WHITE,0.84*shine),Color(tint,0.16),Color(WHITE,0.0))
+		edge(a,b,Color(NAVY,0.54),2.4)
+		edge(a+n*2,b+n*2,WHITE,1.4)
+
 # The leading edge is rigid. Glass vanes fold into the slipstream independently.
 func manta(load: float, wing: float, flash: float, twin: bool) -> void:
 	var tint := SEA if not twin else GOLD
@@ -218,6 +244,8 @@ func manta(load: float, wing: float, flash: float, twin: bool) -> void:
 		var film := curve(X*82,X*24+n*100,tip+X*48-n*45,tip)
 		ribbon(film,23,Color(glow,0.93),Color(tint,0.5),WHITE)
 		plate(tip,hinge+X*41,aft,hinge-X*69,rib,accent,2.8)
+		var last_feather := tip
+		var last_root := tip
 		for i in range(5,-1,-1):
 			var f := i/5.0
 			var root := hinge.lerp(tip,0.74*f)+X*(11-17*f)
@@ -225,13 +253,31 @@ func manta(load: float, wing: float, flash: float, twin: bool) -> void:
 			var feather := root-X*span+n*(22+69*f+beat*0.38-41*wing)
 			var inner := root-X*26-n*(14+i*1.6)
 			var outer := root-X*40+n*7
+			var sheen := 0.5+0.5*sin(f*4.8-t*2.7)
+			if i<5:
+				var a := root.lerp(feather,0.85)
+				var b := last_root.lerp(last_feather,0.85)
+				var fold := a.lerp(b,0.5)+X*16
+				var mid := Color(accent,0.19+0.24*sheen)
+				tri(root,last_root,fold,Color(rib,0.8),Color(rib,0.8),mid)
+				tri(root,a,fold,Color(rib,0.78),Color(tint,0.12),mid)
+				tri(last_root,fold,b,Color(rib,0.7),mid,Color(accent,0.06))
+				if not economy:
+					curved_stroke(curve(a,fold+X*3,fold+X*3,b,6),Color(tint,0.41),1.4)
+			last_feather = feather
+			last_root = root
 			plate(feather,outer,root,inner,AZURE.lerp(rib,f),tint,1.6)
-			edge(root-X*31,feather.lerp(root,0.33),Color(ICE,0.38),1.4)
+			edge(root-X*31,feather.lerp(root,0.33),Color(ICE,0.3+sheen*0.6),1.6)
 			if i%2==0: lamp(root-X*26,3.4,accent)
-		plate(tip,X*30+n*112,X*73,hinge-X*7,glow,IVORY,2.5)
+		leading_foil(tip,n,hinge,glow,tint)
 		plate(tip,hinge+X*18+n*23,hinge-X*36,hinge-X*61+n*30,AZURE,tint)
-		edge(tip.lerp(hinge,0.25),hinge+n*22,rib,4)
+		var slot := hinge+n*22
+		var notch := tip.lerp(hinge,0.19)
+		edge(notch,slot,rib,7)
+		edge(notch.lerp(slot,0.23),slot,accent,2)
+		tri(slot,slot-X*16,notch,Color(tint,0.65),Color(accent,0),Color(ICE,0.25))
 		jewel(n*82-X*16,0,49,16,rib,accent)
+		jewel(n*82-X*12,0,31,8,AZURE,glow)
 		halo(n*74-X*56,27,accent,2.5)
 		var stream := curve(n*82-X*53,n*81-X*150,n*(141+beat)-X*223,n*(75+beat)-X*(286+wing*130),15)
 		ribbon(stream,10,Color(ICE,0.95),Color(BLUE,0.0),Color(tint,0.63))
@@ -244,9 +290,41 @@ func manta(load: float, wing: float, flash: float, twin: bool) -> void:
 	jewel(X*11,0,80,34,glow,WHITE)
 	jewel(X*4,0,59,23,AZURE,tint)
 	jewel(-X*33,0,64,13,rib,IVORY)
-	lamp(X*20,11+load*4,tint)
-	star(X*20,14+load*6,ICE)
+	var eye := X*20
+	jewel(eye,0,32,16,NAVY,tint)
+	jewel(eye,0,21,10,accent,WHITE)
+	lamp(eye,6+load*4,tint)
+	star(eye,11+load*6,ICE)
+	for side: int in [-1,1]:
+		var n := Y*side
+		edge(-X*60,-X*15+n*9,Color(tint,0.72),1.8)
+		edge(X*5+n*26,-X*15+n*20,rib,3.4)
+		edge(X*5+n*28,-X*15+n*22,glow,1.6)
 	for s: int in [-1,1]: edge(X*77+Y*s*8,X*46+Y*s*13,BLACK,4.4)
+
+# Soft double wall, pooling light just inside the bell. The lower edge
+# stays transparent so that the roots of the filaments remain visible.
+func bell_glass(w: float, h: float, rim: Color, shade: bool) -> void:
+	var center := Y*35
+	var focus := 0.33+0.08*sin(t*1.7)
+	var hue := ICE if shade else Color("ffdbeb")
+	var points := 18 if shade else (24 if economy else 44)
+	for i in points+1:
+		var f := i/float(points)
+		var a := PI+PI*f
+		var radius := Vector2(w*cos(a),h*sin(a))
+		var gloss := 1.0-smoothstep(0.0,0.17,absf(f-focus))
+		var soft := sin(PI*f)
+		strip(center+radius*0.97,center+radius*(0.56+0.19*soft),Color(hue,0.21+0.56*gloss),Color(rim,0),i==0)
+	if economy or shade: return
+	for side: int in [-1,1]:
+		var x := X*side*w
+		var start := x*0.4-Y*(h*0.33)
+		var end := x*0.89+Y*31
+		var vein := curve(start,x*0.54-Y*7,x*0.6+Y*29,end,13)
+		ribbon(vein,10,Color(rim,0.66),Color(rim,0.04),Color(hue,0.66))
+		var reflection := curve(x*0.31-Y*(h*0.59),x*0.55-Y*(h*0.55),x*0.74-Y*(h*0.30),x*0.82-Y*5)
+		ribbon(reflection,7,Color(hue,0.88),Color(WHITE,0),Color(WHITE,0.52))
 
 # Translucent comb jelly. Long fibres lag the bell's contracting cap.
 func medusa(breath: float, gaze: float, flash: float, shade: bool) -> void:
@@ -262,11 +340,17 @@ func medusa(breath: float, gaze: float, flash: float, shade: bool) -> void:
 		var q := t*3+i*0.8
 		var root := Vector2(f*w*0.8,33)
 		var dest := Vector2(f*(163+28*cos(t*4))+32*sin(q),249+77*cos(i*2.5)+38*breath)
-		var tentacle := curve(root,Vector2(f*112+48*sin(q+1.4),100),dest*0.76-Vector2(53*sin(q),28),dest,19)
+		# Smaller decoys keep the same silhouette and gaze but use fewer
+		# samples. Measure the light's travel as a fraction of each fibre.
+		var segments := 12 if shade else 19
+		var tentacle := curve(root,Vector2(f*112+48*sin(q+1.4),100),dest*0.76-Vector2(53*sin(q),28),dest,segments)
 		ribbon(tentacle,7+6*absf(f),Color(rim,0.88),Color(BLUE,0.06),Color(ICE,0.65))
-		for j: int in [6,11,16]:
-			var pos: Vector2 = tentacle[j]
-			disc(pos,1.7+1.3*cos(q+j),rim)
+		var pulse := fposmod(t*0.42+i*0.37,1.0)
+		var along := segments*(0.10+0.85*pulse)
+		var bead := tentacle[int(along)].lerp(tentacle[int(along)+1],fmod(along,1.0))
+		var strength := sin(PI*pulse)
+		if not shade: halo(bead,19,Color(rim,0.72*strength))
+		disc(bead,3.2*strength,silver)
 		if i%2==0: lamp(dest,3.8,rim)
 	for s: int in [-1,1]:
 		var v := X*s
@@ -284,26 +368,38 @@ func medusa(breath: float, gaze: float, flash: float, shade: bool) -> void:
 		var a1 := rim.lerp(body,0.87-0.48*(i%5+1)*0.25)
 		tri(Y*46,p,q,Color(body,0.82),Color(a0,0.92),Color(a1,0.92))
 		edge(p,q,rim.lerp(silver,0.52+0.39*cos(t*3+i*0.38)),3.7)
+	bell_glass(w,h,rim,shade)
 	for j in range(-4,5):
 		var x := j/4.0
 		var root := Vector2(x*w,34)
-		var arch := curve(root,Vector2(x*w*0.90,-40),Vector2(x*73,-h+29),-Y*(h-37))
+		var arch := curve(root,Vector2(x*w*0.90,-40),Vector2(x*73,-h+29),-Y*(h-37),10 if shade else 14)
 		ribbon(arch,15-absf(x)*5,Color(SHALE,0.92),Color(rim,0.44),Color(silver,0.93))
+		if not shade and abs(j)>1:
+			var pulse := 0.5+0.5*cos(t*2.2-abs(j)*1.3)
+			halo(arch[6],30,Color(ROSE,0.26+0.4*pulse))
+			disc(arch[6],1.9+1.3*pulse,silver)
 		if j!=0 and j%2==0:
 			for k in range(2,10,2):
 				edge(arch[k],arch[k+1],Color(silver,0.87),2.6)
 		var end := Vector2(x*w,35)
 		var next := Vector2((j+1)*0.25*w,35)
 		if j<4:
-			stroke(curve(end,end+Y*33,next+Y*33,next,10),silver,3.4)
+			var fringe := curve(end,end+Y*33,next+Y*33,next,6 if shade else 10)
+			for k in fringe.size()-1:
+				tri(end,fringe[k],fringe[k+1],Color(body,0.42),Color(rim,0.37),Color(rim,0.37))
+			curved_stroke(fringe,silver,2.8)
+			disc(fringe[fringe.size()>>1],3.6,rim)
 			jewel(end,PI/2,10,5,SHALE,silver)
 	var pivot := -Y*(h-34)
 	for i in range(-2,3):
 		var n := dir(-PI/2+i*0.53)
 		jewel(pivot+n*26,n.angle(),29 if i==0 else 22,8,SHALE if shade else body,silver if shade or i%2 else GOLD)
+		if not shade: jewel(pivot+n*28,n.angle(),14,3,ROSE,IVORY)
 	star(pivot-X*23,10,silver)
-	disc(Z,55,BLACK)
-	arc(Z,54,silver,3)
+	bezel(Z,55,5,-2.2,silver,WHITE)
+	halo(-Y*12,61,Color(rim,0.33))
+	arc(Z,42,Color(rim,0.5),2.3,-2.71,-1.79)
+	arc(Z,42,Color(rim,0.32),1.8,0.5,1.28)
 	for i in 8:
 		var a := i*TAU/8+t*0.42
 		arc(Z,48,Color(silver if shade else GOLD,0.80),2.6,a,a+0.47)
@@ -317,6 +413,7 @@ func medusa(breath: float, gaze: float, flash: float, shade: bool) -> void:
 			jewel(pupil,PI/2,30,12,Color("bd632e"),GOLD)
 			halo(pupil,33,Color(AMBER,0.84))
 			edge(pupil-Y*14,pupil+Y*14,GOLD,12+flash*3)
+			disc(pupil-X*4-Y*10,3.6,WHITE)
 			edge(pupil-Y*11,pupil+Y*11,IVORY,4)
 	halo(-Y*19,41,Color(WHITE,0.08+0.5*flash),2.2)
 
@@ -384,8 +481,15 @@ func dragon_link(u: Unit, phase: int) -> void:
 			for i in 3:
 				var v := X*(40-i*30)+y*40
 				shell.plate(v-X*53+y*12,v-X*6+y*21,v+X*17-y*9,v-X*28-y*16,base.lerp(patina,0.36*i),edge_light)
+				var ridge := v-X*24+y*10
+				shell.tri(v-X*53+y*12,ridge,v-X*6+y*21,edge_light,patina,BLACK)
+				shell.edge(ridge,v+X*10-y*6,Color(trim,0.8),2.4)
 		shell.jewel(Z,PI,68,47,base,edge_light)
 		shell.jewel(X*9,PI,58,31,BLACK,tint if u.weak else SHALE)
+		for s: int in [-1,1]:
+			var cap := Y*s*34
+			shell.edge(cap,-X*42+cap*0.35,patina,4.2)
+			shell.edge(cap,cap*0.5+X*26,edge_light,2.0)
 		scales[kind] = shell
 	shell.paint(self)
 	if u.weak:
@@ -403,6 +507,30 @@ func dragon_link(u: Unit, phase: int) -> void:
 		arc(Z,58,BLACK,7,-1.24,1.24)
 		arc(Z,58,tint,4,-1.24,-1.24+2.48*u.hp/u.cap)
 
+# Layer the cheek scales from the neck towards the brow. The recessed
+# trailing edges catch the same heat that runs through the mane.
+func cheek_scales(n: Vector2, heat: Color) -> void:
+	for i in range(2,-1,-1):
+		var x := 8-i*34
+		var tip := X*(x-75)+n*(98-i*8)
+		var edge_ := X*x+n*86
+		var base := X*(x+24)+n*24
+		var foot := X*(x-30)+n*30
+		var ridge := tip.lerp(base,0.53)+n*9
+		var lacquer := Color("ad2030").lerp(heat,0.12+0.13*(2-i))
+		plate(tip-X*5,edge_,base,foot-X*5,BLACK,Color("3c1825"),4)
+		tri(tip,edge_,ridge,Color("761323"),heat,lacquer)
+		tri(edge_,base,ridge,AMBER,EMBER,lacquer)
+		tri(tip,ridge,foot,EMBER,Color("711530"),BLACK)
+		tri(foot,ridge,base,BLACK,Color("801729"),EMBER)
+		edge(tip,edge_,AMBER,2.8)
+		edge(foot,tip,Color("ff7540"),2.4)
+		edge(tip,ridge,Color(GOLD,0.81),2.2)
+		if not economy:
+			var mark := tip.lerp(edge_,0.38)
+			edge(mark,mark+X*16-n*13,Color("651328"),4.0)
+			edge(mark+n*2,mark+X*16-n*11,GOLD,1.6)
+
 func dragon_head(open: float, flash: float, rush: float) -> void:
 	var heat := FLARE.lerp(IVORY,flash)
 	halo(-X*26,195,Color(HOT,0.35))
@@ -418,9 +546,15 @@ func dragon_head(open: float, flash: float, rush: float) -> void:
 		plate(horn,-X*85+n*93,n*34+X*12,-X*35+n*93,BRONZE,IVORY,3.2)
 		plate(n*174-X*70,n*104-X*70,n*80-X*53,n*103-X*43,BRONZE,IVORY)
 		plate(n*113-X*164,n*117-X*107,n*100-X*87,n*87-X*102,BRONZE,GOLD)
-		for i in 3:
-			var x := 8-i*34
-			plate(X*(x-75)+n*(98-i*8),X*x+n*86,X*(x+24)+n*24,X*(x-30)+n*30,EMBER,heat)
+		var fork := -X*74+n*99
+		tri(horn,fork,-X*57+n*77,IVORY,GOLD,Color("703322"))
+		edge(horn,fork,IVORY,2)
+		for j in 3:
+			var ring := fork.lerp(horn,0.14+j*0.15)
+			var width := 9.0-j*1.7
+			edge(ring-X*width,ring+n*width,Color("663526"),4.5)
+			edge(ring-X*width+n*2,ring+n*(width+2),GOLD,1.9)
+		cheek_scales(n,heat)
 		var jaw := n*(20+open*28)
 		plate(X*117+jaw,X*64+n*61,-X*52+n*38,X*62+jaw*0.46,SHALE.lerp(EMBER,0.6),GOLD,3.2)
 		plate(X*88+n*48,X*26+n*59,-X*43+n*28,X*24+n*21,EMBER,IVORY)
@@ -428,18 +562,68 @@ func dragon_head(open: float, flash: float, rush: float) -> void:
 			var gum := X*(66+19*i)+jaw
 			tri(gum,gum+X*12,gum+X*4-n*(11+i*3),GOLD,IVORY,WHITE)
 		var eye := X*32+n*42
-		jewel(eye,s*0.44,32,11,BLACK,IVORY)
-		lamp(eye,7+4*open,JADE)
-		var whisker := curve(X*99+jaw,X*202+n*(140+28*open),-X*46+n*191,-X*160+n*(173+21*cos(t*4)))
+		var axis := dir(s*0.44)
+		jewel(eye,s*0.44,32,13,BLACK,IVORY)
+		jewel(eye,s*0.44,22,8,Color("00c69c"),JADE)
+		halo(eye,44,Color(JADE,0.51+0.34*open))
+		edge(eye+axis*4,eye-axis*5,BLACK,3.7)
+		disc(eye+axis*9,3.1,WHITE)
+		var brow := eye+n*14
+		plate(brow+axis*34,brow+n*8,brow-axis*29,brow-n*5,BRONZE,GOLD)
+		var whisker := curve(X*99+jaw,X*202+n*(140+28*open),-X*46+n*191,-X*160+n*(173+21*cos(t*4)),28 if not economy else 14)
 		ribbon(whisker,5.6,GOLD,Color(HOT,0.36),IVORY)
-		star(whisker[2],5+open*4,IVORY)
+		star(whisker[4 if not economy else 2],5+open*4,IVORY)
 	jewel(-X*38,0,108,40,BRONZE,IVORY)
 	jewel(-X*10,0,78,27,EMBER,HOT)
 	jewel(X*5,0,55,14,BRONZE,GOLD)
-	arc(-X*48,30,HOT,3)
-	lamp(-X*48,14,GOLD)
+	var crest := -X*48
+	bezel(crest,30,6,-0.85,BRONZE,GOLD)
+	disc(crest,22,Color("6a1225"))
+	for i in 6:
+		var v := dir(i*TAU/6+t*0.58)
+		tri(crest+v*22,crest+v.rotated(0.85)*19,crest,EMBER,AMBER,WHITE)
+	lamp(crest,9+4*open,GOLD)
+	for side: int in [-1,1]:
+		var cheek := Y*side
+		edge(crest+cheek*27,-X*84+cheek*10,AMBER,2.6)
+		edge(X*21+cheek*14,-X*9+cheek*21,GOLD,2.3)
+	tri(X*74,X*101+Y*(3+6*open),X*101-Y*(3+6*open),Color(heat,0),heat,AMBER)
+	halo(X*84,54,Color(HOT,0.22+0.59*open))
 	halo(X*117,45+42*open,Color(HOT,0.55+0.40*open))
 	star(X*104,12+open*24,GOLD)
+
+# Recess the gears beneath the hands. Only the meridian and main hour
+# indices receive the white highlight used for the midnight cue.
+func clock_gear(p: Vector2, angle: float, metal: Color, light: Color) -> void:
+	disc(p,22,BLACK)
+	for i in 10:
+		var v := dir(angle+i*TAU/10)
+		var n := v.orthogonal()
+		var glint := metal.lerp(light,0.48*maxf(0.0,-v.y))
+		edge(p+v*15,p+v*20,glint,5.5)
+		if i%2==0: edge(p+v*4,p+v*14+n*2,metal,3.2)
+	arc(p,15,metal,4)
+	arc(p,16,Color(light,0.8),1.6,0.38,1.87)
+	arc(p,13,Color(light,0.66),1.6,-2.9,-1.2)
+	disc(p,6.2,metal)
+	disc(p,3.8,BLACK)
+	disc(p-Vector2.ONE,1.8,light)
+
+func clock_face(metal: Color, shade: Color, light: Color, timepiece: float) -> void:
+	var angle := -2.18+0.18*sin(timepiece*3)
+	bezel(Z,169,12,angle,metal,IVORY)
+	var dial := Color("102340").lerp(shade,0.29)
+	for i in 48:
+		var a := i*TAU/48
+		var v := dir(a)
+		var end := dir(a+TAU/48)
+		var reflection := pow(cos(a-angle),4.0)
+		var ink := dial.lerp(Color("555075"),reflection*0.39)
+		tri(Z,v*156,end*156,BLACK,ink,ink)
+	arc(Z,155,Color(light,0.68),1.7)
+	arc(Z,129,Color(metal,0.64),2.0)
+	arc(Z,111,metal,5)
+	disc(Z,108,BLACK)
 
 # Independent orbit, escapement and meridian. The outer wings open at midnight.
 func orrery(open: float, flash: float, night: float, timepiece: float, breach:=0.0, lock:=-1.0, midnight:=false) -> void:
@@ -477,8 +661,7 @@ func orrery(open: float, flash: float, night: float, timepiece: float, breach:=0
 			var a := i*TAU/6+timepiece*(1+j*0.72)
 			arc(Z,w,Color(AMBER,0.32+0.08*j),1.6,a,a+0.74)
 			if j==1: jewel(dir(a)*w,a+PI/2,16,5,shade,GOLD)
-	disc(Z,165,BLACK)
-	arc(Z,167,metal,8)
+	clock_face(metal,shade,light_ink,timepiece)
 	arc(Z,171,ivory,2)
 	for i in 12:
 		var a := i*PI/6-PI/2
@@ -488,23 +671,34 @@ func orrery(open: float, flash: float, night: float, timepiece: float, breach:=0
 		var main := i%3==0
 		var tip := n*(r+(44 if main else 17))
 		plate(tip,n*(r-15)+adj*17,n*138,n*(r-16)-adj*17,metal,ivory)
+		var socket := n*(r-6)
+		tri(tip,socket-adj*10,socket+adj*10,Color(ivory,0.2),shade,metal)
+		edge(tip,socket,Color(ivory,0.84),1.7)
+		if main: jewel(socket,a,16,6,shade,light_ink)
 		arc(Z,r-5,Color(AMBER,0.76),2,a+0.13,a+0.40)
 		if main: star(tip,12+open*4,light_ink,a)
 		jewel(n*139,a,21,6.2,light_ink,ivory)
 		for j in range(1,5):
 			var v := dir(a+j*PI/30)
 			edge(v*144,v*153,Color(GOLD,0.67),2.1)
-		disc(n*116,4.1,light_ink)
+		disc(n*120,4.1 if main else 2.8,light_ink)
 	arc(Z,113,metal,3)
 	arc(Z,108,Color(ivory,0.55),1)
 	for i in 16:
 		var a := i*TAU/16+timepiece*1.7
 		var v := dir(a)
 		var n := v.orthogonal()
-		plate(v*101+n*14,v*69+n*21,v*55,v*79-n*10,shade,metal,1.7)
+		var tip := v*101+n*14
+		plate(tip,v*69+n*21,v*55,v*79-n*10,shade,metal,1.7)
+		tri(tip,v*82+n*4,v*59,metal,shade,BLACK)
+		edge(tip,v*81+n*4,Color(light_ink,0.56),1.7)
+	if not economy:
+		for i in 3:
+			var orbit := i*TAU/3+timepiece*1.7+0.48
+			clock_gear(dir(orbit)*81,-timepiece*6.8,metal,light_ink)
 	var hole := 47+night*16+8*open
-	disc(Z,hole,BLACK)
-	arc(Z,hole,light_ink,4)
+	bezel(Z,hole,7,-1.8,metal,light_ink)
+	halo(Z,hole,Color(BLUE,0.24))
 	arc(Z,hole-7,Color(ivory,0.74),1.8)
 	for i in 6:
 		var a := i*TAU/6-timepiece*5
@@ -516,8 +710,16 @@ func orrery(open: float, flash: float, night: float, timepiece: float, breach:=0
 			angle = lerp_angle(angle,clock_hand(midnight,minf(1,lock),1-i),hold)
 		var v := dir(angle)
 		var n := v.orthogonal()
-		plate(v*(121 if i else 96),n*(6+3*i),-v*21,-n*(6+3*i),metal,ivory)
-	lamp(Z,12+flash*4,light_ink)
+		var tip := v*(121 if i else 96)
+		var breadth := n*(6+3*i)
+		bevel_outline(tip,breadth,-v*21,-breadth,BLACK,6.0)
+		plate(tip,breadth,-v*21,-breadth,metal,ivory)
+		edge(v*14,tip,ivory,2.8)
+		edge(-v*13,-v*29,metal,5.6)
+		disc(-v*26,5,light_ink)
+		disc(-v*26,2.4,shade)
+	bezel(Z,15,5,-2.0,metal,ivory)
+	lamp(Z,7+flash*4,light_ink)
 	if night>0.02:
 		halo(Z,48,Color(IRIS,night*0.44),5.4)
 		star(Z,17*night,ivory)

@@ -234,19 +234,19 @@ func _ready() -> void:
 	lab.ship.pos = Vector2(213,0)
 	lab.advance(Z,R,false,R)
 	for i in 12: lab.advance(Z,R,false,R)
-	check(is_equal_approx(lab.duel.armor,383.0) and is_equal_approx(lab.duel.shield,145.75) and lab.duel.meter.sources[5]>0,"impact")
+	check(is_equal_approx(lab.duel.armor,383.0) and is_equal_approx(lab.duel.shield,241.5) and lab.duel.meter.sources[5]>0,"impact")
 	b.pieces[P.PAY] = 2
 	b.pieces[P.SHARE] = 2
 	b.layers[P.SHARE] = 25
 	b.grant(P.PAY,45)
 	b.compile_stats()
-	check(b.funds==8 and b.layers[P.PAY]==40 and b.layers[P.SHARE]==25,"prep")
+	check(b.funds==8 and b.layers[P.PAY]==45 and b.layers[P.SHARE]==25,"prep")
 	b.pieces.fill(6)
 	b.layers.fill(999)
 	b.pieces[P.SOLO] = 1
 	b.compile_stats()
 	key(KEY_R)
-	check(lab.duel.pacts.extra==4 and lab.duel.pacts.base==12.5 and b.layers[P.SHARE]==999,"caps")
+	check(lab.duel.pacts.extra==4 and lab.duel.pacts.base==14 and b.layers[P.SHARE]==999,"caps")
 	for i in 160: lab.advance(Z,R,true,Z)
 	check(lab.duel.meter.sources[2]>0,"shield attach")
 	key(KEY_T)

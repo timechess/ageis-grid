@@ -421,7 +421,7 @@ func enter(now: int) -> void:
 			snap("strategies")
 			if ui.party.room.strategy_turn()==index:
 				var panel := lab.flow.bans
-				var plan: int = [0,1,7,10,14][index]
+				var plan: int = [0,1,7,10,12][index]
 				click_at(panel.plans.cell(plan).get_center()+panel.offset)
 				press(KEY_ENTER)
 		"dock":

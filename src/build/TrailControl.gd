@@ -88,7 +88,7 @@ func intercept(point: Vector2,dir: Vector2) -> void:
 
 static func nova_damage(run: Run) -> float:
 	var elite := run.quality(97)==2
-	var base := run.p.trail*(6 if elite else 4)
+	var base := run.p.trail*(8 if elite else 4)
 	return base+run.p.active_layers(P.FLAME)*(1.30 if elite else 0.80)
 
 func prime(u: Unit) -> void:

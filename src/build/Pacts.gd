@@ -15,10 +15,12 @@ func etch_limit() -> int:
 
 func mark_multiplier(stacks: int) -> float:
 	if not lens_rank or not active(ETCH): return 1.0
-	return 1.0+(0.02 if lens_rank==2 else 0.015)*stacks
+	return 1.0+(0.03 if lens_rank==2 else 0.015)*stacks
 
 func snapshot() -> RefCounted:
 	var result: RefCounted = get_script().new()
+	result.cannon_bonus = cannon_bonus
+	result.hull_bonus = hull_bonus
 	result.honor_mask = honor_mask
 	result.pieces = pieces.duplicate()
 	result.promoted = promoted
@@ -31,7 +33,7 @@ func snapshot() -> RefCounted:
 	return result
 
 static func heat_threshold(rank: int) -> float:
-	return 0.30 if rank==2 else (0.50 if rank==1 else 0.75)
+	return 0.25 if rank==2 else (0.50 if rank==1 else 0.75)
 
 func redline(fraction: float) -> float:
 	return heat_power(fraction,heat_threshold(fuse_rank)) if active(HEAT) else 0.0
@@ -57,7 +59,7 @@ func ram(value: float, strike_scale := 1.0) -> float:
 	if raw<=0: return 0.0
 	var extra_hit := 0.0
 	if shard_rank:
-		extra_hit = shield*(0.35 if shard_rank==2 else 0.25)+layers[RAM]*(1.4 if shard_rank==2 else 1.0)
+		extra_hit = shield*(0.35 if shard_rank==2 else 0.25)+layers[RAM]*(1.5 if shard_rank==2 else 1.0)
 	return raw*strike_scale+extra_hit
 
 func sparks(hot: bool) -> int:

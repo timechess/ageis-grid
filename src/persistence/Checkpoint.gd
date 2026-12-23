@@ -27,12 +27,16 @@ static func rewind_rng(rng: RandomNumberGenerator, pair: Array) -> void:
 
 static func pack_pacts(p: P) -> Dictionary:
 	var value := Fields.capture(p,FACTIONS)
+	value.cannon_bonus = p.cannon_bonus
+	value.hull_bonus = p.hull_bonus
 	value.random = seed_of(p.rng)
 	return value
 
 static func restore_pacts(data: Dictionary) -> P:
 	var p := P.new()
 	Fields.restore(p,data,FACTIONS)
+	p.cannon_bonus = data.get("cannon_bonus",0.0)
+	p.hull_bonus = data.get("hull_bonus",0.0)
 	rewind_rng(p.rng,data.random)
 	p.compile_stats()
 	return p
@@ -149,6 +153,8 @@ static func valid(d: Dictionary) -> bool:
 	if not complete(d.p,FACTIONS) or not complete(d.burden,CONTRACT) or not complete(d.ledger,LOGBOOK): return false
 	if d.wave and (not complete(d.plan,FORMATION) or d.plan.id!=d.wave or d.plan.groups.is_empty()): return false
 	if survival and not Run.Survival.valid_save(d): return false
+	for n: int in d.offers:
+		if n and not Run.DATA.has(n): return false
 	for task: Dictionary in d.pending:
 		if task.get("type") not in [0,4,9,59] or task.get("choices") is not Array: return false
 		if task.get("left") is not int or task.left<1 or task.left>task.choices.size(): return false

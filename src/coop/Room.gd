@@ -289,7 +289,7 @@ func _random_strategy() -> void:
 	# A manual choice stays unrestricted. Never assign a six-piece route
 	# that cannot appear in this room's pool to an absent player.
 	var choices := []
-	for plan in range(1,Plans.CARDS.size()):
+	for plan: int in Plans.candidates([]):
 		if not strategy_owner(plan) and Plans.faction(plan) not in s.bans: choices.append(plan)
 	_confirm_strategy(choices[rng.randi_range(0,choices.size()-1)])
 

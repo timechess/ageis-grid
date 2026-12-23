@@ -20,10 +20,8 @@ var last_at := -200
 var opening_hits := 0
 var unsettled := 0.0
 var credited := 0.0
-var impression: Array[Unit] = []
-var strike_index := 0
-var strike_at := 0
-var impression_end := -1
+var etched_once := {}
+var volleys: Array[Dictionary] = []
 var actions := {}
 var owed := 0.0
 var due := -1
@@ -56,7 +54,10 @@ func start(n: int) -> void:
 func level(n: int, standard: float, elite: float) -> float:
 	return elite if r.quality(n)==2 else standard
 
+const TRICKS := ["drift","perfect","wrap","graze","block"]
+
 func log_action(what: String) -> void:
+	if what not in TRICKS: return
 	if r.has(117) and actions.size()<r.trigger_limit(117) and not actions.has(what):
 		actions[what] = true
 		lab.fx.growth.record(Event.NEW_TRICK)
@@ -67,11 +68,6 @@ func break_skill() -> void:
 func dodge(parry: bool,point := Vector2.INF) -> void:
 	lab.fx.growth.dodge(parry,point if point.is_finite() else ship.pos)
 	if not parry: log_action("graze")
-	if eligible(102):
-		start(102)
-		lab.fx.guns.glass_point = point
-		lab.fx.guns.glass_at = now
-		lab.fx.hull.outer(level(102,5,8),180)
 
 func defer_damage(amount: float) -> float:
 	if amount<=0 or lab.duel.pulse<=0: return amount
@@ -129,19 +125,18 @@ func chord_hit(u: Unit) -> void:
 	if not eligible(81) or lab.duel.shield>=p.shield: return
 	if ship.pos.distance_to(u.p)>u.radius+CHORD_GAP: return
 	start(81)
-	lab.duel.shield = minf(p.shield,lab.duel.shield+level(81,24,36))
+	lab.duel.shield = minf(p.shield,lab.duel.shield+level(81,24,48))
 	lab.fx.glow(u.p,ship.pos,"89edff",0,16,81)
 	lab.audio.notify("ping",1.14)
 
 func clear_subject(u: Unit) -> void:
-	impression.erase(u)
 	if last==u: last = null
 
 func flip() -> void:
 	if not eligible(115) or lab.sector.intro or lab.duel.shield>=p.shield*0.5: return
 	start(115)
 	sand = int(level(115,6,9))
-	sand_end = now+int(level(115,240,300))
+	sand_end = now+int(level(115,240,420))
 	next_grain = now
 	lab.audio.notify("ping",0.92)
 
@@ -180,13 +175,12 @@ func motion_scale(b: Variant) -> float:
 func broken() -> void:
 	if eligible(127):
 		start(127)
-		lab.sector.blackout(ship.pos,int(level(127,90,150)))
+		lab.sector.blackout(ship.pos,int(level(127,90,180)))
 	if not eligible(112): return
 	start(112)
 	for i in 3: place_buoy(ship.heading.rotated(i*TAU/3))
 
 func impact(u: Unit, old: float,dir := Vector2.ZERO) -> void:
-	log_action("ram")
 	lab.fx.hull.ram(u,old,ship.pos.direction_to(u.p) if dir.is_zero_approx() else dir)
 	if eligible(114) and lab.duel.ram_ok and lab.duel.style.perfect and old>0:
 		start(114)
@@ -195,6 +189,7 @@ func impact(u: Unit, old: float,dir := Vector2.ZERO) -> void:
 
 func turn() -> void:
 	log_action("drift")
+	if ship.perfect_turn: log_action("perfect")
 	lab.fx.exhaust.turn()
 
 func place_buoy(normal: Vector2) -> void:
@@ -209,6 +204,7 @@ func place_buoy(normal: Vector2) -> void:
 func wrap(landing: Vector2) -> void:
 	lab.fx.hull.sever()
 	log_action("wrap")
+	if ship.sustaining: lab.fx.growth.record(Event.DASH_WRAP,landing)
 	if eligible(105):
 		start(105)
 		ship.refuel(level(105,18,27))
@@ -228,34 +224,37 @@ func carried_hit(point: Vector2, info: Dictionary) -> void:
 func primary_hit(u: Unit, _dots: int, point: Vector2, info: Dictionary) -> void:
 	lab.fx.exhaust.hit(u)
 	carried_hit(point,info)
-	if eligible(104) and last and u!=last and now-last_at<=180 and (lab.fx.valid(u) or lab.fx.valid(last)):
-		start(104)
-		impression.assign([last,u])
-		impression_end = now+180
-		strike_index = 0
-		strike_at = now
-		imprint()
-	last = u
-	last_at = now
+
+func spread(u: Unit) -> void:
+	if not r.has(104) or u.etch.stacks<10 or not lab.sector._main(u): return
+	var id := u.get_instance_id()
+	if etched_once.has(id): return
+	etched_once[id] = true
+	var targets: Array[Unit] = []
+	for other: Unit in lab.sector.units:
+		if other!=u and lab.sector._main(other) and lab.fx.valid(other): targets.append(other)
+	if targets.is_empty(): return
+	targets.sort_custom(func(a: Unit,b: Unit) -> bool: return u.p.distance_squared_to(a.p)<u.p.distance_squared_to(b.p))
+	targets.resize(mini(targets.size(),2))
+	var shot := p.shot(lab.duel.pulse>0,ship.redline())*r.magnitude(104)
+	volleys.append({"origin":u.p,"targets":targets,"at":now,"index":0,"amount":shot})
 
 func imprint() -> void:
-	if not impression: return
-	if now>=impression_end:
-		impression.clear()
-		return
-	if strike_index>=4 or now<strike_at: return
-
-	strike_index += 1
-	strike_at += 45
-	var first := Vector2.INF
-	for u: Unit in impression.duplicate():
-		if not lab.fx.valid(u): continue
-		var amount := p.base*Mod.link_ratio(r.quality(104))
-
-		if first.is_finite(): lab.fx.glow(first,u.p,"ac9cde",0,9,104)
-		else: first = u.p
-		lab.fx.glow(u.p,u.p,"c9b9eb",u.radius+10,15,104)
-		lab.fx.damage(u,amount,u.p)
+	for volley: Dictionary in volleys.duplicate():
+		if now<volley.at: continue
+		var targets: Array = volley.targets.filter(func(t: Unit) -> bool: return lab.fx.valid(t))
+		if targets.is_empty():
+			volleys.erase(volley)
+			continue
+		var target: Unit = targets[volley.index%targets.size()]
+		volley.at = now+6
+		volley.index += 1
+		if volley.index>=4: volleys.erase(volley)
+		lab.fx.glow(volley.origin,target.p,"ac9cde",0,10,104)
+		target.etch.apply(target.p.direction_to(volley.origin),p.etch_limit())
+		lab.fx.growth.etched(target)
+		spread(target)
+		lab.fx.damage(target,volley.amount,volley.origin)
 
 func begin() -> void:
 	collect()
@@ -266,7 +265,8 @@ func begin() -> void:
 		opening_hits = 0
 		credited = 0
 		unsettled = 0
-		impression.clear()
+		etched_once.clear()
+		volleys.clear()
 		lab.fx.reset_batch()
 		last = null
 		bubble_until = -1

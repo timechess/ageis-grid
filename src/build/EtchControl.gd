@@ -16,6 +16,7 @@ var now: int:
 var hub: Unit
 var origin := Vector2.INF
 var tremors := 0
+var quake_shot := 0.0
 var shake_at := -1
 
 func _init(host: Node2D,run: Run) -> void:
@@ -44,18 +45,19 @@ func strike(u: Unit,amount: float,id: int) -> int:
 func colony(u: Unit) -> void:
 	if not u.etch.stacks or not fx.ready(71) or not fx.valid(u): return
 	var count := u.etch.stacks
-	var petals := 2*r.quality(71)
+	var petals := 8*r.quality(71)
 	var loss := strike(u,count*p.tick_damage()*petals,71)
 	fx.glow(u.p,u.p,"b7a6f3",u.radius,17,71,loss)
 	fx.rays.back().merge({"target":u,"petals":petals,"slots":count,"axis":u.etch.axis})
 
-func primary(u: Unit) -> void:
+func primary(u: Unit,main := 0.0) -> void:
 	if not fx.valid(u) or not lab.sector._main(u): return
 	if tremors or fx.ready(90):
 		if not tremors:
 			fx.cooldown[90] = now+Run.DATA[90].cd
 			tremors = 6
 			shake_at = now+30
+		quake_shot = main
 		hub = u
 		origin = u.p
 	if u.etch.stacks>=P.ETCH_LIMIT and p.active(P.ETCH) and fx.flight.eligible(116):
@@ -67,8 +69,8 @@ func primary(u: Unit) -> void:
 		fx.rays.back().merge({"target":u,"axis":axis,"first":true})
 		lab.audio.notify("ping",1.08)
 
-static func quake_value(run: Run,marks: int) -> float:
-	var base := run.p.base*(0.90 if run.quality(90)==2 else 0.60)
+static func quake_value(run: Run,marks: int,main := 0.0) -> float:
+	var base := (main if main>0 else run.p.base)*(0.90 if run.quality(90)==2 else 0.60)
 	return base*2 if marks>=P.ETCH_LIMIT else base
 
 func advance() -> void:
@@ -78,7 +80,7 @@ func advance() -> void:
 	if now<shake_at: return
 	shake_at += 30
 	tremors -= 1
-	var value := quake_value(r,hub.etch.stacks if hub else 0)
+	var value := quake_value(r,hub.etch.stacks if hub else 0,quake_shot)
 	var targets: Array[Unit] = []
 	for u: Unit in lab.sector.units:
 		if not fx.valid(u) or u.p.distance_to(origin)>180+u.radius: continue

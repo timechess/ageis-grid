@@ -12,7 +12,7 @@ var _url := ""
 func select_strategy(p: Variant) -> void:
 	if not p.joined() or p.paused or p.room.s.stage!="strategy": return
 	if p.room.strategy_turn()==p.self_id and p.pending.is_empty():
-		p.action("strategy",[[0,1,7,10,14][p.self_id]])
+		p.action("strategy",[[0,1,7,10,12][p.self_id]])
 
 func local_peer(radio: RefCounted) -> void:
 	if not _binding.is_bound():

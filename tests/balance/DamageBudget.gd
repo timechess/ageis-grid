@@ -40,7 +40,7 @@ static func cannon(run: Run, pulse: bool, hot: bool) -> float:
 	# Critical hits only apply to the main round. Parked minor stacks add nothing.
 	var direct := 1.0+p.crit+p.SIDE_RATIO*p.extra+p.sparks(hot)*p.spark_ratio()
 	if hot and p.active(P.HEAT) and run.has(107): direct += Mod.piston_ratio(run.quality(107))/Mod.PISTON_INTERVAL
-	var lance := p.base*Mod.lance(run.p,run.quality(126))*(1.0/Mod.LANCE_INTERVAL) if run.has(126) else 0.0
+	var lance := shot*Mod.lance(run.p,run.quality(126))*(1.0/Mod.LANCE_INTERVAL) if run.has(126) else 0.0
 	if hot and run.has(96): direct += run.magnitude(96)*0.01*minf(1.0,1.0/(hz*0.65))
 	var shield := p.attached*(1.0+Mod.well_bonus(run.p,run.quality(51)) if run.has(51) else 1.0)
 	return hz*(shot*direct+shield+lance)
@@ -52,7 +52,7 @@ static func pulse_window(run: Run) -> float:
 	var marked := mini(shots-1,floori(rate(p,true,false)*8))
 	var bonus := run.magnitude(88)/100.0 if run.has(88) else 0.0
 	var beams := run.magnitude(99)*0.03 if run.has(99) else 0.0
-	var lances := FX.discharge_count(run,roundi(seconds*60))*(run.p.base*run.magnitude(52))
+	var lances := FX.discharge_count(run,roundi(seconds*60))*(run.p.shot(true)*run.magnitude(52))
 	var salvos := shots+marked*bonus
 	var groups := floori(seconds/0.6)+floori(minf(8,seconds)/0.6)*bonus
 	return (p.shot(true)*(salvos*(1+p.crit+p.SIDE_RATIO*p.extra)+groups*beams)+lances+p.attached*salvos)/seconds

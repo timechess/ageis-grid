@@ -63,23 +63,12 @@ func offer(run: Variant) -> bool:
 			"tag":badge if n==run.TRANSFER else -1,"funds":grade+1,"score":bonus(grade)})
 	return true
 
-func targets(run: Variant, j: int) -> Array:
-	if j<0 or j>=choices.size(): return []
-	var n: int = choices[j].id
-	if n==run.TRANSFER: return run.badge_targets(choices[j].tag)
-	return []
-
-func accept(run: Variant, j: int, target := -1) -> bool:
+func accept(run: Variant, j: int) -> bool:
 	if j<0 or j>=choices.size() or run.endless or not run.pending.is_empty(): return false
 	var choice: Dictionary = choices[j]
 	var n: int = choice.id
 	if choice.wave!=run.wave or not required(choice.wave) or run.pool[n]<=0: return false
-	var allowed := targets(run,j)
-	if n==run.TRANSFER:
-		if target not in allowed or not run.add_badge(target,choice.tag): return false
-	else:
-		if target!=-1: return false
-		run.reward(n)
+	run.reward(n,true,choice.tag)
 	var scale: float = choice.percent/100.0
 	match int(choice.kind):
 		0: hull *= 1+scale
@@ -88,8 +77,6 @@ func accept(run: Variant, j: int, target := -1) -> bool:
 	var entry := choice.duplicate()
 	entry.funds = int(choice.grade)+1
 	next_funds = entry.funds
-	if n==run.TRANSFER:
-		entry.recipient = run.at(target)
 	_commit(entry)
 	return true
 

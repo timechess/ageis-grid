@@ -11,7 +11,7 @@ static func snapshot(run: Run) -> Array:
 	var slots := []
 	for i in 18:
 		var item := run.slots[i]
-		slots.append([run.at(i),item.get("elite",false),item.get("added",[]).duplicate()])
+		slots.append([run.at(i),item.get("elite",false),[item.badge] if item.has("badge") else item.get("added",[]).duplicate()])
 	var choices := []
 	if not run.pending.is_empty() and run.pending[0].type==0:
 		choices = [run.pending[0].choices.duplicate(),run.pending[0].left]
@@ -92,7 +92,8 @@ func accept(a: Array, state: Dictionary, target := 0) -> void:
 		var item: Array = a[0][i]
 		if selected==i and r.at(i)!=item[0]: selected = -1
 		r.slots[i] = r.card(item[0],item[1]) if item[0] else {}
-		if item[0] and item[2].size(): r.slots[i].added = item[2]
+		if item[0]==Run.TRANSFER and item[2].size(): r.slots[i].badge = item[2][0]
+		elif item[0] and item[2].size(): r.slots[i].added = item[2]
 	r.badges.clear()
 	r.discounts.clear()
 	r.receipts.clear()

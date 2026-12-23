@@ -195,7 +195,7 @@ func play_through() -> void:
 	var r := prepare()
 	lab.campaign = r
 	for i in 13:
-		var n: int = [1,85,19,46,68,72,86,96,35,98,89,12,60][i]
+		var n: int = [1,85,19,46,68,72,86,96,35,98,89,30,60][i]
 		r.slots[i] = r.card(n)
 		r.pool[n] -= 1
 	r.rebuild()
@@ -241,11 +241,9 @@ func play_through() -> void:
 	check(dock.modal=="插件档案","inspect credential")
 	dock.execute("close")
 	await paint("")
-	var target: int = r.burden.targets(r,index)[0]
+	var badge: int = r.burden.choices[index].tag
 	tap("claim %d"%index)
-	await paint("target")
-	check(dock.modal_open(),"select equipped card")
-	tap("take %d"%target)
+	check(not dock.modal_open() and r.slots.slice(8).any(func(item: Dictionary) -> bool: return item.get("badge")==badge),"credential stored without a target prompt")
 	dock.arrival.finish()
 	await paint("lastport")
 	check(r.burden.history.size()==3 and not dock.drafting and r.wave==15,"start last port")
@@ -433,8 +431,8 @@ func range_display() -> void:
 	lab.fx.guns.stamp(round_info)
 	lab._sync(true)
 	lab.ordnance.queue_redraw()
-	await paint("guided")
-	check(round_info.get("guide")==u,"guided gun tracks the selected ship")
+	await paint("range_bonus")
+	check(not round_info.has("guide") and lab.fx.guns.distance_bonus(u.p)==1.5,"long range bonus without steering")
 	lab.manual = false
 	lab.flow.title()
 
@@ -450,15 +448,16 @@ func strategy_controls() -> void:
 	var b := flow.bans
 	var dock := flow.dock
 	var samples := {
-		Sg.TRAIN:[2,[24,12,30]],Sg.RELAUNCH:[3,[3,33]],Sg.RETEST:[2,[16]],
-		Sg.VETERANS:[2,[24,12]],Sg.MATCH:[2,[3,103,82]],Sg.FOCUS:[3,[24,12,30]],
-		Sg.REQUISITION:[14,[24,12,30]],Sg.RELIEF:[4,[37,90,149,51,0,0,0,0,147]],
+		Sg.TRAIN:[2,[24,51,30]],Sg.RELAUNCH:[3,[3,33]],Sg.RETEST:[2,[16]],
+		Sg.VETERANS:[2,[24,51]],Sg.TRADE:[2,[3,103]],Sg.FOCUS:[2,[24,51,30]],
+		Sg.REQUISITION:[12,[24,51,30]],
 		Sg.REMOTE:[2,[37,3,90,149,15]],Sg.GRADUATE:[3,[90,149]],
-		Sg.COPY:[5,[16,3,33,103,24,12,30,6,149,90,51]],Sg.PRISM:[3,[0,0,0,0,3]]}
+		Sg.PRISM:[3,[0,0,0,0,3]]}
 	var original := Lab.L.english
 	for lang: bool in [false,true]:
 		Lab.L.english = lang
 		for id in range(1,Sg.CARDS.size()):
+			if not Sg.valid(id): continue
 			var card: Dictionary = Sg.CARDS[id]
 			check(samples.has(id)==card.active,"all active strategies have input coverage")
 			if lang:
@@ -507,6 +506,7 @@ func strategy_controls() -> void:
 					r.slots[i].position = i
 					r.pool[ids[i]] -= 1
 				r.rebuild()
+				if id==Sg.TRADE: r.replace_offer(0,16)
 			await paint("")
 			var rng := r.stock_rng.state
 			var balance := r.p.funds
@@ -528,14 +528,6 @@ func strategy_controls() -> void:
 				check(dock.orders.pick.is_empty() and dock.orders.first>=0,"second choice required")
 				tap("order_pick 0")
 				await paint("order_%d_%d"%[id,int(lang)])
-			if id==Sg.COPY:
-				tap("order_page 1")
-				await paint("")
-				check(dock.orders.pick.is_empty() and dock.orders.page==1,"page hides previous choice")
-				tap("order_page -1")
-				await paint("")
-				tap("order_pick 0")
-				await paint("")
 			check(r.stock_rng.state==rng and stock==r.pool and balance==r.p.funds and dock.orders.pick==options[0],"preview preserves stock, credits and selection %d"%id)
 			if id==Sg.REMOTE:
 				check(Lab.L.t("余烬") in dock.orders.preview and Lab.L.t("连珠") in dock.orders.preview,"new partner preview names both active factions")
@@ -543,7 +535,7 @@ func strategy_controls() -> void:
 			else: tap("order_apply")
 			await paint("")
 			check(dock.modal.is_empty() and r.note.contains(Lab.L.t(card.name)),"apply on the real canvas %d"%id)
-			check(r.p.funds==balance-int(id in [Sg.RETEST,Sg.PRISM,Sg.REQUISITION]),"only instant paid orders cost a credit")
+			check(r.p.funds==balance-card.cost,"only instant paid orders cost a credit")
 			if id in Run.Orders.INSTANT or id==Sg.GRADUATE:
 				check(not r.actions.available() and not r.use_strategy(options[0]),"no repeat after confirmation")
 			else:

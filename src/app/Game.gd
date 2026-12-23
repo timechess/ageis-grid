@@ -236,6 +236,9 @@ func _wrap_player(travel := false) -> void:
 	ship.pos -= delta
 	previous_pos -= delta
 
+func _new_sector() -> Sector:
+	return Sector.new()
+
 func restart() -> void:
 	restore_fire()
 	pilot = null
@@ -247,7 +250,7 @@ func restart() -> void:
 	flight_log = FlightLog.new() if current_plan and current_plan.cooperative else null
 	clear_rounds()
 	var enabled := duel.enabled
-	sector = Sector.new() if stage_id else null
+	sector = _new_sector() if stage_id else null
 	duel = sector if sector else Duel.new()
 	fleet_art.queue_redraw()
 	danger_art.queue_redraw()
@@ -872,6 +875,7 @@ func advance(drive: Vector2, look: Vector2, fire: bool, push: Vector2, held := f
 	if duel_mode:
 		push = duel.style.begin(ship,push,duel.shield>0 and duel.pacts.active(Pacts.RAM))
 	var hot := ship.overloaded()
+	ship.fire_interval_scale = 2.0 if fx and tick<fx.guns.pierce_end else 1.0
 	ship.step(drive,look,fire,push,held,duel.pulse>0,cursor_turn,duel_mode and duel.style.redirected)
 	if flight_log:
 		flight_log.command(ship,drive,look,fire,push,held,duel.pulse>0,duel_mode and duel.style.redirected,cursor_turn,activate)
@@ -879,6 +883,9 @@ func advance(drive: Vector2, look: Vector2, fire: bool, push: Vector2, held := f
 	_apply_flight(pre,fire,reversing,drift_before)
 	if fx:
 		fx.growth.thermometer(was_locked)
+		if was_locked and not ship.locked and fx.r.has(85):
+			fx.guns.pierce_end = tick+Run.DATA[85].duration
+			audio.notify("ping",1.18)
 		fx.terminal.flight_step()
 		fx.firing_clock(fire,hot)
 	if ship.shot: _fire_salvo(pre,shield_before_fire>0,hot)
@@ -982,7 +989,8 @@ func _fire_salvo(pre: Vector2, shielded: bool, hot: bool) -> void:
 		var muzzle := pre+ship.gun*MUZZLE_OFFSET
 		var info := fx.fire(muzzle,ship.gun,duel.pulse>0,shielded,hot,value,i<ship.high_salvo.size() and ship.high_salvo[i]) if fx else {"hot":hot}
 		var direct := value*fx.terminal.bonus(hot) if fx else value
-		emit_shot(muzzle,ship.shot_velocity,Round.PULSE if duel.pulse>0 else Round.BASIC,direct,info)
+		if info.has("laser"): fx.laser(info)
+		else: emit_shot(muzzle,ship.shot_velocity,Round.PULSE if duel.pulse>0 else Round.BASIC,direct,info)
 		var volley := duel.pacts.extra+(fx.drift_rounds() if fx else 0)
 		for j in volley+duel.pacts.sparks(hot):
 			var side := (1.0 if j%2 else -1.0)*(7+floorf(j/2.0)*1.6)
@@ -1011,10 +1019,7 @@ func _advance_rounds(old_target: Vector2) -> void:
 	var i := 0
 	while i<bullets.size():
 		var start := bullets[i]
-		var guided := fx!=null and details[i].has("guide")
-		if guided: speeds[i] = fx.guns.steer(details[i],start,speeds[i])
 		bullets[i] += speeds[i]*Model.DT
-		if guided and flight_log: flight_log.steer(i,tick,bullets[i])
 		ages[i] -= 1
 		var t := sector.trace(start,bullets[i]) if sector else Duel.contact(start-old_target,bullets[i]-start-(target-old_target),Duel.BODY+3 if duel_mode else 36)
 		if (course or duel_mode or lesson==2) and t<=1:
@@ -1028,11 +1033,13 @@ func _advance_rounds(old_target: Vector2) -> void:
 				var extra := 0.0
 				var muzzle := Vector2.INF
 				if fx and kind==Pacts.Source.MAIN: extra = details[i].get("moon",0.0)
-				if t==0 and sector.battle==0 and kind==Pacts.Source.MAIN and not guided:
+				if t==0 and sector.battle==0 and kind==Pacts.Source.MAIN:
 					# Unstamped rounds travel at their original velocity.
 					if fx: muzzle = details[i].get("start",Vector2.INF)
 					else: muzzle = bullets[i]-speeds[i]*Model.DT*(SECTOR_SHOT_TICKS-ages[i])
-				var success := sector.hit_unit(victim,contact,impact,rounds[i]==Round.PULSE,shot_values[i],
+				var damage := shot_values[i]
+				if fx and kind==Pacts.Source.MAIN: damage *= fx.guns.distance_bonus(victim.p)
+				var success := sector.hit_unit(victim,contact,impact,rounds[i]==Round.PULSE,damage,
 					kind,rounds[i]==Round.STAR,extra,false,muzzle)
 				scored = success
 				if fx and kind==Pacts.Source.MAIN:
@@ -1049,6 +1056,14 @@ func _advance_rounds(old_target: Vector2) -> void:
 			if duel_mode and scored and kind==Pacts.Source.MAIN and tick-duel.style.last_attack>=30:
 				duel.style.last_attack = tick
 				duel.style.add("主炮命中",18)
+		elif fx and ages[i]>0 and fixed and fx.ready(100) and details[i].get("shield",false) and not details[i].has("seam") and not duel.inside_arena(bullets[i],0):
+			var span := sector.half_size*2.0
+			var shift := ((bullets[i]+sector.half_size)/span).floor()*span
+			var seam := fx.edge(start,speeds[i].normalized())
+			details[i].seam = [seam,seam-shift]
+			bullets[i] -= shift
+			i += 1
+			continue
 		elif ages[i]>0 and (not fixed or duel.inside_arena(bullets[i],12)):
 			i += 1
 			continue
@@ -1075,10 +1090,8 @@ func _resolve_combat(pre: Vector2,fire: bool) -> void:
 		fx.step()
 	if sector: sector.burn(trail)
 	else: trail.damage(duel)
-	var prior_blocks := trail.blocks
 	var previous_plan := sector.voyage if sector else null
 	duel.resolve(ship,pre,trail.blocker(duel.active.size()))
-	duel.intercepts(ship,prior_blocks,trail.blocks,tick)
 	if lesson>=4 and flow: flow.school.after(self)
 	if sector:
 		if sector.thermal(ship,fire): audio.cue("hot")

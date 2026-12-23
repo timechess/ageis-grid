@@ -40,16 +40,16 @@ func supply_mix() -> void:
 		if d.has("target"):
 			var limit: int = maxi(1,d.cap)
 			if d.tier<=2:
-				check(d.amount*limit<=(6 if n==5 else (4 if d.tier==1 else 7)),"small opener "+str(n))
+				check(d.amount*limit<=(6 if d.tier==1 else 8),"small opener "+str(n))
 				if d.target>=0 and d.target<6: early += 1
 			if (d.target>=0 and d.target<6) or (d.target==Run.OWN_ACTIVE and key<6): gain[int(d.tier>=4)] += d.amount*limit
 		if key<6: matrix[6*key+d.tier-1] += 1
 		else: pure += 1
-	check(finishers.min()>=6,"each major can retain six pieces after retiring all growth modules")
+	check(finishers==[6,6,6,7,6,5],"combat-only supply after retirement")
 	check(single_minors.size()>=6,"single-badge designs span multiple minor pacts")
-	check(widths==[1,103,49,0],"one dynamic credential, no model with three printed badges")
-	check(pure==74 and early==11 and gain==[95,196],"supply curve")
-	var supply := [[2,2,3,2,2,2],[2,2,3,2,2,2],[2,2,2,2,2,2],[2,2,2,3,2,2],[2,3,2,2,2,2],[2,4,2,2,2,2]]
+	check(widths==[1,99,47,1],"one dynamic credential, one model with three printed badges")
+	check(pure==69 and early==11 and gain==[106,197],"supply curve")
+	var supply := [[2,2,3,2,2,2],[2,2,3,2,2,2],[2,2,2,2,2,2],[2,2,3,3,2,2],[2,3,2,2,2,2],[2,4,1,2,2,2]]
 	for i in matrix.size():
 		check(matrix[i]==supply[i/6][i%6],"faction distribution includes the tier-four Recast")
 
@@ -145,16 +145,16 @@ func progression() -> void:
 	check(r.gains.is_empty(),"no marks before activation, no sale, no off-position 2, no automatic refresh")
 	r.exchange(8,7)
 	Study.ideal(r)
-	check(r.p.layers[P.ETCH]==20 and r.gains.size()==2 and not r.uses.has(77),"9+10 mark-based awards and one shared layer")
+	check(r.p.layers[P.ETCH]==19 and r.gains.size()==2 and not r.uses.has(77),"9+10 mark-based awards without a mid-wave bonus")
 	Study.ideal(r)
-	check(r.p.layers[P.ETCH]==20,"reapplying ideal cannot exceed per-wave caps")
+	check(r.p.layers[P.ETCH]==19,"reapplying ideal cannot exceed per-wave caps")
 	r = D.Run.new()
 	r.enter()
 	var neutral := Model.evaluate(r)
 	r.slots[0] = r.card(85)
 	r.rebuild()
 	var line_ := Model.evaluate(r)
-	check(is_equal_approx(line_[2],neutral[2]) and is_equal_approx(line_[1]-line_[0],neutral[2]*3.5/6.0),"85 pierces without raising first-target damage")
+	check(line_[2]<neutral[2] and line_[1]>line_[0],"85 trades single-target cadence for penetration")
 	for t in 6:
 		r = D.build(t,200,40)
 		var live := r.p

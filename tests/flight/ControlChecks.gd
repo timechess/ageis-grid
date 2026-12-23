@@ -295,7 +295,7 @@ func hangar() -> void:
 	run.slots[1] = run.card(119)
 	run.slots[2] = run.card(26)
 	run.slots[6] = run.card(3)
-	run.slots[7] = run.card(27)
+	run.slots[7] = run.card(38)
 	run.slots[8] = run.card(160)
 	run.slots[9] = run.card(85,false,2)
 	run.rebuild()

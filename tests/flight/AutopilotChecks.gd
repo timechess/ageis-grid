@@ -1,435 +1,215 @@
 extends Node
 
-const Trait := preload("res://src/build/Modules.gd").Trait
-const Goal := preload("res://src/build/Modules.gd").Goal
-const Lab := preload("res://src/app/Game.gd")
-const Fixture := preload("res://tests/fixtures/BuildFixture.gd")
-const Auto := Lab.AutoPilot
-const Run := Lab.Run
-const Sight := Auto.Sight
-const Keys := Auto.PilotKey
-var lab := Lab.new()
-var view := SubViewport.new()
-var failures := 0
+const RangeGame := preload("RangeGame.gd")
+const Field := RangeGame.Field
+const Run := RangeGame.Run
+const V := Run.Voyage
+const Rhythm := RangeGame.AutoPilot.Rhythm
+const GRADES := [Rhythm.Grade.ROOKIE,Rhythm.Grade.REGULAR,Rhythm.Grade.ACE]
+const DURATION := 60*40
+# Every chassis has eight real sockets. Badges, partners and growth recipients
+# are resolved by the dock, never injected into the pilot's observation.
+const BUILDS := {
+	"赤线·过载":[1,46,62,72,96,107,128,15],
+	"赤线·热循环":[1,19,68,85,92,80,130,113],
+	"冷凝·退火":[31,101,150,164,15,158,149,74],
+	"破阵·连撞":[47,69,63,75,2,114,91,108],
+	"破阵·格挡":[20,32,23,151,2,66,81,29],
+	"借时·超频":[52,88,99,103,109,95,54,15],
+	"借时·缓付":[52,76,119,109,103,56,54,23],
+	"蚀刻·刻痕":[43,65,55,90,104,116,166,146],
+	"蚀刻·尾迹":[71,90,43,110,35,5,39,149],
+	"彗尾·穿屏":[5,78,11,60,44,105,87,151],
+	"彗尾·拦截":[29,161,39,93,66,129,97,5],
+	"彗尾·追击":[35,120,41,44,5,97,39,15],
+	"折盾·消耗":[24,30,51,67,89,98,169,106],
+	"折盾·回盾":[79,57,30,67,86,112,115,100],
+	"回澜·破盾":[57,154,115,127,112,86,148,81],
+	"精准·连珠":[1,146,126,147,15,74,106,46],
+	"余烬·特技":[117,125,158,149,113,31,20,23],
+	"长燃·散热":[151,105,54,56,31,23,113,15],
+	"精准·解锁":[85,92,146,74,126,147,15,23],
+}
+
+# Condition the production draw on one grade, retaining its actual reaction
+# delay, bias, slip, decision interval and movement constraints.
+class FixedRhythm extends Rhythm:
+	var target: int
+	func _roll(tick: int) -> void:
+		var saved := seed_value
+		super._roll(tick)
+		while grade!=target:
+			seed_value += 1
+			super._roll(tick)
+		seed_value = saved
+
+# The control arm changes only the pilot's inputs. The ship retains every
+# combat effect, faction, cooldown and stack reward.
+class ControlBrain extends RangeGame.AutoPilot.Brain:
+	func setup(run: Run,tuning: Dictionary) -> void:
+		super.setup(run,tuning)
+		capabilities.clear()
+		drift_fit = pact.active(P.FLAME)
+
+	func decide(v: Sight,frame: int,history: Array[Dictionary],mouse: Vector2,segment: Rhythm,gauges: Sight) -> void:
+		v.goals = {}
+		v.trail_reward = false
+		v.recovering = false
+		v.graze_window = false
+		super.decide(v,frame,history,mouse,segment,gauges)
+
+var control := false
+var game := RangeGame.new()
 var checks := 0
+var errors := 0
+var totals := {}
+var patterns := {}
+var covered := {}
+var factions := {}
+var observed := {}
+var total := 0
+var out: FileAccess
 
-func check(ok: bool,why: String) -> void:
+func verify(ok: bool,why: String) -> void:
 	checks += 1
-	if ok: return
-	if failures<5: push_error(why)
-	failures += 1
+	if not ok:
+		errors += 1
+		if errors<10: push_error(why)
 
-func start(mode: int,index := 1,faction := 4) -> void:
-	var run := Fixture.loadout(index,faction,0)
-	run.p.rng.seed = 5240
-	run.before.p.rng.seed = 5240
-	run.mode = mode
-	run.voyage.mode = mode
-	lab.campaign = run
-	lab.current_plan = run.voyage
-	lab.flow._start(0,false)
 
-func key(code: Key,pressed: bool) -> void:
-	var event := InputEventKey.new()
-	event.keycode = code
-	event.physical_keycode = code
-	event.pressed = pressed
-	lab._input(event)
+func build(ids: Array,value: int) -> Run:
+	var r := Run.new()
+	r.wave = 9
+	r.mode = V.Mode.AUTO
+	r.p.rng.seed = value
+	r.fleet_rng.seed = value
+	r.voyage = V.new(9,r.fleet_rng,"",null,0,0,{},V.NORMAL,V.Mode.AUTO)
+	for i in ids.size(): r.slots[i] = r.card(ids[i])
+	r.rebuild()
+	for t in Run.P.NAMES.size():
+		if r.p.active(t): r.p.layers[t] = 12
+	r.p.compile_stats()
+	r.leave()
+	return r
 
-func shoot(pressed: bool) -> void:
-	var event := InputEventMouseButton.new()
-	event.button_index = MOUSE_BUTTON_LEFT
-	event.pressed = pressed
-	lab._input(event)
-
-func step() -> void:
-	lab.feedback.stop_until = 0
-	lab.slow_frames = 0
-	lab._physics_process(1.0/60)
-
-func rhythm() -> void:
-	var plan := Auto.Rhythm.new()
-	var weights := [0,0,0]
-	for n in 10: weights[Auto.Rhythm.choose(n)] += 1
-	check(weights==[6,3,1],"draw weights")
-	var valid := true
-	var repeats := false
-	var tick := 0
-	for j in 40:
-		plan.sample(tick)
-		var grade := plan.grade
-		var next: int = tick+[600,360,300][grade]
-		plan.sample(next-1)
-		var resumed := Auto.Rhythm.new()
-		resumed.start = tick
-		resumed.sample(next-1)
-		if plan.grade!=grade or plan.age!=next-1-tick or resumed.grade!=grade or resumed.age!=plan.age or resumed.bias!=plan.bias or resumed.slip!=plan.slip: valid = false
-		plan.sample(next)
-		if plan.start!=next or plan.age: valid = false
-		if grade==plan.grade: repeats = true
-		tick = next
-	check(valid and repeats,"flight intervals, independent repeats and mid-segment restore")
-
-func limits() -> void:
-	start(Run.Mode.AUTO)
-	var pilot := lab.pilot
-	var ship := lab.ship
-	var initial_fuel := ship.fuel
-	shoot(true)
-	key(KEY_SHIFT,true)
-	key(KEY_SPACE,true)
-	Input.action_press("move_up")
-	Input.action_press("fire")
-	Input.action_press("dash")
-	for j in Auto.DELAY:
-		pilot.observe(lab.sector,ship,lab.tick)
-		step()
-	check(lab.tick==Auto.DELAY and not pilot.active and pilot.held==0,"wait for observed data")
-	check(not lab.hits and ship.fuel==initial_fuel and ship.vel==Vector2.ZERO and not lab.activate,"no manual override")
-	for k: String in ["move_up","fire","dash"]: Input.action_release(k)
-	shoot(false)
-	key(KEY_SHIFT,false)
-	key(KEY_SPACE,false)
-	step()
-	check(pilot.active and pilot.seen==0 and pilot.decided==Auto.DELAY,"reaction floor")
-	for j in 42: step()
-	check(not pilot.active and pilot.held==0,"no scenes invented between draws")
-	for j in 148:
-		pilot.observe(lab.sector,ship,lab.tick)
-		step()
-	key(KEY_ESCAPE,true)
-	var frame := lab.tick
-	var elapsed := lab.campaign.pilot_ticks
-	for j in 100: step()
-	check(lab.halted and lab.tick==frame and lab.campaign.pilot_ticks==elapsed and pilot.held==0 and pilot.history.is_empty(),"paused flight")
-	key(KEY_ESCAPE,true)
-	step()
-	check(not lab.halted and lab.tick==frame+1 and not pilot.active,"resume with no stale dash")
-	lab.flow.title()
-	check(not lab.pilot,"no pilot on title")
-
-func sight() -> void:
-	start(Run.Mode.AUTO)
-	var d := lab.sector
-	d.intro = 0
-	var craft := d.units[0]
-	var z := d.zone("second",craft,Sight.Shape.RAIL,Vector2.ZERO,Vector2(740,-260),22,54,6)
-	z.visible_from = 27
-	var b := d.spawn(d.Kind.DIRECT,Vector2(270,80),Vector2.UP*900,8,9,120)
-	var first := Sight.new()
-	first.sample(d,lab.ship,0,null)
-	check(first.warnings.is_empty() and first.shots[0].speed==Vector2.ZERO,"no hidden beam or future bullet velocity")
-	z.age = 26
-	z.b = Vector2(-775,23)
-	b.pos += Vector2.UP*90
-	b.velocity = Vector2.DOWN*900
-	craft.v = Vector2.UP*800
-	var second := Sight.new()
-	second.sample(d,lab.ship,6,first)
-	check(second.warnings.is_empty() and second.ships[0].speed.is_zero_approx(),"no controller motion")
-	var forecast := Sight.new()
-	forecast.sample(d,lab.ship,6,null,true)
-	check(second.shots[0].speed==Vector2.UP*900 and forecast.shots[0].speed==Vector2.DOWN*900
-		and forecast.warnings.size()==1 and second.warnings.is_empty(),"only the ace sees the turn and queued beam")
-	z.age = 27
-	var visible := Sight.new()
-	visible.sample(d,lab.ship,12,second)
-	check(visible.warnings.size()==1 and visible.warnings[0].b==z.b,"first visible sample of second rail")
-	z.b = Vector2.ZERO
-	check(visible.warnings[0].b!=z.b,"past observations cannot track live attacks")
-	var hidden := Sight.new()
-	z.passage = true
-	z.age = 26
-	z.b = Vector2.LEFT*750
-	hidden.sample(d,lab.ship,6,null,true)
-	check(hidden.warnings.is_empty(),"even an ace waits for the next visible passage")
-	z.age = 27
-	z.slide = Vector2(12,0)
-	var sweeping := Sight.new()
-	sweeping.sample(d,lab.ship,12,second)
-	var mark := sweeping.warnings[0]
-	check(mark.passage and is_equal_approx(mark.onset,0.5) and mark.slide==Vector2(720,0),"delayed pilot reads the visible countdown and travel")
-	z.plate = Sight.Zone.new("test",craft,Sight.Shape.LANE,Vector2.ZERO,Vector2.UP,0,40,6)
-	z.plate.spent = true
-	var clear := Sight.new()
-	clear.sample(d,lab.ship,18,sweeping)
-	check(clear.warnings.is_empty(),"spent plate also releases the advancing piston")
-	lab.flow.title()
-
-func passages() -> void:
-	# A regular pilot entering with lateral momentum has to brake or steer
-	# even when a boss is intangible and no gun target remains.
-	for key: String in Fixture.KEYS:
-		for phase in range(2,Sight.Sector.Stats.PHASES[key].size()+2):
-			start(Run.Mode.AUTO,Fixture.KEYS.find(key),1)
-			lab.flow.gate.finish()
-			lab.waiting = false
-			var pilot := lab.pilot
-			pilot.rhythm.seed_value = 3621
-			var d := lab.sector
-			d.intro = 0
-			var boss := d.boss
-			boss.phase = phase-1
-			boss.turn = -1
-			boss.core.hp = floori(boss.core.cap*boss.thresholds[phase-2])
-			lab.ship.pos = Vector2(400,-200)
-			lab.ship.vel = Vector2(-500,-150)
-			lab.ship.heading = Vector2.RIGHT
-			var observed := false
-			var moved := false
-			for i in 320:
-				pilot.observe(d,lab.ship,lab.tick)
-				step()
-				if not boss.transition: break
-				if pilot.active and pilot.brain.route.passage:
-					observed = true
-					if pilot.held & (Keys.MOVE|Keys.DASH): moved = true
-			var label := key+str(phase)
-			check(boss.phase==phase and not boss.transition and observed,label+" observes a complete transition")
-			check(pilot.rhythm.grade==Auto.Rhythm.Grade.REGULAR and pilot.seen<=lab.tick-Auto.DELAY,label+" keeps perception delay")
-			check(moved,label+" steers away without a gun target")
-			check(not d.taken,label+" clears the marked attacks")
-			lab.flow.title()
-
-func loadout_changes() -> void:
-	# A new pilot is created for each launch. Keep a partner in both slots
-	# so a retired "must be alone" rule cannot hide behind this test.
-	for fitted: bool in [false,true]:
-		var r := Run.new()
-		r.slots[0] = r.card(12 if fitted else 41)
-		r.slots[1] = r.card(85)
-		r.slots[2] = r.card(41 if fitted else 12)
-		r.slots[3] = r.card(1)
-		r.rebuild()
-		var plan := Auto.Brain.new()
-		plan.setup(r,lab.ship.tune)
-		check(plan.drift_fit==fitted and plan.swivel==fitted,"only active equipment changes flight priorities")
-
-	# Observe the real growth controller before and after it spends its cap.
-	start(Run.Mode.AUTO,0,Run.P.HEAT)
-	var sector := lab.sector
-	sector.intro = 0
-	var brain := lab.pilot.brain
-	var previous: Sight
-	for stage in 3:
-		if stage==1: lab.campaign.award(1,lab.campaign.trigger_limit(1))
-		if stage==2: lab.campaign.p.lock_layers = true
-		var v := Sight.new()
-		v.sample(sector,lab.ship,stage+1,previous)
-		brain.route.view = v
-		brain.growth.read(brain.route)
-		check(v.wants(Goal.FIRE)==(stage==0) and brain.growth.fire==(stage==0),"stop seeking gun-hit stacks when unavailable")
-		if stage==2: check(v.goals.is_empty(),"locked growth cannot drive the pilot")
-		previous = v
-	lab.flow.title()
-
-func ram_run() -> void:
-	# Put a shielded ram build on course for a visible hull. The target
-	# will intersect a long projection, but there is time to ignite.
-	var run := Fixture.loadout(0,Run.P.RAM,3)
-	var brain := Auto.Brain.new()
-	brain.setup(run,lab.ship.tune)
-	var v := Sight.new()
-	v.frame = 120
-	v.span = Vector2(2400,1400)
-	v.armor = 100
-	v.shield = 80
-	v.shield_max = 80
-	v.fuel = 95
-	v.cool = 80
-	v.heading = Vector2.RIGHT
-	v.gun = Vector2.RIGHT
-	v.velocity = Vector2.RIGHT*540
-	var hull := Sight.Contact.new()
-	hull.key = 1
-	hull.kind = "K"
-	hull.solid = true
-	hull.main = true
-	hull.radius = 100
-	hull.point = Vector2(430,0)
-	v.ships.append(hull)
-	var pilot := Auto.Rhythm.new()
-	var hand := Vector2.RIGHT*205
-	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,v)
-	check(brain.throttle and not brain.ignite and brain.direction.x>0.95,"close before committing a shielded ram")
-	v.frame += 24
-	hull.point = Vector2(206,0)
-	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,v)
-	check(brain.ignite and brain.direction.x>0.95,"ignite when the target enters the collision window")
-	v.frame += 24
-	v.last_impact = v.frame-5
-	v.velocity = Vector2.LEFT*390
-	hull.point = Vector2(387,0)
-	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,v)
-	check(brain.ignite and brain.direction.x>0.95,"spend a new ignition to redirect after rebound")
-	v.frame += 24
-	v.last_impact = -999
-	v.velocity = Vector2.RIGHT*540
-	hull.point = Vector2(430,0)
-	var gauges := Sight.new()
-	gauges.shield = 0
-	gauges.fuel = 95
-	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,gauges)
-	check(not brain.can_ram and brain.choice!="approach","a new shield loss overrides a delayed reading")
-	v.frame += 24
-	gauges.shield = 80
-	gauges.fuel = 0
-	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,gauges)
-	check(not brain.can_dash and brain.choice!="approach","reserve ignition fuel before closing")
-	v.frame += 24
-	v.last_impact = v.frame-5
-	gauges.fuel = Auto.Brain.Model.IGNITION*brain.pact.cost-1
-	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,gauges)
-	check(not brain.can_dash and not brain.ignite,"do not budget a free fuel refund after contact")
-	v.last_impact = -999
-	v.frame += 24
-	hull.speed = Vector2.UP*1770
-	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,v)
-	check(brain.choice not in ["ram","approach"],"wait for an overtaking flyby to pass")
-	hull.speed = Vector2.ZERO
-	v.frame += 24
-	v.shield = 0
-	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,v)
-	check(not brain.can_ram and brain.choice not in ["ram","approach"],"a broken shield cancels the attack run")
-	v.frame += 24
-	v.shield = v.shield_max
-	hull.guarded = true
-	brain.decide(v,v.frame+Auto.DELAY,[],hand,pilot,v)
-	check(not brain.target and not brain.can_ram,"no run against an intangible boss")
-
-func cool_down() -> void:
-	var brain := Auto.Brain.new()
-	var growth := brain.growth
-	var v := Sight.new()
-	brain.route.view = v
-	v.armor = 100
-	v.cool = 20
-	v.goals = {Goal.COOL:true,Goal.HOT_COMBO:true}
-	growth.read(brain.route)
-	var waits := not growth.coast(v,false)
-	v.goals.erase(Goal.HOT_COMBO)
-	growth.read(brain.route)
-	var turns := not growth.coast(v,true) and growth.coast(v,false)
-	v.urgent = true
-	growth.read(brain.route)
-	check(waits and turns and not growth.coast(v,false),"anneal in a firing gap after sustained heat, abandon it on a short clock")
-
-	brain.pact = Run.P.new()
-	brain.pact.pieces[Run.P.HEAT] = 6
-	v.shield = 30
-	v.full_heat = true
-	var attack := brain._allow_fire(v,true,brain._can_spend(v))
-	var leave := not brain._allow_fire(v,false,brain._can_spend(v))
-	v.reserved = 22
-	check(attack and leave and not brain._allow_fire(v,true,brain._can_spend(v)),"forced fire requires aim and a shield surplus after pending damage")
-	brain.target = Sight.Contact.new()
-	brain.route.heading = Vector2.RIGHT
-	var meter := Sight.new()
-	meter.charge = 100
-	meter.cool = 20
-	meter.urgent = true
-	brain._fire(meter)
-	var warm := not brain.pulse
-	meter.hot = true
-	brain._fire(meter)
-	var peak := brain.pulse and brain.trigger
-	meter.full_heat = true
-	brain._fire(meter)
-	check(warm and peak and not brain.pulse,"use visible overdrive charge at peak before full heat")
-	brain.target = null
-	brain.pact.pieces[Run.P.TIME] = 6
-	brain.capabilities[Trait.DEFER_DAMAGE] = 1
-	v.rapid = true
-	v.pulse_left = 1
-	brain._fire()
-	check(brain.pulse and not brain.trigger,"cancel paid extension without a target even with deferred hits")
-
-func summary() -> Array:
-	return [lab.tick,lab.ship.pos,lab.ship.vel,lab.ship.heading,lab.ship.gun,lab.ship.fuel,lab.ship.energy,
-		lab.duel.shield,lab.duel.armor,lab.duel.health,lab.hits,lab.ship.drift_count,lab.duel.pulse,lab.crossings]
-
-func replay() -> void:
-	start(Run.Mode.AUTO)
-	var pilot := lab.pilot
-	pilot.rhythm.seed_value = 50 # Regular, ace and rookie within the same replay.
-	var grades := 0
-	var frames: Array[Array] = []
-	var previous := 0
-	var actions := 0
-	var pulse := false
-	var bounded := true
-	var delayed := true
-	var cadence := true
-	for i in 1900:
-		if lab.duel.finished: break
-		pilot.observe(lab.sector,lab.ship,lab.tick)
-		var old := pilot.cursor
-		var center := Vector2(view.size)*0.5+(lab.ship.pos-lab.camera.center)*lab.camera.current_zoom
-		step()
-		var point := pilot.cursor
-		grades |= 1<<pilot.rhythm.grade
-		actions |= pilot.held
-		pulse = pulse or lab.duel.pulse>0
-		if point.distance_to(old)>Auto.MAX_TRAVEL+0.001 or not Rect2(Vector2.ZERO,view.size).has_point(point): bounded = false
-		if old.distance_to(center)>1.0 and absf((old-center).angle_to(point-center))>Auto.MAX_TURN+0.0001: bounded = false
-		if pilot.active and pilot.rhythm.grade!=Auto.Rhythm.Grade.ACE and i-pilot.seen<Auto.DELAY: delayed = false
-		if pilot.held!=previous and i%Auto.BEAT!=0: cadence = false
-		frames.append([point,pilot.held,summary()])
-		previous = pilot.held
-	check(grades==7 and bounded and delayed and cadence,"all three grades respect mouse and input limits")
-	check(actions==15 and pulse and lab.hits>10 and lab.ship.drift_count>0,"all four controls in real play")
-	# The second flight uses a normal ship and the viewport's real cursor.
-	# Supply the four buttons only. No gun bearing, dash vector or resolved
-	# special move from the recording is supplied to the human input path.
-	start(Run.Mode.STANDARD)
-	check(not lab.pilot,"manual voyage")
-	previous = 0
-	var matched := 0
-	var mouse := InputEventMouseMotion.new()
-	for frame in frames:
-		mouse.position = frame[0]
-		mouse.global_position = mouse.position
-		view.push_input(mouse,true)
-		var mask: int = frame[1]
-		for bit: int in [Keys.MOVE,Keys.DASH,Keys.FIRE,Keys.PULSE]:
-			if not ((previous^mask) & bit): continue
-			var down := bool(mask & bit)
-			if bit!=Keys.PULSE:
-				var name_: String = {Keys.MOVE:"move_up",Keys.DASH:"dash",Keys.FIRE:"fire"}[bit]
-				if down: Input.action_press(name_)
-				else: Input.action_release(name_)
-			match bit:
-				Keys.MOVE: key(KEY_W,down)
-				Keys.DASH: key(KEY_SHIFT,down)
-				Keys.FIRE: shoot(down)
-				Keys.PULSE: key(KEY_SPACE,down)
-		previous = mask
-		step()
-		if summary()!=frame[2]:
-			print("Replay mismatch ",lab.tick," ",summary()," vs ",frame[2]," cursor ",view.get_mouse_position()," vs ",frame[0])
-			break
-		matched += 1
-	for k: String in ["move_up","fire","dash"]: Input.action_release(k)
-	check(matched==frames.size(),"identical gameplay from recorded mouse and keys for %d ticks"%frames.size())
-	lab.flow.title()
+func fight(label: String,grade: int,value: int) -> Dictionary:
+	var ids: Array = BUILDS[label]
+	seed(value)
+	var r := build(ids,value)
+	game.trial_seed = value
+	game.window = DURATION
+	game.campaign = r
+	game.current_plan = r.voyage
+	game.flow._start(0,false)
+	var field := game.sector as Field
+	var rhythm := FixedRhythm.new()
+	rhythm.target = grade
+	rhythm.seed_value = value
+	game.pilot.rhythm = rhythm
+	if control:
+		game.pilot.brain = ControlBrain.new()
+		game.pilot.brain.setup(r,game.ship.tune)
+	var tags := []
+	for t in Run.P.NAMES.size():
+		if r.p.active(t):
+			factions[t] = true
+			tags.append(Run.P.NAMES[t])
+	for n: int in ids:
+		var spec: Dictionary = Run.DATA[n]
+		var ok := r.effect_enabled(n) and Run.Catalog.prerequisites_met(n,r.p)
+		if spec.kind=="叠层" and n!=125:
+			ok = ok and r.growth_possible(n) and not r.stack_targets(n).is_empty()
+		verify(ok,"%s inactive equipment %d"%[label,n])
+		if ok: covered[n] = true
+	var decisions := 0
+	var controls := 0
+	var pinned := true
+	for step in DURATION:
+		if field.finished or game.tick!=step: break
+		game.pilot.observe(field,game.ship,game.tick,game._short_clock())
+		game._physics_process(1.0/60)
+		pinned = pinned and rhythm.grade==grade
+		controls |= game.pilot.held
+		if game.pilot.decided==step: decisions += 1
+		game.sample_effects()
+	var fired := game.fired
+	var landed := game.hits+game.laser_hits
+	var damage := 0
+	for amount: int in field.dealt: damage += amount
+	var key := "%s/%d/%d"%[label,grade,value]
+	verify(game.tick==DURATION and not field.finished and game.ship.pos.is_finite(),key+" full window")
+	verify(pinned and decisions>0 and (controls&7)==7,key+" grade and controls")
+	verify(landed>0 and landed<=fired and damage>0,key+" cannon accounting")
+	var lost := field.kills*Field.HULL
+	for target in field.units: lost += target.cap-target.hp
+	verify(lost==damage,key+" real target HP losses equal the combat breakdown")
+	verify(field.shots_sent>0 and field.skills_sent>0 and field.shot_hits<=field.shots_sent and field.skill_hits<=field.skills_sent,key+" valid attacks")
+	verify(field.taken==field.shot_hits+field.skill_hits+field.collisions,key+" contacts reconciled")
+	var pattern := hash(field.pattern)
+	verify(patterns.get_or_add(value,pattern)==pattern,key+" matching attack schedule")
+	var effects := game.observed(ids)
+	for id: int in ids:
+		if effects[id].seen: observed[id] = true
+	var row := {"control":control,"defeats":field.defeats,"build":label,"grade":Rhythm.Grade.keys()[grade],"seed":value,"tags":tags,
+		"ticks":game.tick,"controls":controls,"decisions":decisions,"shots":fired,"hits":landed,
+		"bullets":field.shots_sent,"skills":field.skills_sent,"bullet_hits":field.shot_hits,
+		"skill_hits":field.skill_hits,"contacts":field.collisions,"blocks":game.trail.blocks,
+		"damage":damage,"sources":field.dealt.duplicate(),"drifts":game.ship.drift_count,
+		"wraps":game.crossings,"pulse_ticks":game.active_ticks,"lock_ticks":game.locked_ticks,
+		"burn":game.burn_time,"dash":game.burst_ticks,"near":field.near,"far":field.far,"kills":field.kills,"effects":effects,"pattern":pattern}
+	game.flow.title()
+	return row
 
 func _ready() -> void:
+	var view := SubViewport.new()
 	view.size = Vector2i(1920,1080)
 	add_child(view)
-	view.add_child(lab)
-	lab.audio.muted = true
-	lab.set_process_input(false)
-	lab.set_physics_process(false)
-	lab.set_process(false)
-	rhythm()
-	limits()
-	sight()
-	passages()
-	loadout_changes()
-	ram_run()
-	cool_down()
-	replay()
+	var value := 20261223
+	var repeats := 1
+	for arg in OS.get_cmdline_user_args():
+		if arg=="range-control": control = true
+		if arg.begins_with("range-seed="): value = arg.get_slice("=",1).to_int()
+		if arg.begins_with("range-runs="): repeats = maxi(1,arg.get_slice("=",1).to_int())
+		if arg.begins_with("range-output="):
+			out = FileAccess.open(arg.trim_prefix("range-output="),FileAccess.WRITE)
+			verify(out!=null,"range report writable")
+	view.add_child(game)
+	game.audio.muted = true
+	game.set_process_input(false)
+	game.set_process(false)
+	game.set_physics_process(false)
+	for trial in repeats:
+		for label: String in BUILDS:
+			for grade: int in GRADES:
+				var row := fight(label,grade,value+trial)
+				record(row)
+				if out:
+					out.store_line(JSON.stringify(row))
+					out.flush()
+				total += 1
+			await get_tree().process_frame
+	if out: out.close()
+	for t: int in Run.P.COMBAT: verify(factions.has(t),"missing faction %d"%t)
+	var missing := []
+	for n: int in Run.DATA:
+		var d: Dictionary = Run.DATA[n]
+		if d.kind!="战力" and not (d.kind=="叠层" and not d.has("when") and d.get("relay","limit")=="limit"): continue
+		verify(covered.has(n),"missing combat module %d"%n)
+		if not observed.has(n): missing.append(n)
+	print("Pilot range: ",total," runs, ",covered.size()," modules, not observed: ",missing)
+	for grade: String in totals:
+		var v: Dictionary = totals[grade]
+		print("Range %s (%d) cannon %.2f%%   bullets %.2f%%   skills %.2f%%   damage/40s %.1f   shots %.1f"%[
+			grade,v.count,100.0*v.hits/maxi(1,v.shots),100.0*v.bullet_hits/maxi(1,v.bullets),
+			100.0*v.skill_hits/maxi(1,v.skills),float(v.damage)/v.count,float(v.shots)/v.count])
+	verify(total==repeats*GRADES.size()*BUILDS.size(),"all paired runs completed")
 	view.queue_free()
 	await get_tree().process_frame
-	print("Autopilot checks: ",checks," failures: ",failures)
-	get_tree().quit(failures)
+	print("Autopilot checks: ",checks," failures: ",errors)
+	get_tree().quit(int(errors>0))
+
+func record(row: Dictionary) -> void:
+	var group: Dictionary = totals.get_or_add(row.grade,{"count":0})
+	group.count += 1
+	for field: String in ["hits","shots","bullets","bullet_hits","skills","skill_hits","damage"]:
+		group[field] = int(group.get(field,0))+row[field]

@@ -18,10 +18,10 @@ $base = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 # not the test category. The default regression excludes simulation studies.
 $groups = [ordered]@{
     Core = @(
-        'CombatOrders','Pact','PortRules','RuleSource','TextConsistency','SchemaCoverage','Power','Relay','Trigger','Value',
+        'CombatOrders','Pact','PortRules','RuleSource','TextConsistency','SchemaCoverage','Power','Relay','Review','Trigger','Value',
         'Archive','Dock','Market','ModeFlow','Modes','Session','StrategyRecords','Voyage',
         'Boss','Duel','Endurance','Fleet','NewFleet','Passage','Sector','BossTrace',
-        'Control','Flight','Rebound','Style','Pilot','Visual','Signal','Music','Interface','Render','Shutdown'
+        'Control','Flight','PilotInput','Rebound','Style','Pilot','Visual','Signal','Music','Interface','Render','Shutdown'
     )
     Coop = 'Feed','StrategyDraft','Room','Peers'
     AI = @('Autopilot')
@@ -104,7 +104,7 @@ function Invoke-FlightCheck {
         $lines | Select-Object -Last 8 | Write-Host
         throw "$Label did not finish cleanly (exit $code)"
     }
-    $lines | Where-Object { $_ -match ' checks:? |^Frame |^Mixer' } | Write-Host
+    $lines | Where-Object { $_ -match ' checks:? |^Frame |^Mixer|^Pilot range:|^Range ' } | Write-Host
     return $log
 }
 

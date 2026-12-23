@@ -180,15 +180,12 @@ func _status(r: Run) -> String:
 		if r.tactics.get("flipped",false): text += "    ·    "+L.t(r.actions.status(rows))
 		return text
 	match r.actions.preview().hook:
-		&"veterans": return L.t("本局剩余 %d 次")%r.actions.remaining_training()
+		&"veterans": return L.t("本港已用") if r.events.get("done",false) else ""
 		&"graduate":
 			if r.tactics.get("graduate",false): return L.t("已结业")
 			for item: Dictionary in r.slots:
-				if item.get("pupil",false): return L.t(D[item.id].name)+"    "+L.t("已完成 %d / 3 港")%r.tactics.get("lessons",0)
-		&"cross": return L.t("初始超频能量 +%d")%r.actions.cross_charge()
-		&"firepower": return L.t("主炮直击伤害 +%d%%")%roundi(100*r.actions.direct_bonus())
-		&"trade":
-			if r.events.has("discount"): return L.fmt("已卖出 %s，优惠待用",[D[r.events.discount].name])
+				if item.get("pupil",false): return L.t(D[item.id].name)+"    "+L.t("已完成 %d / 3 波")%r.tactics.get("lessons",0)
+		&"cross",&"firepower",&"barrier": return L.t("基础主炮伤害 +%d%%")%roundi(100*r.p.cannon_bonus)
 	if not a.is_empty() and a not in r.actions.options(): return L.t("配装已变动，请重新指定。")
 	var status := r.actions.status(rows)
 	return "" if status in ["可发动","可指定"] else L.t(status)
@@ -218,7 +215,7 @@ func _summary(c: Variant,r: Run) -> void:
 			if card.targets==&"reserve":
 				Sheet.paragraph(c,Vector2(297,867),397,"换班不能让战斗阵营掉档。返港后归位。",19,DIM,hue,2)
 		else:
-			var note := "上架后仍需购买。" if card.targets==&"shelf" else Sheet.note(id)
+			var note := Sheet.note(id)
 			Sheet.paragraph(c,Vector2(297,768),397,note,20,DIM,hue,4)
 	if r.uses_defense(): c.mid(268,921,458,CampaignText.reserve(r),21,DIM)
 
@@ -239,18 +236,17 @@ func _pair(c: Variant,r: Run,p: Vector2,hue: Color) -> void:
 
 func _headline(r: Run) -> String:
 	match r.actions.preview().targets:
-		&"shelf":
-			if first>=0: return L.fmt("%s    ·    选择要替换的货位",[P.NAMES[first]])
-			return "选择已激活的战斗阵营"
+		&"shelf": return "选择商店中的插件" if first>=0 else "选择要换出的插件"
+		&"procure": return "备战采购"
 		&"reserve",&"partner":
 			if first>=0:
 				if r.actions.preview().targets==&"partner": return "选择新搭档"
 				return "选择货舱中的替补"
-			return "选择一件叠层插件"
+			return "选择一件已装配的插件"
 		&"pair": return "选择一对搭档"
-		&"owned": return "选择一件普通插件" if r.actions.preview().hook==&"copy" else "选择一件获得时叠层的插件"
+		&"owned": return "选择一件普通插件" if r.actions.preview().hook==&"prism" else "选择一件获得时叠层的插件"
 		&"slot":
-			if r.actions.preview().hook==&"graduate": return "选择一件普通战力插件"
+			if r.actions.preview().hook==&"graduate": return "选择一件普通插件"
 		&"shield": return "选择护盾位的一件普通插件"
 	return "选择目标"
 
@@ -291,11 +287,10 @@ func _row(c: Variant,r: Run,j: int) -> void:
 	var slot: int = a.back()
 	var title := ""
 	var desc := ""
-	if r.actions.preview().targets==&"shelf" and first<0:
-		c.icon(slot,center.x-26,center.y-26,52,Color(Sheet.E.ACCENT[slot]))
-		title = L.t(P.NAMES[slot])
-		desc = L.t("%d 层")%r.p.layers[slot]
-	elif r.actions.preview().targets==&"shelf":
+	if r.actions.preview().targets==&"procure":
+		title = L.t("随机采购战力插件")
+		desc = L.t("花费 1 点资金")
+	elif r.actions.preview().targets==&"shelf" and first>=0:
 		var n := r.offers[slot]
 		if n: c.art.paint(c,c.offset,n,center,59,r.offer_tags(slot))
 		c.label(center.x+47,center.y+8,D[n].name if n else "空货位",23,WHITE,205)

@@ -101,7 +101,7 @@ func randomize_drafts() -> void:
 			choices[card] = true
 			check(S.valid(card) and S.faction(card) not in r.s.bans,"random draw has a route")
 			check(Room.readable(r.s,seat) and r.s.pilots[seat].life==S.limit(card),"full starting line per random choice")
-	check(orders.size()>=20 and choices.size()==24,"varied seat and card order")
+	check(orders.size()>=20 and choices.size()==S.candidates([]).size(),"varied seat and card order")
 
 func solo() -> void:
 	var r := Run.new()
@@ -114,7 +114,7 @@ func solo() -> void:
 	check(restored.defense==24 and restored.defense_limit()==24 and restored.last_loss==-1,"full at start")
 	r = Run.new()
 	check(r.choose_strategy(S.BARRIER) and r.rescues==Run.RESCUES and r.defense==0 and r.defense_limit()==0,"manual keeps rescues")
-	for id in range(1,S.CARDS.size()):
+	for id: int in S.candidates([]):
 		r = Run.new()
 		r.mode = Run.Mode.AUTO
 		r.roll_bans()

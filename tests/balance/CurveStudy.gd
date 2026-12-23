@@ -183,7 +183,7 @@ func run_path(iteration: int) -> void:
 		row.append_array([r.p.armor,r.p.shield,r.p.shield_regen,bodies,elites])
 		# Track actual activations, including cargo-only effects which
 		# cannot be inferred from the eight equipped slots.
-		for n: int in [18,22,49,66,83,113]: row.append(r.uses.get(n,0))
+		for n: int in [18,22,29,66,83,113]: row.append(r.uses.get(n,0))
 		var offered := 0
 		var matched := 0
 		var badge_shown := 0
@@ -245,7 +245,7 @@ func _initialize() -> void:
 	var header := "sample,route,wave,tier,pieces,active,advanced,opening,depart,layers,minor_total,minor_online,minor_count,focus_minor,producers,combat,cores,swaps,available,fitted,buys,sells,rolls,triples,transfers,frozen,balance,spend,unspent,dividend,profit,refunds,actions,initial,final,single,lane,primary,stream,dot,ram,zero_minor,origins,equipment"
 	for t in 18: header += ",t%d"%t
 	for t in 18: header += ",active%d"%t
-	header += ",burden_hp,burden_dmg,burden_recv,armor,shield,regen,bodies,elites,use18,use22,use49,use66,use83,use113,offered,matched,badge_shown,prize_kind,prize_grade,prize_pct,prize,prize_badge,boss,bans,stipend,score_rate,points,score"
+	header += ",burden_hp,burden_dmg,burden_recv,armor,shield,regen,bodies,elites,use18,use22,use29,use66,use83,use113,offered,matched,badge_shown,prize_kind,prize_grade,prize_pct,prize,prize_badge,boss,bans,stipend,score_rate,points,score"
 	output.store_line(header)
 	print("CURVE begin ",first," runs ",count," seed ",study_seed)
 	for iteration in range(first,first+count):
