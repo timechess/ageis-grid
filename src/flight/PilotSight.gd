@@ -68,6 +68,10 @@ class Shot:
 	var speed: Vector2
 	var radius: float
 	var blockable := false
+	# A reversible star has a fixed coast, halt, and return. Store no live projectile.
+	var halt := Vector2.INF
+	var catch_in := 0
+	var catch_left := 0
 	var path := PackedVector2Array()
 
 	func trace(b: Sector.Threat) -> void:
@@ -128,6 +132,7 @@ var mirror: bool
 var intro: bool
 var ships: Array[Contact] = []
 var shots: Array[Shot] = []
+var stars: Array[Shot] = []
 var warnings: Array[Warning] = []
 var gate := Vector2.INF
 var tracks: Dictionary[int,Vector2] = {}
@@ -142,7 +147,16 @@ var hot := false
 var recovering := false
 var graze_window := false
 var laser := false
+var open_core := false
+var follow_up := false
+var pulse_barrage := false
+var anneal := false
+var organ := false
+var organ_warm := false
+var cooling := false
 var first_after_lock := false
+var recovered := false
+var cooled_once := false
 var heat_cycle := false
 var trail_reward := false
 var focus := 0
@@ -175,7 +189,16 @@ func _equipment(d: Sector, ship: Sector.Model) -> void:
 	reserved = effects.flight.balance_due()+effects.flight.owed
 	# Visible beam mode and the first round after a heat lock. A beam has no flight time.
 	laser = frame<effects.guns.pierce_end or frame<effects.heat.beam_end or (frame<effects.heat.anneal_end and not rapid and not locked)
+	# These launch-count effects aim themselves, even if the main shot misses.
+	pulse_barrage = effects.r.has(99)
+	follow_up = effects.r.has(126) or (effects.r.has(147) and d.pacts.active(Sector.Pacts.VOLLEY))
+	anneal = effects.r.has(101)
+	organ = effects.r.has(164) and d.pacts.active(Sector.Pacts.VOLLEY)
+	organ_warm = effects.terminal.organ_warm
+	cooling = effects.cooling
 	first_after_lock = effects.growth.recovery_shot
+	recovered = effects.r.gains.get(68,0)>0
+	cooled_once = effects.r.gains.get(31,0)>0
 	heat_cycle = effects.growth.needs_cooling or effects.growth.near_limit
 	trail_reward = effects.capabilities.has(Trait.TRAIL_HIT)
 	goals = effects.growth.opportunities()
@@ -234,6 +257,7 @@ func _watch(u: Sector.Unit,previous: RefCounted,boss: Sector.Boss) -> void:
 		c.marks = u.etch.stacks
 	c.guarded = u.guard>0 or not u.vulnerable
 	c.weak = u.exposed>0 or (c.kind=="scale" and u.weak)
+	if c.weak and c.kind in Sector.BOSSES: open_core = true
 	ships.append(c)
 	# Match FleetArt.warning: yellow, red or no cue. In particular, a
 	# tracking barrel before the warning reveals no countdown or endpoint.
@@ -350,6 +374,12 @@ func sample(d: Sector,s: Sector.Model,step: int,previous: RefCounted,enhanced :=
 		shot.point = b.pos
 		if precise: shot.trace(b)
 		else: shot.speed = _estimate(previous,-b.id,b.pos,3600.0)
+		if precise and b.pattern==Sector.Path.HOUR and d.boss is ClockBoss and d.boss.can_reverse():
+			shot.catch_in = ClockBoss.CATCH_START-b.age
+			shot.catch_left = shot.catch_in+ClockBoss.CATCH_SPAN
+			if shot.catch_in<=HORIZON*STRIDE and shot.catch_left>0:
+				shot.halt = b.pos+b.velocity*(maxi(0,shot.catch_in-1)/60.0)
+				stars.append(shot)
 		shot.radius = b.radius
 		shot.blockable = b.trail_blockable
 		shots.append(shot)

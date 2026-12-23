@@ -56,6 +56,9 @@ class ControlBrain extends RangeGame.AutoPilot.Brain:
 		v.trail_reward = false
 		v.recovering = false
 		v.graze_window = false
+		# Run the same test harness against older pilots without these gauges.
+		for field: String in ["anneal","organ","follow_up","pulse_barrage"]:
+			if field in v: v.set(field,false)
 		super.decide(v,frame,history,mouse,segment,gauges)
 
 var control := false

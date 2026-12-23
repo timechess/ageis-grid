@@ -141,6 +141,52 @@ func threats() -> void:
 			goal = z.safe
 			if z.shape==Shape.LANE: goal = origin+z.b*(z.a-origin).dot(z.b)
 
+# Aim for the edge of the capture circle, leaving space for the ship to pass.
+# The boost must still be live on arrival. Re-solve after every mouse sweep,
+# and put even a perfect intercept through the ordinary collision/zone tests.
+var capture := false
+var star_goal: Sight.Shot
+
+func counter(hand: Vector2) -> Vector2:
+	capture = false
+	star_goal = null
+	var best := INF
+	var course := Z
+	for star in view.stars:
+		var delta := star.halt-origin
+		if delta.length_squared()>520*520: continue
+		# A flying pass can reach the ring even when there is no time
+		# to turn. Test the current heading before planning an approach.
+		for ticks in range(1,10):
+			if ticks<star.catch_in or ticks>=star.catch_left: continue
+			var eta := ticks/60.0
+			var end := delta-(velocity+hand*float(tune.impulse))*eta
+			if end.length_squared()<=72*72:
+				capture = true
+				star_goal = star
+				return hand
+		for ticks: int in [9,15,21,27,33,39,45]:
+			if ticks<star.catch_in or ticks>=star.catch_left: continue
+			var seconds := ticks/60.0
+			var offset := delta-velocity*seconds
+			var dir := offset.normalized()
+			var arc := absf(dir.angle_to(hand))
+			var lag := 0 if arc<=0.34 else (6 if arc<=1.35 else 12)
+			var active := ticks-lag
+			if active<1: continue
+			var shift := float(tune.impulse)*active/60.0
+			var miss := absf(offset.length()-shift)
+			if miss>68+seconds*410: continue
+			var cost := ticks+arc*3+absf(miss-48.0)*0.10
+			if cost<best:
+				best = cost
+				star_goal = star
+				capture = active<=9 and miss<=72
+				# Leave a glancing approach instead of pointing the bow
+				# into a stationary projectile before ignition.
+				course = dir if capture else dir.rotated(signf(hand.angle_to(dir))*0.12)
+	return course
+
 # Still allow aiming through a blocker. Do not add thrust straight at
 # its hull while chasing a more valuable target behind it.
 func blocked(aim: Vector2,ram_target: Sight.Contact) -> bool:
@@ -192,7 +238,7 @@ static func clearance(z: Sight.Warning,p: Vector2,time := 0.0) -> float:
 
 # Score several reachable alternatives instead of averaging opposing exits.
 # A dash is budgeted only after the hand can physically turn that far.
-func risk(dir: Vector2,move: bool,boost: bool,lag: int,ram: bool,focus: Sight.Contact,budget: float) -> float:
+func risk(dir: Vector2,move: bool,boost: bool,lag: int,ram: bool,focus: Sight.Contact,budget: float,intercept := false) -> float:
 	var pos := origin
 	var vel := velocity
 	var face := heading
@@ -240,6 +286,11 @@ func risk(dir: Vector2,move: bool,boost: bool,lag: int,ram: bool,focus: Sight.Co
 			var distance := nearest(gap,step-travel)
 			if jump: distance = minf(distance,pos.distance_squared_to(point+step))
 			if distance>154.0*154.0: continue
+			if intercept and b==star_goal and b.catch_in<=(i+1)*STRIDE and b.catch_left>i*STRIDE:
+				# On approach re-evaluate before the last two ship lengths.
+				# On ignition, the caught star vanishes before a direct hit.
+				if (not boost and i>0) or (boost and i>=lag):
+					continue
 			var margin := sqrt(distance)-BODY-b.radius
 			var penalty := (5.3 if margin<0 else 0.0)+maxf(0,1.0-margin/52.0)*1.8
 			# Only discount a clean pass in the outer part of the graze zone.

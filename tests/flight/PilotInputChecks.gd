@@ -502,6 +502,126 @@ func graze_windows() -> void:
 	check(immune==base and skim<base,"only seek an eligible graze in the outer band")
 	check(close>base and close==route.risk(Vector2.RIGHT,false,false,0,false,null,INF),"graze rewards never reduce collision risk")
 
+func handoff() -> void:
+	var brain := Auto.Brain.new()
+	brain.setup(Fixture.loadout(0,Run.P.ETCH,0),lab.ship.tune)
+	var v := Sight.new()
+	v.frame = 150
+	v.span = Vector2(2400,1400)
+	v.shield = 40
+	v.armor = 100
+	v.fuel = 87
+	v.cool = 17
+	v.heading = Vector2.RIGHT
+	v.gun = Vector2.RIGHT
+	v.anneal = true
+	v.cooling = true
+	var target := Sight.Contact.new()
+	target.main = true
+	target.key = 1
+	target.kind = "S"
+	target.radius = 44
+	target.point = Vector2(550,0)
+	v.ships.append(target)
+	var segment := Auto.Rhythm.new()
+	var hand := Vector2.RIGHT*205
+	segment.grade = Auto.Rhythm.Grade.ACE
+	brain.decide(v,v.frame,[],hand,segment,v)
+	check(not brain.trigger and not brain.pulse,"ace takes over a primed vent without breaking it")
+	brain.course_until = v.frame+18
+	brain.course_goal = Vector2.UP
+	v.frame += 6
+	segment.grade = Auto.Rhythm.Grade.REGULAR
+	brain.decide(v,v.frame+Auto.DELAY,[],hand,segment,v)
+	check(not brain.trigger and brain.choice!="turn","relief pilot keeps real heat state, drops pending ignition")
+	v.cooling = false
+	v.cool = 62
+	v.laser = true
+	v.charge = 100
+	v.frame += 6
+	brain.decide(v,v.frame+Auto.DELAY,[],hand,segment,v)
+	check(brain.trigger and not brain.pulse,"launch the primed laser before pulse can erase it")
+	v.laser = false
+	v.charge = 0
+	v.cool = 90
+	v.frame += 6
+	target.point = Vector2(780,0)
+	segment.grade = Auto.Rhythm.Grade.ROOKIE
+	brain.decide(v,v.frame+3*Auto.BEAT,[],hand,segment,v)
+	check(brain.choice=="chase" and brain.throttle,"rookie commits to a simple straight chase")
+	segment.grade = Auto.Rhythm.Grade.ACE
+	v.urgent = true
+	v.frame += 24
+	v.cooling = true
+	brain.decide(v,v.frame,[],hand,segment,v)
+	check(brain.trigger,"a short clock cancels optional annealing")
+
+func clock_intercept() -> void:
+	var route := Auto.Brain.Route.new()
+	route.tune = Auto.Brain.Model.Tuning.profile(0)
+	route.view = Sight.new()
+	route.velocity = Vector2.RIGHT*600
+	var star := Sight.Shot.new()
+	star.halt = Vector2(135,0)
+	star.catch_in = 2
+	star.catch_left = 40
+	route.view.stars.append(star)
+	var dir := route.counter(Vector2.RIGHT)
+	check(dir==Vector2.RIGHT and route.capture,"a boost can intercept a star while it is halted")
+	star.catch_left = 2
+	check(route.counter(Vector2.RIGHT)==Vector2.ZERO and not route.capture,"do not chase a star after it leaves")
+	star.catch_in = 32
+	star.catch_left = 65
+	star.halt = Vector2(420,30)
+	check(route.counter(Vector2.RIGHT)!=Vector2.ZERO and not route.capture,"prepare the pass before spending ignition")
+
+func fire_policy() -> void:
+	var b := Auto.Brain.new()
+	b.pact = Run.P.new()
+	b.rhythm = Auto.Rhythm.new()
+	b.rhythm.grade = Auto.Rhythm.Grade.ACE
+	b.tactics.begin(b.rhythm.grade,0)
+	var v := Sight.new()
+	v.armor = 90
+	v.cool = 84
+	v.gun = Vector2.RIGHT
+	b.route.view = v
+	b.route.gun = v.gun
+	b.route.precise = true
+	b.target = Sight.Contact.new()
+	b.gun_line = Vector2.UP
+	b.direction = Vector2.RIGHT
+	b.range_ = 600
+	var side := Sight.Contact.new()
+	side.main = true
+	side.radius = 45
+	side.point = Vector2(480,0)
+	v.ships.append(b.target)
+	v.ships.append(side)
+	b._fire()
+	check(b.trigger and b.target!=side and b.direction==Vector2.RIGHT,"hit a crossing ship without changing course or target")
+	side.guarded = true
+	b._fire()
+	check(not b.trigger,"do not spend a turn shot on a protected hull")
+	side.guarded = false
+	v.goals[Goal.RECOVERY_SHOT] = true
+	v.first_after_lock = true
+	b._fire()
+	check(not b.trigger,"a crossing ship cannot steal the first recovery shot")
+	v.first_after_lock = false
+	b.capabilities[Trait.FAST_RESTART] = 1
+	b.pact.pieces[Run.P.HEAT] = 6
+	b.tactics.plan(v,b.pact,b.capabilities,true,false)
+	check(b.tactics.phase==Auto.Brain.Tactics.Phase.RESTART,"even advanced heat can deliberately lock by releasing fire")
+	v.recovered = true
+	v.goals[Goal.DEEP_COOL] = true
+	b.tactics.plan(v,b.pact,b.capabilities,true,false)
+	check(b.tactics.phase==Auto.Brain.Tactics.Phase.REDLINE,"return to high heat and natural cooling after a successful recovery")
+	v.recovered = false
+	v.armor = 12
+	b.tactics.plan(v,b.pact,b.capabilities,true,false)
+	check(b.tactics.phase==Auto.Brain.Tactics.Phase.AIM,"do not plan a heat lock when the ship is fragile")
+
 func summary() -> Array:
 	return [lab.tick,lab.ship.pos,lab.ship.vel,lab.ship.heading,lab.ship.gun,lab.ship.fuel,lab.ship.energy,
 		lab.duel.shield,lab.duel.armor,lab.duel.health,lab.hits,lab.ship.drift_count,lab.duel.pulse,lab.crossings]
@@ -590,6 +710,9 @@ func _ready() -> void:
 	attack_windows()
 	crossing_windows()
 	graze_windows()
+	handoff()
+	clock_intercept()
+	fire_policy()
 	replay()
 	trick_flight()
 	view.queue_free()

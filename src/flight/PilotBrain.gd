@@ -8,6 +8,7 @@ const Run := preload("res://src/campaign/DockRun.gd")
 const P := Run.P
 const Model := preload("FlightModel.gd")
 const Sight := preload("PilotSight.gd")
+const Tactics := preload("PilotTactics.gd")
 const Rhythm := preload("PilotRhythm.gd")
 const Grade := Rhythm.Grade
 const Route := preload("PilotRoute.gd")
@@ -17,6 +18,7 @@ const Priority := {"H":4.5,"T":1.2,"L":1.0,"C":0.7,"S":0.55,"V":0.3,
 	"scale":-2.2,"vise":1.4,"shade":-1.4,"twin":-0.7}
 const Z := Vector2.ZERO
 var route := Route.new()
+var tactics := Tactics.new()
 var growth := preload("PilotGrowth.gd").new()
 var pact: P
 var capabilities := {}
@@ -71,10 +73,28 @@ func _select() -> Sight.Contact:
 		var delta := c.point-at
 		var dist := delta.length()
 		var value := float(Priority.get(c.kind,0.0))+growth.preference(route.view,c)
+		# A novice follows the easy, visible hull and is reluctant to give
+		# up a chase. Important interrupts and mandatory cover stay available.
+		if rhythm.grade==Grade.ROOKIE and c.main:
+			value += 1.0-dist/620.0
+			if c.key==focus_id and now-focus_start<150: value += 2.1
 		if route.precise:
 			value -= maxf(0.0,dist-520)/360.0
 			# A viable shot at the plasma ball cancels the entire beam.
 			if c.kind=="orb" and c.threat: value += 4.0
+			if c.main and c.kind in Sight.Sector.Stats.ELITE and c.threat: value += 1.6
+			if c.weak and c.kind in Sight.Sector.BOSSES: value += 3.0
+			if c.kind=="scale" and c.weak and not route.view.open_core:
+				value += 4.4
+			# A second ship on the same ray makes a beam worth lining up.
+			if route.view.laser and dist>40:
+				var axis := delta/dist
+				for other in route.view.ships:
+					if other==c or other.guarded: continue
+					var q := other.point-at
+					if q.dot(axis)>dist and absf(q.cross(axis))<other.radius:
+						value += 1.7
+						break
 		if c.kind in ["mine","well","mote","knot"] and dist>475: continue
 		if c.kind in ["mine","well"] and dist<235: value += 4.0
 		if c.weak: value += 3.2
@@ -157,6 +177,7 @@ func _try(action: String,dir: Vector2,move: bool,dash: bool,bias: float) -> void
 			var clear := not route.passage and not profile_ram and not route.view.wants(Goal.HOT_COMBO) \
 					and not route.view.wants(Goal.FUEL_DRIFT) and route.view.warnings.is_empty() and route.nearby<2
 			bias -= 2.1 if clear else 1.1
+		if route.precise and route.view.laser: bias -= 1.2
 		if growth.safe and route.view.first_after_lock and route.view.wants(Goal.RECOVERY_SHOT): bias -= 1.8
 		if growth.fire or growth.strict: bias -= 0.72
 	var cost := bias+angle*weight+hand_turn*0.31
@@ -164,7 +185,7 @@ func _try(action: String,dir: Vector2,move: bool,dash: bool,bias: float) -> void
 	if dash and route.view.fuel<39: cost += 1.75
 	if dash and growth.reserve_fuel and not threatened_soon(): cost += 4.5
 	if cost>=best and not (use_ram and dash): return
-	cost += route.risk(dir,move,dash,lag,use_ram,target,best-cost)
+	cost += route.risk(dir,move,dash,lag,use_ram,target,best-cost,action in ["counter","approach_star"])
 	if cost>=best: return
 	best = cost
 	plan = action
@@ -315,11 +336,34 @@ func _routes() -> void:
 		_evade()
 		if speed>115: _try("brake",-route.velocity.normalized(),true,false,0.24)
 		return
+	if can_dash and not view.stars.is_empty():
+		var counter := route.counter(hand)
+		if counter!=Z:
+			if route.capture:
+				_try("counter",counter,false,true,-14.0)
+			else:
+				_try("approach_star",counter,true,false,-9.0)
 	_break_away()
 	if view.intro or not target: return
+	if rhythm.grade==Grade.ROOKIE:
+		# Long straight chases and late, decisive breaks. Do not ask this
+		# pilot to pursue a boost combo at the same time as evading.
+		if range_>420 and speed<660 and not threatened:
+			_try("chase",line,true,false,-3.1)
+		if route.nearby>=2 and speed>200 and not close:
+			_try("veer",line.orthogonal()*coast_side,true,false,-2.6)
+		if not close and not threatened and not can_ram: return
+	elif rhythm.grade==Grade.REGULAR and not can_ram and not drifting:
+		# Set up a firing pass from medium range. Brake on approach and
+		# keep a lateral escape vector instead of staying on the bow.
+		if not threatened and range_>830 and drifting_in<320:
+			_try("close_in",line,true,false,-2.4)
+		elif threatened and view.warnings.is_empty() and lateral<210 and speed<510:
+			_try("sidestep",line.orthogonal()*coast_side,true,false,-2.9)
+			_try("sidestep",-line.orthogonal()*coast_side,true,false,-2.9)
 	if threatened and (route.precise or not view.warnings.is_empty()): _evade()
-	if pact.active(P.FLAME) or growth.intercept or growth.trail_hit: _exhaust(speed)
-	if growth.cross:
+	if rhythm.grade!=Grade.ROOKIE and (pact.active(P.FLAME) or growth.intercept or growth.trail_hit): _exhaust(speed)
+	if rhythm.grade!=Grade.ROOKIE and growth.cross:
 		var exit := growth.shortcut(route,target.point,hand)
 		if exit!=Z:
 			if growth.dash_wrap and can_dash:
@@ -336,7 +380,7 @@ func _routes() -> void:
 	if can_ram and route.return_left>0: ram_dist = 355.0
 	var prepare := can_ram and range_<670 and range_>ram_dist and drifting_in<680
 	_try("pursue",line,true,false,-2.7 if prepare else (-1.5 if chase else 1.1))
-	if can_ram and can_dash and advanced_ram and (boss or not target.main):
+	if can_ram and can_dash and advanced_ram and rhythm.grade!=Grade.ROOKIE and (boss or not target.main):
 		_attack_run(closing,ram_dist)
 	elif can_ram and can_dash and range_<=ram_dist and range_>22:
 		var slide := Z if route.return_left>0 else route.velocity*0.09
@@ -425,6 +469,53 @@ func _allow_fire(v: Sight,steady: bool,spare: bool) -> bool:
 	return not venting
 
 func _fire(gauges: Sight = null) -> void:
+	_aimed_fire(gauges)
+	var v := route.view
+	if not target or v.intro or v.locked: return
+	if v.full_heat:
+		# Advanced Redline locks on release even with charge in reserve.
+		if route.precise and not v.urgent and not v.recovered and v.wants(Goal.RECOVERY_SHOT) and capabilities.has(Trait.FAST_RESTART):
+			trigger = false
+		return
+	if v.first_after_lock and v.wants(Goal.RECOVERY_SHOT): return
+	if v.rapid:
+		if route.precise and not v.first_after_lock:
+			if v.follow_up or (v.pulse_barrage and absf(route.gun.angle_to(gun_line))<0.6):
+				trigger = true
+		return
+	match tactics.phase:
+		Tactics.Phase.REDLINE:
+			if pulse: return
+			if v.heat_cycle and not growth.lining_up:
+				trigger = false
+			elif v.cool>Model.SHOT_HEAT*2 and absf(route.gun.angle_to(gun_line))<0.4:
+				trigger = true
+		Tactics.Phase.STREAK:
+			if not route.shelter and not pulse:
+				if v.cool>v.heat_max*0.25:
+					trigger = true
+				elif v.cool>Model.SHOT_HEAT*2:
+					var limit := atan2(target.radius+6.0,maxf(range_+target.radius,100.0))+0.04
+					trigger = absf(route.gun.angle_to(gun_line))<limit and not exposed_front
+		Tactics.Phase.VOLLEY:
+			if v.cool>v.heat_max*0.4 and not venting and not v.first_after_lock:
+				trigger = true
+		Tactics.Phase.ANNEAL:
+			if growth.lining_up and v.cool>Model.SHOT_HEAT*2 and route.precise: return
+			trigger = false
+			pulse = false
+		Tactics.Phase.BEAM:
+			if route.precise and v.follow_up and v.cool>v.heat_max*0.4 and not v.first_after_lock:
+				trigger = true
+			# A pulse would cancel the primed beam before the first shot.
+			if v.anneal: pulse = false
+		Tactics.Phase.BUILD_HEAT,Tactics.Phase.RESTART:
+			if pulse and (v.cool>v.heat_max*0.60 or v.recovered): return
+			pulse = false
+			if not route.shelter and not exposed_front and not growth.conserve:
+				trigger = tactics.keep_firing(now,trigger,v)
+
+func _aimed_fire(gauges: Sight = null) -> void:
 	var red := pact.active(P.HEAT)
 	var v := gauges if red and gauges else route.view
 	trigger = false
@@ -477,6 +568,25 @@ func _fire(gauges: Sight = null) -> void:
 			trigger = true
 		elif leaving:
 			trigger = v.shot_wait<=1 and angle<margin
+		if not trigger and tactics.phase==Tactics.Phase.AIM and turn>0.3:
+			trigger = _crossfire(v)
+
+# Keep the original target and exit heading. A second enemy crossing the
+# muzzle can be hit during a turn without spending a beat retargeting.
+func _crossfire(v: Sight) -> bool:
+	if v.shot_wait>1 or v.ships.size()<2 or route.shelter or v.first_after_lock: return false
+	if not v.rapid and (pact.active(P.FOLD) or v.cool<v.heat_max*0.5): return false
+	var dt := (1+v.shot_wait)/60.0
+	var ray := v.gun.rotated(v.yaw*dt)
+	var origin := route.origin+route.velocity*dt
+	var speed := Model.MUZZLE_SPEED+Model.INHERIT*maxf(0,route.velocity.dot(ray))
+	for c in v.ships:
+		if c==target or c.guarded or not c.main: continue
+		var length := (c.point-origin).dot(ray)
+		if length<60 or length>900: continue
+		var hit := c.at(dt if v.laser else dt+(length-32.0)/speed)-origin
+		if hit.dot(ray)>0 and absf(ray.cross(hit))<c.radius*0.80: return true
+	return false
 
 # Keep the same navigation and collision checks. A missed burst, late
 # lead or early ignition gets one short window before the pilot corrects.
@@ -492,12 +602,19 @@ func decide(v: Sight,frame: int,history: Array[Dictionary],mouse: Vector2,segmen
 	rhythm = segment
 	route.precise = rhythm.grade==Grade.ACE
 	now = frame
+	if tactics.begin(rhythm.grade,now):
+		# A new pilot inherits the ship, never a stale dash or trigger commitment.
+		course_until = -1
+		venting = false
+		growth.annealing = false
 	route.project(v,frame,history)
 	route.threats()
 	growth.read(route)
 	hand = mouse.normalized() if mouse.length_squared()>1.0 else route.heading
 	target = _select()
 	gun_line = _intercept() if target else route.heading
+	var closeout := target!=null and v.ships.size()==1 and target.hull<=0.20
+	tactics.plan(v,pact,capabilities,not route.shelter and not route.passage and route.nearby<3,closeout)
 	var reserve := Model.IGNITION*pact.cost+3
 	can_dash = now-last_dash>=(12 if route.precise else 18) and v.fuel>=reserve
 	# A hesitant pilot delays a burn, but still brakes for nearby hulls.
