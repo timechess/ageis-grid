@@ -52,16 +52,22 @@ func line(y: float,msg: String,sz: int,c: Color) -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("050e1a",0.93))
 	draw_set_transform(size/2)
-	var t := dial(self,elapsed,animate,MINT)
-	line(-93,L.t("第 %d 波    /    15")%wave,28,MINT)
+	var accent := GOLD if wave==15 else MINT
+	var t := dial(self,elapsed,animate,accent)
+	line(-93,L.t("第 %d 波    /    15")%wave,28,accent)
 	line(11+15*(1-t),"休整港",76,Chart.WHITE)
-	line(95,L.t("可用资金    %d")%funds,36,Color(GOLD,smoothstep(0.11,0.30,elapsed) if animate else 1.0))
+	var ink := Color(GOLD,smoothstep(0.11,0.30,elapsed) if animate else 1.0)
+	var funds_x := -FONT.get_string_size(str(funds),HORIZONTAL_ALIGNMENT_LEFT,-1,36).x*0.5
+	Chart.coin(self,Vector2(funds_x-8,82),ink)
+	Chart.label(self,Vector2(funds_x+19,95),str(funds),36,ink)
 	for i in 15:
 		var x := (i-7)*17.0
 		var pt := Vector2(x,160+0.0019*(13200-x*x))
 		if i==wave-1: Chart.flare(self,pt,9,Chart.WHITE)
 		else: draw_line(pt+Vector2.UP*4,pt+Vector2.DOWN*4,GOLD if i<wave else Chart.LINE,3,true)
-	line(352,"空格或单击跳过",21,Chart.DIM)
+	Chart.label(self,Vector2(-130,352),"空格  /  单击",20,Chart.DIM,224,HORIZONTAL_ALIGNMENT_CENTER)
+	Chart.chevron(self,Vector2(76,345),8,Chart.DIM)
+	Chart.chevron(self,Vector2(87,345),8,Chart.DIM)
 
 static func dial(canvas: Control,time: float,motion: bool,ink: Color) -> float:
 	var t := smoothstep(0,0.44,time) if motion else 1.0

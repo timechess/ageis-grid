@@ -591,7 +591,7 @@ func _reward() -> void:
 		var rect := box(i)
 		var pos := rect.position
 		var center := pos+Vector2(261,161)
-		var category := L.t("%d 阶战力插件")%Run.DATA[id].tier if module else "激活阵营"
+		var category := "战力插件" if module else "激活阵营"
 		var title: String = Run.DATA[id].name if module else P.NAMES[id]
 		Supply.offer(self,rect,ink,selected==i,module)
 		if option.kind==S.PROMOTE: category = "阵营进阶"
@@ -599,9 +599,10 @@ func _reward() -> void:
 		if grow:
 			category = "阵营强化"
 			_text(pos.x+334,pos.y+351,L.t("+%d 层")%S.amount(option),30,ink,150,HORIZONTAL_ALIGNMENT_RIGHT)
-		_text(pos.x+36,pos.y+50,category,23,ink,288)
-		_text(pos.x+409,pos.y+50,"0%d"%(i+1),24,ink,77,HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(pos.x+36,pos.y+50,"0%d"%(i+1),24,ink,47)
+		_text(pos.x+93,pos.y+50,category,23,ink,288)
 		if module:
+			art.Marks.rank(self,Run.DATA[id].tier,pos+Vector2(459,42),28)
 			art.paint(self,(size-VIEW)*0.5,id,center,189,[])
 		else:
 			draw_texture_rect(Icons[id],Rect2(center-Vector2.ONE*96,Vector2.ONE*192),false,ink)

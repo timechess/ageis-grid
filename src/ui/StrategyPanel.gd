@@ -212,7 +212,9 @@ func draw(c: Variant) -> void:
 	if room:
 		var left := ceili(room.remaining()/1000.0)
 		c.label(353,78,"%02d s"%left,29,RED if left<=5 else GOLD,80)
-		c.label(456,77,"轮到你选择" if my_turn else L.fmt("轮到 %s 选择",[room.s.pilots[room.strategy_turn()].name]),23,MINT if my_turn else DIM,531)
+		if my_turn:
+			Chart.turn_signal(c,Vector2(474,68),216,c.flow.coop.clock-c.flow.coop.since,c.flow.lab.steady)
+		c.label(478,77,"轮到你选择" if my_turn else L.fmt("轮到 %s 选择",[room.s.pilots[room.strategy_turn()].name]),23,MINT if my_turn else DIM,531)
 	else:
 		for j in 2:
 			var p := Vector2(370+j*181,59)

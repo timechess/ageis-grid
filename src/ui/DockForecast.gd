@@ -55,7 +55,7 @@ static func exchange(r: Run,i: int) -> Array:
 	var n := r.at(i)
 	var rank := mini(6,D[n].tier+1)
 	var count := mini(r.trade_candidates(i).size(),r.quality(59))
-	return [L.t(D[n].name),L.t("%d 阶 → %d 阶    ·    可选 %d 件")%[D[n].tier,rank,count],lost_badges(r,i)]
+	return [L.t(D[n].name),L.t("%s 阶 → %s 阶    ·    可选 %d 件")%[L.ROMAN[D[n].tier],L.ROMAN[rank],count],lost_badges(r,i)]
 
 static func target(r: Run,t: int) -> Array:
 	var q := preview(r)
@@ -78,7 +78,7 @@ static func target(r: Run,t: int) -> Array:
 		low = mini(cost,low)
 		high = maxi(cost,high)
 	var price := str(low) if low==high else L.t("%d 至 %d")%[low,high]
-	return [L.t(P.NAMES[t]),L.t("付费刷新    ·    %d 阶    × %d")%[tier,count],L.t("单价    %s")%price]
+	return [L.t(P.NAMES[t]),L.t("付费刷新    ·    %s 阶    × %d")%[L.ROMAN[tier],count],L.t("单价    %s")%price]
 
 static func order(r: Run,n: int,j: int) -> Array:
 	var q := preview(r)
@@ -89,7 +89,7 @@ static func order(r: Run,n: int,j: int) -> Array:
 		q._return_stock(true)
 		return [title,L.t("售价    %d → %d")%[r.price(j),q.price(j)],L.t("保留    %d / %d")%[q.receipts.size(),r.quality(21)]]
 	var triple := r.normals(id).size()>=2
-	var supply := L.t("三连发现 %d 阶")%mini(6,r.tier+1) if triple else L.t("普通插件 %d / 3")%(r.normals(id).size()+1)
+	var supply := L.t("三连发现 %s 阶")%L.ROMAN[mini(6,r.tier+1)] if triple else L.t("普通插件 %d / 3")%(r.normals(id).size()+1)
 	return [title,supply,L.t("货舱已满") if r.space()<8 and not triple else L.t("获得一件同款普通插件")]
 
 static func option(r: Run,n: int,key: String,j: int,offer: int) -> Array:

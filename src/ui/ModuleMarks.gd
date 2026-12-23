@@ -27,6 +27,38 @@ const INSETS := [
 	"M2 17 L17 2 H26 L2 26 Z M98 17 L83 2 H74 L98 26 Z M1 29 L10 38 V62 L1 71 Z M99 29 L90 38 V62 L99 71 Z M2 83 L17 98 H29 L2 71 Z M98 83 L83 98 H71 L98 71 Z M34 86 L50 92 L66 86 L50 99 Z"
 ]
 
+# Faceted capitals on a 48 × 34 plate, with a common 26-unit cap height.
+const ROMAN := preload("FlightText.gd").ROMAN
+const STEM := "M0 4H11L8 8V26L11 30H0L3 26V8Z"
+const WEDGE := "M0 4H10L8 7L13 22L18 7L16 4H26L23 8L15 30H11L3 8Z"
+static var ranks: Dictionary[int,Texture2D] = {}
+
+static func rank_svg(tier: int) -> String:
+	var letters: String = ROMAN[tier]
+	var x := 24.0-(letters.length()*14-3+(15 if letters.contains("V") else 0))*0.5
+	var body := ""
+	for letter in letters:
+		var stem := letter=="I"
+		var facet := "M0 4H5.5V30H0L3 26V8Z" if stem else "M0 4H5L13 26V30H11L3 8Z"
+		body += '<g transform="translate(%s 0)">'%x
+		body += '<path d="%s" fill="url(#metal)" stroke="#09131d" stroke-width="1.8"/>'%(STEM if stem else WEDGE)
+		body += '<path d="%s" fill="url(#metal)"/>'%(STEM if stem else WEDGE)
+		body += '<path d="%s" fill="#ffffff" opacity=".34"/></g>'%facet
+		x += 14 if stem else 29
+	var metal := '<linearGradient id="metal" x2="0" y2="1"><stop stop-color="#ffffff"/><stop offset=".48" stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient>'%[Color(TRIM[tier]).lightened(0.27).to_html(false),TRIM[tier]]
+	return '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="34"><defs>'+metal+'</defs>'+body+'</svg>'
+
+static func rank(c: CanvasItem,tier: int,center: Vector2,height := 26.0) -> void:
+	if not ranks.has(tier):
+		var image := Image.new()
+		var err := image.load_svg_from_string(rank_svg(tier),3.0)
+		assert(err==OK)
+		image.fix_alpha_edges()
+		image.generate_mipmaps()
+		ranks[tier] = ImageTexture.create_from_image(image)
+	var size := Vector2(48,34)*(height/26.0)
+	c.draw_texture_rect(ranks[tier],Rect2(center-size/2,size),false)
+
 static func bezel(tier: int) -> String:
 	var tint: String = TRIM[tier]
 	var rim := '<path fill="none" stroke="#%s" stroke-width="2.7" opacity="0.82" d="%s"/>'%[tint,RAILS[tier]]

@@ -134,7 +134,21 @@ func check_etch_preview(ui: Control) -> void:
 	var text: String = ui.Effects.etch_readout(p)
 	check(text.begins_with("16 层刻痕") and EffectText.text_width(text,22)<870,"max lens cap and width")
 
+func check_ranks() -> void:
+	const Marks := Book.ModuleArt.Marks
+	check(Marks.ROMAN==["","I","II","III","IV","V","VI"],"six Roman tiers")
+	var faces: Array[PackedByteArray] = []
+	for tier in range(1,7):
+		var face := Image.new()
+		var err := face.load_svg_from_string(Marks.rank_svg(tier),2.0/3)
+		check(err==OK and face.get_used_rect().has_area(),"rank renders at 720p")
+		var bounds := face.get_used_rect()
+		check(bounds.position.x>0 and bounds.end.x<face.get_width(),"rank has horizontal clearance")
+		check(face.get_data() not in faces,"distinct rank glyph")
+		faces.append(face.get_data())
+
 func _ready() -> void:
+	check_ranks()
 	check_bans()
 	check_advice()
 	# A player comparing ranks should be able to read either effect on its own.

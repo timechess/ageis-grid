@@ -43,6 +43,7 @@ const SIGNALS := {
 	"ui_detent":[11,-20,86,0],"ui_page":[18,-18,84,0],"ui_clasp":[18,-18,60,0],
 	"freeze":[18,-14,75,0],"thaw":[18,-14,75,0],
 	"ui_ratchet":[18,-17,125,0],"ui_refund":[18,-17,65,0],
+	"ui_bounty":[19,-10,300,320],
 	"ui_discovery":[19,-13,160,95],"ui_chart":[19,-14,220,90],"ui_launch":[19,-14,210,0],
 }
 const ALERTS := ["warn","pin","launch","invoke","cast","tick"]

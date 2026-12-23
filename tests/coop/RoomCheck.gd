@@ -88,12 +88,19 @@ func voyage() -> void:
 			check(d.cards.size()==6,"draft size")
 			if room.s.stage=="bounty":
 				for n: int in [1,2,3]: check(d.cards.any(func(x: Dictionary) -> bool: return x.amount==n),"three rewards")
+			var budget := 20000 if room.s.stage=="bounty" else 10000
+			check(room.remaining()==budget,"full opening turn")
+			room.step(room.now+4350)
 			var first := room.current_pick()
 			send(first,"pick",[0])
 			var second := room.current_pick()
+			check(room.remaining()==budget,"full independent turn after handoff")
+			room.step(room.due-1)
+			check(room.current_pick()==second and room.remaining()==1,"no early auto pick")
 			check(first!=second and not room.apply(second,room.s.seq,999,"pick",[0]),"exclusive")
 			timeout()
 			check(room.current_pick()==0,"auto pick")
+			check(room.remaining()==Room.REVEAL_MS,"finished draft uses only the reveal interval")
 			timeout()
 	check(rounds==5 and room.s.stage=="end" and room.s.win,"15 waves, five drafts, no endless")
 
@@ -363,6 +370,15 @@ func edge_cases() -> void:
 	check(room.s.stage=="bounty","one remaining player still drafts")
 	timeout()
 	check(room.s.contracts[room.active()[0]].amount==1,"auto choose cheapest")
+
+	start(3,true)
+	room.s.wave = 8
+	room._draft("bounty")
+	room.step(room.now+10000)
+	var leaving := room.current_pick()
+	check(leaving>0 and room.remaining()==10000,"auto crew still choosing at ten seconds")
+	room.leave(leaving)
+	check(room.current_pick()!=leaving and room.remaining()==20000,"new bounty turn after departure")
 
 func abandoned() -> void:
 	# A spectator remains while the only surviving player leaves either

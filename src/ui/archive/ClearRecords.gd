@@ -398,9 +398,8 @@ func modules(build: Dictionary, legacy: bool) -> void:
 			layout = tag_layout(words,445)
 		var y1 := y+(36 if hovered and layout.double else 45)
 		text(x+115,y1,card.name,26,GOLD if slot.elite else WHITE,293)
-		var grade := L.t("%d 阶")%card.tier
-		if slot.elite: grade += "   "+L.t("精锐")
-		text(x+404,y1,grade,20,GOLD if slot.elite else DIM,148,HORIZONTAL_ALIGNMENT_RIGHT)
+		art.Marks.rank(self,card.tier,Vector2(x+529,y1-10),23)
+		if slot.elite: text(x+410,y1,"精锐",20,GOLD,87,HORIZONTAL_ALIGNMENT_RIGHT)
 		if hovered:
 			for j in badges.size():
 				var t: int = badges[j]
@@ -458,9 +457,24 @@ func factions(build: Dictionary, legacy: bool) -> void:
 		registers.etching(b,tone if lit else Color("3d5162"),p.advanced(t))
 		if p.advanced(t): Chart.glow(self,Vector2(x+46,y+42),Vector2.ONE*65,Color(tone,0.19))
 		draw_texture_rect(ICON[t],Rect2(x+18,y+14,56,56),false,ink if lit else Color(ink,0.53))
-		text(x+89,y+36,P.NAMES[t],24,ink)
-		var note := "进阶" if p.advanced(t) else ("激活" if lit else "未激活")
-		text(x+89,y+66,note if mode==Run.Mode.SURVIVAL else L.fmt("%d 件    %s",[p.count_for(t),note]),19,WHITE if lit else DIM)
+		var hover := b.has_point(pointer)
+		if not hover and not lit and not p.count_for(t) and not build.layers[t]:
+			text(x+89,y+51,P.NAMES[t],24,DIM,272)
+			continue
+		var count := L.t("%d 件")%p.count_for(t) if mode!=Run.Mode.SURVIVAL else ""
+		if hover:
+			var note := "进阶" if p.advanced(t) else ("激活" if lit else "未激活")
+			count = L.t(note) if count.is_empty() else L.fmt("%d 件    %s",[p.count_for(t),note])
+		text(x+89,y+(51 if count.is_empty() else 36),P.NAMES[t],24,ink,191)
+		if count: text(x+89,y+66,count,19,WHITE if lit else DIM,190)
+		if lit:
+			var mark := Vector2(x+70,y+61)
+			draw_circle(mark,14,BG)
+			if p.advanced(t):
+				for dy in 2:
+					var tip := mark+Vector2(0,dy*7-7)
+					draw_polyline(PackedVector2Array([tip+Vector2(-8,6),tip,tip+Vector2(8,6)]),GOLD,2.5,true)
+			else: Chart.check_mark(self,mark,MINT)
 		var layers := "不叠层" if t in [P.SEAT,P.SOLO] else L.t("%d 层")%build.layers[t]
 		text(x+216,y+53,layers,24,WHITE if lit else DIM,172,HORIZONTAL_ALIGNMENT_RIGHT)
 	if index==0: text(582,454,"尚未激活阵营",24,DIM)
@@ -497,7 +511,7 @@ func contracts(view: Dictionary, legacy: bool) -> void:
 		draw_line(Vector2(1021,y+22),Vector2(1021,y+142),FRAME,1.5)
 		Plate.dial(self,Vector2(1138,y+82),59,tone)
 		art.paint(self,offset,n,Vector2(1138,y+82),84,card.tags,card.tier)
-		text(1260,y+43,"转职追加" if c.id==Run.TRANSFER else L.t("%d 阶插件")%card.tier,19,DIM)
+		text(1260,y+43,"转职追加" if c.id==Run.TRANSFER else L.t("%s 阶插件")%L.ROMAN[card.tier],19,DIM)
 		text(1260,y+87,reward,24 if EffectText.text_width(reward,24)<=313 else 20,tone,313)
 		text(1260,y+125,L.t("资金 +%d")%c.funds,21,MINT)
 		text(1500,y+73,L.t("本次计分  × %s")%Logbook.multiplier(1.0+c.score/100.0),24,GOLD,316,HORIZONTAL_ALIGNMENT_RIGHT)

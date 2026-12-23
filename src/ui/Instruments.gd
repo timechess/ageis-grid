@@ -361,7 +361,7 @@ func _debrief(d: Duel) -> void:
 	elif lab.campaign:
 		if lab.stage_id==15: message = "无尽模式    /    保留当前护甲与护盾"
 		elif lab.campaign.burden.required(lab.stage_id):
-			message = L.t("苦难奖励    /    %d 阶插件与资金")%lab.campaign.burden.TIER[lab.stage_id]
+			message = L.t("苦难奖励    /    %s 阶插件与资金")%L.ROMAN[lab.campaign.burden.TIER[lab.stage_id]]
 		else: message = L.t("下一波    /    ")+L.t(CampaignText.stage_name(lab.campaign,lab.stage_id+1))
 	else: message = L.t("剩余护甲  %d      剩余护盾  %d")%[ceilf(d.armor),ceilf(d.shield)]
 	if message.is_empty(): return

@@ -9,6 +9,7 @@ static var english := false
 static var bindings := {"move_up":"W","dash":"Shift","overdrive":"空格","fire":"左键","roll":"R","freeze":"F"}
 static var card_text := {}
 
+const ROMAN := ["","I","II","III","IV","V","VI"]
 const FIELDS := {"name":0,"normal":1,"elite":2,"note":3,"story":4}
 
 static func module_text(id: int, field: String) -> String:

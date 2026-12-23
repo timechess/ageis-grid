@@ -404,6 +404,55 @@ func rush() -> void:
 	key(KEY_ESCAPE)
 	key(KEY_ESCAPE)
 
+func bounty_turns() -> void:
+	var crew := flow.coop
+	crew.lab = lab
+	crew.party = crew.Party.new()
+	crew.party.self_id = 1
+	var room := crew.party.room
+	room.create("draft",1,"North",42)
+	room.add(2,"South")
+	room.s.wave = 4
+	room.s.draft = {"turns":[1,2],"cursor":0,"cards":[{"taken":0}]}
+	room._stage("module",10000)
+	crew._transition()
+	check(not crew.bounty_cue.visible,"no bounty reminder for module picks")
+	room._stage("bounty",20000)
+	crew._transition()
+	check(crew.bounty_cue.visible and crew.bounty_cue.mouse_filter==Control.MOUSE_FILTER_IGNORE,"first bounty seat sees a nonblocking reminder")
+	check(lab.audio.cues.ui_bounty.get_length()>0.5,"bounty chime loaded")
+	crew.execute("pick 0")
+	check(not crew.bounty_cue.visible and crew.preview==0 and not crew.pick_sent,"first input previews immediately without confirming")
+	room.s.draft.turns = [2,1]
+	room._stage("bounty",20000)
+	crew._transition()
+	check(not crew.bounty_cue.visible,"no reminder for another seat")
+	room.s.draft.cursor = 1
+	room._stage("bounty",20000)
+	crew._transition()
+	check(crew.bounty_cue.visible,"later bounty seat also gets the reminder")
+	crew.bounty_cue._process(1.21)
+	check(not crew.bounty_cue.visible and room.remaining()==20000,"reminder expires independently of room time")
+	room.s.draft.cursor = 2
+	room._stage("bounty",crew.Room.REVEAL_MS)
+	crew._transition()
+	check(not crew.bounty_cue.visible,"no reminder during the final reveal")
+	crew.party = null
+	crew.serial = -1
+
+func wave_titles() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1234
+	var cue := flow.wave_cue
+	for mode: int in [Mode.STANDARD,Mode.AUTO]:
+		cue.enter(V.new(15,rng,"R",null,0,0,{},V.HARD,mode),mode==Mode.AUTO)
+		check(cue.label=="最终决战" and cue.detail.contains("15"),"final campaign launch retains the wave")
+		cue.enter(V.new(15,rng,"",null,4,0,{},V.HARD,mode),false)
+		check(cue.label!="最终决战","endless boss is not a campaign finale")
+	cue.enter(V.new(15,rng,"R",null,0,0,{},V.HARD,Mode.SURVIVAL),false)
+	check(cue.label!="最终决战","expedition continues after wave fifteen")
+	cue.finish()
+
 func _ready() -> void:
 	folder = "user://modes-test-"+Crypto.new().generate_random_bytes(10).hex_encode()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
@@ -414,6 +463,8 @@ func _ready() -> void:
 	flow = lab.flow
 	lab.preferences.tutorial_seen = false
 	flow.session.open(folder)
+	bounty_turns()
+	wave_titles()
 	routes()
 	voyage()
 	survival()

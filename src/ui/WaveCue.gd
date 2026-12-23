@@ -35,6 +35,9 @@ func _begin(delay: float, span: float, reduced: bool) -> void:
 	set_process(true)
 	queue_redraw()
 
+static func finale(plan: Voyage) -> bool:
+	return plan.id==15 and not plan.endless and plan.mode in [Voyage.Mode.STANDARD,Voyage.Mode.AUTO]
+
 func enter(plan: Voyage, reduced: bool, continuing := false) -> void:
 	clearing = false
 	compact = continuing
@@ -50,6 +53,8 @@ func enter(plan: Voyage, reduced: bool, continuing := false) -> void:
 	if target!="":
 		if plan.groups[0]==target: label = "Boss battle" if L.english else "首领战"
 		if plan.mode!=Voyage.Mode.RUSH: detail += "   ·   "+L.t(Voyage.Stats.caption(target))
+		if finale(plan):
+			label = "Final battle" if L.english else "最终决战"
 		tint = Chart.GOLD
 	# Endless formations share the field. One compact announcement covers
 	# both events inside the next formation's 52 or 72 safe ticks.

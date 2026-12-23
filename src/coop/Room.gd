@@ -515,7 +515,11 @@ func _draft(kind: String) -> void:
 	else:
 		cards = Rules.bounties(rng)
 	s.draft = {"turns":Rules.shuffled(active(),rng),"cursor":0,"cards":cards}
-	_stage(kind,Rules.TURN_MS)
+	_advance_pick(kind)
+
+func _advance_pick(kind: String) -> void:
+	var picking: bool = s.draft.cursor<s.draft.turns.size()
+	_stage(kind,Rules.TURN_MS[kind] if picking else REVEAL_MS)
 
 func _pick(j: int) -> void:
 	var id := current_pick()
@@ -524,7 +528,7 @@ func _pick(j: int) -> void:
 	if s.stage=="module": s.gifts[id] = card.module
 	else: s.contracts[id] = card.duplicate()
 	s.draft.cursor += 1
-	_stage(s.stage,Rules.TURN_MS if s.draft.cursor<s.draft.turns.size() else REVEAL_MS)
+	_advance_pick(s.stage)
 
 func _auto_pick() -> void:
 	var best := -1
@@ -580,7 +584,7 @@ func leave(id: int) -> void:
 				if position>=s.draft.cursor:
 					s.draft.turns.erase(id)
 					if position==s.draft.cursor:
-						_stage(s.stage,Rules.TURN_MS if current_pick() else REVEAL_MS)
+						_advance_pick(s.stage)
 	_commit()
 
 func step(at: int) -> void:

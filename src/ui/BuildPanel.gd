@@ -249,7 +249,7 @@ func _status(slot: int,n: int) -> String:
 	if not run.effect_enabled(n): return L.fmt("装入%s位生效",[Run.PART[Run.EFFECT_SLOT[n]]])
 	var card: Dictionary = Run.DATA[n]
 	if (run.fitting or run.endless) and not run.survival and card.kind in ["经济","叠层","调度"]: return "保留阵营羁绊"
-	var s := L.t("%d 阶")%card.tier
+	var s := L.t("%s 阶")%L.ROMAN[card.tier]
 	if run.slots[slot].elite: s += "   "+L.t("精锐")
 	return s
 

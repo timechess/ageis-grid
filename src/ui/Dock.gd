@@ -391,14 +391,9 @@ func shelf() -> void:
 		var armed := offer==j and armed_id==n
 		var lit := (zone(rect,"offer %d"%j) and drag_from<0) or armed
 		hangar.rack(rect,art.fleet(shown),lit)
-		var tone := YELLOW if d.tier>=5 else DIM
-		Chart.plate(self,Rect2(x+8,y+9,29,27),BG,tone,5)
-		mid(x+8,y+29,29,str(d.tier),19,tone)
-		if d.get("instant",false): label(x+w-74,y+32,"即时",18,YELLOW,65,HORIZONTAL_ALIGNMENT_RIGHT)
-		elif d.cargo:
-			var crate := Vector2(x+w-24,y+26)
-			stroke_at(crate,[-11,-6,0,-11,11,-6,11,7,0,12,-11,7,-11,-6,0,0,11,-6],AQUA)
-			draw_line(crate,crate+Vector2(0,12),AQUA,2)
+		Inlay.Marks.rank(self,d.tier,Vector2(x+w-32,y+26))
+		if d.get("instant",false): label(x+10,y+32,"即时",18,YELLOW,65)
+		elif d.cargo: Inlay.cargo_mark(self,Vector2(x+23,y+25))
 		var center := offer_center(j,r.offers.size())
 		art.paint(self,offset,n,center,94,shown)
 		var side := 26.0 if shown.size()>2 else 32.0
@@ -422,7 +417,7 @@ func shelf() -> void:
 		elif r.receipts.has(j): info = {21:"留货",4:"星图",9:"预订",28:"复铸",82:"定向"}[r.receipts[j]]
 		elif r.base_price(n)>price: info = L.t("省%d")%(r.base_price(n)-price)
 		if j in r.keep or r.receipts.get(j,0)==21:
-			draw_line(Vector2(x+w-17,y-10),Vector2(x+w-17,y+11),YELLOW,4.2,true)
+			draw_line(Vector2(x+w-61,y-10),Vector2(x+w-61,y+11),YELLOW,4.2,true)
 		if r.has(36) and r.echoes.has(n) and r.receipts.get(j,0)!=21:
 			label(x+8,y+100,"%03d"%n,14,AQUA)
 		if r.has(58) and r.frequency.has(d.tier):
@@ -693,7 +688,7 @@ func inspector(preview := -1) -> void:
 	var d: Dictionary = D[n]
 	var elite: bool = slot>=0 and r.slots[slot].elite
 	var a: Array = r.tags(slot) if slot>=0 else r.offer_tags(index)
-	label(x,148,L.t("%d 阶")%d.tier,20,tint(n,a))
+	Inlay.Marks.rank(self,d.tier,Vector2(x+21,138),24)
 	label(x,198,d.name,33)
 	art.paint(self,offset,n,Vector2(1822,163),88,a)
 	var cols := 2 if a.size()<=4 else (3 if a.size()<=9 else 4)
@@ -871,7 +866,7 @@ func protocols() -> void:
 		art.paint(self,offset,n,center,side,data.tags)
 		if not ready: draw_rect(Rect2(center-Vector2.ONE*side/2,Vector2.ONE*side),Color(BG,0.46))
 		label(439,c.y-4,data.name,24,TEXT if ready else DIM,194)
-		var tier := "精锐" if r.quality(n)==2 else L.t("%d 阶")%data.tier
+		var tier := "精锐" if r.quality(n)==2 else L.t("%s 阶")%L.ROMAN[data.tier]
 		label(439,c.y+24,tier,18,YELLOW if r.quality(n)==2 else DIM)
 		var lines := EffectText.effect_lines(L.effect(n,r.quality(n)==2),710,20)
 		for j in lines.size():
@@ -981,14 +976,9 @@ func reward_badges(n: int,x: float,y: float,w: float) -> void:
 	var used := -8.0
 	var labels := PackedStringArray()
 	for t: int in tags:
-		var text: String = L.t(P.NAMES[t])+(L.t(" · 已激活") if r.p.active(t) else "")
+		var text := L.t(P.NAMES[t])
 		labels.append(text)
 		used += EffectText.text_width(text,size_px)+54
-	if used>w-14:
-		used = -8.0
-		for j in tags.size():
-			labels[j] = L.t(P.NAMES[tags[j]])
-			used += EffectText.text_width(labels[j],size_px)+54
 	if used>w-14:
 		strip(n,x,y,w,CHOICE_BADGE_SIZE,tags)
 		return
@@ -999,8 +989,12 @@ func reward_badges(n: int,x: float,y: float,w: float) -> void:
 		var c := Color(EffectText.ACCENT[t])
 		var width := EffectText.text_width(labels[j],size_px)+46
 		if active: Chart.glow(self,Vector2(left+22,y+17),Vector2(52,38),Color(c,0.22))
-		fleet_icon(t,left+4,y+3,28)
-		label(left+36,y+24,labels[j],size_px,TEXT if active else Color("bed1e1"))
+		icon(t,left+4,y+3,28,c if active else DIM)
+		if active:
+			var tick := Vector2(left+29,y+27)
+			draw_circle(tick,11,BG)
+			Chart.check_mark(self,tick,AQUA)
+		label(left+42,y+24,labels[j],size_px,TEXT if active else Color("bed1e1"))
 		left += width+8
 
 func discovery(j: int) -> void:
@@ -1024,9 +1018,9 @@ func discovery(j: int) -> void:
 		draw_line(Vector2(x-9,459),Vector2(x-9,748),LINE,1.5)
 	award.projector(hit,center,hot,false,age,lift)
 	art.paint(self,offset,n,center,minf(227,w*0.63),r.available_tags(n))
-	var tier := L.t("%d 阶")%d.tier
 	label(x+inset,190,"%02d"%(j+1),34 if wide else 29,ink)
-	label(x+inset,222,tier,20,YELLOW if d.tier>=5 else DIM)
+	Inlay.Marks.rank(self,d.tier,Vector2(hit.end.x-inset-22,178),32 if wide else 24)
+	if d.cargo and not d.get("instant",false): Inlay.cargo_mark(self,Vector2(x+inset+14,214))
 	mid(x+8,456,w-16,d.name,36 if wide else 28,YELLOW if hot else TEXT)
 	reward_badges(n,x,CHOICE_BADGE_Y,w)
 	draw_line(Vector2(x+inset,519),Vector2(hit.end.x-inset,519),LINE,1.5)
@@ -1068,8 +1062,14 @@ func discovery_header(title: String,task: int) -> void:
 		var left: int = r.pending.front().left
 		label(645,66,L.t("还可领取 %d 件")%left,24,YELLOW,575)
 	if task==59: btn(1550,26,213,54,"返回   Esc","reselect",DIM)
-	else: label(1298,65,L.t("候选    %02d")%options.size(),22,DIM,472,HORIZONTAL_ALIGNMENT_RIGHT)
-	if not read_only: label(146,959,"单击选择    /    ←  →  切换目标    /    Enter  确认",22,DIM,790)
+	if not read_only:
+		for i in 2:
+			var x := 146+61*i
+			Chart.plate(self,Rect2(x,924,49,39),BG,LINE,6)
+			mid(x,951,49,"←" if i==0 else "→",23,DIM)
+		if keyboard_choice>=0:
+			Chart.plate(self,Rect2(269,924,102,39),BG,AQUA,6)
+			mid(269,951,102,"Enter",20,AQUA)
 	if task==0 and promotion_slot>=0 and r.slots[promotion_slot].get("elite",false):
 		var promoted := L.fmt("%s 已升为精锐    /    %s",[D[r.at(promotion_slot)].name,berth(promotion_slot)])
 		label(953,959,promoted,22,YELLOW,812,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -1825,7 +1825,7 @@ func ordeals() -> void:
 	var warm := Color("ffa287")
 	var rank: int = r.burden.TIER[r.wave]
 	label(185,66,L.t("苦难奖励    /    第 %d 次")%(1+r.burden.history.size()),35,TEXT,465)
-	label(676,63,L.t("选择 %d 阶插件与苦难。资金留给下一港，苦难和计分倍率持续到本局结束。")%rank,21,DIM,865)
+	label(676,63,L.t("选择 %s 阶插件与苦难。资金留给下一港，苦难和计分倍率持续到本局结束。")%L.ROMAN[rank],21,DIM,865)
 	btn(1562,25,207,55,"返回标题","exit",DIM)
 	for i in 3:
 		var rect := choice_hit(i,3)
@@ -1842,9 +1842,10 @@ func ordeals() -> void:
 		var age := maxf(0,draft_age-i*0.065) if lights.is_processing() else 1.1
 		var center := Vector2(rect.get_center().x,267+19*(1.0-smoothstep(0,0.32,age)))
 		award.projector(rect,center,hot,false,age,float(hot))
-		label(x+30,183,L.t("%d 阶")%d.tier,21,YELLOW if hot else DIM)
-		var use := L.t("转职") if n==Run.TRANSFER else EffectText.usage(d)
-		if not use.is_empty(): label(x+30,183,use,20,TEXT,w-60,HORIZONTAL_ALIGNMENT_RIGHT)
+		Inlay.Marks.rank(self,d.tier,Vector2(rect.end.x-55,176),32)
+		if n==Run.TRANSFER: label(x+30,183,"转职",20,TEXT)
+		elif d.get("instant",false): label(x+30,183,"即时",20,YELLOW)
+		elif d.cargo: Inlay.cargo_mark(self,Vector2(x+44,176))
 		art.paint(self,offset,n,center,211,a)
 		for k in a.size():
 			var t: int = a[k]
@@ -1947,10 +1948,9 @@ func challenges() -> void:
 			stroke_at(a,[-h,15,0,-16,h,15],TEXT,2.6)
 		if i>0: draw_line(Vector2(x-9,442),Vector2(x-9,800),LINE,1.5)
 		mid(x,466,w,L.t("狂热   ")+["I","II","III"][i],34,color)
-		mid(x,551,w,L.t("+%d 层")%entry.layers,43,TEXT)
-		mid(x,603,w,"所有已激活的可叠层阵营",22,DIM)
+		mid(x,574,w,L.t("+%d 层")%entry.layers,43,TEXT)
 		draw_rect(Rect2(x+11,687,w-22,66),Color(warm,0.09))
 		mid(x,729,w,L.t("敌方伤害 +%d%%")%entry.percent,27,warm)
 		mid(x,796,w,L.t("后续首领分数 +%d%%")%entry.score,25,YELLOW)
 		claim_button(i,rect,"选择并继续",hot)
-	label(184,969,"敌人伤害与计分倍率从下一波起叠乘。阵营加层立即生效，层数上限为 999。",23,TEXT,1550)
+	label(184,969,"所有已激活的可叠层阵营立即加层，上限 999。敌方伤害与计分倍率从下一波起叠乘。",23,TEXT,1550)

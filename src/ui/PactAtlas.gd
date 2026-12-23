@@ -46,7 +46,7 @@ static func draw(d: Control, t: int) -> void:
 		d.hangar.rule(734,y-68,1060,Color(INK,0.85))
 		d.hangar.tick(Vector2(778,y-68),4,6,color)
 		d.hangar.flush()
-		d.mid(743,y+3,104,L.t("%d 阶")%(j+1),24,color)
+		d.art.Marks.rank(d,j+1,Vector2(795,y-7),24)
 		d.rank_marks(768,y+19,j+1,color)
 		if not open:
 			d.draw_arc(Vector2(796,y-41),6,PI,TAU,14,color,2.4,true)

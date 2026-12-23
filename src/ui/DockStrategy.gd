@@ -313,7 +313,7 @@ func _row(c: Variant,r: Run,j: int) -> void:
 		var n := r.at(slot)
 		c.art.paint(c,c.offset,n,center,64,r.tags(slot))
 		title = L.t(D[n].name)
-		desc = c.berth(slot)+"    ·    "+(L.t("精锐") if r.slots[slot].elite else L.t("%d 阶")%D[n].tier)
+		desc = c.berth(slot)+"    ·    "+(L.t("精锐") if r.slots[slot].elite else L.t("%s 阶")%L.ROMAN[D[n].tier])
 	var w := box.end.x-center.x-68
 	c.label(center.x+47,center.y-5,title,22,WHITE,w)
 	c.label(center.x+47,center.y+26,desc,18,hue if selected else DIM,w)

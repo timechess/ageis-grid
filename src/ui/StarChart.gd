@@ -106,6 +106,17 @@ static func flare(c: CanvasItem,p: Vector2,r: float,ink: Color) -> void:
 	points.append(points[0])
 	c.draw_polyline(points,ink,0.9,true)
 
+static func turn_signal(c: CanvasItem,p: Vector2,w: float,age: float,steady: bool) -> void:
+	var t := 1.0 if steady else smoothstep(0.0,0.65,age)
+	var ink := MINT.lerp(WHITE,sin(t*PI))
+	var tip := p+Vector2(-7,0)
+	chevron(c,tip,7,ink)
+	chevron(c,tip-Vector2(9+8*(1-t),0),7,Color(ink,0.65))
+	if t<1.0:
+		var at := p+Vector2.DOWN*21
+		c.draw_line(at,at+Vector2.RIGHT*w*t,Color(ink,1.0-t),2.5,true)
+		glow(c,at+Vector2.RIGHT*w*t,Vector2(68,24),Color(ink,0.48*sin(t*PI)))
+
 static func chevron(c: CanvasItem,p: Vector2,h: float,color: Color,w := 2.5) -> void:
 	c.draw_polyline(PackedVector2Array([p-Vector2(h,h),p,p-Vector2(h,-h)]),color,w,true)
 

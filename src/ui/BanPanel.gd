@@ -65,6 +65,7 @@ func open_team(state: Dictionary) -> void:
 	queue_redraw()
 
 func view_pool() -> void:
+	flow.dissolve(0.18)
 	selecting = false
 	details = false
 	plans.hovered = 0
@@ -73,6 +74,7 @@ func view_pool() -> void:
 
 func close(confirm: bool) -> void:
 	if run.wave==0 and (team or (confirm and not run.strategy)):
+		flow.dissolve(0.18)
 		selecting = true
 		plans.hovered = 0
 		flow.lab.audio.notify("ui_page")
@@ -138,8 +140,8 @@ func supply() -> void:
 		if n not in run.blocked: counts[Run.DATA[n].tier] += 1
 	for rank in range(1,7):
 		var x := 263+197*(rank-1)
-		label(x,996,L.t("%d 阶")%rank,19,DIM)
-		label(x+58,996,L.t("%d 款")%counts[rank],21,TEXT)
+		art.Marks.rank(self,rank,Vector2(x+16,986),24)
+		label(x+52,995,"× %d"%counts[rank],21,TEXT)
 
 func column(t: int,x: float,w: float) -> void:
 	var entries: Array = run.excluded[t]
@@ -163,7 +165,7 @@ func column(t: int,x: float,w: float) -> void:
 		var side := minf(pitch-4,27)
 		art.paint(self,offset,n,Vector2(left+side/2,top+side/2),side+3,d.tags)
 		label(left+34,top+minf(21,side-1),d.name,18,TEXT,w-110)
-		label(left+w-66,top+minf(20,side-2),L.t("%d 阶")%d.tier,16,DIM,42,HORIZONTAL_ALIGNMENT_RIGHT)
+		art.Marks.rank(self,d.tier,Vector2(left+w-49,top+side/2),minf(17,side-2))
 
 func reserve() -> String:
 	if team:
@@ -173,8 +175,24 @@ func reserve() -> String:
 		return "防线强度由局前策略决定" if run.wave==0 else CampaignText.reserve(run)
 	return L.t("剩余救援 %d 次    ·    重试与改装共用")%run.rescues
 
+func _stock(t: int,at: Vector2,card: Rect2) -> void:
+	var restricted := t in run.bans
+	var ink := RED if restricted else DIM
+	if card.has_point(pointer):
+		var info := L.t("可用插件    %d 款")%remaining[t]
+		if restricted:
+			info = L.t("移出 %d  ·  可用 %d")%[run.excluded[t].size(),remaining[t]]
+		label(at.x-13,at.y+8,info,19,ink,card.end.x-at.x-8)
+		return
+	Chart.stack_mark(self,at,ink)
+	label(at.x+26,at.y+8,str(remaining[t]),22,ink,52)
+	if restricted:
+		var p := at+Vector2(81,0)
+		draw_circle(p,10,RED,false,2,true)
+		draw_line(p+Vector2(-6,0),p+Vector2(6,0),RED,2.5,true)
+
 func overview() -> void:
-	label(66,178,"常规大阵营",30,TEXT,200)
+	label(66,178,"大阵营",30,TEXT,200)
 	label(1240,176,reserve(),22,TEXT,614,HORIZONTAL_ALIGNMENT_RIGHT)
 	var open_idx := 0
 	var locked_idx := 0
@@ -183,10 +201,11 @@ func overview() -> void:
 		if t in run.bans:
 			var x := 66+602*locked_idx
 			locked_idx += 1
-			marks.etching(Rect2(x,473,584,83),Color("a47470"),false)
+			var card := Rect2(x,473,584,83)
+			marks.etching(card,Color("a47470"),false)
 			badge(t,x+25,485,58,tone.lerp(DIM,0.62))
-			label(x+104,523,P.NAMES[t],25,Chart.DIM)
-			label(x+314,523,L.t("限池   ·   移出 %d 款")%run.excluded[t].size(),21,RED,237,HORIZONTAL_ALIGNMENT_RIGHT)
+			label(x+104,523,P.NAMES[t],25,Chart.DIM,235)
+			_stock(t,Vector2(x+390,515),card)
 			continue
 		var x := 66+602*open_idx
 		open_idx += 1
@@ -201,8 +220,7 @@ func overview() -> void:
 		label(x+292,295,P.NAMES[t],34,TEXT,268)
 		label(x+292,341,METHODS[t],23,tone.lerp(TEXT,0.34),268)
 		draw_line(Vector2(x+293,367),Vector2(x+539,367),Color(tone,0.42),1.6)
-		Chart.stack_mark(self,Vector2(x+306,402),Chart.DIM)
-		label(x+333,410,str(remaining[t]),23,Chart.DIM)
+		_stock(t,Vector2(x+306,402),rect)
 		draw_line(Vector2(x+24,208),Vector2(x+257,208),tone,3.0)
 		Chart.flare(self,Vector2(x+142,208),9,tone)
 	label(66,628,"小阵营",30,TEXT,200)
@@ -212,12 +230,11 @@ func overview() -> void:
 		var y := 660+((t-6)/6)*130
 		var limited := t in run.bans
 		var color := Color(EffectText.ACCENT[t])
-		marks.etching(Rect2(x,y,288,116),color.lerp(Color("344957"),0.55),false)
+		var card := Rect2(x,y,288,116)
+		marks.etching(card,color.lerp(Color("344957"),0.55),false)
 		badge(t,x+20,y+26,64,color)
 		label(x+99,y+49,P.NAMES[t],24,TEXT,175)
-		Chart.stack_mark(self,Vector2(x+113,y+80),RED if limited else DIM)
-		label(x+139,y+88,str(remaining[t]),21,RED if limited else DIM,48)
-		if limited: label(x+184,y+87,"限池",18,RED,88,HORIZONTAL_ALIGNMENT_RIGHT)
+		_stock(t,Vector2(x+113,y+80),card)
 
 func excluded_list() -> void:
 	banner(false,127)

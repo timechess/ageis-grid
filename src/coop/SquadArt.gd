@@ -264,13 +264,15 @@ func _draft() -> void:
 				break
 	var line := tr_("轮到你选择","Your turn") if active==me else tr_("等待 %s 选择","Waiting for %s")%_name(active)
 	if not active: line = tr_("轮选完成","Picks locked")
-	_text(97,219,line,34,WHITE,575)
+	if active==me:
+		Chart.turn_signal(c,Vector2(95,206),669,c.clock-c.since,c.lab.steady)
+	_text(97,219,line,34,MINT if active==me else WHITE,575)
 	if active:
 		var ms: int = c.party.room.remaining()
 		var ink := ROSE if ms<=3000 else GOLD
 		_text(680,219,"%02d s"%ceili(ms/1000.0),32,ink,87,RIGHT)
 		c.draw_line(Vector2(98,238),Vector2(767,238),LINE,3)
-		c.draw_line(Vector2(98,238),Vector2(98+669*clampf(float(ms)/Rules.TURN_MS,0,1),238),ink,4)
+		c.draw_line(Vector2(98,238),Vector2(98+669*clampf(float(ms)/Rules.TURN_MS[s.stage],0,1),238),ink,4)
 	var turns: Array = s.draft.turns
 	var w := 1032.0/turns.size()
 	for i in turns.size():
@@ -281,7 +283,7 @@ func _draft() -> void:
 		if i<s.draft.cursor: Chart.check_mark(c,Vector2(x+20,207),hue)
 		_text(x+37,214,text,23,hue if active==id else DIM,w-94,CENTER)
 		c.draw_line(Vector2(x,238),Vector2(x+w-20,238),hue if active==id else LINE,3.0,true)
-	var subtitle := tr_("选择一件 %d 阶插件，下个休整港交付。","Choose one tier %d module for the next port.")%Rules.TIER[s.wave] if is_module else tr_("增援加入下一波第二批。击破组内最后一艘的人获得全部赏金。","Reinforcements arrive in the second group next wave. The last kill earns the whole bounty.")
+	var subtitle := tr_("所选插件将在下个休整港交付。","Your module arrives at the next port.") if is_module else tr_("增援加入下一波第二批。击破组内最后一艘的人获得全部赏金。","Reinforcements arrive in the second group next wave. The last kill earns the whole bounty.")
 	_text(99,287,subtitle,23,DIM,1710)
 	for row in 2: deck.stations(Rect2(84,325+257*row,1752,234),3)
 	for i in 6:
@@ -303,6 +305,8 @@ func _draft() -> void:
 		if is_module:
 			var n: int = card.module
 			var item: Dictionary = Rules.DATA[n]
+			Module.Marks.rank(c,item.tier,Vector2(x+513,y+42),28)
+			if item.cargo: Module.cargo_mark(c,Vector2(x+38,y+81))
 			var tags: Array = item.tags
 			var cy := y+106
 			module.paint(c,c.offset,n,Vector2(x+146,cy),128,tags)
@@ -383,7 +387,15 @@ func _relay_intro() -> void:
 func _result_header(title: String,subtitle: String,hue: Color,compact := false) -> void:
 	_sky()
 	var origin := Vector2(960,77 if compact else 102)
-	Chart.glow(c,origin+Vector2(0,83),Vector2(823,327),Color(hue,0.10))
+	var elapsed: float = c.clock-c.since
+	if s.stage in ["report","end"] and s.report.result=="boss_won": elapsed -= Room.BREAK_MS*0.001
+	var reveal := 1.0 if c.lab.steady else smoothstep(0.0,0.54,elapsed)
+	for side: int in [-1,1]:
+		var a := origin+Vector2(164*side,0)
+		var b := a+Vector2(305*side*reveal,0)
+		c.draw_line(a,b,Color(hue,0.36),1.5,true)
+		Chart.flare(c,b,5+8*sin(reveal*PI),hue)
+	Chart.glow(c,origin+Vector2(0,83),Vector2(823,327),Color(hue,0.10+0.11*sin(reveal*PI)))
 	c.draw_set_transform(c.offset+origin,0,Vector2.ONE*(0.64 if compact else 0.82))
 	Sortie.insignia(c,Vector2.ZERO,hue,hue==ROSE)
 	c.draw_set_transform(c.offset)
@@ -414,7 +426,7 @@ func _report() -> void:
 			hue = GOLD
 		"breach":
 			hue = ROSE
-			caption = tr_("防区失守","Breach")
+			caption = tr_("联防失守","Joint defense failed") if s.pilot else tr_("防区失守","Breach")
 			var loss: int = s.report.loss.get(me,0)
 			detail = tr_("防线强度  −%d","Defense  −%d")%loss if loss else tr_("防线未受损","Defense intact")
 	if s.report.earned.get(me,0): detail += tr_("    ·    编队赏金  +%d","    ·    Bounty  +%d")%s.report.earned[me]
@@ -492,6 +504,7 @@ func _briefing() -> void:
 	var won: bool = s.win
 	var hue := GOLD if won else ROSE
 	var result := tr_("第 15 波首领已击破","Wave 15 boss defeated") if won else tr_("第 %d 波    ·    舰队未能继续航行","Wave %d    ·    The fleet could not continue")%s.wave
+	if s.report.result=="breach" and s.pilot: result = tr_("第 %d 波    ·    联防失守","Wave %d    ·    Joint defense failed")%s.wave
 	_result_header(tr_("航程完成","Voyage complete") if won else tr_("航程终止","Voyage ended"),result,hue)
 	_result_body()
 	_button(Rect2(715,957,490,82),tr_("离开房间","Leave room"),"exit",true)

@@ -340,6 +340,7 @@ func combat_finished() -> void:
 		if lab.manual and not lab.campaign.cooperative and lab.duel.armor>0:
 			var boss_clear: bool = lab.sector.boss!=null
 			var label := "首领击破" if boss_clear else "本波肃清"
+			if wave_cue.finale(lab.sector.voyage): label = "航程完成"
 			lab.feedback.finish_delay = wave_cue.clear_field(label,boss_clear,lab.steady)
 	if not _wave_report(): return
 	# A cursor left over the exit during combat must not steal Enter.

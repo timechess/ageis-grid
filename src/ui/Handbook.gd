@@ -46,7 +46,7 @@ const LESSONS := [
 		[Rect2(1182,619,118,68),"冻结货架   {freeze}","冻结后把整排商品留到下一港。再按 {freeze} 或刷新即可解冻。"],
 		[Rect2(1300,619,164,68),"刷新商品   {roll}","每次 1 点，优先使用免费次数。预订的插件先上架。"]]],
 	["舰体装配",FIT,[
-		[Rect2(358,446,1105,156),"货舱","拖到装配位即可安装。\n标有「货舱」的插件在舱内生效。\n幸运签、分红、共研在舱内也计件。"],
+		[Rect2(358,446,1105,156),"货舱","拖到装配位即可安装。\n左上角有箱形标记的插件在货舱内生效。\n幸运签、分红、共研在舱内也计件。"],
 		[Rect2(1064,149,140,35),"部位与搭档","八个槽位均可安装插件。\n同一部位的不同型号互为搭档。\n金框表示精锐。"],
 		[Rect2(1500,778,366,71),"出售与回收","点选插件查看售价。\n拖回货舱即可留作备用。"]]],
 	["阵营羁绊",FULL,[
@@ -486,13 +486,13 @@ func module_page() -> void:
 		var accent := ModuleArt.fleet(d.tags,ModuleArt.NEUTRAL)
 		index_art.entry(rect,accent,selected==n,rect.has_point(pointer),d.tier)
 		art.paint(self,offset,n,Vector2(x+61,y+65),104,d.tags)
-		label(x+120,y+58,d.name,25,TEXT,181)
-		var metal := Color("ccdae7")
-		var tier := "T%d"%d.tier if L.english else L.t("%d 阶")%d.tier
-		var size_px := 18 if L.english else 21
-		label(x+120,y+95,tier,size_px,GOLD if d.tier>=5 else metal)
-		var use := EffectText.usage(d,true)
-		if not use.is_empty(): label(x+(155 if L.english else 172),y+95,use,size_px,metal,65)
+		ModuleArt.Marks.rank(self,d.tier,Vector2(x+277,y+23),23)
+		var single_use: bool = d.get("instant",false)
+		if d.cargo and not single_use:
+			draw_circle(Vector2(x+22,y+23),16,Chart.INK)
+			ModuleArt.cargo_mark(self,Vector2(x+22,y+23))
+		label(x+120,y+(59 if single_use else 73),d.name,25,TEXT,167)
+		if single_use: label(x+120,y+94,"即时",20,GOLD,158)
 	if not choosing:
 		label(68,989,"全部插件" if filter<0 else L.t(P.NAMES[filter])+L.t("    ·    %d 件")%items.size(),24,MINT)
 		if items.size()>PER_PAGE:
@@ -506,7 +506,7 @@ func module_page() -> void:
 	label(1120,250,d.name,40)
 	var instant: bool = d.get("instant",false)
 	var use := EffectText.usage(d)
-	var category := L.t("%d 阶")%d.tier
+	var category := L.t("%s 阶")%L.ROMAN[d.tier]
 	label(1120,298,category if use.is_empty() else category+"    ·    "+use,22,Color("ccdae7"))
 	if d.tags.is_empty(): label(1120,383,"上架时随机获得一个阵营",21,GOLD)
 	for i: int in d.tags.size():

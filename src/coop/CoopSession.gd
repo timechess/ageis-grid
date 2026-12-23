@@ -28,6 +28,7 @@ var fallen_at := {}
 var distant := Live.Feedback.new()
 var defeating := false
 var previews: Array[Node2D] = []
+var bounty_cue := preload("BountyCue.gd").new()
 var input_name := LineEdit.new()
 var host_port := LineEdit.new()
 var input_ip := LineEdit.new()
@@ -75,6 +76,7 @@ func _ready() -> void:
 		preview_ship.hide()
 		previews.append(preview_ship)
 		add_child(preview_ship)
+	add_child(bounty_cue)
 	for box: LineEdit in [input_name,host_port,input_ip,join_port]:
 		box.max_length = 12 if box==input_name else (48 if box==input_ip else 10)
 		box.add_theme_font_override("font",Chart.FONT)
@@ -209,6 +211,7 @@ func leave() -> void:
 	_return_title()
 
 func _return_title() -> void:
+	bounty_cue.finish()
 	fallen_at.clear()
 	if port_view: port_view.clear_view()
 	flow.comms.finish()
@@ -358,7 +361,17 @@ func _finish_defeat() -> void:
 	distant.clear()
 	distant.hide()
 
+func _announce_pick() -> void:
+	var mine := party.room.current_pick()==me
+	if mine and state.stage=="bounty":
+		bounty_cue.begin(lab.steady)
+		lab.audio.notify("ui_bounty")
+	else:
+		if state.draft.cursor==0: flow.dissolve(0.18)
+		lab.audio.notify("ui_discovery" if mine else "ui_clasp")
+
 func _transition() -> void:
+	bounty_cue.finish()
 	if port_view: port_view.clear_view()
 	next_port_sync = 0
 	party.dock_inbox.clear()
@@ -410,7 +423,7 @@ func _transition() -> void:
 			flow.session.profile(lab.campaign.mode).record_team(lab.campaign,state,me)
 		_defeat_boss()
 		if not observer: receipt = flow.last_report
-		if lab.manual: flow.wave_cue.clear_field("首领击破",true,lab.steady)
+		if lab.manual: flow.wave_cue.clear_field("航程完成" if state.stage=="end" else "首领击破",true,lab.steady)
 		party.watching = 0
 	elif tail_epoch<0:
 		live.reset(0)
@@ -418,6 +431,8 @@ func _transition() -> void:
 	if state.stage=="lobby": return
 	if state.stage=="strategy":
 		flow.hero.hide()
+		if not flow.bans.visible or not flow.bans.team or (not flow.bans.selecting and party.room.strategy_turn()==me):
+			flow.dissolve(0.18)
 		flow.bans.open_team(state)
 		lab.waiting = true
 		lab.audio.notify("ui_discovery" if party.room.strategy_turn()==me else "ui_clasp")
@@ -425,11 +440,7 @@ func _transition() -> void:
 	if state.stage=="relay_intro":
 		if not clearing: flow.dissolve()
 		lab.audio.notify("ui_chart")
-	if state.stage in Room.PICKS:
-		if state.draft.cursor==0:
-			flow.dissolve(0.18)
-			lab.audio.notify("ui_discovery")
-		else: lab.audio.notify("ui_clasp")
+	if state.stage in Room.PICKS: _announce_pick()
 	if state.stage=="report" and tail_epoch<0 and state.report.get("result","") in ["perfect","clear"]:
 		lab.audio.notify("upgrade")
 		if not local_done and lab.manual: _team_clear()
@@ -593,6 +604,7 @@ func _process(dt: float) -> void:
 		return
 	if port_view and (party.problem!="" or party.closing or party.paused or not party.joined()): port_view.hide()
 	if party.problem!="" or party.closing or not party.joined():
+		bounty_cue.finish()
 		flow.gate.port(-1,lab.steady)
 		flow.builds.close()
 		flow.approach.finish()
@@ -602,6 +614,7 @@ func _process(dt: float) -> void:
 	for id: int in state.order:
 		if state.pilots[id].get("fallen",false) and not fallen_at.has(id): fallen_at[id] = clock
 	if party.paused:
+		bounty_cue.finish()
 		flow.builds.close()
 		flow.approach.finish()
 	else: flow.approach.follow(party.room)
@@ -669,6 +682,7 @@ func execute(key: String) -> void:
 			if preview==index and party.room.current_pick()==me and not state.draft.cards[index].taken:
 				pick_sent = party.action("pick",[index])
 			else:
+				bounty_cue.finish()
 				preview = index
 				focus = key
 		"watch": observer = true
