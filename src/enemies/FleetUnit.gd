@@ -30,6 +30,7 @@ var guard := 0
 var load := 0
 var age := 0
 var trail_cd := 0
+var colony_ready_at := 0 # Shared by trail and jet hits on this unit, even across mark resets.
 var ray := 0
 var lock := Vector2.ZERO
 var link: RefCounted

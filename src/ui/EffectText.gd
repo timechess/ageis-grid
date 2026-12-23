@@ -151,7 +151,9 @@ static func limits(d: Dictionary, actual := -1,elite := false) -> String:
 	if d.get("hybrid",false): return L.t("港内外共用 %d 次")%cap
 	if d.has("relay"): return L.t("仅作用于同部位的搭档")
 	var timer := ""
-	if d.cd: timer = L.t("冷却 ")+String.num((d.get("elite_cd",d.cd) if elite else d.cd)/60.0,2).trim_suffix(".0")+L.t(" 秒")
+	if d.cd:
+		var label := L.t("单目标冷却 ") if d.get("per_target_cd",false) else L.t("冷却 ")
+		timer = label+String.num((d.get("elite_cd",d.cd) if elite else d.cd)/60.0,2).trim_suffix(".0")+L.t(" 秒")
 	if d.has("target"):
 		if not cap: return L.t("每次符合条件均生效")
 		if d.has("when"): return L.t("每港最多 %d 次")%cap

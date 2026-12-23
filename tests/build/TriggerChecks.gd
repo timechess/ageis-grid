@@ -785,6 +785,26 @@ func low_shield() -> void:
 		check(not flight.sand and not flight.eligible(115),"115 effect clears on batch change, cooldown preserved")
 		d.batch_id -= 1
 
+func colony_contacts() -> void:
+	equip([71,55,166,90,116,104])
+	p.layers[P.ETCH] = 98
+	p.compile_stats()
+	s.drift_ready = true
+	s.drift_count = 1
+	for i in 3: lab.trail.advance(s,d,i)
+	for cloud in lab.trail.clouds: cloud.center = a.p
+	b.p = a.p
+	d.burn(lab.trail)
+	var dealt: int = d.dealt[P.Source.SIDE]
+	check(dealt==2*roundi(p.tick_damage()*8*p.mark_multiplier(1)),"71 counts the first mark from one trail on both hulls")
+	var direct: int = d.dealt[P.Source.TRAIL]
+	jump(12)
+	a.trail_cd = 0
+	b.trail_cd = 0
+	d.burn(lab.trail)
+	check(d.dealt[P.Source.SIDE]==dealt and d.dealt[P.Source.TRAIL]>direct,"71 blocks only the bonus damage during cooldown")
+	check(a.etch.stacks==2 and b.etch.stacks==2,"71 leaves normal trail mark application intact")
+
 func limited_ash() -> void:
 	var r := Run.new()
 	r.set_bans([P.HEAT,P.RAM,P.FOLD,P.ASH,P.VOLLEY,P.PAY,P.REPAIR])
@@ -982,11 +1002,31 @@ func finishers() -> void:
 			var tick := a.etch.advance(p)
 			check(roundi(tick)==(expected if (step+1)%30==0 else 0),"55 stable tick cadence and amplification")
 		check(a.etch.stacks==0,"55 final tick lands before expiry")
+		var burst := roundi(p.tick_damage()*(16 if elite else 8)*p.mark_multiplier(1))
+		fx.wake_hit(a,0)
+		a.etch.apply()
+		a.guard = 1
+		fx.wake_hit(a,1)
+		check(a.hp==3000,"71 ignores unmarked and guarded targets")
+		a.guard = 0
+		fx.wake_hit(a,1)
+		check(a.hp==3000-burst and a.etch.stacks==1,"71 settles current marks without consuming them")
+		fx.wake_hit(a,1)
+		b.etch.apply()
+		fx.wake_hit(b,1)
+		check(a.hp==3000-burst and b.hp==3000-burst,"71 hits two ships in one frame, never the same ship twice")
+		jump(299)
+		a.etch = P.Etching.new()
 		a.etch.apply()
 		fx.wake_hit(a,1)
-		check(a.hp==3000-roundi(p.tick_damage()*(16 if elite else 8)*p.mark_multiplier(1)) and a.etch.stacks==1,"71 settles only real stacks")
+		check(a.hp==3000-burst,"71 replacing marks cannot bypass the five-second cooldown")
+		jump(1)
 		fx.wake_hit(a,1)
-		check(a.hp==3000-2*roundi(p.tick_damage()*(16 if elite else 8)*p.mark_multiplier(1)),"71 repeats without cooldown")
+		check(a.hp==3000-2*burst,"71 can trigger again on frame 300 even after intervening hits")
+		jump(12)
+		fx.wake_hit(b,1)
+		fx.wake_hit(a,1)
+		check(a.hp==3000-2*burst and b.hp==3000-2*burst,"71 later cooldowns remain independent")
 		equip([90],elite)
 		b.p = R*805
 		hit(a)
@@ -1213,6 +1253,7 @@ func _ready() -> void:
 	entry_lance()
 	entry_shield()
 	limited_ash()
+	colony_contacts()
 	joint_defense()
 	growth_windows()
 	slot_effects()

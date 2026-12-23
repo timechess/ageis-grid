@@ -377,9 +377,9 @@ const CARDS := {
 		"Every ticket bears its previous owner's name on the back."],
 	71: [
 		"Rekindle",
-		"Trail and jet hits on marked ships trigger 8 extra ticks of current mark damage.",
-		"Trail and jet hits on marked ships trigger 16 extra ticks of current mark damage.",
-		"Triggers on every direct hit. Includes newly applied marks and keeps all stacks.",
+		"Direct trail or jet hits on marked ships deal 8 extra ticks of mark damage. Once per target every 5s.",
+		"Direct trail or jet hits on marked ships deal 16 extra ticks of mark damage. Once per target every 5s.",
+		"Trails and jets share a cooldown on each target. Newly applied marks count. No marks are consumed.",
 		"At first we thought the wound was alive. Then we learned that fire breeds along old paths."],
 	72: [
 		"Eclipse",

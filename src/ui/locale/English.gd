@@ -1464,6 +1464,7 @@ const MESSAGES := {
 	"每波最多 %d 次": "Up to %d per wave",
 	"每轮最多 %d 次": "Up to %d per round",
 	"冷却 ": "Cooldown ",
+	"单目标冷却 ": "Cooldown per target ",
 	" 秒": "s",
 	"冲刺速度达 400，0.2 秒内瞄准转 70°、航向转 24°。": "Dash at 400 speed. Turn aim 70° and course 24° in 0.2s.",
 	"加力": "Boost",

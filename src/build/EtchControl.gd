@@ -43,7 +43,8 @@ func strike(u: Unit,amount: float,id: int) -> int:
 	return loss
 
 func colony(u: Unit) -> void:
-	if not u.etch.stacks or not fx.ready(71) or not fx.valid(u): return
+	if not u.etch.stacks or not r.has(71) or now<u.colony_ready_at or not fx.valid(u): return
+	u.colony_ready_at = now+Run.DATA[71].cd
 	var count := u.etch.stacks
 	var petals := 8*r.quality(71)
 	var loss := strike(u,count*p.tick_damage()*petals,71)
