@@ -1,5 +1,6 @@
 # Local editor data and exports
 /.godot/
+/.local/
 /build/
 /dist/
 /export_credentials.cfg
