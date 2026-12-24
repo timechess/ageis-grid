@@ -72,6 +72,9 @@ func check_maneuver() -> void:
 	check(meter.maneuver(ship,true).contains("W"),"no rounding up to 400")
 	ship.vel = R*400
 	check(meter.maneuver(ship,true).contains("70"),"perfect turn entry speed")
+	ship.drift_windup = 4
+	check(meter.maneuver(ship,true)=="蓄势中，继续转向","coach does not ask for another ignition during windup")
+	ship.drift_windup = 0
 	ship.fuel = 0
 	check(not meter.maneuver(ship,true).contains("Shift"),"no premature cue during fuel debt")
 	ship.vel = speed

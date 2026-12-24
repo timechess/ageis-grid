@@ -365,6 +365,7 @@ func restore_endless(state: Dictionary) -> void:
 	duel.safe_ticks = state.safe
 	duel.draw_ticks = state.draw
 	if state.has("motion"):
+		if not state.motion.has("drift_windup"): state.motion.drift_windup = 0
 		Run.Fields.restore(ship,state.motion,Run.MOTION)
 		Run.Fields.restore(duel.style,state.style,Run.STYLE)
 		duel.protected_ticks = state.protection

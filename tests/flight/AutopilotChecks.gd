@@ -127,10 +127,18 @@ func fight(label: String,grade: int,value: int) -> Dictionary:
 	var decisions := 0
 	var controls := 0
 	var pinned := true
+	var windups := 0
+	var perfect := 0
+	var valid := true
 	for step in DURATION:
 		if field.finished or game.tick!=step: break
 		game.pilot.observe(field,game.ship,game.tick,game._short_clock())
+		var count := game.ship.drift_count
 		game._physics_process(1.0/60)
+		if game.ship.drift_windup==game.ship.DRIFT_WINDUP: windups += 1
+		if game.ship.drift_windup>0:
+			valid = valid and not game.ship.drift_ready and count==game.ship.drift_count
+		if game.ship.drift_count>count and game.ship.perfect_turn: perfect += 1
 		pinned = pinned and rhythm.grade==grade
 		controls |= game.pilot.held
 		if game.pilot.decided==step: decisions += 1
@@ -141,6 +149,7 @@ func fight(label: String,grade: int,value: int) -> Dictionary:
 	for amount: int in field.dealt: damage += amount
 	var key := "%s/%d/%d"%[label,grade,value]
 	verify(game.tick==DURATION and not field.finished and game.ship.pos.is_finite(),key+" full window")
+	verify(valid,key+" windup cannot award or overlap a drift")
 	verify(pinned and decisions>0 and (controls&7)==7,key+" grade and controls")
 	verify(landed>0 and landed<=fired and damage>0,key+" cannon accounting")
 	var lost := field.kills*Field.HULL
@@ -157,7 +166,7 @@ func fight(label: String,grade: int,value: int) -> Dictionary:
 		"ticks":game.tick,"controls":controls,"decisions":decisions,"shots":fired,"hits":landed,
 		"bullets":field.shots_sent,"skills":field.skills_sent,"bullet_hits":field.shot_hits,
 		"skill_hits":field.skill_hits,"contacts":field.collisions,"blocks":game.trail.blocks,
-		"damage":damage,"sources":field.dealt.duplicate(),"drifts":game.ship.drift_count,
+		"damage":damage,"sources":field.dealt.duplicate(),"drifts":game.ship.drift_count,"windups":windups,"perfect":perfect,
 		"wraps":game.crossings,"pulse_ticks":game.active_ticks,"lock_ticks":game.locked_ticks,
 		"burn":game.burn_time,"dash":game.burst_ticks,"near":field.near,"far":field.far,"kills":field.kills,"effects":effects,"pattern":pattern}
 	game.flow.title()
@@ -202,6 +211,8 @@ func _ready() -> void:
 	print("Pilot range: ",total," runs, ",covered.size()," modules, not observed: ",missing)
 	for grade: String in totals:
 		var v: Dictionary = totals[grade]
+		print("Range ",grade," windups ",v.windups," drifts ",v.drifts," perfect ",v.perfect)
+		verify(v.windups>0 and v.drifts>v.perfect and v.perfect>0,grade+" uses windup and both drift grades")
 		print("Range %s (%d) cannon %.2f%%   bullets %.2f%%   skills %.2f%%   damage/40s %.1f   shots %.1f"%[
 			grade,v.count,100.0*v.hits/maxi(1,v.shots),100.0*v.bullet_hits/maxi(1,v.bullets),
 			100.0*v.skill_hits/maxi(1,v.skills),float(v.damage)/v.count,float(v.shots)/v.count])
@@ -214,5 +225,5 @@ func _ready() -> void:
 func record(row: Dictionary) -> void:
 	var group: Dictionary = totals.get_or_add(row.grade,{"count":0})
 	group.count += 1
-	for field: String in ["hits","shots","bullets","bullet_hits","skills","skill_hits","damage"]:
+	for field: String in ["hits","shots","bullets","bullet_hits","skills","skill_hits","damage","drifts","perfect","windups"]:
 		group[field] = int(group.get(field,0))+row[field]

@@ -799,7 +799,7 @@ func _caption() -> String:
 			if lab.duel.charge<100: return "瞄准靶舰前方"
 			return "超频就绪"
 		3:
-			if lab.ship.drift_count==0: return "高速急转时点火，会留下尾迹。"
+			if lab.ship.drift_count==0: return "高速急转时点火，双翼蓄势 0.1 秒后释放尾迹。"
 			if frame<270: return "尾迹能挡子弹，也能烧伤敌舰。"
 			if frame<408: return "拦弹和命中都会消耗尾迹耐久。"
 			return "光束能穿过尾迹。"

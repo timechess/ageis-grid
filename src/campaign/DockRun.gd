@@ -1221,7 +1221,7 @@ func copy_port_to(target: RefCounted) -> void:
 	target.rebuild()
 
 const MOTION := ["pos","vel","aim","gun","heading","yaw","turn_sign","reversing","boost_dir",
-	"sustaining","rebound","rebound_left","drift_left","turns","powered_entries","interval_error"]
+	"sustaining","rebound","rebound_left","drift_left","drift_windup","turns","powered_entries","interval_error"]
 const STYLE := ["now","points","rank","peak","best","last","recent","counts","notice","streak",
 	"ignition","redirect","waiting_dir","redirect_press","return_until","peak_chain","last_ram","last_repair",
 	"last_block","last_graze","grazes","last_attack","last_drift","dash_echo","chain","bank","guards"]

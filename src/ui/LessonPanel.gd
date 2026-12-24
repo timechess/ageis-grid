@@ -202,6 +202,7 @@ static func ignition(c: CanvasItem,point: Vector2,count: int) -> void:
 # in velocity are judged by FlightModel, never by this instrument.
 static func maneuver(ship: Model,precise: bool) -> String:
 	if ship.drift_ready: return "完美漂移" if ship.perfect_turn else "普通漂移"
+	if ship.drift_windup>0: return "蓄势中，继续转向"
 	if ship.sustaining: return L.t("松开 {dash} 再提速" if precise else "按住 {dash} 急转")
 	if not ship.can_ignite(): return "等待点火"
 	if ship.vel.length()<(Model.PERFECT_DRIFT_SPEED if precise else Model.DRIFT_SPEED):

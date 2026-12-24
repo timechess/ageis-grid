@@ -35,6 +35,7 @@ class Cloud:
 	var segment: Segment
 	var through := false
 
+var primed: Array[Cloud] = []
 var prior_count := 0
 var clouds: Array[Cloud] = []
 var segments: Array[Segment] = []
@@ -57,6 +58,7 @@ var ages: Array[int] = []
 
 func clear() -> void:
 	prior_count = 0
+	primed.clear()
 	clouds.clear()
 	segments.clear()
 	last_drift = -1
@@ -75,6 +77,7 @@ func live() -> bool:
 	return false
 
 func rebase(delta: Vector2) -> void:
+	for c in primed: c.center -= delta
 	for c in clouds: c.center -= delta
 	for i in flashes.size(): flashes[i] -= delta
 
@@ -93,6 +96,16 @@ func guide_to(victim: DuelUnit, duration: int) -> bool:
 			guided = true
 			break
 	return guided
+
+func _sample_cloud(ship: Model, tick: int) -> Cloud:
+	var c := Cloud.new()
+	# Freeze the plume direction at emission. Later turns only affect new clouds.
+	c.center = ship.pos-ship.heading*30+ship.exhaust_dir*12
+	c.previous = c.center
+	c.velocity = ship.exhaust_dir*clampf(360+ship.vel.length()*0.22,420,740)
+	if flame: c.velocity = ship.exhaust_dir*Rules.JET_SPEED
+	c.phase = tick*0.37
+	return c
 
 func advance(ship: Model, duel: Duel, tick: int) -> void:
 	cooldown = maxi(0,cooldown-1)
@@ -114,6 +127,13 @@ func advance(ship: Model, duel: Duel, tick: int) -> void:
 	if ignition and fresh: flame_ticks = 40 if drift else 24
 	var emitting := flame_ticks>0 if ignition else ship.drift_ready
 	flame_ticks = maxi(0,flame_ticks-1)
+	# Only the wing ribbon remembers the bend. It has no hitbox until
+	# release, and shares one segment and durability pool with the live trail.
+	if not flame and ship.drift_windup>0:
+		if ship.drift_windup==Model.DRIFT_WINDUP: primed.clear()
+		primed.append(_sample_cloud(ship,tick))
+	elif not drift or flame:
+		primed.clear()
 	if clouds.is_empty() and not emitting: return
 	if fresh:
 		last_drift = tick if ignition else ship.drift_count
@@ -129,6 +149,10 @@ func advance(ship: Model, duel: Duel, tick: int) -> void:
 			if segment.perfect and duel.mods and duel.mods.terminal.is_forecast: segment.power *= 1.5
 			segment.width = 1.28 if ship.perfect_turn else 1.0
 		segments.append(segment)
+		for c in primed:
+			c.segment = segment
+			if duel.arena_size==Vector2.ZERO or duel.inside_arena(c.center,c.radius): clouds.append(c)
+		primed.clear()
 		if segments.size()>MAX_SEGMENTS:
 			segments[segments.size()-MAX_SEGMENTS-1].fade = FADE_TICKS
 	for segment in segments:
@@ -162,13 +186,7 @@ func advance(ship: Model, duel: Duel, tick: int) -> void:
 		if segment.allowance>0: segment.allowance -= 1
 		if segment.track>0: segment.track = segment.allowance
 	if emitting and not segments.is_empty() and segments.back().id==last_drift:
-		var c := Cloud.new()
-		# Freeze the plume direction at emission. Later turns only affect new clouds.
-		c.center = ship.pos-ship.heading*30+ship.exhaust_dir*12
-		c.previous = c.center
-		c.velocity = ship.exhaust_dir*clampf(360+ship.vel.length()*0.22,420,740)
-		if flame: c.velocity = ship.exhaust_dir*Rules.JET_SPEED
-		c.phase = tick*0.37
+		var c := _sample_cloud(ship,tick)
 		c.segment = segments.back()
 		c.radius *= c.segment.width
 		if duel.arena_size==Vector2.ZERO or duel.inside_arena(c.center,c.radius): clouds.append(c)

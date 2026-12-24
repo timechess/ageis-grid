@@ -165,7 +165,7 @@ static func limits(d: Dictionary, actual := -1,elite := false) -> String:
 # Explanations are opt-in. Match the live description so the handbook,
 # in-port dossier and issued badges never require a separate ID list.
 const TERMS := {
-	"完美漂移":"冲刺速度达 400，0.2 秒内瞄准转 70°、航向转 24°。",
+	"完美漂移":"入弯速度达 400，0.2 秒内瞄准转 70°、航向转 24° 即触发。",
 	"弹射":"激活破阵后，带盾撞开，瞄准并在 0.6 秒内再按 {dash}。",
 	"加力":"按住 {dash} 持续推进，燃料耗尽时中止。",
 	"有效连撞":"激活破阵，带盾冲撞间隔不超过 1.75 秒。同舰须弹射。",

@@ -221,7 +221,8 @@ func _flight(t: float) -> void:
 			hull.flash_muzzles()
 			if audio: audio.cue("gun",100.0*(1.0-rings.heat_ratio),hull.overdrive,rings.overload_at)
 	last_step = tick
-	span.pilot(ship,play_tick-a.tick)
+	var lights := span.pilot(ship,play_tick-a.tick)
+	hull.drift_lights(lights&15,bool(lights&16))
 	hull.position = ship.pos
 	hull.rotation = ship.heading.angle()+PI/2
 	hull.servo = ship.heading.angle_to(ship.gun)

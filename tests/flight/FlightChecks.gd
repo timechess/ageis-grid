@@ -207,6 +207,27 @@ func recharge() -> void:
 		else: held_rate = cadence
 
 func drift_checks() -> void:
+	var bend := R.rotated(deg_to_rad(60))
+	for finish: int in [1,6,7]:
+		var ship := Model.new()
+		ship.vel = R*450
+		ship.step(Z,bend,false,bend)
+		check(ship.drift_windup==6 and not ship.drift_ready and ship.drift_count==0,"windup does not spend a drift")
+		for t in range(1,8):
+			ship.step(Z,bend if t<finish else Vector2.DOWN,false,Z)
+			if t==mini(finish,6): check(ship.drift_left==36,"full duration starts on release")
+		check(ship.drift_count==1 and ship.perfect_turn==(finish<=6),"one verdict, including last windup tick")
+	var fast := Model.new()
+	fast.vel = R*350
+	fast.step(Z,R,false,R,true)
+	for i in 6: fast.step(Z,R.rotated(deg_to_rad(100)),false,Z,true)
+	check(fast.drift_count==1 and fast.perfect_turn,"slow entry cannot hide later qualifying speed")
+	var interrupted := Model.new()
+	interrupted.vel = R*450
+	interrupted.step(Z,bend,false,bend)
+	interrupted.rebound_from_hull(R)
+	for i in 7: interrupted.step(Z,bend,false,Z)
+	check(interrupted.drift_count==0 and interrupted.drift_windup==0,"impact cancels pending drift")
 	var up := Vector2.UP
 	var m := Model.new()
 	m.vel = R*600

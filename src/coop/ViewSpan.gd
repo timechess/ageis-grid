@@ -81,8 +81,11 @@ func _init(first: Frame, last: Frame) -> void:
 		shot.departure = dest.departure
 		new_rounds.append([shot,dest,spawn])
 
-static func _pose(m: Model) -> Array:
-	return [m.pos,m.vel,m.heading,m.gun,m.thrust,m.exhaust_dir,m.burst,m.boosted,m.drift_ready,m.shot]
+# Use the pilot's resolved phase. The cursor history before an anchor
+# is unavailable to the replay and a quantized turn may cross a threshold.
+static func _pose(m: Model,controls: PackedByteArray,at: int) -> Array:
+	var flags := controls.decode_u16(at) if at>=0 else 0
+	return [m.pos,m.vel,m.heading,m.gun,m.thrust,m.exhaust_dir,m.burst,m.boosted,m.drift_ready,m.shot,flags>>11]
 
 func _pilot() -> void:
 	var model := Model.new()
@@ -93,20 +96,20 @@ func _pilot() -> void:
 	if not a.sector.mirror:
 		jump = ((model.pos-target)/span).round()*span
 		target += jump
-	poses.append(_pose(model))
+	poses.append(_pose(model,a.controls,a.controls.size()-Logbook.STRIDE))
 	var advance := b.controls.size()-ticks*Logbook.STRIDE
 	# Simulate input only over the tiny interval being painted. Use the
 	# observed endpoints if a burst loss exceeded the redundant history.
 	if a!=b and advance>=0:
 		for at in range(advance,b.controls.size(),Logbook.STRIDE):
 			Logbook.replay(model,b.controls,at)
-			poses.append(_pose(model))
+			poses.append(_pose(model,b.controls,at))
 			controls_used += 1
 		var miss := target-model.pos
 		for j in range(1,ticks):
 			poses[j][0] += miss*smoothstep(0,ticks,j)
 		poses.pop_back()
-	var final := _pose(b.craft)
+	var final := _pose(b.craft,b.controls,b.controls.size()-Logbook.STRIDE)
 	final[0] = target
 	poses.append(final)
 	if jump!=Vector2.ZERO:
@@ -118,7 +121,7 @@ func _pilot() -> void:
 				if jump[axis]!=0 and (shift[axis]*jump[axis]>0 or j==poses.size()-1):
 					jump_step[axis] = minf(jump_step[axis],j)
 
-func pilot(ship: Model, elapsed: float) -> void:
+func pilot(ship: Model, elapsed: float) -> int:
 	var f := clampf(elapsed/ticks,0,1)*(poses.size()-1)
 	var i := mini(floori(f),poses.size()-2)
 	var t := f-i
@@ -137,6 +140,7 @@ func pilot(ship: Model, elapsed: float) -> void:
 	ship.boosted = pose[7]
 	ship.drift_ready = pose[8]
 	ship.shot = pose[9]
+	return pose[10]
 
 # Endpoint tangents use one physical step. Bound them near impacts so a
 # correction, sharp bounce or paused enemy cannot overshoot its endpoints.

@@ -2,6 +2,9 @@ extends "Starfighter.gd"
 
 const Model := preload("res://src/flight/FlightModel.gd")
 
+var charge := 0.0
+var release := 0.0
+var golden := false
 var muzzles := Node2D.new()
 var _flash := 0.0
 var servo := 0.0
@@ -35,6 +38,8 @@ func _process(delta: float) -> void:
 func pose(ship: Model) -> void:
 	var old_sweep := sweep
 	sweep = lerpf(sweep,1.0 if ship.burst>0 else smoothstep(480,1110,ship.vel.length()),0.29)
+	drift_lights(ship.drift_phase(),ship.perfect_turn)
+	if charge>0: sweep *= 0.46
 	if absf(old_sweep-sweep)>0.004: queue_redraw()
 	var lateral := ship.heading.orthogonal()
 	var target := ship.yaw/deg_to_rad(ship.tune.turn)+lateral.dot(ship.thrust)*0.66-lateral.dot(ship.vel)/1250.0
@@ -47,7 +52,16 @@ func pose(ship: Model) -> void:
 	strain = clampf(strain+rate*Model.DT,-0.04,0.067)
 	scale = Vector2(1.0/(1+strain),1+strain)
 
+func drift_lights(phase: int,perfect: bool) -> void:
+	var lit := charge>0 or release>0
+	charge = (Model.DRIFT_WINDUP+1-phase)/float(Model.DRIFT_WINDUP) if phase>0 and phase<=Model.DRIFT_WINDUP else 0.0
+	release = maxf(0,phase-Model.DRIFT_WINDUP)/Model.DRIFT_FLASH
+	golden = perfect
+	if lit or phase>0: queue_redraw()
+
 func clear_flash() -> void:
+	charge = 0
+	release = 0
 	bare = false
 	vents = 0.0
 	jammed = false
@@ -86,8 +100,32 @@ func integrity(shield: float,heat: float,locked: bool,tick: int,steady: bool,cap
 	output = power
 	overheat = forced
 
+func _wing_flare() -> void:
+	var tint := GOLD if golden and release>0 else CYAN
+	for s: int in [-1,1]:
+		var tip := Vector2(s*(38-7*sweep),22+8*sweep)
+		var axis := Vector2(s*0.84,0.54)
+		if charge>0:
+			var hinge := Vector2(13*s,6)
+			var blade := tip+axis*(4+9*charge)
+			ink.tri(hinge,blade,tip+Vector2(-6*s,4),NAVY,PALE,BLUE)
+			ink.edge(hinge,blade,tint,2.1)
+			for j in 3:
+				var ray := axis.rotated(s*(j-1)*0.42)
+				var at := blade+ray*(1-charge)*(24+j*6)
+				ink.edge(at,at+ray*9,Color(tint,charge),2.4)
+			ink.halo(blade,23+charge*19,Color(tint,charge*0.65))
+			ink.lamp(blade,2+charge*2,tint)
+		else:
+			var jet := Vector2(s*0.32,1)
+			var end := tip+jet*release*(55 if golden else 32)
+			ink.halo(tip,52*release,Color(tint,release*0.8))
+			ink.tri(tip-axis*6,tip+axis*6,end,Color(tint,release),Color(PALE,release),Color(tint,0))
+			ink.edge(tip,end,Color(PALE,release),2.4)
+
 func _draw() -> void:
 	super()
+	if charge>0 or release>0: _wing_flare()
 	if not bare and vents<=0.01 and output<=0.01: return
 	for s: int in [-1,1]:
 		var side := Vector2(s,0)

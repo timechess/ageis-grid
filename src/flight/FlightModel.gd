@@ -13,6 +13,8 @@ const HOLD_DRAIN := 38.0
 const DRIFT_SPEED := 300.0
 const PERFECT_DRIFT_SPEED := 400.0
 const TURN_WINDOW := 12
+const DRIFT_WINDUP := 6
+const DRIFT_FLASH := 9
 const DRIFT_STEPS := 36
 const COOL_RATE := 45.0
 const COOL_WAIT := 12
@@ -85,6 +87,7 @@ var heat: float:
 	get: return pacts.heat-energy
 var perfect_turn := false
 var drift_ready := false
+var drift_windup := 0
 var drift_left := 0
 var drift_count := 0
 var turns: Array[float] = []
@@ -121,9 +124,13 @@ func _turn(look: Vector2) -> void:
 	var servo := deg_to_rad(5.0) if tune.gimbal else 0.0
 	gun = heading.rotated(clampf(_gap(),-servo,servo))
 
-func cancel_input() -> void:
+func _clear_turn() -> void:
+	drift_windup = 0
 	turns.clear()
 	powered_entries.clear()
+
+func cancel_input() -> void:
+	_clear_turn()
 	buffered = Vector2.ZERO
 	buffer_left = 0
 	sustaining = false
@@ -232,23 +239,43 @@ func _drift(before: Vector2, turn: float) -> void:
 	turns.append(turn)
 	if turns.size()>TURN_WINDOW: turns.pop_front()
 	drift_left = maxi(0,drift_left-1)
-	# Only powered steps can start or finish a drift. Keep a rolling window
+	# Only powered steps can start a drift. Keep a rolling window
 	# so a sustained turn can straddle any two simulation ticks.
 	powered_entries.append(before if burst>0 else Vector2.ZERO)
 	if powered_entries.size()>TURN_WINDOW: powered_entries.pop_front()
-	if burst>0 and drift_left==0 and rebound_left==0 and vel.length()>=DRIFT_SPEED:
-		var rotation := 0.0
-		for angle in turns: rotation += angle
-		if absf(rotation)>=deg_to_rad(30):
-			for entry in powered_entries:
-				if entry.length()<DRIFT_SPEED or absf(entry.angle_to(vel))<deg_to_rad(24): continue
-				perfect_turn = absf(rotation)>=deg_to_rad(70) and entry.length()>=PERFECT_DRIFT_SPEED
-				drift_left = DRIFT_STEPS
-				drift_count += 1
-				turns.clear()
-				powered_entries.clear()
-				break
 	drift_ready = drift_left>0
+	if drift_ready or rebound_left>0: return
+	# A qualifying tap reserves a normal drift. Keep sampling the cursor
+	# for six ticks even if Shift was released, without buying more thrust.
+	var pending := drift_windup>0
+	if pending:
+		drift_windup -= 1
+	elif burst<=0 or vel.length()<DRIFT_SPEED:
+		return
+	var rotation := 0.0
+	for angle in turns: rotation += angle
+	if absf(rotation)>=deg_to_rad(30):
+		for entry in powered_entries:
+			if entry.length()<DRIFT_SPEED or absf(entry.angle_to(vel))<deg_to_rad(24): continue
+			if vel.length()>=DRIFT_SPEED and entry.length()>=PERFECT_DRIFT_SPEED and absf(rotation)>=deg_to_rad(70):
+				_release_drift(true)
+				return
+			if not pending:
+				drift_windup = DRIFT_WINDUP
+	if pending and drift_windup==0: _release_drift(false)
+
+func _release_drift(perfect: bool) -> void:
+	perfect_turn = perfect
+	drift_ready = true
+	drift_left = DRIFT_STEPS
+	drift_count += 1
+	_clear_turn()
+
+# The spectator log reserves four bits for the six windup and nine flare frames.
+func drift_phase() -> int:
+	if drift_windup>0: return drift_windup
+	var flash := drift_left-DRIFT_STEPS+DRIFT_FLASH
+	return DRIFT_WINDUP+flash if flash>0 else 0
 
 func redline() -> float:
 	return pacts.redline(heat/pacts.heat)
@@ -352,8 +379,7 @@ func step(drive: Vector2, look: Vector2, trigger: bool, impulse: Vector2, held :
 		vel = heading*float(tune.boost_speed)
 		thrust = heading
 		reversing = false
-		turns.clear()
-		powered_entries.clear()
+		_clear_turn()
 		perfect_turn = false
 		drift_left = 0
 		drift_ready = false

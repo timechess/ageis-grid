@@ -241,6 +241,10 @@ func endless_debt() -> void:
 	for u in hostiles(d): d.kill(u)
 	lab.advance(Z,R,false,Z)
 	check(d.voyage.endless==2 and lab.fx.flight.deferred==8 and lab.fx.flight.owed==8,"endless transfer retains both debts")
+	var legacy := r.transition.duplicate(true)
+	legacy.motion.erase("drift_windup")
+	lab.restore_endless(legacy)
+	check(lab.ship.drift_windup==0,"older endless checkpoints start without a pending drift")
 	var restored := Checkpoint.restore(Checkpoint.capture(r,"battle"))
 	check(restored!=null,"endless checkpoint can be loaded")
 	if not restored: return

@@ -378,7 +378,29 @@ func dock_packets() -> void:
 	check(sender.dock_inbox.size()==1,"selected pilot accepted")
 	port.free()
 
+func drift_replay() -> void:
+	var logbook := Live.Span.Logbook.new()
+	var a := Live.Frame.new()
+	var b := Live.Frame.new()
+	var pilot := b.craft
+	pilot.vel = Vector2.RIGHT*450
+	var bend := Vector2.RIGHT.rotated(deg_to_rad(60))
+	for t in 4:
+		var aim := bend if t<2 else Vector2.DOWN
+		var push := aim if t==0 else Z
+		pilot.step(Z,aim,false,push)
+		logbook.command(pilot,Z,aim,false,push,false,false,false,INF,false)
+	b.controls = logbook.controls
+	b.tick = 4
+	var span := Live.Span.new(a,b)
+	var observer := Live.Frame.Model.new()
+	check(span.pilot(observer,1)==6 and not observer.drift_ready,"spectator sees windup before a trail")
+	check(span.pilot(observer,3)==31 and observer.drift_ready,"spectator sees immediate gold release")
+	check(span.pilot(observer,4)==30,"anchor retains the fading gold flare")
+	check(b.controls.size()==4*logbook.STRIDE,"drift lights fit the existing input history")
+
 func _ready() -> void:
+	drift_replay()
 	dock_packets()
 	graphical = DisplayServer.get_name()!="headless"
 	add_child(lab)

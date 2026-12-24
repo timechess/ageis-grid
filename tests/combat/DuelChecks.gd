@@ -273,7 +273,25 @@ func check_swept_trail() -> void:
 	check(query.call(shot)==INF and trail.contact_segment==null,"no stale interception after three deletions")
 	trail.free()
 
+func check_windup() -> void:
+	var bend := R.rotated(deg_to_rad(55))
+	for perfect: bool in [false,true]:
+		lab.restart()
+		lab.ship.vel = R*450
+		lab.advance(Z,bend,false,bend,true)
+		check(lab.ship.drift_windup==6 and not lab.trail.live() and lab.trail.clouds.is_empty(),"no blocking or damage while priming")
+		var fuel := lab.ship.fuel
+		var duration := 1 if perfect else 6
+		for i in duration: lab.advance(Z,Vector2.DOWN if perfect else bend,false,Z)
+		check(lab.ship.drift_count==1 and lab.ship.perfect_turn==perfect,"slow cursor and steady bend resolve once")
+		check(lab.trail.segments.size()==1 and lab.trail.clouds.size()==duration+1,"one ribbon covers the entire bend")
+		for cloud in lab.trail.clouds:
+			check(cloud.segment==lab.trail.segments[0] and cloud.segment.perfect==perfect,"shared durability and quality")
+		check(is_equal_approx(lab.ship.fuel,fuel+(8 if perfect else 0)),"only a perfect release refunds fuel")
+		check(lab.duel.charge==Duel.DRIFT_CHARGE,"one charge reward at release")
+
 func check_interception() -> void:
+	check_windup()
 	lab.restart()
 	lab.ship.vel = R*600
 	lab.advance(Z,Vector2.UP,false,Vector2.UP)

@@ -23,6 +23,7 @@ func command(m: Model, drive: Vector2, look: Vector2, fire: bool, push: Vector2,
 	var flags := int(fire) | (int(held)<<1) | (int(rapid)<<2) | (int(redirect)<<3)
 	flags |= (int(m.shot)<<4) | (int(m.boosted)<<5) | (int(m.drift_ready)<<6) | (int(m.locked)<<7)
 	flags |= (int(push!=Vector2.ZERO)<<8) | (int(pulse)<<9) | (int(is_finite(turn))<<10)
+	flags |= (m.drift_phase()<<11) | (int(m.drift_ready and m.perfect_turn)<<15)
 	var at := controls.size()
 	controls.resize(at+STRIDE)
 	controls.encode_u16(at,flags)
