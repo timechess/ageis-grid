@@ -1068,7 +1068,8 @@ func finishers() -> void:
 		check(fx.fire(Z,R,false,false,false,10.0).has("ember"),"35 no charges lost to misses")
 		jump(180)
 		check(not fx.fire(Z,R,false,false,false,10.0).has("ember"),"35 expires after four seconds")
-		fx.drift(false)
+		fx.wrap(Z)
+		check(fx.fire(Z,R,false,false,false,10.0).has("ember"),"35 wrapping opens a new splash window")
 		a.p = Z
 		b.p = R*250
 		var far := d.make("S",R*380,3000)
@@ -1077,6 +1078,10 @@ func finishers() -> void:
 		fx.hit(a,0,Z,info35)
 		var splash := roundi(0.75*p.trail)
 		check(hp_a-a.hp==splash and b.hp==3000-splash and far.hp==3000,"35 one splash per nearby hull")
+		fx.drift(false)
+		fx.wrap(Z)
+		fx.hit(a,0,Z,info35)
+		check(hp_a-a.hp==splash,"35 refreshes share the same cooldown")
 		equip([30,51,89,6],elite)
 		p.layers[P.FOLD] = 100
 		p.compile_stats()

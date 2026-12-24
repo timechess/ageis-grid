@@ -62,7 +62,7 @@ func difficulty_checks() -> void:
 		ship.equip(p)
 		d.setup(plan)
 		var u := d.units[0]
-		check(u.cap==roundi(216*scale) and is_equal_approx(u.attack,11*scale),"scaled deployed HP and damage")
+		check(u.cap==roundi(216*scale) and is_equal_approx(u.attack,11*[0.8,0.9,1.0,1.04,1.08][level]),"scaled deployed HP and damage")
 		check(u.cd==roundi(80/rate) and d.cycle("E")==roundi(268/rate),"initial delay and elite cycle scale with attack frequency")
 		u.cd = 1
 		d.pilot(u,ship)
@@ -73,9 +73,11 @@ func difficulty_checks() -> void:
 			var factor := Voyage.wave_strength(level,wave)
 			var base: float = 100.0*Voyage.HULL_CURVE[wave]*Voyage.HIT_CURVE[wave]
 			check(Lab.Run.new().ledger.award(sample)==roundi(base*Voyage.score_multiplier(level)),"wave score independent of threat ramp")
-			check(is_equal_approx(sample.hull_scale,Voyage.HULL_CURVE[wave]*factor) and is_equal_approx(sample.hit_scale,Voyage.HIT_CURVE[wave]*factor),"same hull and damage ramp")
+			var damage := Voyage.wave_damage(level,wave)
+			check(is_equal_approx(sample.hull_scale,Voyage.HULL_CURVE[wave]*factor) and is_equal_approx(sample.hit_scale,Voyage.HIT_CURVE[wave]*damage),"separate hull and damage ramps")
 			if level>Voyage.HARD and wave>1: check(factor>Voyage.wave_strength(level,wave-1),"progressive difficulty")
 		check(is_equal_approx(Voyage.wave_strength(level,8),[0.8,0.9,1.0,1.1625,1.325][level]) and is_equal_approx(Voyage.wave_strength(level,15),Voyage.STRENGTH[level]),"midpoint and final strength")
+		check(is_equal_approx(Voyage.wave_damage(level,8),[0.8,0.9,1.0,1.13,1.26][level]),"midpoint damage")
 		finale.score_rate = 1.15
 		var standard: float = 100.0*Voyage.HULL_CURVE[15]*Voyage.HIT_CURVE[15]
 		check(ledger.award(finale)==roundi(standard*Voyage.score_multiplier(level)*1.15),"score multiplier stacks with an ordeal exactly once")
@@ -84,7 +86,7 @@ func difficulty_checks() -> void:
 		d.setup(finale)
 		d._next() # Advance past the escorts to the shared boss implementation.
 		var b := d.boss
-		check(b.core.cap==roundi(2580*Voyage.HULL_CURVE[15]*Voyage.STRENGTH[level]) and is_equal_approx(b.core.attack,10*Voyage.HIT_CURVE[15]*Voyage.STRENGTH[level]),"final boss uses chosen balance")
+		check(b.core.cap==roundi(2580*Voyage.HULL_CURVE[15]*Voyage.STRENGTH[level]) and is_equal_approx(b.core.attack,10*Voyage.HIT_CURVE[15]*[0.8,0.9,1.0,1.4,1.8][level]),"final boss uses chosen balance")
 		b.step(d,ship)
 		var gap := roundi(b.length/rate)-b.length
 		check(b.recovery==gap and b.regalia.next==roundi(158/rate)-1,"boss skill gap and final signature scale")

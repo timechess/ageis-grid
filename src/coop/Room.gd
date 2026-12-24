@@ -324,7 +324,7 @@ func _port() -> void:
 		var groups: Array = Rules.route(s.wave,head(),extra,rng)
 		var scale: float = Voyage.wave_strength(s.difficulty,s.wave)
 		s.lanes[id] = {"seat":id,"groups":groups,"difficulty":s.difficulty,
-			"hull":Rules.HULL[s.wave]*scale,"hit":Rules.HIT[s.wave]*scale,
+			"hull":Rules.HULL[s.wave]*scale,"hit":Rules.HIT[s.wave]*Voyage.wave_damage(s.difficulty,s.wave),
 			"basis":0,"cap":0,"bounty":task.get("amount",0),"extra":extra.length()}
 		for batch: int in Rules.GROUPS[s.wave].size():
 			var row: String = groups[batch]

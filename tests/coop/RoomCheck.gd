@@ -763,10 +763,11 @@ func difficulty_checks() -> void:
 	for level: int in [Run.Voyage.EXTREME,Run.Voyage.ACE]:
 		start(2,false,level)
 		var scale := 1.5 if level==Run.Voyage.EXTREME else 2.0
-		check(room.s.lanes[1].hull==1.0+(scale-1.0)*0.1 and room.s.lanes[1].hit==room.s.lanes[1].hull,"difficulty applies to each lane")
+		check(room.s.lanes[1].hull==1.0+(scale-1.0)*0.1 and is_equal_approx(room.s.lanes[1].hit,1.04 if level==Run.Voyage.EXTREME else 1.08),"difficulty applies to each lane")
 		battle(15)
 		var lane: Dictionary = room.s.lanes[1]
 		var plan := Run.Voyage.new(15,room.rng,room.head(),null,0,0,lane)
+		check(is_equal_approx(plan.hit_scale,R.HIT[15]*(1.4 if level==Run.Voyage.EXTREME else 1.8)),"final lane damage")
 		var hp: float = R.Stats.ROWS[room.head()][R.Stats.HP]*29.27*1.4*scale
 		check(plan.difficulty==level and plan.core_hp==roundi(hp*1.5) and plan.part_basis==roundi(hp),"shared HP and parts scale once")
 		check(plan.hp("S")==R.ordinary_hp("S",15,level),"relay HP bound matches combat")

@@ -10,7 +10,7 @@ Use a keyboard and mouse. Extract the whole desktop archive before launching.
 
 The game offers Flight School before your first manual flight. You can skip it and return from the title screen.
 
-In a manual solo voyage, click a difficulty or use the arrow keys or **1–5** and press **Enter**. The score multipliers are ×0.64 on Easy, ×0.81 on Normal, ×1.00 on Hard, ×1.25 on Extreme and ×1.50 on Ace. In manual solo and co-op play, hull and damage rise gradually from 105% to 150% of Hard on Extreme and from 110% to 200% on Ace. Growth starts slowly and reaches its full value on wave 15. Attack cadence matches Hard. Solo Autopilot offers Easy, Normal and Hard. The first choice defaults to Normal. Later voyages remember your selection. Continuing a save keeps its difficulty.
+In a manual solo voyage, click a difficulty or use the arrow keys or **1–5** and press **Enter**. The score multipliers are ×0.64 on Easy, ×0.81 on Normal, ×1.00 on Hard, ×1.25 on Extreme and ×1.50 on Ace. In manual solo and co-op play, enemy stats scale relative to the same wave on Hard. On Extreme, hull rises from 105% to 150% and damage from 104% to 140%. On Ace, hull rises from 110% to 200% and damage from 108% to 180%. Growth starts slowly and reaches its full value on wave 15. Attack cadence matches Hard. Solo Autopilot offers Easy, Normal and Hard. The first choice defaults to Normal. Later voyages remember your selection. Continuing a save keeps its difficulty.
 
 **Flight School** has seven lessons. During a demo, click a lesson number or press **1–7** to jump straight to it. Press **Enter** to skip the demo or **V** to replay it during practice.
 
@@ -145,6 +145,7 @@ The blue ring marks the 52-pixel hit radius even when shields are down. Shielded
 
 - When a hit breaks the shield, half the overflow reaches armor. A ship with no shield takes full damage. Passing from one formation to the next grants no automatic repair or fuel.
 - Ignition can borrow up to 5 fuel. Regeneration waits the usual 0.5 seconds and repays the debt before filling the gauge.
+- **Comet** can fight at range. With Comet Clip, gun hits splash for 4 seconds after a wrap, even if your trail never touches an enemy. For close combat, pair Loop Gate with Arc Lance. Land a shielded ram within 2 seconds of wrapping to build both Comet and Vanguard stacks.
 - With Comet, drifts restore 5 fuel, or 13 in total for a perfect drift. Three burns on one ship in two seconds trigger a burst for 240% trail damage. Nearby ships take half.
 - Volley and the drift engine fire side shots for 40% of gun damage at launch. Critical hits and Prism damage on impact do not increase that amount.
 - A shielded Vanguard dash ram protects the ship for 0.4 seconds, including repeat hits. A precise ram clears ordinary shots in the forward semicircle within 120 pixels. Fuel recovery on a precise ram requires a module.

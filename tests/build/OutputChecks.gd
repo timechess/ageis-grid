@@ -47,7 +47,7 @@ func supply_mix() -> void:
 		else: pure += 1
 	check(finishers==[6,6,6,7,6,5],"combat-only supply after retirement")
 	check(single_minors.size()>=6,"single-badge designs span multiple minor pacts")
-	check(widths==[1,98,48,1],"one dynamic credential, one model with three printed badges")
+	check(widths==[1,92,54,1],"one dynamic credential, one model with three printed badges")
 	check(pure==69 and early==11 and gain==[107,197],"supply curve")
 	var supply := [[2,2,3,2,2,2],[2,2,3,2,2,2],[2,2,2,2,2,2],[2,2,3,3,2,2],[2,3,2,2,2,2],[2,4,1,2,2,2]]
 	for i in matrix.size():

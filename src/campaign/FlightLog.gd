@@ -28,7 +28,7 @@ func award(plan: Variant) -> int:
 	var base: float = 100.0*plan.hull_scale*plan.hit_scale
 	if plan.difficulty>plan.HARD:
 		var factor: float = plan.wave_strength(plan.difficulty,plan.id)
-		base = base/(factor*factor)*plan.score_multiplier(plan.difficulty)
+		base = base/(factor*plan.wave_damage(plan.difficulty,plan.id))*plan.score_multiplier(plan.difficulty)
 	var value := roundi(base*plan.score_rate)
 	if value<=0 or value>9223372036854775807-score: return 0
 	awards.append({"wave":plan.id,"endless":overtime,"boss":plan.boss_key,

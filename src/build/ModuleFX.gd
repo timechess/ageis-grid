@@ -259,9 +259,10 @@ func hurt(old: float, shield: float, contact: Variant, rush: bool, direction: Ve
 	if not contact: return
 	if old>0:
 		after_impact = now
-	if old>0 and now-last_drift<=120:
-		growth.record(Event.TURN_RAM)
-		last_drift = -999
+		if now-maxi(last_drift,wrapped)<=120:
+			growth.record(Event.TURN_RAM)
+			last_drift = -999
+		_finish_wrap()
 	if not rush: return
 	if old>0:
 		if lab.duel.ram_ok and lab.duel.style.chain in [2,4]: growth.record(Event.RAM_CHAIN)
@@ -281,12 +282,16 @@ func drift(overlap: bool) -> void:
 	if ship.perfect_turn: growth.record(Event.PERFECT_TURN)
 	if overlap: growth.record(Event.TRAIL_OVERLAP,ship.pos)
 	if pulse_age: growth.record(Event.RAPID_TURN)
+	_finish_wrap()
+
+func _finish_wrap() -> void:
 	if now-wrapped<=120:
 		growth.record(Event.WRAP_TURN)
 		wrapped = -999
 
 func wrap(landing: Vector2) -> void:
 	flight.wrap(landing)
+	guns.load_comet()
 	wrapped = now
 	growth.entrance = landing
 

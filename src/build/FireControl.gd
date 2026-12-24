@@ -52,8 +52,11 @@ func reset_batch() -> void:
 func tier(n: int,normal: float,elite: float) -> float:
 	return elite if r.quality(n)==2 else normal
 
-func drift() -> void:
+func load_comet() -> void:
 	if r.has(35): comet_end = now+Run.DATA[35].duration
+
+func drift() -> void:
+	load_comet()
 	if not r.effect_enabled(41): return
 	echo_end = now+Run.DATA[41].duration
 	echo_power = int(r.magnitude(41))

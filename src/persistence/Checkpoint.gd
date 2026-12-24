@@ -223,9 +223,11 @@ static func restore(saved: Dictionary) -> Run:
 		if run.difficulty>Plan.HARD and run.wave<15 and not data.has("defense"):
 			var scale := Plan.wave_strength(run.difficulty,run.wave)
 			run.voyage.hull_scale = Plan.HULL_CURVE[run.wave]*scale
-			run.voyage.hit_scale = Plan.HIT_CURVE[run.wave]*scale
 			run.voyage.total = 0
 			for group in run.voyage.groups: run.voyage.total += run.voyage.strength(group)
+		# Reapply the damage curve without rerolling formations or stacking the reduction.
+		if run.difficulty>Plan.HARD:
+			run.voyage.hit_scale = run.voyage.campaign_damage()
 	rewind_rng(run.stock_rng,data.stock)
 	rewind_rng(run.fleet_rng,data.fleet)
 	run.rebuild()

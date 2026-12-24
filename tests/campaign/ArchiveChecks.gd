@@ -115,8 +115,10 @@ func disk_checks() -> void:
 	var invalid := profile.progress.duplicate(true)
 	for level: int in [V.EXTREME,V.ACE]:
 		invalid.difficulty = level
+		invalid.plan.hit_scale = V.wave_strength(level,1)
 		var restored := Snapshot.restore(invalid)
 		check(restored!=null and restored.difficulty==level and restored.voyage.difficulty==level,"manual difficulty survives restoration")
+		check(is_equal_approx(restored.voyage.hit_scale,1.04 if level==V.EXTREME else 1.08),"existing saves pick up new damage without changing the wave")
 	invalid.difficulty = V.ACE+1
 	check(Snapshot.restore(invalid)==null,"reject invalid difficulty before rendering saved voyages")
 	invalid = profile.progress.duplicate(true)

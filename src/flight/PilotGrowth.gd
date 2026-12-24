@@ -44,7 +44,7 @@ func read(route: Route) -> void:
 			or (v.wants(Goal.HOT_COMBO) and v.cool<=v.heat_max*0.25))
 	conserve = safe and v.recovering
 	var spare := safe and v.fuel>=39
-	impact = spare and v.shield>=24 and (v.wants(Goal.RAM) or (v.wants(Goal.DRIFT_RAM) and v.drifted))
+	impact = spare and v.shield>=24 and (v.wants(Goal.RAM) or (v.wants(Goal.DRIFT_RAM) and (v.drifted or v.wrapped)))
 	dash = spare and v.shield>8 and (v.wants(Goal.SHIELDED_DASH) or (v.wants(Goal.DODGE) and threats>0))
 	intercept = spare and threats>0 and (v.wants(Goal.INTERCEPT) or v.new_trick("block"))
 	trail_hit = spare and v.trail_reward

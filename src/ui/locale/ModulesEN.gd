@@ -167,9 +167,9 @@ const CARDS := {
 		"Write twice in the same furrow and the thickest plate becomes a sheet of paper."],
 	35: [
 		"Comet Clip",
-		"For 4s after drifting, gun hits splash for 75% trail damage, plus 1 percentage point per Ember stack.",
-		"For 4s after drifting, gun hits splash for 75% trail damage, plus 2 percentage points per Ember stack.",
-		"Splash radius is 260 px. Hitting a part counts. Drifting refreshes the window.",
+		"For 4s after wrapping or drifting, gun hits splash for 75% trail damage, plus 1 percentage point per Ember stack.",
+		"For 4s after wrapping or drifting, gun hits splash for 75% trail damage, plus 2 percentage points per Ember stack.",
+		"Splash radius is 260 px. Hits on parts count. Wrapping or drifting refreshes the window without resetting the cooldown.",
 		"As you turn, load the sparks from the last stretch of your wake back into the gun."],
 	36: [
 		"Blue Index",
@@ -311,9 +311,9 @@ const CARDS := {
 		"A brief evolution took place in the sealed crate. Only the family crest survived unchanged."],
 	60: [
 		"Loop Gate",
-		"First drift within 2s of a wrap gives +7 Comet.",
-		"First drift within 2s of a wrap gives +14 Comet.",
-		"Wrapping again resets the 2s window.",
+		"Your first drift or shielded ram within 2s of a wrap gives +7 Comet.",
+		"Your first drift or shielded ram within 2s of a wrap gives +14 Comet.",
+		"Once per wrap. Wrapping again refreshes the 2s window.",
 		"On the far side of the boundary the helmsman gave the place we had left a new name. Ahead."],
 	61: [
 		"Shield Script",
@@ -365,9 +365,9 @@ const CARDS := {
 		"Only when the fire dies can we read the second set of instructions deep in the furnace wall."],
 	69: [
 		"Arc Lance",
-		"The first shielded ram within 2s of drifting gives +6 Vanguard.",
-		"The first shielded ram within 2s of drifting gives +12 Vanguard.",
-		"Only the first shielded ram after each drift counts.",
+		"The first shielded ram within 2s of wrapping or drifting gives +6 Vanguard.",
+		"The first shielded ram within 2s of wrapping or drifting gives +12 Vanguard.",
+		"Wrapping and drifting refresh the same window. Only one ram counts.",
 		"We gather speed along the curve and give it all away where the tangent meets the enemy."],
 	70: [
 		"Clearance",

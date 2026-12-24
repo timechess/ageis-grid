@@ -23,6 +23,11 @@ static func wave_strength(level: int, wave: int) -> float:
 	var progress := clampf((wave-1)/14.0,0.0,1.0)
 	return lerpf(1.0,STRENGTH[level],0.1+0.9*progress*progress)
 
+# Apply only 80% of the extra threat above Hard to damage.
+static func wave_damage(level: int, wave: int) -> float:
+	var strength := wave_strength(level,wave)
+	return lerpf(1.0,strength,0.8) if level>HARD else strength
+
 static func score_multiplier(level: int) -> float:
 	return [0.64,0.81,1.0,1.25,1.5][level]
 
@@ -81,6 +86,10 @@ static func draw_bosses(rng: RandomNumberGenerator) -> Array:
 		result.append(pool.pop_at(rng.randi_range(0,pool.size()-1)))
 	return result
 
+func campaign_damage() -> float:
+	var base: float = EXPEDITION_HIT[id] if mode==Mode.SURVIVAL else HIT_CURVE[id]
+	return base*wave_damage(difficulty,id)*(1.0+0.10*cleared if endless else 1.0)
+
 func scaled(base: float) -> int:
 	return maxi(1,roundi(base*hull_scale*bonus_hull))
 
@@ -136,12 +145,11 @@ func _init(stage: int, rng: RandomNumberGenerator, head := "", burden: Ordeals=n
 	var expedition := mode==Mode.SURVIVAL
 	var scale := wave_strength(difficulty,stage)
 	hull_scale = (EXPEDITION_HULL[stage] if expedition else HULL_CURVE[stage])*scale
-	hit_scale = (EXPEDITION_HIT[stage] if expedition else HIT_CURVE[stage])*scale
+	hit_scale = campaign_damage()
 	elite_chance = ELITE_CHANCE[stage]
 	if endless:
 		# Scaling advances only after a boss dies. No hidden wave timer.
 		hull_scale *= 1.0+0.18*kills+0.012*kills*kills
-		hit_scale *= 1.0+0.10*kills
 		elite_chance = minf(0.6,elite_chance+0.025*kills)
 		if number%ENDLESS_PERIOD==0:
 			boss_key = Stats.BOSSES[rng.randi_range(0,Stats.BOSSES.size()-1)]
