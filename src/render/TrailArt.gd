@@ -91,6 +91,15 @@ static func ray(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 				if f.get("linked",false):
 					c.draw_arc(a,r+8,angle,angle+1.22,27,Color(SILVER,alpha),2.9,true)
 		93:
+			if a.distance_squared_to(b)<0.25:
+				# Interception inside the victim has a real impact but no ray length.
+				var radius := 24.+(1.-alpha)*44.
+				c.draw_arc(a,radius,0,TAU,40,Color(DEEP,alpha),9,true)
+				c.draw_arc(a,radius,0,TAU,40,ink,4,true)
+				for i in 6:
+					var axis := Vector2.from_angle(i*TAU/6.+0.25)
+					Face.plate(c,a+axis*(radius-15),a+axis*(radius+17),6,ink)
+				return
 			if f.life==13:
 				Weapon.beam(c,a,b,ink,alpha,steady)
 				Face.plate(c,a,a+v*minf(79,a.distance_to(b)),9,ink)

@@ -84,7 +84,13 @@ func intercept(point: Vector2,dir: Vector2) -> void:
 		return
 	var u: Unit = fx.nearest(point)
 	var to := point.direction_to(u.p) if u else dir
-	fx.beam(point,fx.edge(point,to),p.trail*fx.use(93)*0.01,"f1bc7c",true,null,3,93)
+	var power: float = p.trail*fx.use(93)*0.01
+	# At the target centre there is no direction to extend to the arena edge.
+	if u and to.is_zero_approx():
+		fx.damage(u,power,point)
+		fx.glow(point,point,"f1bc7c",0,13,93)
+		return
+	fx.beam(point,fx.edge(point,to),power,"f1bc7c",true,null,3,93)
 
 static func nova_damage(run: Run) -> float:
 	var elite := run.quality(97)==2

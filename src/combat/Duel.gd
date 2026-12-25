@@ -619,9 +619,9 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 			trail_blocked.emit(b.previous.lerp(b.pos,block_time),b.trail_cost)
 			continue
 		if projectile and b.remaining>0:
-			if time<=1 and shield>0 and style.now-style.ignition<9 and b.trail_blockable:
+			if time<=1 and shield>0 and b.trail_blockable:
 				var toward := point.direction_to(b.previous.lerp(b.pos,time))
-				var guard := toward.dot(ship.boost_dir)>0.45 if pacts.active(Pacts.RAM) else false
+				var guard := style.now-style.ignition<9 and pacts.active(Pacts.RAM) and toward.dot(ship.boost_dir)>0.45
 				if not guard and mods: guard = mods.hull.parry(toward,b.previous.lerp(b.pos,time))
 				if guard:
 					b.remaining = 0
