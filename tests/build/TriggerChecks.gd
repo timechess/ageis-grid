@@ -989,6 +989,31 @@ func finishers() -> void:
 		fx.lances = 1
 		fx.fire_lance()
 		check(fresh.hp==490,"52 covers an untouched ship on the next discharge")
+		equip([52],elite)
+		p.layers[P.TIME]=0
+		check(fx.lance_radius()==6.0,"52 base diameter")
+		p.layers[P.TIME]=120
+		check(fx.lance_radius()==12.0,"52 scaled diameter")
+		p.layers[P.TIME]=400
+		check(fx.lance_radius()==18.0,"52 maximum diameter")
+		var outside := d.make("S",Vector2(520,63),500)
+		b.p = Vector2(650,61)
+		fx.beam(Z,R*950,10,"c2acef",false,null,fx.lance_radius(),52)
+		check(a.hp==2990 and b.hp==2990 and outside.hp==500,"52 pierces through both hulls but not the halo")
+		equip([52],elite)
+		fx.pulse_age=599
+		fx.pulse(false)
+		fx.fire_lance()
+		for i in 4: fx.advance_frozen_lances()
+		check(fx.lances==8 and fx.lance_fired==1,"52 nine stored beams use the ordinary clock")
+		equip([52],elite)
+		fx.pulse_age=600
+		fx.pulse(false)
+		fx.fire_lance()
+		for i in 35: fx.advance_frozen_lances()
+		check(fx.lance_fired==9 and fx.lances==1,"52 ten-beam burst keeps four-tick intervals")
+		fx.advance_frozen_lances()
+		check(fx.lance_fired==10 and fx.lances==0 and fx.now==1 and fx.rays.back().radius==fx.lance_radius(),"52 final beam uses the same core without advancing flight time")
 		equip([55,43,71],elite)
 		p.layers[P.ETCH] = 80
 		p.compile_stats()

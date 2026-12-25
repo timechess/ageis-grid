@@ -22,6 +22,8 @@ const ModuleFX := preload("res://src/build/ModuleFX.gd")
 const FlightLog := preload("res://src/coop/FlightLog.gd")
 var flight_log: FlightLog
 const SECTOR_SHOT_TICKS := 130
+const ClockShow := preload("res://src/render/ClockVolley.gd")
+var clock_show: ClockShow
 var fx: ModuleFX
 var details: Array[Dictionary] = []
 var fixed: bool:
@@ -241,6 +243,7 @@ func _new_sector() -> Sector:
 	return Sector.new()
 
 func restart() -> void:
+	if clock_show: clock_show.reset()
 	restore_fire()
 	pilot = null
 	instruments.report.clear()
@@ -289,6 +292,11 @@ func restart() -> void:
 		if sortie and sector:
 			fx = ModuleFX.new(self, sortie)
 			duel.mods = fx
+			if manual and sortie.has(52) and DisplayServer.get_name()!="headless":
+				if not clock_show:
+					clock_show = ClockShow.new()
+					add_child(clock_show)
+				fx.lance_launched.connect(clock_show.launch)
 		if training:
 			ship.tune = ship.tune.duplicate()
 			ship.tune.recoil = false
@@ -671,6 +679,7 @@ func music_cue() -> int:
 	return Music.Cue.VECTOR
 
 func _process(delta: float) -> void:
+	if clock_show: clock_show.present(delta)
 	if manual:
 		var quiet := (halted and not flow.desk.visible) or duel.finished
 		audio.music.grade = duel.style.rank
@@ -742,6 +751,9 @@ func _sky() -> void:
 func _physics_process(_dt: float) -> void:
 	if halted or not manual or menu or waiting or duel.finished or flow.complete: return
 	if flow.coop.visible and (not flow.coop.party or flow.coop.local_done or flow.coop.party.paused): return
+	if clock_show and clock_show.hold_world():
+		fx.advance_frozen_lances()
+		return
 	# Timed combat and phase pickups keep running through local hitstop.
 	if pilot or (current_plan and current_plan.cooperative) or (sector and sector.boss and sector.boss.field_live()):
 		feedback.stop_until = 0

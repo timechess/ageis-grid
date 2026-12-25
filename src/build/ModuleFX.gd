@@ -30,6 +30,7 @@ static func discharge_count(run: Run, ticks: int) -> int:
 	return mini(10,ticks/60) if run.has(52) else 0
 
 var after_impact := -999
+signal lance_launched(ray: Dictionary, index: int, total: int)
 var lances := 0
 var lance_damage := 0.0
 var next_lance := 0
@@ -212,7 +213,7 @@ func beam(a: Vector2, b: Vector2, value: float, color: String, first := false, s
 			if kind==52: lance_contacts[u] = true
 			# Freeze the crossing on the near edge before a lethal hit
 			# moves the hull or removes it from the encounter.
-			if kind in [100,101,126]: cuts.append(a.lerp(b,entry))
+			if kind in [52,100,101,126]: cuts.append(a.lerp(b,entry))
 		elif entry<best:
 			best = entry
 			victim = u
@@ -226,7 +227,7 @@ func beam(a: Vector2, b: Vector2, value: float, color: String, first := false, s
 				ray.threads = int(ray.get("threads",1))+1
 				return victim!=null or not targets.is_empty()
 	glow(a,b,color,0,Hull.RETURN_AFTERGLOW if kind==100 else 13,kind)
-	if kind in [100,101,126]: rays.back().contacts = cuts
+	if kind in [52,100,101,126]: rays.back().contacts = cuts
 	return victim!=null or not targets.is_empty()
 
 # Save the low point before any same-frame pickup, armor proc or regeneration.
@@ -537,12 +538,15 @@ func recovery() -> void:
 			heat.anneal()
 			cooling = false
 
+# The luminous core is a capsule. The diffuse bloom outside it is cosmetic.
+func lance_radius() -> float:
+	return 6.0 + minf(240, p.layers[P.TIME]) / 20.0
+
 # Each visible hull covers an angular interval. Try the spaces between
 # consecutive tangents as well as centres. Offset targets can overlap
 # without either centre line crossing the other hull.
-const LANCE_WIDTH := 6.0
-
 func lance_direction(start: Vector2) -> Vector2:
+	var width := lance_radius()
 	var bodies: Array[DuelUnit] = []
 	for u: DuelUnit in lab.sector.units:
 		if valid(u) and lab.sector._main(u): bodies.append(u)
@@ -556,7 +560,7 @@ func lance_direction(start: Vector2) -> Vector2:
 		var offset := u.p-start
 		var center := offset.angle()
 		bearings.append(center)
-		var radius := u.radius+LANCE_WIDTH
+		var radius := u.radius+width
 		if offset.length()<=radius: continue
 		var spread := asin(radius/offset.length())
 		bounds.append(fposmod(center-spread,TAU))
@@ -575,7 +579,7 @@ func lance_direction(start: Vector2) -> Vector2:
 		var weight := 0
 		var nearest_hit := INF
 		for u in bodies:
-			var t := Duel.contact(start-u.p,delta,u.radius+LANCE_WIDTH)
+			var t := Duel.contact(start-u.p,delta,u.radius+width)
 			if t>1.0: continue
 			weight += 1 if lance_contacts.has(u) else bodies.size()+2
 			nearest_hit = minf(nearest_hit,t*t*delta.length_squared())
@@ -585,12 +589,20 @@ func lance_direction(start: Vector2) -> Vector2:
 			distance = nearest_hit
 	return aim
 
+# While a solo freeze holds the flight clock, only the four-tick
+# discharge interval advances. Never tick other procs, fuel or cooldowns.
+func advance_frozen_lances() -> void:
+	if lances<=0 or lances+lance_fired!=10: return
+	if next_lance>now: next_lance-=1
+	fire_lance()
+
 func fire_lance() -> void:
 	if lances<=0 or now<next_lance: return
 	var half: Vector2 = lab.sector.half_size-Vector2.ONE
 	var start := (ship.pos+ship.gun.orthogonal()*(85 if lance_fired%2 else -85)).clamp(-half,half)
+	var radius := lance_radius()
 	var dir := lance_direction(start)
-	if dir.is_zero_approx() or not beam(start,edge(start,dir),lance_damage,"c2acef",false,null,LANCE_WIDTH,52):
+	if dir.is_zero_approx() or not beam(start,edge(start,dir),lance_damage,"c2acef",false,null,radius,52):
 		lance_wait -= 1
 		if lance_wait<=0: lances = 0
 		return
@@ -598,8 +610,10 @@ func fire_lance() -> void:
 	next_lance = now+4
 	lances -= 1
 	lance_fired += 1
-	rays.back().radius = 1 if not lances else 0
-	lab.audio.notify("ping",1.04+0.035*lance_fired)
+	var ray: Dictionary = rays.back()
+	ray.radius = radius
+	ray.last = not lances
+	lance_launched.emit(ray,lance_fired,lance_fired+lances)
 
 func step() -> void:
 	growth.step()

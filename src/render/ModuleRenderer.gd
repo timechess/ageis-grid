@@ -25,7 +25,7 @@ static func draw(c: Node2D,fx: FX) -> void:
 static func discharge(c: Node2D,fx: FX) -> void:
 	HullArt.draw(c,fx.hull)
 	HeatArt.sweep(c,fx.heat)
-	draw_rays(c,fx.rays,fx.now,fx.heat,fx.hull,fx.lab.steady)
+	draw_rays(c,fx.rays,fx.now,fx.heat,fx.hull,fx.lab.steady,fx.lab.get("clock_show")!=null)
 
 static func debt(c: Node2D,flight: FX.Triggers) -> void:
 	if flight.owed>0:
@@ -38,8 +38,9 @@ static func debt(c: Node2D,flight: FX.Triggers) -> void:
 			c.draw_arc(point,6,0,TAU,16,MINT if i<flight.receipts else hue,2,true)
 			if i<flight.receipts: c.draw_circle(point,3,MINT)
 
-static func draw_rays(c: Node2D, effects: Array, clock: float, heater: FX.Heat, guard: FX.Hull, steady: bool) -> void:
+static func draw_rays(c: Node2D, effects: Array, clock: float, heater: FX.Heat, guard: FX.Hull, steady: bool, live_clock:=false) -> void:
 	for f: Dictionary in effects:
+		if live_clock and f.kind==52: continue
 		var alpha := clampf((f.end-clock)/float(f.life),0,1)
 		var col := Color(f.color,0.35+alpha*0.65)
 		match int(f.kind):

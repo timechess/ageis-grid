@@ -45,7 +45,7 @@ static func draw(c: Node2D,fx: Variant) -> void:
 		c.draw_arc(u.p,u.radius+14,-PI/2,end,40,DEEP,5,true)
 		c.draw_arc(u.p,u.radius+14,-PI/2,end,40,PEARL,2.6,true)
 		Mark.gem(c,u.p+Vector2.from_angle(end)*(u.radius+14),Vector2.from_angle(end),WHITE,5.0)
-	if fx.lances or (fx.pulse_age and fx.ready(52)):
+	if (fx.lances or (fx.pulse_age and fx.ready(52))) and not fx.lab.get("clock_show"):
 		var stored: int = fx.lances if fx.lances else fx.discharge_count(fx.r,fx.pulse_age)
 		var waiting: bool = fx.lances>0 and fx.lance_wait<36 and fx.now>=fx.next_lance
 		for side: int in [-1,1]:
@@ -94,7 +94,7 @@ static func draw(c: Node2D,fx: Variant) -> void:
 
 # Damage is instantaneous. The bright bevel travels along the existing
 # shaft, while the two gold jaws belong to the last actual hit only.
-static func lance(c: Node2D,a: Vector2,b: Vector2,axis: Vector2,ink: Color,alpha: float,last: bool,steady: bool) -> void:
+static func lance(c: Node2D,a: Vector2,b: Vector2,axis: Vector2,ink: Color,alpha: float,last: bool,steady: bool,radius: float) -> void:
 	var length := a.distance_to(b)
 	if length<1: return
 	var n := axis.orthogonal()
@@ -112,7 +112,7 @@ static func lance(c: Node2D,a: Vector2,b: Vector2,axis: Vector2,ink: Color,alpha
 		for sign_: int in [-1,1]:
 			var mount := a+n*sign_*14
 			Face.plate(c,mount-axis*18,a+axis*minf(82,length*0.57),6,Color(PEARL,power))
-	Mark.cut(c,a,b,Color(ink,0.82*power),3.2+5*power)
+	Mark.cut(c,a,b,Color(ink,0.82*power),radius*2.0)
 	c.draw_line(a,b,Color(WHITE,power),2.1+1.8*power,true)
 	if not last: return
 	var light := smoothstep(0.0,0.56,alpha)
@@ -131,7 +131,7 @@ static func ray(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 			var front := a.lerp(b,1-alpha)
 			Face.plate(c,front-v*20,front+v*6,4.2,ink)
 		52:
-			lance(c,a,b,v,ink,alpha,f.radius>0,steady)
+			lance(c,a,b,v,ink,alpha,f.get("last",false),steady,maxf(6,f.radius))
 		75:
 			var radius: float = f.radius*(1.0-pow(alpha,3))
 			c.draw_arc(a,radius,0,TAU,88,Color(GOLD,alpha*0.3),15,true)

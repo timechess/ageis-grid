@@ -265,7 +265,7 @@ const CARDS := {
 		"Binary Clock",
 		"Store a beam per second of Overdrive. On exit, fire guided piercing beams for 200% gun damage plus 5 percentage points per Chronos stack.",
 		"Store a beam per second of Overdrive. On exit, fire guided piercing beams for 400% gun damage plus 5 percentage points per Chronos stack.",
-		"Stores up to 10 beams. Each beam aims again, prioritizing lines through more untouched ships.",
+		"Each beam retargets to pierce more untouched ships. Width starts at 12 px and grows by 1 px per 10 Chronos stacks, up to 36 px. Fire a full bank of 10 to trigger the time-stop effect.",
 		"The gun deck and the reactor each have a sun. When both rise, every shadow on board disappears."],
 	53: [
 		"Rift Keel",
