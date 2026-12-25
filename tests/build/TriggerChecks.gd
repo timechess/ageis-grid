@@ -984,7 +984,7 @@ func finishers() -> void:
 		fx.lance_damage = 10
 		fx.fire_lance()
 		check(a.hp==2990 and b.hp==2990 and not fx.lances,"52 finds a penetrating angle between staggered hulls")
-		jump(4)
+		jump(12)
 		var fresh := d.make("S",Vector2(-310,320),500)
 		fx.lances = 1
 		fx.fire_lance()
@@ -1006,6 +1006,12 @@ func finishers() -> void:
 		fx.fire_lance()
 		for i in 4: fx.advance_frozen_lances()
 		check(fx.lances==8 and fx.lance_fired==1,"52 nine stored beams use the ordinary clock")
+		jump(11)
+		fx.fire_lance()
+		check(fx.lance_fired==1,"52 ordinary volley holds for eleven ticks")
+		jump(1)
+		fx.fire_lance()
+		check(fx.lance_fired==2,"52 ordinary volley fires every twelve ticks")
 		equip([52],elite)
 		fx.pulse_age=600
 		fx.pulse(false)

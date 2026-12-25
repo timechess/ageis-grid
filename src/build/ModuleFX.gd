@@ -607,7 +607,7 @@ func fire_lance() -> void:
 		if lance_wait<=0: lances = 0
 		return
 	if not lance_fired: cooldown[52] = now+Run.DATA[52].cd
-	next_lance = now+4
+	next_lance = now + (4 if lances + lance_fired == 10 else 12)
 	lances -= 1
 	lance_fired += 1
 	var ray: Dictionary = rays.back()
