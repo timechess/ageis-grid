@@ -620,6 +620,11 @@ func dangers(d: Sector) -> void:
 			ring(here,25,WHITE,2)
 		if u.k in ["mine","well"]:
 			if u.k=="well":
+				if d.stream and u.age>=Sector.MINE_ARM and u.age<Sector.WELL_BURST:
+					var reach := 50.0+1.8*(u.age-Sector.MINE_ARM)
+					for i in range(-1,2):
+						var axis := u.lock.rotated(i*Sector.SHARD_SPREAD)
+						pen.edge(here+axis*31,here+axis*reach,Color(AMBER,0.84),2)
 				for i in 3: ring(here,310-fposmod(d.time*1.5+i*96,288),Color(ROSE,0.25),2)
 			if u.k=="mine" and u.seq==1:
 				var lens := 34.0+sin(d.time*0.13)*3.0

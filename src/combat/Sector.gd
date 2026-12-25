@@ -16,6 +16,8 @@ var reinforcement := 0
 const REINFORCE_TICKS := 510
 const ADD_CAP := 5
 const MINE_ARM := 72
+const WELL_BURST := MINE_ARM+42
+const SHARD_SPREAD := 0.48
 const MINE_DRAG := 0.969
 const MINE_RADIUS := 30.0
 const WELL_RANGE := 310.0
@@ -664,9 +666,15 @@ func fire(u: Unit, ship: Model) -> void:
 			else: bullet(pos,u.face,DIRECT_SPEED)
 		"B":
 			var n := 5 if u.load>=5 else 1
-			for i in range(-n,n+1):
-				if n==5: round_at(pos,u.face.rotated(i*0.18),205,Path.IGNITE)
-				else: bullet(pos,u.face.rotated(i*0.145),770)
+			if n==5 and stream:
+				if inside_arena(pos,0):
+					spawn(Kind.DIRECT,pos,u.face*735,18,shot*1.18,200)
+					for i: int in [-2,-1,1,2]:
+						round_at(pos,u.face.rotated(i*0.225),660,Path.STRAIGHT)
+			else:
+				for i in range(-n,n+1):
+					if n==5: round_at(pos,u.face.rotated(i*0.18),205,Path.IGNITE)
+					else: bullet(pos,u.face.rotated(i*0.145),770)
 			if n==5:
 				if not u.exposed and not voyage.light_wings(): Tactics.counter(self,u)
 				u.exposed = 124
@@ -750,7 +758,14 @@ func hazard(u: Unit, ship: Model) -> void:
 		return
 	if u.age<MINE_ARM: return
 	var delta := u.p-ship.pos
-	if u.k=="well" and delta.length()<WELL_RANGE: ship.vel += delta.normalized()*WELL_PULL
+	if u.k=="well":
+		if delta.length()<WELL_RANGE: ship.vel += delta.normalized()*WELL_PULL
+		if stream and u.age==MINE_ARM:
+			u.lock = -delta.normalized() if not delta.is_zero_approx() else Vector2.RIGHT
+			cue_at("pin",u.p)
+		if stream and u.age==WELL_BURST:
+			for i in range(-1,2):
+				spawn(Kind.ROW,u.p,u.lock.rotated(i*SHARD_SPREAD)*465,9,shot*0.78,54)
 	if delta.length()<HIT_RADIUS+MINE_RADIUS:
 		hurt(attack(u)*1.2,Kind.RUSH,delta)
 		kill(u,true)

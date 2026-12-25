@@ -148,6 +148,44 @@ func light_wing_checks() -> void:
 	field.resolve(lab.ship,lab.ship.pos)
 	check(target.hp==remaining,"sustained light contact cannot hit every tick")
 
+func stream_salvos() -> void:
+	var d := Sector.new()
+	d.arena_size = Vector2(2240,1260)
+	d.setup(preload("res://tests/fixtures/BuildFixture.gd").plan(6))
+	var ship := Sector.Model.new()
+	ship.pos = R*400
+	var guard := d.deploy("B",Z,0)
+	guard.face = R
+	guard.load = 5
+	d.fire(guard,ship)
+	check(d.active.size()==5 and d.active[0].velocity==R*735 and guard.exposed>0,"directional shield counter")
+	for b in d.active: check(b.trail_cost>0,"counter can be intercepted")
+	d.active.clear()
+	var well := d.attachment("well",Z,guard,false)
+	well.age = Sector.MINE_ARM
+	d.hazard(well,ship)
+	check(well.lock==R and d.active.is_empty(),"well warns before firing")
+	ship.pos = -R*400
+	well.age = Sector.WELL_BURST
+	d.hazard(well,ship)
+	check(d.active.size()==3 and d.active[1].velocity==R*465 and d.active[1].lifetime==54,"well shards keep original aim and expire locally")
+	d.active.clear()
+	var sail := d.deploy("v",Z,0)
+	sail.cd = 75
+	Sector.Wing.steer(d,sail,ship)
+	sail.cd = 1
+	Sector.Wing.steer(d,sail,ship)
+	check(d.active.size()==7 and d.active[3].curve>0 and d.zones.is_empty(),"sail sweeps without ripple")
+	d.active.clear()
+	var beacon := Sector.Wing.pod(d,"buoy",guard,Z,173)
+	beacon.age = d.interval(54)-9
+	Sector.Wing.part(d,beacon,ship)
+	check(d.active.size()==3 and d.active[1].velocity==-R*420,"beacon pulses")
+	d.active.clear()
+	guard.hp = 0
+	Sector.Wing.part(d,beacon,ship)
+	check(d.active.is_empty() and beacon.hp==0,"lost host stops pulse")
+
 func _ready() -> void:
 	survival_checks()
 	add_child(lab)
@@ -155,6 +193,7 @@ func _ready() -> void:
 	lab.audio.muted = true
 	last_salvo()
 	light_wing_checks()
+	stream_salvos()
 	for id in range(1,16):
 		lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(id))
 		var d := lab.sector
