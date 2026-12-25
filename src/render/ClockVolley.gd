@@ -18,6 +18,7 @@ class Gun:
 	var delay: float
 	var length: float
 	var played := false
+	var index := 0
 	var surface := ColorRect.new()
 	var mat := ShaderMaterial.new()
 
@@ -303,6 +304,7 @@ func launch(info: Dictionary, index: int, total: int) -> void:
 			play(CATCH, -9)
 			veil.show()
 	var r := Gun.new()
+	r.index = index
 	r.src = info.a
 	r.dst = info.b
 	r.axis = r.src.direction_to(r.dst)
@@ -375,7 +377,12 @@ func present(delta: float) -> void:
 		var age := t - r.delay
 		if age >= 0 and not r.played:
 			r.played = true
-			play(VEILED if stage.full else NORMAL, -17 if stage.full else -16, 1.0 + 0.02 * (voice % 3))
+			if stage.full:
+				play(VEILED, -17, 1.0 + 0.02 * (voice % 3))
+			else:
+				# A single strong attack followed by softer alternating pulses.
+				var level := -17.0 if r.index == 1 else (-21.0 if r.index % 2 else -24.0)
+				play(NORMAL, level, 0.98 if r.index % 2 else 0.93)
 		r.surface.visible = age >= 0 and age < TAIL
 		if r.surface.visible:
 			r.mat.set_shader_parameter("age", age)
