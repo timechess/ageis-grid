@@ -18,7 +18,7 @@ var assigned := false
 var rings: Array[Dictionary] = []
 var charges: Array[Dictionary] = []
 const WINDUP := 12
-const AFTERGLOW := 21
+const AFTERGLOW := 48
 var ember := {}
 var ember_power := 0.0
 

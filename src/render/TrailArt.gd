@@ -135,6 +135,29 @@ static func gather(c: Node2D,at: Vector2,t: float,k: float,steady: bool) -> void
 	for side: int in [-1,1]:
 		chip(c,at,Vector2.RIGHT*side*(22.+110.*pull),3.+pull*4.,Color(CORE,light))
 
+# Derive every ember from the ray itself so it follows simulation time,
+# including freezes and spectator interpolation, without a particle emitter.
+static func cinders(c: Node2D,a: Vector2,b: Vector2,age: float,k: float,steady: bool,hit: bool) -> void:
+	if age<0.10 or age>=Exhaust.AFTERGLOW/60.: return
+	var axis := a.direction_to(b)
+	var count := clampi(ceili(a.distance_to(b)*(0.038+0.026*k)),0,54)
+	var phase := a.x*0.017+a.y*0.031
+	for i in count+(9 if hit else 0):
+		var seed_angle := phase+i*2.4+2.1*sin(i*5.13)
+		var u := fposmod(i*0.618+phase,1.) if i<count else 1.
+		var t := age-0.10-0.11*u-0.045*(1.+sin(seed_angle))
+		var life := 0.42+0.08*cos(i*5.67+phase)
+		if t<=0. or t>=life: continue
+		var fade := smoothstep(0.,0.055,t)*(1.-smoothstep(0.24,1.,t/life))
+		var dir := Vector2.from_angle(seed_angle)
+		var drift := dir*(49.+25.*sin(i*3.87+phase))+axis*24.
+		if i>=count: drift = dir*(76.+37.*cos(i*1.8))
+		var pos := a.lerp(b,u)+drift*(1.-exp(-5.*t))*0.52
+		var size := (2.3+1.2*k+cos(i*1.73))*sqrt(fade)
+		var tint := CORE.lerp(COPPER,t/life)
+		if not steady: c.draw_circle(pos,size*2.45,Color(COPPER,0.22*fade))
+		c.draw_circle(pos,size,Color(tint,fade),true,-1.,true)
+
 static func counter(c: Node2D,f: Dictionary,age: float,steady: bool) -> void:
 	var a: Vector2 = f.a
 	var b: Vector2 = f.b
@@ -152,22 +175,27 @@ static func counter(c: Node2D,f: Dictionary,age: float,steady: bool) -> void:
 	if not fired: return
 	# A point-blank hit never extends through the target.
 	var tip := a.lerp(b,smoothstep(0.,0.05,age))
-	var tail := a.lerp(b,smoothstep(.21,.35,age))
-	if tip.distance_squared_to(tail)>0.5:
+	var warmth := 1.-smoothstep(.16,.56,age)
+	var tail := a.lerp(b,smoothstep(.22,.39,age))
+	if warmth>0. and a.distance_squared_to(tip)>0.5:
 		for j in 6:
-			c.draw_line(tail,tip,Color(COPPER,0.115*alpha),16.+j*(5.+10.*k),true)
-		c.draw_line(tail,tip,Color(GOLD,alpha),12.,true)
+			c.draw_line(a,tip,Color(COPPER,0.115*warmth*warmth),(16.+j*(5.+10.*k))*(.35+.65*warmth),true)
+		c.draw_line(a,tip,Color(COPPER.lerp(GOLD,warmth),warmth),2.+10.*warmth,true)
+	var hit: bool = not f.get("contacts",[]).is_empty()
+	cinders(c,a,b,age,k,steady,hit)
+	if alpha<=0.: return
+	if tip.distance_squared_to(tail)>0.5:
 		for side: int in [-1,1]:
 			var offset := axis.orthogonal()*side*(10.+k*8.)*alpha
 			var p := tail.lerp(tip,clampf(age*5.,0.,1.))
 			chip(c,p+offset,-axis*minf(84.,p.distance_to(tail)),2.6,Color(GOLD,alpha))
-		c.draw_line(tail,tip,Color(CORE,alpha),6.,true)
+		c.draw_line(tail,tip,Color(CORE,alpha),2.+4.*alpha,true)
 		chip(c,tip,axis*32.,6.*alpha,Color(Color.WHITE,alpha))
 	if not f.weak:
 		for side: int in [-1,1]:
 			var wing := Vector2.from_angle(axis.angle()+side*1.39)
 			chip(c,a+wing*(18.+age*393.),wing*32,8.,Color(BRONZE,alpha))
-	if not f.get("contacts",[]).is_empty():
+	if hit:
 		sparks(c,b,age-(0.045 if a!=b else 0.),axis.angle(),0.75+0.66*k,steady)
 
 static func nova(c: Node2D,f: Dictionary,t: float,steady: bool) -> void:
