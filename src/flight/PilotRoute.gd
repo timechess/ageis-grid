@@ -322,6 +322,7 @@ func risk(dir: Vector2,move: bool,boost: bool,lag: int,ram: bool,focus: Sight.Co
 		for c in view.ships:
 			if not c.solid and c.kind not in ["mine","well"]: continue
 			if c.arming>(i+1)*STRIDE: continue
+			if ram and burning and c.kind in Sight.Sector.Light.TYPES: continue
 			var center := c.at(elapsed) if not c.path.is_empty() else c.point+c.speed*minf(0.52,elapsed)
 			var dist := pos.distance_to(center)-c.radius-BODY
 			if not jump:

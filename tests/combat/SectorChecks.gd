@@ -76,12 +76,62 @@ func last_salvo() -> void:
 			"last": check(d.armor==1 and d.finished and d.active.is_empty() and d.cues.has("win"),"a living pilot clears the final salvo")
 			_: check(d.armor==0 and d.finished and d.cues.has("loss"),"no last-shot reprieve when "+outcome)
 
+func light_wing_checks() -> void:
+	var plan := preload("res://tests/fixtures/BuildFixture.gd").plan(6)
+	for mode: int in [Sector.Voyage.Mode.STANDARD,Sector.Voyage.Mode.AUTO,Sector.Voyage.Mode.SURVIVAL]:
+		plan.mode = mode
+		for coop: bool in [false,true]:
+			plan.cooperative = coop
+			var field := Sector.new()
+			field.arena_size = Vector2(2240,1260)
+			field.setup(plan)
+			var enabled := not coop and mode!=Sector.Voyage.Mode.SURVIVAL
+			check(field.live("rank").size()==(14 if enabled else 0),"column scope")
+			check(field.live("swarm").size()==(10 if enabled else 0),"pursuit scope")
+			if not enabled: continue
+			check(field.outstanding()==6,"only six original objectives")
+			var scout := field.live("rank")[0]
+			var lead := scout.owner as Sector.Unit
+			var hp := lead.hp
+			var charge := field.charge
+			field.hit_unit(scout,scout.p,R,false,10000)
+			check(scout.dead and lead.hp==hp-scout.cap,"no overkill transfer")
+			check(field.ledger.dealt==scout.cap and field.dealt[Sector.Source.MAIN]==scout.cap,"one damage credit")
+			check(field.charge==charge and field.outstanding()==6,"no extra pulse or defense credit")
+			field.kill(lead)
+			for u in field.units:
+				if u.owner==lead: check(u.hp==0,"withdraw with the leader")
+			field._next()
+			check(field.outstanding()==3 and field.live("orbit").size()==6 and field.live("swarm").size()==10,"second batch")
+			check(field.left==0 and field.batch_id==2,"unchanged batch budget")
+
+	# An active ram can cross a column without spending its main-hull bounce.
+	var field := test_pack(6,"SBC")
+	var build := P.new()
+	build.pieces[P.RAM] = P.FIRST[P.RAM]
+	build.compile_stats()
+	field.equip(build)
+	field.intro = 0
+	lab.ship.burst = 0.2
+	var target := field.live("rank")[0]
+	target.prev = lab.ship.pos
+	target.p = lab.ship.pos
+	target.hp = 1000
+	target.cap = 1000
+	var before := field.style.last_ram
+	field.resolve(lab.ship,lab.ship.pos)
+	var remaining := target.hp
+	check(remaining<1000 and field.style.last_ram==before,"light hull does not consume rebound")
+	field.resolve(lab.ship,lab.ship.pos)
+	check(target.hp==remaining,"sustained light contact cannot hit every tick")
+
 func _ready() -> void:
 	survival_checks()
 	add_child(lab)
 	lab.set_physics_process(false)
 	lab.audio.muted = true
 	last_salvo()
+	light_wing_checks()
 	for id in range(1,16):
 		lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(id))
 		var d := lab.sector

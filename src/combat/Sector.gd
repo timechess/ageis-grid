@@ -1,6 +1,7 @@
 extends "Duel.gd"
 
 
+const Light := preload("res://src/enemies/LightWing.gd")
 const Wing := preload("res://src/enemies/EliteWing.gd")
 const Tactics := preload("res://src/enemies/FleetTactics.gd")
 
@@ -199,6 +200,11 @@ func _next() -> void:
 		if voyage.cooperative and k not in BOSSES:
 			u.fleet_id = voyage.seat*100+wave*10+i
 			if wave==1 and i>=team.length()-voyage.extra: u.prize = voyage.bounty
+	if voyage.light_wings():
+		var leaders: Array[Unit] = []
+		for hull in units:
+			if _main(hull): leaders.append(hull)
+		if leaders.size()==3: Light.deploy(self,leaders)
 	sentry = units[0].p
 	old_sentry = sentry
 	shot = units[0].attack
@@ -350,6 +356,7 @@ func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _hal
 			if u==boss.core: boss.step(self,ship)
 			else: boss.part(self,u,ship)
 			salvo_motif = 0
+		elif u.k in Light.TYPES: Light.steer(u,ship,half_size)
 		elif u.k in Wing.TYPES: Wing.steer(self,u,ship)
 		elif u.k in ["mirror","buoy"]: Wing.part(self,u,ship)
 		elif _main(u): pilot(u,ship)
@@ -656,7 +663,7 @@ func fire(u: Unit, ship: Model) -> void:
 				if n==5: round_at(pos,u.face.rotated(i*0.18),205,Path.IGNITE)
 				else: bullet(pos,u.face.rotated(i*0.145),770)
 			if n==5:
-				if not u.exposed: Tactics.counter(self,u)
+				if not u.exposed and not voyage.light_wings(): Tactics.counter(self,u)
 				u.exposed = 124
 				style.effect.emit("sever",u.p,u.face)
 			u.load = 0
@@ -682,7 +689,7 @@ func fire(u: Unit, ship: Model) -> void:
 			for part in pods:
 				var m := attachment("well" if u.k=="g" else "mine",part.p,u,false)
 				m.v = (ship.pos+ship.vel.limit_length(900)*0.42-part.p).limit_length(720)+part.offset*2
-			if u.k=="g":
+			if u.k=="g" and not voyage.light_wings():
 				var ring := zone("gravity",u,Zone.Shape.RIPPLE,u.p,u.face.rotated(0.63*u.flank),10,68,105)
 				ring.reach = 1270
 				ring.breach = 1.07
@@ -808,6 +815,10 @@ func kill(u: Unit, derived := false) -> void:
 
 func _destroy(u: Unit,derived: bool) -> void:
 	u.dead = true
+	if u.k in Light.TYPES:
+		u.hp = 0
+		explosions.append({"p":u.p,"r":u.radius,"life":18,"axis":u.face})
+		return
 	if u.fleet_id>0: defeated.append(u.fleet_id)
 	if mods:
 		mods.growth.decode(u)
@@ -878,6 +889,20 @@ func apply_damage(u: Unit, amount: int, derived := false, source := -1) -> void:
 	if amount<=0: return
 	var start := u.hp
 	var pending := shared_damage+(boss.part_total if boss else 0)
+	if u.k in Light.TYPES:
+		# The escort's plating is part of its leader's budget. Credit
+		# damage once, with no overflow or reward for a withdrawing craft.
+		var lead := u.owner as Unit
+		var actual := mini(amount,mini(start,lead.hp))
+		if lead.guard>0: return
+		u.hp -= actual
+		lead.hp -= actual
+		if source>=0:
+			ledger.damage(actual,false)
+			dealt[source] += actual
+		if u.hp<=0: kill(u,derived)
+		if lead.hp<=0: kill(lead,derived)
+		return
 	if boss and (u==boss.core or u.owner==boss.core):
 		var previous := secondary_break
 		secondary_break = previous or derived
@@ -905,7 +930,7 @@ func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := Pac
 	if u.hp<=0 or not u.vulnerable: return false
 	var side := u.p.direction_to(point)
 	var factor := 1.0
-	if u.guard>0: factor = 0.0
+	if u.guard>0 or (u.k in Light.TYPES and u.owner.guard>0): factor = 0.0
 	elif boss and (u==boss.core or u.owner==boss.core):
 		factor = boss.resistance(u,kind,side,derived)
 	if factor>0 and u.k=="B" and u.exposed==0 and shield_side(u,point,muzzle).dot(u.face)>0.28:
@@ -935,7 +960,7 @@ func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := Pac
 		if mods:
 			mods.growth.etched(u)
 			mods.flight.spread(u)
-	if not rapid and kind==Source.MAIN: power(hit_charge())
+	if not rapid and kind==Source.MAIN and u.k not in Light.TYPES: power(hit_charge())
 	apply_damage(u,amount,derived,kind)
 	return true
 
@@ -965,6 +990,14 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 				ramming = rush
 				var n := start.lerp(ship.pos,at).direction_to(u.at(at))
 				if n.is_zero_approx(): n = approach.normalized()
+				# A shielded breach cuts through light plating. It must not
+				# consume the rebound window, score or repair before the lead.
+				if u.k in Light.TYPES and rush and shield>0 and pacts.active(Pacts.RAM):
+					if style.now-int(style.targets.get(contact_id,-300))<24: continue
+					style.targets[contact_id] = style.now
+					var side := -n
+					hit_unit(u,u.p+side*u.radius,side,true,pacts.ram_base(shield),Source.IMPACT,true)
+					continue
 				if hurt(attack(u)*(1.25 if u.k=="C" else 0.55),Kind.CONTACT,n):
 					ship.rebound_from_hull(n)
 					if ram_ok and at>0:

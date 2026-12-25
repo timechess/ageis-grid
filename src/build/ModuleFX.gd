@@ -392,7 +392,7 @@ func laser(info: Dictionary) -> void:
 		if not lab.sector.hit_unit(u,point,-info.dir,info.rapid,value,Source.MAIN,false,info.get("moon",0.0),false,a): continue
 		cuts.append(point)
 		if lab.sector._main(u): hit(u,u.etch.stacks,point,info)
-		elif u.owner or u.parent: part_hit(u,u.etch.stacks,point,info)
+		elif u.k not in lab.sector.Light.TYPES and (u.owner or u.parent): part_hit(u,u.etch.stacks,point,info)
 	if cuts.is_empty(): miss()
 	if info.has("path"): heat.trace(info,b)
 	glow(a,b,"9fdef1",0,9,101)

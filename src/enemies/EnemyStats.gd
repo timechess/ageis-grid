@@ -50,7 +50,7 @@ const ROWS := {
 	"Y":["双相镜蝶",2420,9.5,108,0]}
 # Parts do not count towards wave completion. Detached mines, anchors and
 # decoys inherit their caster's attack. Boss parts use the caller's HP share.
-const PARTS := {"mote":29,"mine":21,"well":25,"orb":23,"pod":32,
+const PARTS := {"rank":15,"swarm":14,"orbit":16,"mote":29,"mine":21,"well":25,"orb":23,"pod":32,
 	"shade":78,"pearl":39,"scale":62,"bell":56,"pendulum":47,"knot":35,
 	"vise":46,"peg":33,"twin":72,"mirror":31,"buoy":31}
 

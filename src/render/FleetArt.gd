@@ -4,6 +4,11 @@ const L := preload("res://src/ui/FlightText.gd")
 
 const Sector := preload("res://src/combat/Sector.gd")
 const PhaseStrike := preload("res://src/render/bosses/PhaseStrike.gd")
+const LIGHT_HULLS := {
+	"rank":preload("res://assets/wing/Rank.svg"),
+	"swarm":preload("res://assets/wing/Swarm.svg"),
+	"orbit":preload("res://assets/wing/Orbit.svg")
+}
 const Z := Vector2.ZERO
 const X := Vector2.RIGHT
 const WHITE := Color("fff5da")
@@ -330,6 +335,18 @@ func beam(a: Vector2,b: Vector2,fire: bool,ink:=HOT) -> void:
 	pen.edge(a,b,ink,14)
 	pen.edge(a,b,WHITE,4)
 
+func light_hull(u: Sector.Unit, here: Vector2, intro: int) -> void:
+	var size := 1.32*maxf(0.01,smoothstep(0,0.72,1.0-intro/72.0))
+	pen.flush()
+	draw_set_transform(here,u.face.angle(),Vector2.ONE*size)
+	draw_texture_rect(LIGHT_HULLS[u.k],Rect2(-20,-20,40,40),false)
+	if u.flash:
+		var strength := u.flash/6.0
+		pen.edge(Vector2(5,-5),Vector2(10,0),Color(WHITE,strength),2)
+		pen.edge(Vector2(10,0),Vector2(5,5),Color(BRASS,strength),2)
+		pen.flush()
+	draw_set_transform(Z)
+
 func warning(u: Sector.Unit) -> void:
 	if u.k in Sector.Wing.TYPES or u.cd>54 or u.disruption>0 or not Sector.Stats.has_cycle(u.k): return
 	var ink := AMBER if u.cd>21 else ROSE
@@ -442,6 +459,9 @@ func paint() -> void:
 		if not d.intro: warning(u)
 	signals.flush()
 	for u in d.units:
+		if u.k in Sector.Light.TYPES:
+			light_hull(u,u.at(lab.fraction),d.intro)
+			continue
 		if u.k in Sector.BOSSES or (not Sector.Stats.ROWS.has(u.k) and not u.parent): continue
 		var r := u.radius
 		var here := u.at(lab.fraction)
@@ -485,6 +505,14 @@ func paint() -> void:
 	signals.flush()
 	if d.finished: return
 	for f in d.explosions:
+		if f.has("axis"):
+			var fade: float = f.life/18.0
+			for i in 5:
+				var dir: Vector2 = f.axis.rotated(i*2.4)
+				var at: Vector2 = f.p+dir*(1-fade)*(34+i*6)
+				pen.tri(at,at+dir*10*fade,at+dir.orthogonal()*5*fade,Color(BONE,fade),Color(COPPER,fade),Color(METAL,fade))
+			pen.disc(f.p,6*fade,Color(WHITE,fade*fade))
+			continue
 		var q: float = f.life/31.0
 		ring(f.p,1+f.r*(2-q),Color(AMBER,q),2+4*q)
 		for i in 13:
