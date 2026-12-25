@@ -153,50 +153,112 @@ static func cinders(c: Node2D,a: Vector2,b: Vector2,age: float,k: float,steady: 
 		var drift := dir*(49.+25.*sin(i*3.87+phase))+axis*24.
 		if i>=count: drift = dir*(76.+37.*cos(i*1.8))
 		var pos := a.lerp(b,u)+drift*(1.-exp(-5.*t))*0.52
-		var size := (2.3+1.2*k+cos(i*1.73))*sqrt(fade)
+		var size := (1.9+1.0*k+cos(i*1.73))*sqrt(fade)
 		var tint := CORE.lerp(COPPER,t/life)
-		if not steady: c.draw_circle(pos,size*2.45,Color(COPPER,0.22*fade))
+		if not steady: chip(c,pos,dir*size*2.6,size*1.4,Color(COPPER,0.34*fade))
 		c.draw_circle(pos,size,Color(tint,fade),true,-1.,true)
+
+const Ink := preload("VectorInk.gd")
+
+# Advection only moves the sheath. The white filament stays on the hit line.
+static func flame_thread(pen: Ink,a: Vector2,b: Vector2,t: float,k: float,steady: bool) -> void:
+	var length := a.distance_to(b)
+	if length<1. or t>=.56: return
+	var axis := a.direction_to(b)
+	var n := axis.orthogonal()
+	var heat := 1.-smoothstep(.13,.56,t)
+	var core := 1.-smoothstep(.105,.35,t)
+	var pulse := exp(-absf(t-.05)*25.)*(.24 if steady else 1.)
+	var steps := clampi(ceili(length/9.),5,144)
+	for side: int in [-1,1]:
+		for i in steps+1:
+			var u := float(i)/steps
+			var x := u*length
+			var phase := (x-t*1280.)*.037+side*2.3
+			var flow := .54*sin(phase)+.27*sin(phase*2.39)+.19*sin(phase*4.3)
+			var edge := sqrt(4.*u*(1.-u))
+			var r := (22.+19.*k+18.*pulse)*(.46+.54*edge)*(.78+.18*flow)
+			var p := a+axis*x
+			pen.strip(p,p+n*side*r,Color("ff661f",heat*(.35+.09*flow)),Color(COPPER,0.),i==0)
+		for i in steps+1:
+			var u := float(i)/steps
+			var x := u*length
+			var phase := (x-t*1570.)*.042+side*1.73
+			var flow := .55*sin(phase)+.32*cos(phase*2.21)+.13*sin(phase*6.2)
+			var edge := 4.*u*(1.-u)
+			var width := (7.+k*4.+6.*pulse)*(.85+.43*flow)*heat
+			var p := a+axis*x
+			var off := n*side*edge
+			pen.strip(p,p+off*width,Color("ffbd53",heat),Color("ff8532",0.),i==0)
+		for i in 5:
+			var pos := fposmod(t*(880.+170.*i)+length*(i*.211+side*.09),length)
+			var q := a+axis*pos+n*side*(4.+1.9*i+k*4.)*sin(PI*pos/length)
+			var size := minf(pos,75.+i*33.)
+			pen.tri(q,q-axis*size,q+n*side*4.,Color(CORE,core),Color(GOLD,0.),Color(COPPER,0.))
+	pen.edge(a,b,Color("ffc776",heat),2.+heat*3.)
+	pen.edge(a,b,Color("fffde9",core),2.+core*4.)
+	pen.halo(a,78.+pulse*54.,Color("ff8834",core*.78))
+
+# A short contact flash, a transverse shear and slower ejecta back toward the source.
+static func strike(pen: Ink,at: Vector2,axis: Vector2,t: float,k: float,steady: bool) -> void:
+	if t<0. or t>=.34: return
+	var n := axis.orthogonal()
+	var flash := exp(-maxf(0.,t-.034)*21.)*(.35 if steady else 1.)
+	var fade := 1.-smoothstep(.04,.34,t)
+	var scale := .8+.45*k
+	pen.halo(at,scale*(148.+flash*96.),Color("ff7728",fade*.85))
+	pen.halo(at,scale*121.,Color(CORE,flash))
+	for side: int in [-1,1]:
+		var tip := at+n*side*scale*(52.+114.*flash)
+		pen.tri(at-axis*12.,tip,at+axis*8.,Color(CORE,flash),Color(GOLD,0.),Color(CORE,flash))
+	for i in 34:
+		var d := -axis.rotated(sin(i*1.74)*1.31+.25*cos(i*3.42))
+		var speed := (485.+322.*sin(i*2.56))*scale
+		var travel := speed*.22*(1.-exp(-9.5*t))
+		var pos := at+d*travel
+		var tail := pos-d*minf(travel,speed*.07*fade)
+		var thickness := (1.9+1.1*cos(i*2.9))*fade
+		var color := CORE.lerp(COPPER,clampf(t*3.+.22*sin(i*2.3),0.,1.))
+		pen.tri(pos+d.orthogonal()*thickness,pos-d.orthogonal()*thickness,tail,Color(color,fade),Color(color,fade),Color(COPPER,0.))
+		if i%3==0: pen.disc(pos,thickness*1.45,Color(CORE,fade))
+	for i in 7:
+		var d := -axis.rotated(1.55*sin(i*4.35))
+		var tip := at+d*(49.+i*20.)*sqrt(flash)*scale
+		pen.tri(at-d.orthogonal()*7.,tip,at+d.orthogonal()*7.,Color(CORE,flash),Color(GOLD,.2*flash),Color(CORE,flash))
+	pen.disc(at,scale*(3.+12.*flash),Color(CORE,fade))
 
 static func counter(c: Node2D,f: Dictionary,age: float,steady: bool) -> void:
 	var a: Vector2 = f.a
 	var b: Vector2 = f.b
-	var axis := a.direction_to(b)
+	var axis := a.direction_to(b) if a!=b else Vector2(f.get("axis",Vector2.RIGHT))
 	var k := float(f.layers)/120.
 	if f.radius>0:
 		gather(c,a,clampf(age*60./Exhaust.WINDUP,0.,1.),k,steady)
 		return
 	var fired: bool = f.get("first",false)
 	var alpha := 1.-smoothstep(.15,.35,age) if fired else 1.-smoothstep(.09,.217,age)
-	sparks(c,a,age,axis.angle()+PI,1.08 if fired else 0.55,steady)
+	sparks(c,a,age,axis.angle()+PI,0.68 if fired else 0.55,steady)
 	for j in 3:
 		var angle := j*TAU/3.+age*6.
 		c.draw_arc(a,18+age*238.,angle,angle+1.48,18,Color(GOLD,alpha),4,true)
 	if not fired: return
 	# A point-blank hit never extends through the target.
-	var tip := a.lerp(b,smoothstep(0.,0.05,age))
-	var warmth := 1.-smoothstep(.16,.56,age)
-	var tail := a.lerp(b,smoothstep(.22,.39,age))
-	if warmth>0. and a.distance_squared_to(tip)>0.5:
-		for j in 6:
-			c.draw_line(a,tip,Color(COPPER,0.115*warmth*warmth),(16.+j*(5.+10.*k))*(.35+.65*warmth),true)
-		c.draw_line(a,tip,Color(COPPER.lerp(GOLD,warmth),warmth),2.+10.*warmth,true)
 	var hit: bool = not f.get("contacts",[]).is_empty()
+	if age>=.56:
+		cinders(c,a,b,age,k,steady,hit)
+		return
+	var pen := Ink.new()
+	pen.c = c
+	var tip := a.lerp(b,smoothstep(0.,0.05,age))
+	flame_thread(pen,a,tip,age,k,steady)
+	if hit:
+		strike(pen,b,axis,age-(0.045 if a!=b else 0.),k,steady)
+	pen.flush()
 	cinders(c,a,b,age,k,steady,hit)
-	if alpha<=0.: return
-	if tip.distance_squared_to(tail)>0.5:
-		for side: int in [-1,1]:
-			var offset := axis.orthogonal()*side*(10.+k*8.)*alpha
-			var p := tail.lerp(tip,clampf(age*5.,0.,1.))
-			chip(c,p+offset,-axis*minf(84.,p.distance_to(tail)),2.6,Color(GOLD,alpha))
-		c.draw_line(tail,tip,Color(CORE,alpha),2.+4.*alpha,true)
-		chip(c,tip,axis*32.,6.*alpha,Color(Color.WHITE,alpha))
-	if not f.weak:
+	if not f.weak and alpha>0.:
 		for side: int in [-1,1]:
 			var wing := Vector2.from_angle(axis.angle()+side*1.39)
 			chip(c,a+wing*(18.+age*393.),wing*32,8.,Color(BRONZE,alpha))
-	if hit:
-		sparks(c,b,age-(0.045 if a!=b else 0.),axis.angle(),0.75+0.66*k,steady)
 
 static func nova(c: Node2D,f: Dictionary,t: float,steady: bool) -> void:
 	var at: Vector2 = f.a

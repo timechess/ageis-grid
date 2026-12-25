@@ -124,6 +124,7 @@ func _release_ember() -> void:
 	else:
 		hit = fx.beam(point,end,power,"f1bc7c",true,null,3,93)
 	var ray: Dictionary = fx.rays.back()
+	ray.axis = seed_ray.axis if to.is_zero_approx() else to
 	ray.layers = seed_ray.layers
 	ray.weak = seed_ray.weak
 	ray.life = AFTERGLOW
