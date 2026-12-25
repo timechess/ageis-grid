@@ -18,7 +18,6 @@ class Gun:
 	var delay: float
 	var length: float
 	var played := false
-	var index := 0
 	var surface := ColorRect.new()
 	var mat := ShaderMaterial.new()
 
@@ -232,6 +231,7 @@ var stage := Stage.new()
 var post := ShaderMaterial.new()
 var veil := ColorRect.new()
 var speakers: Array[AudioStreamPlayer] = []
+var arc := AudioStreamPlayer.new()
 var voice := 0
 var lab: Variant
 var released := true
@@ -252,6 +252,9 @@ func _ready() -> void:
 	post.shader = preload("res://assets/shaders/ClockStop.gdshader")
 	veil.material = post
 	veil.hide()
+	arc.stream = NORMAL
+	arc.bus = "Effects"
+	add_child(arc)
 	for i in 6:
 		var speaker := AudioStreamPlayer.new()
 		speaker.bus = "Effects"
@@ -271,6 +274,7 @@ func play(stream: AudioStream, db: float, pitch := 1.0) -> void:
 
 
 func reset() -> void:
+	arc.stop()
 	if not released:
 		lab.audio.music.hold_clock(false)
 	for r in stage.rays:
@@ -304,7 +308,6 @@ func launch(info: Dictionary, index: int, total: int) -> void:
 			play(CATCH, -9)
 			veil.show()
 	var r := Gun.new()
-	r.index = index
 	r.src = info.a
 	r.dst = info.b
 	r.axis = r.src.direction_to(r.dst)
@@ -350,6 +353,7 @@ func present(delta: float) -> void:
 		if active or stage.visible:
 			reset()
 		return
+	arc.stream_paused = lab.halted
 	if lab.halted:
 		return
 	if not released and not lab.audio.music.clock_held:
@@ -373,16 +377,22 @@ func present(delta: float) -> void:
 	if not active:
 		stage.release = t + 1.
 		return
+	# Tie the continuous discharge to actual rays, including interrupted volleys.
+	if not stage.full and not stage.rays.is_empty():
+		var since: float = t - stage.rays.back().delay
+		var fall := smoothstep(.085, .285, since)
+		if lab.audio.muted or fall >= 1.:
+			arc.stop()
+		else:
+			arc.volume_db = -11.5 + linear_to_db(1. - fall)
+			arc.pitch_scale = 1. - .55 * fall
+			if not arc.playing:
+				arc.play()
 	for r in stage.rays:
 		var age := t - r.delay
-		if age >= 0 and not r.played:
+		if stage.full and age >= 0 and not r.played:
 			r.played = true
-			if stage.full:
-				play(VEILED, -17, 1.0 + 0.02 * (voice % 3))
-			else:
-				# A single strong attack followed by softer alternating pulses.
-				var level := -9.0 if r.index == 1 else (-11.0 if r.index % 2 else -13.0)
-				play(NORMAL, level, 0.98 if r.index % 2 else 0.93)
+			play(VEILED, -17, 1.0 + 0.02 * (voice % 3))
 		r.surface.visible = age >= 0 and age < TAIL
 		if r.surface.visible:
 			r.mat.set_shader_parameter("age", age)
