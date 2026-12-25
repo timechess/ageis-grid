@@ -25,17 +25,7 @@ static func draw(c: Node2D,h: Hull) -> void:
 			var angle := s.heading.angle()+i*PI*0.5
 			c.draw_arc(p,62.0,angle-0.62,angle+0.62,13,PALE,2.5+h.blocks,true)
 	if now<h.anchor_until:
-		var v := h.tether.direction_to(p)
-		if v.is_zero_approx(): v = n
-		var alpha := smoothstep(0,15,h.anchor_until-now)
-		c.draw_line(h.tether,p,Color(DARK,0.84*alpha),10,true)
-		c.draw_line(h.tether,p,Color(GOLD,0.34*alpha),7.6,true)
-		c.draw_line(h.tether,p,Color(PALE,alpha),2.4,true)
-		for i in 3:
-			var at := h.tether.lerp(p,fposmod(now/49.0+i/3.0,1.0))
-			Mark.gem(c,at,v,Color(GOLD,alpha),6)
-		c.draw_arc(h.tether,18,v.angle(),v.angle()+TAU,6,PALE,3.6,true)
-		Mark.gem(c,h.tether,v,GOLD,14)
+		preload("HeavyArt.gd").chain(c,h.tether,p,h.r.quality(108)==2,smoothstep(0,15,h.anchor_until-now))
 	if h.fx.outer>0:
 		var fill := clampf(h.fx.outer/maxf(1,h.scales_max),0,1)
 		var life := clampf((h.fx.until-now)/float(maxi(1,h.scales_life)),0,1)
@@ -89,12 +79,6 @@ static func ray(c: Node2D,h: Hull,f: Dictionary,alpha: float) -> void:
 				var tip := a+axis*(83+19*i)*(1-alpha)
 				Face.plate(c,tip-axis*44,tip,5,ink)
 			if f.radius>0: Mark.gem(c,a.lerp(h.ship.pos,1-alpha),v,Color(MINT,alpha),11)
-		91:
-			for side: int in [-1,1]:
-				var tip := front+v*68
-				var edge := front+w*side*67+v*12
-				Face.plate(c,edge,tip,13,ink,true)
-			c.draw_arc(front,68,v.angle()-1.3,v.angle()+1.3,24,Color(PALE,alpha),3,true)
 		94:
 			for i in 6:
 				var axis := Vector2.from_angle(i*TAU/6)
@@ -149,9 +133,21 @@ static func reflection(c: Node2D,h: Hull,f: Dictionary,v: Vector2,alpha: float) 
 		v = -v
 		w = -w
 	if f.damage>0:
-		Mark.cut(c,a,b,Color(GOLD,0.50+t*0.25),2.6)
+		var seam: Variant = f.get("cuts",[])
+		if seam.size()==2:
+			Mark.cut(c,a,seam[1],Color(GOLD,0.65),2.6)
+			Mark.cut(c,seam[0],b,Color(GOLD,0.65),2.6)
+			b = seam[1]
+			span = a.distance_to(b)
+			v = a.direction_to(b)
+			w = v.orthogonal()
+		else:
+			Mark.cut(c,a,b,Color(GOLD,0.50+t*0.25),2.6)
 		# The mirror closes toward the muzzle. The sparse silver barbs
 		# always point back, even when the ship has flown through a seam.
+		for j in 4:
+			var radial := Vector2.from_angle(j*PI/2)
+			preload("ImpactArt.gd").slide(c,a+radial*(67-25*t),radial.orthogonal(),17,5,sun,f.get("petals",1)==2,1.0)
 		var count := clampi(floori(span/128),0,11)
 		for i in count:
 			var point := a.lerp(b,(i+0.58+0.42*t)/(count+0.68))
@@ -177,7 +173,13 @@ static func reflection(c: Node2D,h: Hull,f: Dictionary,v: Vector2,alpha: float) 
 			var axis := (w*side-v*0.22).normalized()
 			Face.plate(c,p+axis*8,p+axis*(48+26*t),6.5,Color(ivory,alpha))
 	var head := a.lerp(b,minf(1.0,t*1.12))
-	var shaft := minf(121,span*0.43)
+	var growth := float(f.get("layers",0))/120
+	var shaft := minf(102+57*growth,span*0.56)
+	var teeth := mini(36,int(span/42))
+	for j in teeth:
+		var mark := a.lerp(b,(j+0.5)/teeth)
+		for side: int in [-1,1]:
+			c.draw_line(mark+v*13,mark+w*side*15-v*6,Color(sun,alpha*0.8),2.7,true)
 	var size := clampf(span/230.0,0.84,1.12)
 	var tail := head-v*shaft
 	var tip := head+v*22*size

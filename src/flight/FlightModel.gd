@@ -42,6 +42,7 @@ var fire_interval_scale := 1.0
 var interval_error := 0.0
 var salvo: Array[float] = []
 var hot_start := -1
+var full_start := -1 # First round fired after reaching the cap, for the tracer.
 
 func equip(build: Pacts) -> void:
 	if pacts.heat_resized.is_connected(_rescale_heat): pacts.heat_resized.disconnect(_rescale_heat)
@@ -368,6 +369,7 @@ func step(drive: Vector2, look: Vector2, trigger: bool, impulse: Vector2, held :
 	high_salvo.clear()
 	salvo.clear()
 	hot_start = -1
+	full_start = -1
 	boosted = false
 	fire_cd = maxi(0,fire_cd-1)
 	# Fade only the impact component. Steering and fresh thrust remain live.
@@ -408,6 +410,7 @@ func step(drive: Vector2, look: Vector2, trigger: bool, impulse: Vector2, held :
 			var power := redline()
 			shot = true
 			if power>=1.0 and hot_start<0: hot_start = salvo.size()
+			if full_start<0 and energy<=0 and full_heat(): full_start = salvo.size()
 			salvo.append(pacts.shot(rapid,power))
 			high_salvo.append(energy>0 and heat>=0.75*pacts.heat)
 			if not rapid:

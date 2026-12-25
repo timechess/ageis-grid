@@ -132,26 +132,10 @@ static func ray(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 			Face.plate(c,front-v*20,front+v*6,4.2,ink)
 		52:
 			lance(c,a,b,v,ink,alpha,f.get("last",false),steady,maxf(6,f.radius))
-		75:
-			var radius: float = f.radius*(1.0-pow(alpha,3))
-			c.draw_arc(a,radius,0,TAU,88,Color(GOLD,alpha*0.3),15,true)
-			c.draw_arc(a,radius,0,TAU,88,Color(WHITE,alpha),2.8,true)
-			for i in 12:
-				var angle := i*TAU/12
-				c.draw_arc(a,radius*0.88,angle+0.07,angle+0.43,10,ink,4.2,true)
-				var axis := Vector2.from_angle(angle)
-				Mark.cut(c,a+axis*radius*0.78,a+axis*radius,ink,3.7)
 		76:
 			var center := a.lerp(b,1-alpha)
 			c.draw_arc(center,24+f.radius*(1-alpha),v.angle()-0.86,v.angle()+0.86,20,ink,3.4,true)
 			Mark.gem(c,center,v,ink,7.1)
-		95:
-			if not f.radius:
-				Mark.cut(c,a-Vector2(15*alpha,0),a+Vector2(15*alpha,0),ink,4.4)
-				return
-			for side in 2:
-				var angle := PI*side+0.15
-				c.draw_arc(a,f.radius*(1-0.67*alpha*alpha*alpha),angle,angle+2.82,56,ink,2.5+alpha*5,true)
 
 static func meter(c: Control,fx: Variant,o: Vector2,alpha: float) -> void:
 	var d: Variant = fx.lab.duel

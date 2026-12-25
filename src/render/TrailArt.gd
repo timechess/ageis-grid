@@ -46,10 +46,7 @@ static func draw(c: Node2D,q: Exhaust) -> void:
 	for f in q.rings:
 		var pos: Vector2 = f.pos
 		var t: float = (f.end-now)/240.0
-		for i in 3:
-			var a := TAU*i/3.0+0.5
-			c.draw_arc(pos,140,a,a+1.91,30,Color(SEA,0.37),2.5,true)
-			if t>0: c.draw_arc(pos,140,a,a+1.91*t,30,SEA,3.6,true)
+		preload("HeavyArt.gd").gate(c,pos,t,f.left>=0)
 		var nearest: Unit = q.fx.nearest(q.ship.pos)
 		if nearest:
 			var v := pos.direction_to(nearest.p)
@@ -67,20 +64,6 @@ static func ray(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 	var b: Vector2 = f.b
 	var ink := Color(f.color,alpha)
 	match int(f.kind):
-		87:
-			if not f.radius:
-				Weapon.beam(c,a,b,ink,alpha,steady)
-				return
-			var weak: bool = f.get("weak",false)
-			var r: float = f.radius*(1-alpha*alpha*0.65)
-			for j in 3:
-				var angle := TAU*j/3+0.12
-				var from := Vector2.from_angle(angle)
-				var to := from.rotated(0.49 if weak else 0.85)
-				c.draw_arc(a,r,angle,angle+(0.92 if weak else 1.57),24,Color(ink,alpha*(0.45 if weak else 0.83)),4,true)
-				Face.plate(c,a+from*r,a+to*r,7.2,ink)
-				if f.get("linked",false):
-					c.draw_arc(a,r+8,angle,angle+1.22,27,Color(SILVER,alpha),2.9,true)
 		93: counter(c,f,(1-alpha)*f.life/60.0,steady)
 		97: nova(c,f,1-alpha,steady)
 		120: clamp_mark(c,a,f.radius+alpha*42,ink,0.65)

@@ -83,8 +83,8 @@ func recover() -> void:
 	var target: Unit = fx.nearest(ship.pos)
 	if not target: return
 	rings.erase(first)
-	fx.glow(first.pos,target.p,"9cd4c9",0,14,87)
-	fx.blast(target.p,290,p.trail*first.power,"83cfc1",87)
+	fx.glow(first.pos,target.p,"9cd4c9",0,23,87)
+	fx.blast(target.p,290,p.trail*first.power,"83cfc1",87,32)
 	lab.audio.notify("ping",0.92)
 
 # ViewFrame transmits integer effect parameters in [0,128].

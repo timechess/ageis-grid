@@ -106,6 +106,7 @@ func combat_events(elite: bool) -> void:
 	fx.fire(Z,R,false,true,false,10)
 	var loss := roundi(p.base*((0.90+90*0.04) if elite else (0.60+90*0.02)))
 	check(a.hp==3000-loss and b.hp==3000-loss and pod.hp==200,"one lance pierces both ships without double-counting attached pods")
+	check(is_equal_approx(fx.rays.back().radius,14.625) and fx.rays.back().contacts.size()>=2,"126 records both active pacts and entry points")
 	check(fx.rays.back().kind==126 and d.charge==0 and is_zero_approx(run.progress["126:"]),"lane effect is visible and never feeds gun counters")
 	run.exchange(1,8)
 	run.exchange(2,9)

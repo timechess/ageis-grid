@@ -103,11 +103,12 @@ func _trio(trigger: bool,active: bool) -> void:
 	if voices.size()<36: return
 	var a: Vector2 = ship.pos+ship.gun*lab.MUZZLE_OFFSET
 	var value: float = p.shot(true,ship.redline())*r.magnitude(99)*0.01
+	var radius: float = fx.optical_radius(99)
 	for i: int in [11,23,35]:
 		var v: Vector2 = voices[i]
-		fx.beam(a,fx.edge(a,v),value,"c1b0ec",true,null,3.0,99)
+		fx.beam(a,fx.edge(a,v),value,"c1b0ec",true,null,radius,99)
 	voices.clear()
-	lab.audio.notify("ping",1.12)
+	lab.audio.notify("trio_ray")
 
 func clock(trigger: bool,active: bool) -> void:
 	if lab.sector.intro: return

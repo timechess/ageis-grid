@@ -103,7 +103,7 @@ func launch(info: Dictionary) -> void:
 		beam_live = true
 		beam_at = now+8
 		beam_count += 1
-		if beam_count%4==1: lab.audio.notify("ping",1.21)
+		if source==101 and beam_count%4==1: lab.audio.notify("ping",1.21)
 	if info.hot and p.sparks(true):
 		last_sparks = now
 	if not r.has(96): return
@@ -151,8 +151,8 @@ func impact(u: Unit,point: Vector2,info: Dictionary) -> void:
 	if now<thunder_end and now>=thunder_at and fx.valid(u):
 		thunder_at = now+24
 		fx.damage(u,thunder_base*Mod.thunder_ratio(r.quality(98)),point)
-		fx.glow(ship.pos+ship.gun*26,point,"a0d7fc",u.radius,14,98)
+		fx.glow(ship.pos+ship.gun*26,point,"a0d7fc",u.radius,21,98)
 	# Count real gun hits. Damage from the blast never calls impact().
 	if red and info.get("hot",false) and r.tick(107,Mod.PISTON_INTERVAL):
 		piston = now
-		fx.blast(point,220,info.main*Mod.piston_ratio(r.quality(107)),"efab72",107)
+		fx.blast(point,220,info.main*Mod.piston_ratio(r.quality(107)),"efab72",107,29)

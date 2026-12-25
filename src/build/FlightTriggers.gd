@@ -158,14 +158,19 @@ func count_hit(_streak: int, _info: Dictionary) -> void:
 			lab.fx.glow(ship.pos,ship.pos,"9ee1c5",112,17,119)
 			lab.audio.notify("ping",1.22)
 
-func shockwave(at: Vector2,impact_damage: float) -> void:
+func shockwave(at: Vector2,impact_damage: float,axis := Vector2.RIGHT) -> void:
 	if not eligible(75): return
 	start(75)
 	var radius := level(75,320,440)
+	var cleared := PackedVector2Array()
 	for b: Variant in lab.duel.active:
 		if b.remaining>0 and b.trail_blockable and b.pos.distance_squared_to(at)<=radius*radius:
 			b.remaining = 0
-	lab.fx.blast(at,radius,impact_damage*Mod.impact_ratio(r.quality(75)),"ffd88a",75)
+			if cleared.size()<16: cleared.append(b.pos)
+	var ring: Dictionary = lab.fx.blast(at,radius,impact_damage*Mod.impact_ratio(r.quality(75)),"ffd88a",75,24)
+	ring.axis = axis.normalized()
+	ring.contacts = cleared
+	lab.audio.notify("medal_lock")
 
 func motion_scale(b: Variant) -> float:
 	if now>=bubble_until or not b.trail_blockable: return 1.0
@@ -225,6 +230,9 @@ func primary_hit(u: Unit, _dots: int, point: Vector2, info: Dictionary) -> void:
 	lab.fx.exhaust.hit(u)
 	carried_hit(point,info)
 
+func charging_seal(u: Unit) -> bool:
+	return u.etch.stacks>=7 and u.etch.stacks<10 and r.has(104) and lab.sector._main(u) and not etched_once.has(u.get_instance_id())
+
 func spread(u: Unit) -> void:
 	if not r.has(104) or u.etch.stacks<10 or not lab.sector._main(u): return
 	var id := u.get_instance_id()
@@ -237,7 +245,8 @@ func spread(u: Unit) -> void:
 	targets.sort_custom(func(a: Unit,b: Unit) -> bool: return u.p.distance_squared_to(a.p)<u.p.distance_squared_to(b.p))
 	targets.resize(mini(targets.size(),2))
 	var shot := p.shot(lab.duel.pulse>0,ship.redline())*r.magnitude(104)
-	volleys.append({"origin":u.p,"targets":targets,"at":now,"index":0,"amount":shot})
+	volleys.append({"origin":u.p,"targets":targets,"at":now,"index":0,"amount":shot,
+		"radius":u.radius,"layers":clampi(roundi(p.active_layers(P.ETCH)*0.5),0,120)})
 
 func imprint() -> void:
 	for volley: Dictionary in volleys.duplicate():
@@ -247,14 +256,19 @@ func imprint() -> void:
 			volleys.erase(volley)
 			continue
 		var target: Unit = targets[volley.index%targets.size()]
-		volley.at = now+6
+		volley.at = now+15
 		volley.index += 1
 		if volley.index>=4: volleys.erase(volley)
-		lab.fx.glow(volley.origin,target.p,"ac9cde",0,10,104)
+		lab.fx.glow(volley.origin,target.p,"bbf782",volley.radius,36,104)
+		var ray: Dictionary = lab.fx.rays.back()
+		ray.layers = volley.layers
+		ray.slots = volley.index
+		ray.petals = r.quality(104)
+		lab.audio.notify("etch_seal" if volley.index==1 else "etch_press")
 		target.etch.apply(target.p.direction_to(volley.origin),p.etch_limit())
 		lab.fx.growth.etched(target)
 		spread(target)
-		lab.fx.damage(target,volley.amount,volley.origin)
+		ray.first = lab.fx.damage(target,volley.amount,volley.origin)
 
 func begin() -> void:
 	collect()

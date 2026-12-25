@@ -25,13 +25,13 @@ func check(ok: bool, label: String) -> void:
 	failures += 1
 	push_error(label)
 
-func equip(cards: Array, elite := false, plan := 0) -> void:
+func equip(cards: Array, elite := false, plan := 0, group := "SS") -> void:
 	run = Run.new()
 	if plan: check(run.choose_strategy(plan),"strategy selected before first wave")
 	run.wave = 3
 	run.voyage = Run.Voyage.new(3,run.fleet_rng)
-	run.voyage.groups = PackedStringArray(["SS"])
-	run.voyage.total = run.voyage.strength("SS")
+	run.voyage.groups = PackedStringArray([group])
+	run.voyage.total = run.voyage.strength(group)
 	for i in cards.size():
 		if cards[i]: run.slots[i] = run.card(cards[i],elite)
 	run.rebuild()
@@ -291,6 +291,27 @@ func aim_and_etch() -> void:
 	flight.spread(b)
 	flight.imprint()
 	check(a.hp<3000 and a.etch.stacks==1 and not p.layers[P.ETCH],"104 does not grant free faction layers")
+	var anchor := b.p
+	b.p += U*140
+	for stroke in range(2,5):
+		jump(14)
+		flight.imprint()
+		check(a.etch.stacks==stroke-1,"104 does not fire between strokes")
+		jump(1)
+		flight.imprint()
+		var ink: Dictionary = fx.rays.back()
+		check(ink.kind==104 and ink.life==36 and ink.slots==stroke and ink.a==anchor and ink.first and ink.b==a.p,"104 fixed origin and single survivor")
+	check(flight.volleys.is_empty(),"104 ends at the fourth stamp")
+	equip([104],false,0,"SSS")
+	var third: Sector.Unit = d.units[2]
+	third.p = R*900
+	third.hp = 3000
+	for i in 10: a.etch.apply()
+	flight.spread(a)
+	for target: Sector.Unit in [b,third,b,third]:
+		flight.imprint()
+		check(fx.rays.back().b==target.p,"104 alternates the two closest hulls")
+		jump(15)
 
 func timing() -> void:
 	equip([0,0,0,0,119,0,103,109])
@@ -368,6 +389,33 @@ func hull_modules() -> void:
 	check(fx.ready(91),"91 does not trigger on a near miss")
 	fx.hurt(30,25,a,true,R)
 	check(not fx.ready(91) and is_equal_approx(fx.rays.back().damage,39.0),"91 uses shield before impact")
+	const Bow := preload("res://src/build/BowWave.gd")
+	for stacks: int in [0,120,240]:
+		var age := Bow.travel(stacks)
+		var reach := Bow.reach(stacks)
+		var half := Bow.half_span(stacks)
+		var wing := reach+Bow.profile(stacks,1).y
+		check(Bow.contact(Vector2(wing,half+2),2,stacks,age).is_finite(),"91 tip grazes a hull")
+		check(not Bow.contact(Vector2(wing,half+2.1),2,stacks,age).is_finite(),"91 wing limit")
+		check(not Bow.contact(R*(reach+3),2,stacks,age).is_finite(),"91 no reach beyond crest")
+		check(not Bow.contact(R*(reach-90),2,stacks,age).is_finite(),"91 debris has no damage")
+	equip([91,2,114])
+	p.layers[P.RAM] = 300
+	a.p = R*129
+	b.p = R*610+U*121
+	fx.hull.wave(R,39)
+	var wave: Dictionary = fx.rays.back()
+	check(wave.radius==200 and wave.b==R*688,"91 clamps at 240 Vanguard stacks")
+	for i in 36:
+		jump(1)
+		fx.step()
+	check(a.hp==2961 and b.hp==2961 and wave.contacts.size()==2,"91 pierces both hulls once")
+	check(wave.cuts.size()==2 and wave.cuts[0].x<wave.cuts[1].x,"91 impacts keep their original frame")
+	wave.seen.clear()
+	b.p = R*688
+	jump(1)
+	fx.step()
+	check(b.hp==2961,"91 fading crest cannot hit")
 	equip([108])
 	b.p += U*540
 	fx.ignite(Z)
@@ -622,6 +670,8 @@ func top_tier() -> void:
 		check(a.hp==3000-roundi(ram)-bonus,"75 shockwave deals secondary damage to the original hull")
 		check(b.hp==3000-(bonus if elite else 0),"75 shockwave reaches the proper radius")
 		check(heavy.remaining and not near.remaining and (edge.remaining==0)==elite and far.remaining,"75 clears normal rounds inside the wave")
+		var ring: Dictionary = fx.rays.filter(func(ray: Dictionary) -> bool: return ray.kind==75).back()
+		check(ring.contacts.size()==(2 if elite else 1) and ring.axis==R,"75 debris only for removed rounds")
 		jump(299)
 		check(not flight.eligible(75),"75 cooldown persists")
 		jump(1)
@@ -686,6 +736,10 @@ func specialist() -> void:
 		check(a.hp==3000,"99 no early trigger")
 		fx.guns.clock(true,true)
 		check(d.shield==10 and a.hp==3000-3*roundi(p.base*(1.05 if elite else 0.7)) and b.hp==3000,"99 three beams on the first target")
+		var chord: Dictionary = fx.rays.back()
+		check(chord.kind==99 and chord.first and chord.threads==3,"99 remembers three coincident contacts")
+		fx.beam(Z,fx.edge(Z,U),1,"c1b0ec",true,null,3,99)
+		check(not fx.rays.back().first,"99 empty direction has no impact")
 		for j in 20: fx.guns.clock(true,true)
 		for j in 31: fx.guns.clock(false,false)
 		check(fx.guns.voices.is_empty(),"99 clears after a half-second gap")

@@ -263,9 +263,9 @@ const CARDS := {
 		"The shield went dark. Half a moon still shone at the bottom of the well."],
 	52: [
 		"Binary Clock",
-		"Store a beam per second of Overdrive. On exit, fire guided piercing beams for 200% gun damage plus 5 percentage points per Chronos stack.",
-		"Store a beam per second of Overdrive. On exit, fire guided piercing beams for 400% gun damage plus 5 percentage points per Chronos stack.",
-		"Each beam retargets to pierce more untouched ships. Width starts at 12 px and grows by 1 px per 10 Chronos stacks, up to 36 px. Fire a full bank of 10 to trigger the time-stop effect.",
+		"Store 1 beam/s in Overdrive. On exit, pierce for 200% gun damage + 5 percentage points per Chronos stack.",
+		"Store 1 beam/s in Overdrive. On exit, pierce for 400% gun damage + 5 percentage points per Chronos stack.",
+		"Normally fires every 0.2s. Prefers unhit ships. Width: 12 px + 9 per 60 Chronos stacks (max 48). A full 10-beam volley stops time.",
 		"The gun deck and the reactor each have a sun. When both rise, every shadow on board disappears."],
 	53: [
 		"Rift Keel",
@@ -463,7 +463,7 @@ const CARDS := {
 		"Fifth Line",
 		"After overheat lockout, fire piercing lasers for 5s at 50% fire rate. Each deals 150% gun damage plus 1.5 percentage points per Focus stack.",
 		"After overheat lockout, fire piercing lasers for 5s at 50% fire rate. Each deals 150% gun damage plus 3 percentage points per Focus stack.",
-		"An icy glow signals readiness. Each laser pierces all enemies in its path.",
+		"Ice-blue glow signals readiness. Width grows from 6 to 44 px at 240 Focus stacks.",
 		"The gunner drew four lines on the chart. The fifth was etched across the enemy hulls as the barrel cooled."],
 	86: [
 		"Split Crown",
@@ -499,7 +499,7 @@ const CARDS := {
 		"Bow Wave",
 		"Ram with shields to send a shockwave dealing 130% of your pre-ram shields.",
 		"Ram with shields to send a shockwave dealing 260% of your pre-ram shields.",
-		"The wave travels 260 pixels in the impact direction and pierces ships.",
+		"Pierces along the ram direction. From 0 to 240 Vanguard stacks, span grows from 160 to 400 px, thickness from 18 to 54 px and range from 328 to 688 px.",
 		"Before the bow arrived, the dust had already carried the shape of impact down the line."],
 	92: [
 		"Frost Clip",
@@ -541,7 +541,7 @@ const CARDS := {
 		"Trio",
 		"Every 0.6s of Overdrive fire emits three beams. Each deals 70% gun damage plus 1 percentage point per Volley stack.",
 		"Every 0.6s of Overdrive fire emits three beams. Each deals 105% gun damage plus 2 percentage points per Volley stack.",
-		"Beams follow your aim from 0.4s ago, 0.2s ago and now. Each strikes the first target in its path.",
+		"First hit per aim at −0.4s, −0.2s and now. Width grows from 6 to 36 px at 240 Volley stacks.",
 		"Our last three bearings kept a little time each. When they arrived together the enemy heard a chord."],
 	100: [
 		"Sun Arrow",
@@ -565,7 +565,7 @@ const CARDS := {
 		"Carbon Copy",
 		"At 10 marks, fire 4 beams once per foe. Each adds a mark and deals 50% gun damage plus 0.8 percentage points per Etch stack.",
 		"At 10 marks, fire 4 beams once per foe. Each adds a mark and deals 50% gun damage plus 1.6 percentage points per Etch stack.",
-		"Alternate between the two nearest other enemies. A lone target takes all four beams. Gun damage bonuses apply.",
+		"Alternate between the two nearest other enemies every 0.25s. A lone target takes all four beams. Gun damage bonuses apply.",
 		"At the tenth stroke, two blank sheets beside the rubbing lit up."],
 	105: [
 		"Wind Flask",
@@ -691,7 +691,7 @@ const CARDS := {
 		"Star Lance",
 		"Every fifth salvo fires a piercing laser at the nearest enemy for 60% gun damage plus 2 percentage points per Focus or Volley stack.",
 		"Every fifth salvo fires a piercing laser at the nearest enemy for 90% gun damage plus 4 percentage points per Focus or Volley stack.",
-		"Auto-aims at the nearest enemy. Only active factions count. Side shots do not charge it.",
+		"Side shots do not count. Width grows from 12 to 58 px at 240 active Focus + Volley stacks.",
 		"Five stars aligned. A seam of light split the shipping lane."],
 	127: [
 		"Blackout",
@@ -817,7 +817,7 @@ const CARDS := {
 		"Keel Hammer",
 		"With Carapace, gun hits blast a cone ahead for 35% max armor + 0.7 per stack.",
 		"With Carapace, gun hits blast a cone ahead for 52% max armor + 1.05 per stack.",
-		"Hits a 120° arc up to 360 pixels ahead. No cooldown without a target.",
+		"No ram needed. 120° bow arc. Range 360 px + 1 per Carapace stack, capped at 600 px at 240 stacks. No target, no cooldown.",
 		"Every rib remembered how to pass the impact along."],
 	149: [
 		"Firebird",

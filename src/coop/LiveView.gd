@@ -31,6 +31,8 @@ var passage_id := 0
 var heard_until := 0
 var viewport_size := Vector2.ZERO
 var audio: Node
+var spectacle: ClockShow
+const ClockShow := preload("res://src/render/ClockVolley.gd")
 
 var border := ColorRect.new()
 var background := ColorRect.new()
@@ -58,6 +60,7 @@ func _ready() -> void:
 	reset(0)
 
 func reset(id: int) -> void:
+	if spectacle: spectacle.reset()
 	restore_fire()
 	subject = id
 	finishing = false
@@ -83,6 +86,7 @@ func reset(id: int) -> void:
 	feedback.clear()
 	trail.clear()
 	wake.clear()
+	factions.clear()
 	hull.clear_flash()
 	effects.heat.fill(0)
 	incoming.duel = null
@@ -124,6 +128,7 @@ func accept(packet: PackedByteArray, seq: int, now: int, viewport: Vector2) -> b
 # End the observed fight on the last visible pose. Never run kill(), the
 # pilot's reward hooks or the next incoming sample on a spectator.
 func collapse() -> void:
+	if spectacle: spectacle.reset()
 	collapsing = true
 	var boss := sector.boss
 	feedback.accent = boss.color
@@ -163,6 +168,7 @@ func present(now: int) -> void:
 		span = Span.new(first,next)
 		replayed += span.controls_used
 		sector = first.sector
+		factions.unpack(first.faction_data,first.tick)
 		sector.craft = ship
 		ship.tune = first.craft.tune
 		first.show_trail(trail)
@@ -173,6 +179,7 @@ func present(now: int) -> void:
 		Frame._read(hull,Frame.HULL_FIELDS,first.lights)
 		fx.heat.beam_live = bool(first.options&256)
 		fx.heat.beam_at = first.tick+((first.options>>9)&15)
+		_attachments(first)
 		_layout()
 	elif previous==play_ms:
 		if finishing: feedback.advance_fx(elapsed/1000.0,ship.pos)
@@ -181,10 +188,14 @@ func present(now: int) -> void:
 	play_tick = lerpf(first.tick,next.tick,t)
 	tick = floori(play_tick)
 	span.sample(t)
+	fx.now = tick
+	sector.style.now = tick
+	feedback.suppress_ram_flash = steady or sector.hit_fx>0
 	_flight(t)
 	feedback.advance_fx((play_ms-previous)/1000.0,ship.pos)
 	_events(first)
 	if next!=first: _events(next)
+	if spectacle: spectacle.present((play_ms-previous)/1000.0)
 	if audio: _strikes(first)
 	feedback.advance_fx(0,ship.pos)
 	update_sky(sector,sector,play_tick)
@@ -220,7 +231,7 @@ func _flight(t: float) -> void:
 		wake.record(ship,hull.scale,hull.overdrive,hull.bank)
 		if ship.shot:
 			hull.flash_muzzles()
-			if audio: audio.cue("gun",100.0*(1.0-rings.heat_ratio),hull.overdrive,rings.overload_at)
+			if audio and not (a.optics&511): audio.cue("gun",100.0*(1.0-rings.heat_ratio),hull.overdrive,rings.overload_at)
 	last_step = tick
 	var lights := span.pilot(ship,play_tick-a.tick)
 	hull.drift_lights(lights&15,bool(lights&16))
@@ -236,7 +247,7 @@ func _flight(t: float) -> void:
 	rings.sweep = lerp_angle(a.gauges[6],b.gauges[6],t)
 	armor = roundi(sector.armor)
 	shield = roundi(sector.shield)
-	hull.integrity(sector.shield,rings.heat_ratio,rings.locked,tick,steady,rings.overload_at)
+	hull.integrity(sector.shield,rings.heat_ratio,rings.locked,tick,steady,rings.overload_at,(a.options>>Frame.HEAT_SHIFT)&255,sector.hit_fx>0)
 	wake.display(ship.pos,ship.heading)
 
 func _accent(key: String, at: Vector2) -> void:
@@ -264,11 +275,79 @@ func _strikes(frame: Frame) -> void:
 		_accent(z.rail_cue,z.voice_position())
 	if audio is Frame.Audio and audio.crossing: audio.pan_pass(sector.zones,sector.half_size,1.0)
 
+func _ensure_clock() -> void:
+	if spectacle: return
+	spectacle = ClockShow.new()
+	spectacle.spectator = true
+	add_child(spectacle)
+
+func _attachments(frame: Frame) -> void:
+	fx.heat.arc = -1
+	fx.heat.thunder_end = -1
+	fx.heat.anneal_end = -1
+	fx.heat.beam_end = -1
+	fx.guns.pierce_end = frame.tick+(frame.optics&511)
+	fx.wheel_at = -999
+	fx.flight.bubble_until = -1
+	fx.flight.owed = 0
+	fx.hull.wedge_end = -1
+	fx.flight.bubbles.clear()
+	if spectacle: spectacle.charging_remote = false
+	for ray: Dictionary in frame.beams:
+		if not ray.get("linked",false): continue
+		match int(ray.kind):
+			20:
+				fx.hull.wedge_end = ray.end
+				fx.hull.blocks = mini(2,ray.slots)
+			23: fx.wheel_at = ray.end-28
+			52:
+				if audio is Frame.Audio and is_inside_tree():
+					_ensure_clock()
+					spectacle.charging_remote = true
+					if not spectacle.active:
+						spectacle.stage.stored = mini(10,ray.slots)
+						spectacle.stage.power = minf(1,ray.layers/120.0)
+			86: fx.heat.arc = ray.end
+			98:
+				fx.heat.thunder_end = ray.end
+				fx.heat.thunder_at = frame.tick+ray.slots
+			101:
+				if ray.first: fx.heat.anneal_end = ray.end
+				else: fx.heat.beam_end = ray.end
+			109: fx.flight.bubble_until = ray.end
+			112:
+				fx.p.shield = sector.shield+(1 if ray.first else 0)
+				fx.flight.bubbles.append({"pos":ray.a,"expires":ray.end})
+			119:
+				fx.flight.owed = 1
+				fx.flight.due = ray.end
+				fx.flight.receipts = mini(3,ray.slots)
+
+func _present_special(ray: Dictionary) -> void:
+	if not audio is Frame.Audio or not is_inside_tree(): return
+	var start: int = ray.end-ray.life
+	var key := Vector2i(ray.kind,start)
+	if start>play_tick or play_tick-start>=8 or seen.has(key): return
+	seen[key] = true
+	_ensure_clock()
+	spectacle.launch(ray,maxi(1,ray.slots),ray.threads)
+
 func _events(frame: Frame) -> void:
 	if audio:
 		for ray: Dictionary in frame.beams:
+			if ray.get("linked",false) and ray.kind!=97: continue
+			if ray.kind==52:
+				_present_special(ray)
+				continue
 			var cue := ""
-			if ray.kind==93 and ray.first: cue = "ember_ray"
+			if ray.kind==85: cue = "frost_ray"
+			elif ray.kind==99: cue = "trio_ray"
+			elif ray.kind==126: cue = "star_lance"
+			elif ray.kind==75: cue = "medal_lock"
+			elif ray.kind==91: cue = "bow_shear"
+			elif ray.kind==148: cue = "keel_hammer"
+			elif ray.kind==104: cue = "etch_seal" if ray.slots==1 else "etch_press"
+			elif ray.kind==93 and ray.first: cue = "ember_ray"
 			elif ray.kind==97: cue = "nova_burst" if ray.radius else "nova_arm"
 			else: continue
 			var start: int = ray.end-ray.life
@@ -301,13 +380,31 @@ func _events(frame: Frame) -> void:
 
 func _draw_discharge() -> void:
 	if not span: return
+	if sector.shield>0 and sector.armor>0:
+		var elapsed := play_tick-span.a.tick
+		sonic.draw_wake(hull,span.a.sonic_state(),ship.vel.length(),play_tick/60.0,elapsed,maxf(0,sector.hit_fx-elapsed),steady)
+	if sector.armor>0:
+		factions.c = discharge
+		factions.ship_fx(hull,wake,play_tick,sector.pulse>0,sector.hit_fx,steady)
 	var meter := (span.a.options>>Frame.EMBER_SHIFT)&3
 	if meter: EffectArt.TrailArt.meter(discharge,hull.position,meter-1)
-	EffectArt.HeatArt.sweep(discharge,fx.heat)
-	EffectArt.draw_rays(discharge,span.a.beams,play_tick,fx.heat,fx.hull,steady)
+	if sector.armor>0: EffectArt.Optics.ready_parts(discharge,hull.position,ship.gun,span.a.optics,sector.hit_fx)
+	if sector.armor>0 and sector.hit_fx<10: EffectArt.Impact.armed(discharge,hull,span.a.optics>>49,span.a.beams,play_tick)
+	EffectArt.HeatArt.draw(discharge,fx.heat)
+	EffectArt.PulseArt.draw(discharge,fx)
+	EffectArt.HullArt.draw(discharge,fx.hull)
+	EffectArt.debt(discharge,fx.flight)
+	EffectArt.draw_rays(discharge,span.a.beams,play_tick,fx.heat,fx.hull,steady,spectacle!=null and spectacle.active)
 
 func _draw_ordnance() -> void:
 	if not span: return
+	factions.c = ordnance
+	for target: Sector.Unit in sector.units:
+		if target.hp<=0 or not (target.etch.stacks or target.etch.pulse): continue
+		var marks: int = span.a.mark_flags.get(target,0)
+		if marks&8: EffectArt.Impact.prime(ordnance,target.p,target.radius,target.etch.stacks)
+		var ready := bool(marks&4)
+		EffectArt.EtchArt.slots(ordnance,target.p,target.radius,target.etch,bool(marks&2),ready,ready,factions.etch,steady)
 	var flags := span.a.options
 	for shot: Dictionary in span.shots.values():
 		if play_tick<shot.start or play_tick>=shot.stop: continue
@@ -315,8 +412,10 @@ func _draw_ordnance() -> void:
 		var p: Vector2 = shot.p+shot.v*((play_tick-shot.start+1)/60.0)
 		weapons.projectile(shot.kind,p,axis,span.a.palette)
 		if shot.kind<Weapon.Round.SIDE:
-			weapons.casing(p,axis,shot.info)
+			weapons.casing(p,axis,shot.info,hull.redline_growth,play_tick-shot.start+1,steady)
+			factions.round_fx(p,axis,shot.kind==Weapon.Round.PULSE,steady)
 	weapons.flush()
+	factions.flush()
 	if armor<=0: return
 	var distance := lerpf(span.a.sight,span.b.sight,(play_tick-span.a.tick)/span.ticks)
 	weapons.guide(ship.pos,ship.vel,ship.tune.boost_speed,ship.gun,distance,

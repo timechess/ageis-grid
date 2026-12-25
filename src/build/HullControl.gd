@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Bow := preload("BowWave.gd")
 const Mod := preload("ModuleRules.gd")
 const Run := preload("res://src/campaign/DockRun.gd")
 const Unit := preload("res://src/enemies/FleetUnit.gd")
@@ -84,18 +85,32 @@ func ram(u: Unit,old: float,dir: Vector2) -> void:
 func wave(axis: Vector2,value: float) -> void:
 	fx.cooldown[91] = now+Run.DATA[91].cd
 	var v := axis.normalized()
-	fx.glow(ship.pos,ship.pos+v*260,"edc984",68,15,91,value)
+	var stacks := clampi(p.active_layers(P.RAM),0,240)
+	fx.glow(ship.pos,ship.pos+v*Bow.reach(stacks),"edc984",Bow.half_span(stacks),Bow.travel(stacks)+Bow.FADE,91,value)
+	var ray: Dictionary = fx.rays.back()
+	ray.petals = r.quality(91)
+	ray.contacts = []
+	ray.cuts = []
+	lab.audio.notify("bow_shear")
 
-# Test relative motion. Only a closest approach crossed during this
-# step qualifies. A collision with any hull cancels the entire pass.
-func front(ray: Dictionary,t: float) -> void:
-	var v: Vector2 = ray.a.lerp(ray.b,t)
+func front(ray: Dictionary) -> void:
+	var age: int = now-ray.end+ray.life
+	if age>ray.life-Bow.FADE: return
+	var stacks := Bow.layers(ray.radius)
+	var axis: Vector2 = ray.a.direction_to(ray.b)
+	var side := axis.orthogonal()
 	for u: Unit in lab.sector.units:
 		if not fx.valid(u): continue
 		var body: Unit = fx.hull_of(u)
-		if ray.seen.has(body) or v.distance_to(u.p)>u.radius+ray.radius: continue
+		if ray.seen.has(body): continue
+		var d: Vector2 = u.p-ray.a
+		var hit := Bow.contact(Vector2(d.dot(axis),d.dot(side)),u.radius,stacks,age)
+		if not hit.is_finite(): continue
 		ray.seen[body] = true
-		fx.damage(u,ray.damage,v)
+		var at: Vector2 = ray.a+axis*hit.x+side*hit.y
+		if fx.damage(u,ray.damage,at) and ray.contacts.size()<12:
+			ray.contacts.append(at)
+			ray.cuts.append(Vector2(age,0))
 
 func sever() -> void:
 	if now<anchor_until:

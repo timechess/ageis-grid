@@ -3,6 +3,7 @@ extends "res://src/combat/DriftTrail.gd"
 # The simulation keeps every cloud. Only this visual spine is resampled.
 var pen := preload("VectorInk.gd").new()
 var economy := false
+var reduced := false
 var heat_level := -1
 var ribbon := Node2D.new()
 var vertices := PackedVector2Array()
@@ -87,6 +88,7 @@ func _draw() -> void:
 	if not indices.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(canvas,indices,vertices,colors,uv)
 
+	if flame and not reduced: _jet_embers()
 	for i in fragments.size():
 		var u := fragment_age/float(FLASH_TICKS)
 		var n := Vector2.from_angle(i*2.4+0.34)
@@ -102,6 +104,31 @@ func _draw() -> void:
 			var axis := Vector2.from_angle(j*TAU/6+0.35)
 			pen.edge(p+axis*(3+28*t),p+axis*(17+20*t),Color(1,1,1,1-t),2)
 	pen.flush()
+
+# Use only the extant jet core. A spent or fading plume must not
+# advertise another interception. No extra audio event is generated.
+func _jet_embers() -> void:
+	var level := clampf(heat_level/240.0,0,1)
+	var last := Vector2.INF
+	var left := 12 if economy else 32
+	for i in range(clouds.size()-1,-1,-1):
+		var cloud := clouds[i]
+		if not cloud.segment.jet or cloud.segment.fade>=0 or cloud.segment.durability<=0: continue
+		if cloud.center.distance_squared_to(last)<144: continue
+		last = cloud.center
+		var v := cloud.velocity.normalized()
+		if v.is_zero_approx(): continue
+		var r := minf(cloud.radius,84)
+		var alpha := clampf(_visibility(cloud),0,1)
+		pen.halo(last,r*1.5,Color("ff822e",alpha*(0.12+level*0.17)))
+		for j in (1 if economy else 2+roundi(2*level)):
+			var phase := cloud.phase*2.74+j*7.91+cloud.age*0.14
+			var q := last+v.orthogonal()*r*0.68*sin(phase)
+			var n := v.orthogonal()*1.8
+			var tip := q+v*(8+level*13+6*cos(phase))
+			pen.tri(q-n,q+n,tip,Color("ff862b",0),Color("ffb055",alpha),Color("fffbd8",alpha))
+		left -= 1
+		if left==0: break
 
 func _flags(segment: Segment) -> float:
 	return (int(segment.jet)+2*int(segment.perfect)+4*int(segment.durability==0))/7.0

@@ -4,6 +4,7 @@ extends RefCounted
 # spend real resources, and emit combat events through the normal sector.
 const Run := preload("res://src/campaign/DockRun.gd")
 const P := Run.P
+const HAMMER_RANGE := 360.0
 const Unit := preload("res://src/enemies/FleetUnit.gd")
 # Timers share the simulated frame clock. Target references, rounds in
 # flight and expired trail ids belong to the previous formation.
@@ -144,15 +145,21 @@ func step() -> void:
 
 func hammer() -> void:
 	if not fx.ready(148) or not p.active(P.REPAIR): return
+	var reach := HAMMER_RANGE+clampi(p.layers[P.REPAIR],0,240)
 	var targets: Array[Unit] = []
 	for other: Unit in lab.sector.units:
-		if not fx.valid(other) or other.p.distance_to(ship.pos)>360+other.radius: continue
+		if not fx.valid(other) or other.p.distance_to(ship.pos)>reach+other.radius: continue
 		if ship.heading.dot(ship.pos.direction_to(other.p))>=0.5: targets.append(other)
 	if targets.is_empty(): return
 	trigger(148)
 	var amount := p.armor*level(148,0.35,0.52)+level(148,0.7,1.05)*p.layers[P.REPAIR]
-	fx.glow(ship.pos,ship.pos+ship.heading*360,"ffc596",360,16,148)
-	fx.area_damage(targets,amount,ship.pos)
+	fx.glow(ship.pos,ship.pos+ship.heading*reach,"ffc596",reach,30,148)
+	var wave: Dictionary = fx.rays.back()
+	wave.layers = clampi(roundi(p.layers[P.REPAIR]*0.5),0,120)
+	wave.petals = r.quality(148)
+	wave.contacts = []
+	fx.area_damage(targets,amount,ship.pos,1.0,wave.contacts)
+	lab.audio.notify("keel_hammer")
 
 func begin_etch(u: Unit,side: Vector2) -> void:
 	if not r.has(166) or not p.active(P.ETCH): return
@@ -178,7 +185,7 @@ func primary(u: Unit,point: Vector2,info: Dictionary,_count: int,shielded: bool)
 	if frost>=30 and p.active(P.COOL) and r.has(150):
 		frost -= 30
 		trigger(150)
-		fx.blast(point,180,p.base*(level(150,5,7.5)+level(150,0.18,0.27)*p.layers[P.COOL]),"97ecff",150)
+		fx.blast(point,180,p.base*(level(150,5,7.5)+level(150,0.18,0.27)*p.layers[P.COOL]),"97ecff",150,32)
 	if fx.ready(154) and p.active(P.WAVE) and lab.duel.shield>=12 and fx.valid(u):
 		trigger(154)
 		lab.duel.shield -= 6

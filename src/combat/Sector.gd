@@ -297,10 +297,16 @@ func _main(u: Unit) -> bool:
 # The defensive pulse is neither a trail block nor a skill break.
 # Keep physical zones, pending phase changes and damage-over-time clocks.
 func blackout(origin: Vector2, ticks: int) -> void:
+	var cleared := PackedVector2Array()
 	for b in active:
-		if b.remaining>0 and b.kind!=Kind.FIELD: b.remaining = 0
+		if b.remaining>0 and b.kind!=Kind.FIELD:
+			b.remaining = 0
+			if mods and cleared.size()<40: cleared.append(b.pos)
 	if mods:
 		mods.glow(origin,origin,"88decf",arena_size.length(),27,127)
+		if cleared.size()>=24:
+			mods.rays.back().contacts = cleared
+			mods.rays.back().first = true
 		mods.lab.audio.notify("vent",0.81)
 	for u: Unit in units:
 		if u.hp<=0 or u.entry_delay>0: continue
@@ -852,11 +858,17 @@ func kill(u: Unit, derived := false) -> void:
 	_destroy(u,secondary_break)
 	secondary_break = previous
 
+func _break_fx(u: Unit, light: bool) -> void:
+	var blast := {"p":u.p,"r":u.radius,"life":18 if light else 31}
+	if light: blast.axis = u.face
+	if u.etch.stacks or u.etch.pulse: blast.etched = u.etch.axis
+	explosions.append(blast)
+
 func _destroy(u: Unit,derived: bool) -> void:
 	u.dead = true
 	if u.k in Light.TYPES:
 		u.hp = 0
-		explosions.append({"p":u.p,"r":u.radius,"life":18,"axis":u.face})
+		_break_fx(u,true)
 		return
 	if u.fleet_id>0: defeated.append(u.fleet_id)
 	if mods:
@@ -904,7 +916,7 @@ func _destroy(u: Unit,derived: bool) -> void:
 		sentry = u.p
 		style.effect.emit("crack",u.p,u.face)
 	if u.k=="L" and u.link: u.link.hp = 0
-	explosions.append({"p":u.p,"r":u.radius,"life":31})
+	_break_fx(u,false)
 	for part in units:
 		if part.parent==u or part.owner==u: part.hp = 0
 	if u.k=="C":

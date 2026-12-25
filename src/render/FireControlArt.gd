@@ -110,18 +110,6 @@ static func gunner(c: Node2D,g: Gun) -> void:
 			c.draw_arc(origin,15,a-span*0.77,a+span*0.77,22,DARK,8,true)
 			c.draw_arc(origin,15,a-span*0.77,a+span*0.77,22,tint,4.1,true)
 			plate(c,origin+w*side*15-v*6,origin+w*side*11+v*19,3.7,tint,g.r.quality(51)==2)
-	if now<g.pierce_end:
-		for j in 5:
-			var f := clampf((g.pierce_end-now)/42.0-j,0,1)
-			var base := p+v*16+w*(j-2)*6
-			if f>0: Cut.cut(c,base,base+v*(22+12*f-4*absf(j-2)),ICE if j%2 else WHITE)
-	if g.voices.size()>=12:
-		for step: int in [11,23]:
-			if step>=g.voices.size(): continue
-			var a := g.voices[step]
-			var left := 1.0 if step==11 else -1.0
-			var pivot := p+v*16+w*left*16
-			plate(c,pivot,pivot+a*26,3,IRIS)
 	glass(c,g,p,v,w)
 
 static func glass(c: Node2D,g: Gun,p: Vector2,v: Vector2,w: Vector2) -> void:
@@ -163,41 +151,8 @@ static func ray(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 				var peak := w*side*(13 if f.kind==81 else 6)*sin(PI*moved)
 				c.draw_line(tail,tip+peak,color,2.9,true)
 				Cut.gem(c,tip+peak,v,white,10)
-		85:
-			Weapon.beam(c,a,b,color,alpha,steady)
-			for j in 5:
-				var at := a+v*(9+j*12)
-				if at.distance_squared_to(a)>a.distance_squared_to(b): break
-				Cut.cut(c,at-w*5,at+w*5,white,2.2)
 		89:
 			if moved<0.71: Weapon.beam(c,a,b,color,alpha,steady)
 			for side: int in [-1,1]:
 				var root := a+side*w*(5+15*moved*moved)
 				plate(c,root-v*9,root+v*13,6,color)
-		99:
-			Weapon.beam(c,a,b,color,alpha,steady)
-			var parts := int(f.get("threads",1))
-			var distance := a.distance_to(b)
-			for j in parts:
-				var offset := (j-0.5*(parts-1))*5
-				var end := b+w*(offset*2)
-				c.draw_line(end-v*9-w*3,end+v*5+w*3,white,3,true)
-				if steady or parts<=1 or distance<32: continue
-				var pts := PackedVector2Array()
-				var count := clampi(ceili(distance/16.0),8,128)
-				for i in count+1:
-					var t := i/float(count)
-					pts.append(a.lerp(b,t)+w*offset*sin(t*TAU*4+alpha*5)*sin(PI*t))
-				c.draw_polyline(pts,Color(IRIS,alpha*0.79),2.2,true)
-			plate(c,a-v*12,a+v*26,7,color)
-		104:
-			if a!=b:
-				c.draw_line(a,b,Color(color,0.54*alpha),2.1,true)
-				Cut.gem(c,a.lerp(b,moved),v,white,7)
-			else:
-				for side: int in [-1,1]:
-					var angle := side*PI/2-0.68
-					var dir := Vector2.from_angle(angle)
-					var mark: Vector2 = a+dir*f.radius*(1.16-0.25*minf(1.0,moved*4.0))
-					plate(c,mark-dir.orthogonal()*12,mark+dir.orthogonal()*12,6,color)
-					Cut.cut(c,mark-dir*11,mark+dir*10,white)

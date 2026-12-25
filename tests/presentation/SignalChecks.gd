@@ -172,7 +172,7 @@ func _ready() -> void:
 	skill_sounds()
 	stunned_strings()
 	check(Audio.SIGNALS.has("vent") and sound.cues.has("vent"),"blackout vent is available to notify")
-	check(sound.voices.size()==22 and sound.motors.size()==3 and sound.alerts.size()==14,"voice reservations")
+	check(sound.voices.size()==30 and sound.motors.size()==3 and sound.alerts.size()==14,"voice reservations")
 	var resources := {}
 	for id: String in sound.cues:
 		var stream: AudioStream = sound.cues[id]
@@ -180,7 +180,7 @@ func _ready() -> void:
 		if stream is AudioStreamOggVorbis:
 			resources[stream.resource_path] = true
 			check(not stream.loop,"single play "+id)
-	check(resources.size()==132,"independent positional tells, weapon impacts and clock variants")
+	check(resources.size()==140,"independent positional tells, weapon impacts and clock variants")
 	contact_bank()
 	for i in 4:
 		for group: String in ["hit","gun","pulse"]:

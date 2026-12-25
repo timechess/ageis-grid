@@ -48,7 +48,7 @@ func colony(u: Unit) -> void:
 	var count := u.etch.stacks
 	var petals := 8*r.quality(71)
 	var loss := strike(u,count*p.tick_damage()*petals,71)
-	fx.glow(u.p,u.p,"b7a6f3",u.radius,17,71,loss)
+	fx.glow(u.p,u.p,"bbf782",u.radius,29,71,loss)
 	fx.rays.back().merge({"target":u,"petals":petals,"slots":count,"axis":u.etch.axis})
 
 func primary(u: Unit,main := 0.0) -> void:
@@ -81,7 +81,8 @@ func advance() -> void:
 	if now<shake_at: return
 	shake_at += 30
 	tremors -= 1
-	var value := quake_value(r,hub.etch.stacks if hub else 0,quake_shot)
+	var marks := hub.etch.stacks if hub else 0
+	var value := quake_value(r,marks,quake_shot)
 	var targets: Array[Unit] = []
 	for u: Unit in lab.sector.units:
 		if not fx.valid(u) or u.p.distance_to(origin)>180+u.radius: continue
@@ -90,6 +91,8 @@ func advance() -> void:
 	for u in targets:
 		if (u.parent and u.parent in targets) or (u.k=="scale" and u.owner in targets): continue
 		receipts[u] = strike(u,value,90)
-	fx.glow(origin,origin,"e2aa73",180,15,90)
+	fx.glow(origin,origin,"bbf782",180,25,90)
+	fx.rays.back().slots = mini(marks,P.ETCH_LIMIT)
+	fx.rays.back().first = marks>=P.ETCH_LIMIT
 	fx.rays.back().receipts = receipts
 	if not tremors: hub = null

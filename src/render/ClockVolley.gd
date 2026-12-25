@@ -238,17 +238,25 @@ var lab: Variant
 var released := true
 var active := false
 var freeze := false
+var spectator := false
+var charging_remote := false
 
 
 func _ready() -> void:
 	lab = get_parent()
 	add_child(stage)
 	stage.z_index = 50
-	var layer := CanvasLayer.new()
-	layer.layer = 3
-	add_child(layer)
-	layer.add_child(veil)
-	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if spectator:
+		# LiveView already lives inside the room UI layer, above the solo
+		# world. Keep the post-process inside that arena and below room UI.
+		add_child(veil)
+		veil.z_index = 51
+	else:
+		var layer := CanvasLayer.new()
+		layer.layer = 3
+		add_child(layer)
+		layer.add_child(veil)
+		veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	post.shader = preload("res://assets/shaders/ClockStop.gdshader")
 	veil.material = post
@@ -283,8 +291,13 @@ func reset() -> void:
 	released = true
 	active = false
 	freeze = false
+	charging_remote = false
 	stage.full = false
+	for speaker in speakers: speaker.stop()
 
+
+func _can_hold() -> bool:
+	return not spectator and not lab.pilot and not lab.demo and lab.current_plan != null and not lab.current_plan.cooperative and not (lab.sector.boss and lab.sector.boss.field_live())
 
 func launch(info: Dictionary, index: int, total: int) -> void:
 	if index == 1 or not active:
@@ -294,16 +307,13 @@ func launch(info: Dictionary, index: int, total: int) -> void:
 		stage.clock = 0.
 		if stage.full:
 			released = false
-			freeze = (
-				not lab.pilot
-				and not lab.demo
-				and lab.current_plan != null
-				and not lab.current_plan.cooperative
-				and not (lab.sector.boss and lab.sector.boss.field_live())
-			)
+			freeze = _can_hold()
 			lab.audio.music.hold_clock(true)
 			play(CATCH, -9)
 			veil.show()
+	if spectator:
+		stage.power = clampf((float(info.radius)-6)/18,0,1)
+		stage.stored = maxi(0,total-index)
 	var r := Gun.new()
 	r.pitch = NORMAL_PITCH[(index - 1) % NORMAL_PITCH.size()]
 	r.src = info.a
@@ -347,16 +357,16 @@ func hold_world() -> bool:
 
 
 func present(delta: float) -> void:
-	if not lab.fx or lab.menu or not lab.sector or lab.duel.finished:
+	if not lab.fx or (not spectator and lab.menu) or not lab.sector or lab.duel.finished:
 		if active or stage.visible:
 			reset()
 		return
-	if lab.halted:
+	if not spectator and lab.halted:
 		return
 	if not released and not lab.audio.music.clock_held:
 		lab.audio.music.hold_clock(true)
 	var fx: Variant = lab.fx
-	var charging: bool = fx.pulse_age > 0 and fx.r.has(52) and fx.ready(52)
+	var charging: bool = charging_remote if spectator else fx.pulse_age > 0 and fx.r.has(52) and fx.ready(52)
 	stage.visible = active or charging
 	if not stage.visible:
 		stage.clock = 0
@@ -364,8 +374,9 @@ func present(delta: float) -> void:
 	stage.center = lab.ship.pos
 	stage.gun = lab.ship.gun
 	stage.reduce = lab.steady
-	stage.power = fx.lance_power()
-	stage.stored = fx.discharge_count(fx.r, fx.pulse_age) if charging else fx.lances
+	if not spectator:
+		stage.power = fx.lance_power()
+		stage.stored = fx.discharge_count(fx.r, fx.pulse_age) if charging else fx.lances
 	stage.clock += delta
 	var t := stage.clock
 	if stage.full and not released and fx.lances > 0 and fx.lances + fx.lance_fired == 10:
@@ -387,6 +398,9 @@ func present(delta: float) -> void:
 			r.mat.set_shader_parameter("age", age)
 			r.mat.set_shader_parameter("force", stage.power)
 	if stage.full:
+		if spectator:
+			veil.size = lab.sector.arena_size
+			veil.position = -veil.size*0.5
 		var dt := maxf(0, t - stage.release)
 		if not released and t >= stage.release:
 			released = true
@@ -395,7 +409,7 @@ func present(delta: float) -> void:
 		var shock := sin(dt * 102.) * exp(-dt * 14.)
 		var punch := sin(dt * 39.) * exp(-dt * 10.)
 		var zoom := smoothstep(0, .16, t) * .036 * (1. - smoothstep(0, .28, dt))
-		post.set_shader_parameter("origin", lab.get_canvas_transform() * stage.center)
+		post.set_shader_parameter("origin", get_global_transform_with_canvas() * stage.center)
 		post.set_shader_parameter("zoom", zoom + .049 * punch)
 		post.set_shader_parameter("weak", .16 if stage.reduce else 1.)
 		post.set_shader_parameter("kick", Vector2(-13, 5) * shock)

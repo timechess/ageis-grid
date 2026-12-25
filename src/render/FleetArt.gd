@@ -530,6 +530,14 @@ func paint() -> void:
 	signals.flush()
 	if d.finished: return
 	for f in d.explosions:
+		if f.has("etched"):
+			var left: float = f.life/(18.0 if f.has("axis") else 31.0)
+			var root: Vector2 = f.p
+			for j in (3 if pen.economy else 6):
+				var v: Vector2 = f.etched.rotated(j*2.4)
+				var at := root+v*(minf(f.r,78)+(1-left)*(39+7*j))
+				var shard := v.rotated(2.6*left)*left
+				pen.tri(at,at+shard*18,at+shard.orthogonal()*5,Color("579c51",left),Color("d6ff97",left),Color(WHITE,left))
 		if f.has("axis"):
 			var fade: float = f.life/18.0
 			for i in 5:

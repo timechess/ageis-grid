@@ -17,6 +17,8 @@ var vents := 0.0
 var jammed := false
 var output := 0.0
 var overheat := false
+var redline_growth := 0.0
+var muted_vents := false
 
 func _init() -> void:
 	skin.shader = preload("res://assets/shaders/Bank.gdshader")
@@ -81,7 +83,12 @@ func clear_flash() -> void:
 
 # The engine grille follows physical heat. Wing rails follow cannon
 # output, which can reach its ceiling much earlier with a fuse.
-func integrity(shield: float,heat: float,locked: bool,tick: int,steady: bool,cap := 0.0) -> void:
+func integrity(shield: float,heat: float,locked: bool,tick: int,steady: bool,cap := 0.0,layers := 0,hurt := false) -> void:
+	var growth := clampf(layers/240.0,0,1)
+	var muted := steady or hurt
+	if growth!=redline_growth or muted!=muted_vents: queue_redraw()
+	redline_growth = growth
+	muted_vents = muted
 	var exposed := shield<=0
 	var power := 0.0 if locked else Model.Pacts.heat_power(heat,cap)
 	var forced := power>=1.0 and heat>=1.0
@@ -99,6 +106,27 @@ func integrity(shield: float,heat: float,locked: bool,tick: int,steady: bool,cap
 	glow = warm
 	output = power
 	overheat = forced
+
+# Rooted at the rear wing seam, under the hull warning rails.
+func _radiator(s: int, tip: Vector2) -> void:
+	var spread := smoothstep(0.18,1,output)
+	var hot := Color("e76c39").lerp(Color("ffca67"),output)
+	var lip := Color("ab674f").lerp(Color("fff5d0") if overheat else hot,output)
+	var span := 8+spread*(6+6*redline_growth)
+	for i in range(3,-1,-1):
+		var root := tip.lerp(Vector2(17*s,0),i/3.5)
+		# Fold along the spar when cold, then expose dark gaps between blades.
+		var axis := Vector2(s*(0.66-spread*(1.18+0.085*i)),1).normalized()
+		var n := axis.orthogonal()*s
+		var end := root+axis*(span-i*0.8)
+		ink.edge(root,end,NAVY,7.2)
+		ink.tri(root-n*3.1,root+n*3.1,end,STEEL,CHROME,NAVY)
+		ink.edge(root-n*2.3,end-n*2,lip,2.2)
+		ink.edge(end-n*2.4,end+n*2.4,hot,2.2)
+		if output>=1.0 and not muted_vents and not ink.economy:
+			var reach := (8+redline_growth*12)*(1.5 if overheat else 0.7)
+			ink.tri(end-n*2,end+n*2,end+Vector2(axis.x*0.34,1)*reach,lip,hot,Color(hot,0))
+			if i==0: ink.halo(end,33,Color("ff692b",0.38))
 
 func _wing_flare() -> void:
 	var tint := GOLD if golden and release>0 else CYAN
@@ -133,6 +161,7 @@ func _draw() -> void:
 		var gun := MUZZLE*Vector2(s,1)
 		var joint := Vector2(14*s,6)
 		if output>0.01:
+			_radiator(s,tip)
 			var rail := joint.lerp(gun,output)
 			var ember := Color("ff682f" if not overheat else "ff3242",output)
 			ink.edge(joint,rail,Color(NAVY,output),7.4)

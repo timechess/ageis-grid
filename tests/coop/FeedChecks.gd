@@ -50,6 +50,23 @@ func impact_sounds() -> void:
 	view.play_tick = 37
 	view._events(frame)
 	check(probe.played.size()==5 and probe.played.back()==["nova_burst",1],"one delayed nova cue")
+	frame.beams.clear()
+	for id: int in [85,99,99,99,126]:
+		frame.beams.append({"kind":id,"life":16,"end":53})
+	view._events(frame)
+	view._events(frame)
+	check(probe.played.slice(5)==[["frost_ray",1],["trio_ray",1],["star_lance",1]],"one cue per beam weapon, including a simultaneous chord")
+	frame.beams = [{"kind":148,"life":30,"end":67},{"kind":104,"life":36,"end":73,"slots":1}]
+	view._events(frame)
+	view._events(frame)
+	view.play_tick += 15
+	frame.beams.append({"kind":104,"life":36,"end":88,"slots":2})
+	view._events(frame)
+	check(probe.played.slice(8)==[["keel_hammer",1],["etch_seal",1],["etch_press",1]],"hammer and stamp sounds follow their own ticks once")
+	frame.beams = [{"kind":75,"life":24,"end":76},{"kind":91,"life":48,"end":100}]
+	view._events(frame)
+	view._events(frame)
+	check(probe.played.slice(11)==[["medal_lock",1],["bow_shear",1]],"simultaneous ram cues play once")
 	var z := frame.sector.zone("phase_K",null,0,Vector2.LEFT*740,Vector2.RIGHT*740,85,24,14)
 	frame.zones[1] = z
 	z.rail_cue = "climax_K"
@@ -325,6 +342,125 @@ func network_flight() -> void:
 	view.reset(3)
 	check(not view.visible and view.incoming.multimesh.visible_instance_count==0 and view.frames.is_empty() and view.feedback.events.is_empty(),"pilot switch left old geometry")
 
+func sonic_anchor() -> void:
+	var p := lab.ship.pacts
+	var saved := p.pieces.duplicate()
+	var layers := p.layers.duplicate()
+	var ram := Game.Model.Pacts.RAM
+	p.pieces[ram] = 6
+	p.pieces[Game.Model.Pacts.HEAT] = 6
+	p.layers[ram] = 240
+	p.layers[Game.Model.Pacts.HEAT] = 177
+	var frame := Live.Frame.new()
+	var data := Live.Wire.unpack(Live.capture(lab,704,22100),true)
+	check(frame.decode(data,704),"sonic view anchor")
+	check(((frame.options>>Live.Frame.HEAT_SHIFT)&255)==177,"radiator growth survives simultaneous sonic wake")
+	var logbook := Live.Frame.FlightLog.new()
+	logbook.launch(19,Vector2.ZERO,Vector2.RIGHT,0)
+	var shots := Live.Frame.Ordnance.shots(logbook,19,[{"white_core":true,"hot":true,"rail":true}])
+	var index := {}
+	check(Live.Frame.Ordnance.restore_shots(shots,19,index) and index[1].info.has("white_core") and index[1].info.has("hot") and index[1].info.has("rail"),"white core preserves other casing flags")
+	var code := frame.sonic_state()
+	check((code&255)==241 and (code&Live.Sonic.MIXED)!=0 and (code&Live.Sonic.ADVANCED)!=0,"preserve sonic layers and mixed build across wire")
+	p.pieces[ram] = 0
+	check(Live.Sonic.state(p,true,0)==0,"boost without ram has no pressure front")
+	p.pieces = saved
+	p.layers = layers
+
+func faction_anchor() -> void:
+	var p := lab.ship.pacts
+	for id in 6:
+		p.pieces[id] = 6
+		p.layers[id] = 240
+	var d := lab.sector
+	var unit := d.units[0]
+	unit.etch.apply(Vector2.UP)
+	unit.etch.contact(1)
+	unit.scorch.times.assign([d.style.now-100,d.style.now-2])
+	d.pulse = 1
+	d.sustaining_time = true
+	lab.factions.read(p,d.pulse,true,0,lab.tick)
+	lab.factions.payment = lab.tick-5
+	lab.feedback.clear()
+	lab.feedback.receive("hit",unit.p,Vector2.UP,lab.tick,lab.ship.tune,true,false,true,7)
+	d.explosions.clear()
+	d.explosions.append({"p":unit.p,"r":unit.radius,"life":14,"axis":Vector2.LEFT,"etched":Vector2.UP})
+	var packet := Live.capture(lab,705,22400)
+	var data := Live.Wire.unpack(packet,true)
+	var frame := Live.Frame.new()
+	check(frame.decode(data,705),"six-faction capture")
+	check(frame.sector.explosions[0].etched==Vector2.UP,"etched debris follows the original seam")
+	view.reset(2)
+	check(view.accept(packet,705,29400,Vector2(1920,1080)),"late join into mixed effects")
+	view.set_process(false)
+	if graphical: await RenderingServer.frame_post_draw
+	var paint := view.factions
+	check(paint.advanced==63 and paint.mixed and paint.sustaining and paint.free and paint.payment==lab.tick-5,"coincident overdrive, Fold and debt")
+	var copy := frame.sector.units[0]
+	check(copy.etch.stacks==unit.etch.stacks and copy.etch.pulse==6 and copy.etch.axis.dot(Vector2.UP)>0.99,"etch belongs to the hit component")
+	check(copy.scorch.times==[frame.tick-100,frame.tick-2] and unit.scorch.times.size()==2,"both jet hits preserved without retiring local timers")
+	check(frame.flashes.values()[0].facets==7,"crystal and echo share the hit")
+	data[17][-1][9] = 255
+	check(not Live.Frame.new().decode(data,705),"unknown marked component rejected")
+	view.reset(3)
+	check(not paint.mixed and paint.fold==0 and paint.chrono==0,"no old armour or echoes on spectator switch")
+
+func relay_show() -> void:
+	view.audio = lab.audio
+	lab.fx = Game.ModuleFX.new(lab,Game.ModuleFX.Run.new())
+	lab.fx.now = lab.tick
+	for kind: int in [52,107,127]:
+		lab.fx.rays.clear()
+		lab.fx.glow(lab.ship.pos,lab.ship.pos+Vector2.RIGHT*260,"ffffff",24,20,kind)
+		lab.fx.rays.back().merge({"slots":1,"threads":10,"contacts":[lab.ship.pos],"first":kind!=52})
+		var packet := Live.capture(lab,709,22500)
+		check(view.accept(packet,709,29500,Vector2(1920,1080)),"relay show accepted")
+		view.set_process(false)
+		view.present(29501)
+		if graphical: await RenderingServer.frame_post_draw
+		var show_fx := view.spectacle
+		if kind==52:
+			check(show_fx!=null and show_fx.active and show_fx.stage.full and not show_fx.hold_world(),"relay visual only")
+			if show_fx:
+				check(show_fx.stage.rays.size()==1,"single replay of pilot event")
+				check(show_fx.veil.get_canvas_layer_node()==view.get_canvas_layer_node() and show_fx.veil.size==view.sector.arena_size,"time stop covers the viewed arena")
+		else:
+			check(view.latest.beams[0].first,"signature streamed on the triggering ray")
+			check((not show_fx or not show_fx.active) and not lab.audio.music.clock_held,"only Chrono stops time")
+		view.reset(4)
+		check(not lab.audio.music.clock_held and (not show_fx or not show_fx.active),"release on relay handoff")
+	var fx := lab.fx
+	fx.r.slots[0] = fx.r.card(52,true)
+	fx.r.rebuild()
+	fx.pulse_age = 420
+	fx.rays.clear()
+	fx.heat.thunder_end = lab.tick+150
+	fx.heat.thunder_at = lab.tick+5
+	fx.heat.arc = lab.tick+40
+	fx.flight.bubbles.append({"pos":Vector2(155,-2),"expires":lab.tick+175})
+	fx.flight.bubble_until = lab.tick+100
+	fx.flight.owed = 5
+	fx.flight.due = lab.tick+100
+	fx.hull.wedge_end = lab.tick+14
+	fx.hull.blocks = 2
+	fx.wheel_at = lab.tick-2
+	fx.terminal.reserve = 40
+	fx.terminal.frost = 60
+	fx.r.progress["107:"] = 9.0
+	fx.hull.tether = lab.ship.pos+Vector2(122,76)
+	fx.hull.anchor_until = lab.tick+60
+	fx.exhaust.rings.append({"pos":lab.ship.pos,"left":lab.tick-1,"end":lab.tick+90})
+	check(view.accept(Live.capture(lab,710,22600),710,29600,Vector2(1920,1080)),"relay equipment anchor")
+	view.set_process(false)
+	if graphical: await RenderingServer.frame_post_draw
+	check(view.spectacle.charging_remote and view.spectacle.stage.stored==7 and not view.spectacle.active,"seven stored beams do not fire during relay")
+	check(view.fx.hull.blocks==2 and view.fx.flight.bubbles.size()==1 and view.fx.heat.thunder_at==lab.tick+5,"relay shield attachments")
+	check(view.fx.flight.due==lab.tick+100 and view.fx.wheel_at==lab.tick-2,"relay ship timers")
+	view.reset(5)
+	check(not view.spectacle.charging_remote,"charge cleared on handoff")
+	lab.fx = null
+	view.audio = null
+
 func anchors() -> void:
 	# A fresh anchor, without an earlier baseline, must restore upgraded
 	# controls, the last leak counter and the detached boss part pose.
@@ -442,6 +578,12 @@ func _ready() -> void:
 		else:
 			for u in d.units: d.kill(u)
 			d.intro = 0
+			lab.ship.pacts.pieces[Game.Model.Pacts.RAM] = 6
+			lab.ship.pacts.layers[Game.Model.Pacts.RAM] = 240
+			lab.ship.pacts.pieces[Game.Model.Pacts.HEAT] = 6
+			lab.ship.pacts.layers[Game.Model.Pacts.HEAT] = 180
+			lab.ship.energy = 4
+			lab.ship.vel = Vector2(740,230)
 		for step in 600:
 			d.protected_ticks = 100
 			lab.advance(Z,Vector2.RIGHT,step%10<3,Z)
@@ -456,6 +598,9 @@ func _ready() -> void:
 		if d.boss: await phase_samples(key,epoch)
 	network_flight()
 	anchors()
+	sonic_anchor()
+	await faction_anchor()
+	await relay_show()
 	print("Feed frames ",frames," largest ",maximum," bytes")
 	print("Feed checks: ",checks," failures: ",failures)
 	await lab.audio.shutdown()
