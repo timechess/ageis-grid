@@ -3,6 +3,7 @@ extends "res://src/combat/DriftTrail.gd"
 # The simulation keeps every cloud. Only this visual spine is resampled.
 var pen := preload("VectorInk.gd").new()
 var economy := false
+var heat_level := -1
 var ribbon := Node2D.new()
 var vertices := PackedVector2Array()
 var colors := PackedColorArray()
@@ -29,7 +30,14 @@ func rebase(delta: Vector2) -> void:
 	super.rebase(delta)
 	for i in fragments.size(): fragments[i] -= delta
 
+func set_heat_level(level: int) -> void:
+	level = clampi(level,0,240)
+	if heat_level!=level:
+		heat_level = level
+		ribbon.material.set_shader_parameter("heat_level",level/240.0)
+
 func advance(ship: Model, duel: Duel, tick: int) -> void:
+	set_heat_level(ship.pacts.active_layers(Model.Pacts.FLAME))
 	if not fragments.is_empty():
 		fragment_age += 1
 		if fragment_age>=FLASH_TICKS: fragments.clear()
@@ -89,7 +97,7 @@ func _draw() -> void:
 	for i in flashes.size():
 		var t := ages[i]/float(FLASH_TICKS)
 		var p := flashes[i]
-		pen.arc(p,6+22*t,Color(0.45,1,1,1-t),2.5)
+		pen.arc(p,6+22*t,Color("ffad58",1-t) if flame else Color(0.45,1,1,1-t),2.5)
 		for j in 6:
 			var axis := Vector2.from_angle(j*TAU/6+0.35)
 			pen.edge(p+axis*(3+28*t),p+axis*(17+20*t),Color(1,1,1,1-t),2)

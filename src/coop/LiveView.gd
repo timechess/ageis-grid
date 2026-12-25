@@ -166,6 +166,7 @@ func present(now: int) -> void:
 		sector.craft = ship
 		ship.tune = first.craft.tune
 		first.show_trail(trail)
+		trail.set_heat_level((first.options>>Frame.FLAME_SHIFT)&255)
 		incoming.duel = sector
 		(incoming.material as ShaderMaterial).set_shader_parameter("steady",steady)
 		Frame._read(rings,Frame.RING_FIELDS,first.gauges)
@@ -264,6 +265,18 @@ func _strikes(frame: Frame) -> void:
 	if audio is Frame.Audio and audio.crossing: audio.pan_pass(sector.zones,sector.half_size,1.0)
 
 func _events(frame: Frame) -> void:
+	if audio:
+		for ray: Dictionary in frame.beams:
+			var cue := ""
+			if ray.kind==93 and ray.first: cue = "ember_ray"
+			elif ray.kind==97: cue = "nova_burst" if ray.radius else "nova_arm"
+			else: continue
+			var start: int = ray.end-ray.life
+			var key := Vector2i(ray.kind,start)
+			if start>play_tick or play_tick-start>=6 or seen.has(key): continue
+			seen[key] = true
+			if seen.size()>192: seen.erase(seen.keys()[0])
+			audio.trick(cue,1)
 	for id: int in frame.flashes:
 		if seen.has(id): continue
 		var flash: Feedback.Flash = frame.flashes[id]
@@ -288,6 +301,8 @@ func _events(frame: Frame) -> void:
 
 func _draw_discharge() -> void:
 	if not span: return
+	var meter := (span.a.options>>Frame.EMBER_SHIFT)&3
+	if meter: EffectArt.TrailArt.meter(discharge,hull.position,meter-1)
 	EffectArt.HeatArt.sweep(discharge,fx.heat)
 	EffectArt.draw_rays(discharge,span.a.beams,play_tick,fx.heat,fx.hull,steady)
 

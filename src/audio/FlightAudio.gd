@@ -30,6 +30,7 @@ var deadlines := {}
 # Reserve channels so a UI click, volley or stack burst cannot steal a tell.
 # channel, dB, minimum interval (ms), focus time (ms)
 const SIGNALS := {
+	"ember_ray":[20,-7,120,0],"nova_arm":[21,-6,120,0],"nova_burst":[21,-6,120,0],
 	"phase":[14,-12,200,420],"stagger":[15,-10,220,285],"collapse":[14,-8,500,740],
 	"crack":[16,-15,95,0],"sever":[15,-13,110,120],"graze":[17,-15,120,0],
 	"slipgate":[17,-14,120,0],"clock":[15,-14,350,180],"bloom":[16,-16,250,0],
@@ -121,7 +122,7 @@ func _ready() -> void:
 		alerts.append(alert)
 		alert.bus = ACCENTS
 		add_child(alert)
-	for i in 20:
+	for i in 22:
 		var player := AudioStreamPlayer.new()
 		voices.append(player)
 		player.bus = "Effects"

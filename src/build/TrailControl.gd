@@ -26,6 +26,7 @@ func _init(host: Node2D,run: Run) -> void:
 
 func reset_batch() -> void:
 	rings.clear()
+	for f in charges: fx.rays.erase(f.mark)
 	charges.clear()
 	guide_end = -1
 	assigned = false
@@ -34,6 +35,8 @@ func shed(u: Unit) -> void:
 	for f in charges:
 		if f.host==u:
 			f.pos = u.p
+			f.mark.a = u.p
+			f.mark.b = u.p
 			f.host = null
 
 func turn() -> void:
@@ -77,20 +80,36 @@ func recover() -> void:
 	fx.blast(target.p,290,p.trail*first.power,"83cfc1",87)
 	lab.audio.notify("ping",0.92)
 
+# ViewFrame transmits integer effect parameters in [0,128].
+func _ember_style(id: int) -> Dictionary:
+	var ray: Dictionary = fx.rays.back()
+	ray.layers = clampi(roundi(p.active_layers(P.FLAME)*0.5),0,120)
+	ray.weak = r.quality(id)!=2
+	return ray
+
 func intercept(point: Vector2,dir: Vector2) -> void:
 	if not fx.ready(93): return
 	if not r.tick(93,3):
 		fx.glow(point,point+dir*43,"eab677",0,13,93)
+		_ember_style(93)
 		return
 	var u: Unit = fx.nearest(point)
 	var to := point.direction_to(u.p) if u else dir
 	var power: float = p.trail*fx.use(93)*0.01
 	# At the target centre there is no direction to extend to the arena edge.
-	if u and to.is_zero_approx():
-		fx.damage(u,power,point)
+	var hit := false
+	var end: Vector2 = fx.edge(point,to) if not to.is_zero_approx() else point
+	if point.is_equal_approx(end):
+		if u and to.is_zero_approx():
+			fx.damage(u,power,point)
+			hit = true
 		fx.glow(point,point,"f1bc7c",0,13,93)
-		return
-	fx.beam(point,fx.edge(point,to),power,"f1bc7c",true,null,3,93)
+	else:
+		hit = fx.beam(point,end,power,"f1bc7c",true,null,3,93)
+	var ray := _ember_style(93)
+	ray.first = true
+	if hit: ray.contacts = [ray.b]
+	lab.audio.notify("ember_ray")
 
 static func nova_damage(run: Run) -> float:
 	var elite := run.quality(97)==2
@@ -100,7 +119,9 @@ static func nova_damage(run: Run) -> float:
 func prime(u: Unit) -> void:
 	if not fx.ready(97): return
 	fx.cooldown[97] = now+Run.DATA[97].cd
-	charges.append({"pos":u.p,"host":u,"end":now+36,"value":nova_damage(r)})
+	fx.glow(u.p,u.p,"e9af70",0,36,97)
+	charges.append({"pos":u.p,"host":u,"end":now+36,"value":nova_damage(r),"mark":_ember_style(97)})
+	lab.audio.notify("nova_arm")
 
 func step() -> void:
 	recover()
@@ -109,6 +130,8 @@ func step() -> void:
 		if f.host:
 			f.pos = f.host.p
 			if f.host.hp<=0: f.host = null
+			f.mark.a = f.pos
+			f.mark.b = f.pos
 		if now<f.end: continue
 		charges.remove_at(i)
 		var targets: Array[Unit] = []
@@ -119,4 +142,7 @@ func step() -> void:
 			if lab.sector._main(u): bodies += 1
 		fx.area_damage(targets,f.value,f.pos)
 		fx.glow(f.pos,f.pos,"e9af70",165,17,97)
-		fx.rays.back().linked = bodies>1
+		var burst := _ember_style(97)
+		burst.layers = f.mark.layers
+		burst.linked = bodies>1
+		lab.audio.notify("nova_burst")

@@ -1088,8 +1088,12 @@ func finishers() -> void:
 		jump(1)
 		fx.step()
 		check(a.hp==3000-roundi(p.trail*(8 if elite else 4)+((1.3 if elite else 0.8)*60)),"97 full value adds current pact and trail damage")
+		check(fx.rays.back().radius==165 and fx.rays.back().a==a.p,"97 burst matches collision circle")
 		var before := a.hp
-		for i in 3: fx.block(Z,i,R,true)
+		for i in 3:
+			fx.block(Z,i,R,true)
+			check(fx.rays.back().get("first",false)==(i==2),"93 only discharges on the third block")
+		check(fx.rays.back().contacts==[fx.rays.back().b],"93 sparks stop at the first contact")
 		check(a.hp<before and b.hp==3000,"93 counts all segments and tracks the closest ship")
 		for i in 2: fx.block(Z,i,R,true)
 		jump(24)

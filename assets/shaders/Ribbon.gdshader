@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+uniform float heat_level = 0.;
 
 // Cross-section is signed. The second coordinate travels with the exhaust,
 // so reflections and the fine filament continue through curved spans.
@@ -33,6 +34,19 @@ void fragment() {
 	vec3 rgb = mix(deep,tint,clamp(1.3*inner+edge+.28*veil,0.,1.));
 	rgb = mix(rgb,white,clamp(core+.25*perfect*edge,0.,1.));
 	float a = clamp((.67-.12*hot)*inner+core+edge+veil*(.58+.20*perfect+.19*grain-.14*hot),0.,1.);
+	if (hot>0. && flags<4.) {
+		float fire = 0.;
+		for (int i=0; i<5; ++i) {
+			float phase = t+float(i)*2.41;
+			float strand = (.27+.42*heat_level)*(.67*cos(float(i)*2.3)+.23*sin(phase*1.4)+.10*sin(phase*3.3));
+			float width = .021+.036*heat_level;
+			float streak = 1.-smoothstep(.005,width+w,abs(x-strand));
+			fire += streak*(.56+.36*sin(phase*3.7))*(.4+.6*heat_level);
+		}
+		fire = min(fire,1.)*COLOR.b;
+		rgb = mix(rgb,mix(vec3(1.,.46,.13),white,fire),fire);
+		a = max(a,fire+.18*heat_level*veil);
+	}
 	// Two continuous gilt rails are unique to perfect turns. Maintain the
 	// original white/ice or white/amber spine and the collision silhouette.
 	if (perfect>0.) {

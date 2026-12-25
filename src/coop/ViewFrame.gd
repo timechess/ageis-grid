@@ -14,6 +14,8 @@ const Trail := Sector.Trail
 const LENGTH := 26
 const REACTOR := 1<<13
 const FUSE_SHIFT := 14
+const FLAME_SHIFT := 16
+const EMBER_SHIFT := 24
 const SHIP := ["pos","vel","heading","aim","gun","yaw","thrust","burst","boost_dir","exhaust_dir",
 	"drift_ready","locked","rebound","rebound_left","boost_cd","sustaining","fuel","fuel_debt","turn_sign","buffered","buffer_left","fuel_delay","shot","boosted"]
 const MOTION := ["speed","turn","angular","accel","brake","lateral","impulse","boost_accel","boost_speed","linear","quadratic","aux","trail","glow","gimbal","recoil"]
@@ -174,7 +176,10 @@ static func capture(lab: Variant, epoch: int, stamp_ms: int, counts := PackedByt
 	flags |= clampi(lab.confirm,0,6)<<5
 	if craft_.pacts.active(Model.Pacts.HEAT): flags |= REACTOR | (craft_.pacts.fuse_rank<<FUSE_SHIFT)
 	var beams_ := []
+	flags |= clampi(craft_.pacts.active_layers(Model.Pacts.FLAME),0,240)<<FLAME_SHIFT
 	if lab.fx:
+		if lab.fx.r.has(93):
+			flags |= (1+clampi(floori(lab.fx.r.progress.get("93:",0.0)),0,2))<<EMBER_SHIFT
 		if lab.fx.heat.beam_live:
 			flags |= 256 | (clampi(lab.fx.heat.beam_at-lab.tick,0,15)<<9)
 		for ray: Dictionary in lab.fx.rays.slice(0,32):

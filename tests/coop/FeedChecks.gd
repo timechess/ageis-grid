@@ -40,6 +40,16 @@ func impact_sounds() -> void:
 	view._events(frame)
 	view._events(frame)
 	check(probe.played==["hit",["slam",1]],"one fresh ram uses the trick bank, no late or repeated audio")
+	frame.beams = [{"kind":93,"first":false,"life":13,"end":13},
+		{"kind":93,"first":true,"life":13,"end":13},
+		{"kind":97,"radius":0,"life":36,"end":36},
+		{"kind":97,"radius":165,"life":17,"end":53}]
+	view._events(frame)
+	view._events(frame)
+	check(probe.played.slice(2)==[["ember_ray",1],["nova_arm",1]],"silent interception and no repeated or early discharge")
+	view.play_tick = 37
+	view._events(frame)
+	check(probe.played.size()==5 and probe.played.back()==["nova_burst",1],"one delayed nova cue")
 	var z := frame.sector.zone("phase_K",null,0,Vector2.LEFT*740,Vector2.RIGHT*740,85,24,14)
 	frame.zones[1] = z
 	z.rail_cue = "climax_K"
