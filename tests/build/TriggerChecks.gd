@@ -1092,11 +1092,16 @@ func finishers() -> void:
 		var before := a.hp
 		for i in 3:
 			fx.block(Z,i,R,true)
-			check(fx.rays.back().get("first",false)==(i==2),"93 only discharges on the third block")
+			check(fx.exhaust.ember.is_empty()==(i<2),"93 only charges on the third block")
+		check(a.hp==before,"93 no damage before release")
+		a.p += R*80
+		jump(12)
+		fx.step()
+		check(fx.rays.back().first and fx.rays.back().b.x>0,"93 aims at the current position on release")
 		check(fx.rays.back().contacts==[fx.rays.back().b],"93 sparks stop at the first contact")
 		check(a.hp<before and b.hp==3000,"93 counts all segments and tracks the closest ship")
 		for i in 2: fx.block(Z,i,R,true)
-		jump(24)
+		jump(12)
 		fx.block(Z,1,R,true)
 		check(floori(run.progress["93:"])==1,"93 cooldown cannot accumulate hidden progress")
 		fx.drift(false)

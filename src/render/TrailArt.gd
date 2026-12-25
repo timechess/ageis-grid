@@ -113,25 +113,54 @@ static func sparks(c: Node2D,at: Vector2,age: float,angle: float,force: float,st
 		var axis := Vector2.from_angle(angle+i*PI*0.5)
 		chip(c,at,axis*exp(-age*17.)*force*(124 if i%2 else 188),6.*alpha,Color(CORE,light))
 
+static func gather(c: Node2D,at: Vector2,t: float,k: float,steady: bool) -> void:
+	var pull := t*t
+	var r := lerpf(96.+k*32.,20.,pull)
+	var light := 0.42 if steady else 1.
+	flare(c,at,74.+74.*t,COPPER,light*(0.32+0.56*t))
+	flare(c,at,36.+t*36.,GOLD,light)
+	for i in 3:
+		var angle := TAU*i/3.+1.14*t
+		var u := Vector2.from_angle(angle)
+		var p := at+u*r
+		c.draw_arc(at,r,angle-.52,angle+.52,20,DEEP,10,true)
+		c.draw_arc(at,r,angle-.52,angle+.52,20,GOLD,4.5,true)
+		chip(c,p,-u*30.,11.,BRONZE)
+		chip(c,p,-u*26.,5.,CORE)
+	for i in 18:
+		var axis := Vector2.from_angle(i*2.4+t*.42)
+		var dist := 16.+(r+52.)*fposmod(i*.37-t*1.7,1.)
+		chip(c,at+axis*dist,-axis*minf(dist,18.+t*26.),2.8,Color(CORE,0.45+0.55*t))
+	c.draw_circle(at,8.+pull*(12.+7.*k),CORE)
+	for side: int in [-1,1]:
+		chip(c,at,Vector2.RIGHT*side*(22.+110.*pull),3.+pull*4.,Color(CORE,light))
+
 static func counter(c: Node2D,f: Dictionary,age: float,steady: bool) -> void:
 	var a: Vector2 = f.a
 	var b: Vector2 = f.b
 	var axis := a.direction_to(b)
 	var k := float(f.layers)/120.
-	var alpha := 1.-smoothstep(0.09,0.217,age)
+	if f.radius>0:
+		gather(c,a,clampf(age*60./Exhaust.WINDUP,0.,1.),k,steady)
+		return
 	var fired: bool = f.get("first",false)
-	sparks(c,a,age,axis.angle()+PI,0.88 if fired else 0.55,steady)
+	var alpha := 1.-smoothstep(.15,.35,age) if fired else 1.-smoothstep(.09,.217,age)
+	sparks(c,a,age,axis.angle()+PI,1.08 if fired else 0.55,steady)
 	for j in 3:
 		var angle := j*TAU/3.+age*6.
 		c.draw_arc(a,18+age*238.,angle,angle+1.48,18,Color(GOLD,alpha),4,true)
 	if not fired: return
 	# A point-blank hit never extends through the target.
-	var tip := a.lerp(b,smoothstep(0.,0.064,age))
-	var tail := a.lerp(b,smoothstep(0.115,0.206,age))
+	var tip := a.lerp(b,smoothstep(0.,0.05,age))
+	var tail := a.lerp(b,smoothstep(.21,.35,age))
 	if tip.distance_squared_to(tail)>0.5:
 		for j in 6:
-			c.draw_line(tail,tip,Color(COPPER,0.084*alpha),12.+j*10.*k,true)
-		c.draw_line(tail,tip,Color(GOLD,alpha),10.,true)
+			c.draw_line(tail,tip,Color(COPPER,0.115*alpha),16.+j*(5.+10.*k),true)
+		c.draw_line(tail,tip,Color(GOLD,alpha),12.,true)
+		for side: int in [-1,1]:
+			var offset := axis.orthogonal()*side*(10.+k*8.)*alpha
+			var p := tail.lerp(tip,clampf(age*5.,0.,1.))
+			chip(c,p+offset,-axis*minf(84.,p.distance_to(tail)),2.6,Color(GOLD,alpha))
 		c.draw_line(tail,tip,Color(CORE,alpha),6.,true)
 		chip(c,tip,axis*32.,6.*alpha,Color(Color.WHITE,alpha))
 	if not f.weak:
@@ -139,7 +168,7 @@ static func counter(c: Node2D,f: Dictionary,age: float,steady: bool) -> void:
 			var wing := Vector2.from_angle(axis.angle()+side*1.39)
 			chip(c,a+wing*(18.+age*393.),wing*32,8.,Color(BRONZE,alpha))
 	if not f.get("contacts",[]).is_empty():
-		sparks(c,b,age-(0.054 if a!=b else 0.),axis.angle(),0.75+0.66*k,steady)
+		sparks(c,b,age-(0.045 if a!=b else 0.),axis.angle(),0.75+0.66*k,steady)
 
 static func nova(c: Node2D,f: Dictionary,t: float,steady: bool) -> void:
 	var at: Vector2 = f.a

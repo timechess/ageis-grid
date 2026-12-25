@@ -7,7 +7,7 @@ func _initialize() -> void:
 	call_deferred("sample")
 func paint() -> void:
 	var a := Vector2(96,96)
-	Renderer.draw_rays(canvas,[{"kind":93,"a":a,"b":a+Vector2.RIGHT*length,"color":Color("f1bc7c"),"life":13,"end":13}],2,null,null,false)
+	Renderer.draw_rays(canvas,[{"kind":93,"a":a,"b":a+Vector2.RIGHT*length,"color":Color("f1bc7c"),"life":21,"end":21,"first":true,"weak":false,"layers":120,"radius":0,"contacts":[a+Vector2.RIGHT*length]}],5,null,null,false)
 func sample() -> void:
 	view.size = Vector2i(320,192)
 	view.transparent_bg = true

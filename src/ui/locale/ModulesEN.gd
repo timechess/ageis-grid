@@ -509,8 +509,8 @@ const CARDS := {
 		"Where the fire receded, two crystal flowers grew. They bloom only at the next sunrise."],
 	93: [
 		"Backfire",
-		"Every 3 ordinary bullets blocked by trails fire a beam at the nearest ship for 500% trail damage.",
-		"Every 3 ordinary bullets blocked by trails fire a beam at the nearest ship for 1000% trail damage.",
+		"After blocking 3 ordinary bullets, the trail charges for 0.2s and fires at the nearest ship for 500% trail damage.",
+		"After blocking 3 ordinary bullets, the trail charges for 0.2s and fires at the nearest ship for 1000% trail damage.",
 		"Interceptions add up across trails. The beam aims for the nearest hull and hits the first target in its path.",
 		"Three clicks in the wake. The beam was away before the gunner could turn."],
 	95: [

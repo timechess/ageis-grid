@@ -17,6 +17,10 @@ var assign_at := 0
 var assigned := false
 var rings: Array[Dictionary] = []
 var charges: Array[Dictionary] = []
+const WINDUP := 12
+const AFTERGLOW := 21
+var ember := {}
+var ember_power := 0.0
 
 func _init(host: Node2D,run: Run) -> void:
 	lab = host
@@ -26,6 +30,9 @@ func _init(host: Node2D,run: Run) -> void:
 
 func reset_batch() -> void:
 	rings.clear()
+	if not ember.is_empty():
+		fx.rays.erase(ember)
+		ember = {}
 	for f in charges: fx.rays.erase(f.mark)
 	charges.clear()
 	guide_end = -1
@@ -93,9 +100,19 @@ func intercept(point: Vector2,dir: Vector2) -> void:
 		fx.glow(point,point+dir*43,"eab677",0,13,93)
 		_ember_style(93)
 		return
+	# Start cooldown and sample power at interception. Aim only on release.
+	ember_power = p.trail*fx.use(93)*0.01
+	fx.glow(point,point,"ffbc69",96,WINDUP,93)
+	ember = _ember_style(93)
+	ember.axis = dir
+
+func _release_ember() -> void:
+	var seed_ray := ember
+	ember = {}
+	var point: Vector2 = seed_ray.a
 	var u: Unit = fx.nearest(point)
-	var to := point.direction_to(u.p) if u else dir
-	var power: float = p.trail*fx.use(93)*0.01
+	var to: Vector2 = point.direction_to(u.p) if u else seed_ray.axis
+	var power := ember_power
 	# At the target centre there is no direction to extend to the arena edge.
 	var hit := false
 	var end: Vector2 = fx.edge(point,to) if not to.is_zero_approx() else point
@@ -106,7 +123,11 @@ func intercept(point: Vector2,dir: Vector2) -> void:
 		fx.glow(point,point,"f1bc7c",0,13,93)
 	else:
 		hit = fx.beam(point,end,power,"f1bc7c",true,null,3,93)
-	var ray := _ember_style(93)
+	var ray: Dictionary = fx.rays.back()
+	ray.layers = seed_ray.layers
+	ray.weak = seed_ray.weak
+	ray.life = AFTERGLOW
+	ray.end = now+AFTERGLOW
 	ray.first = true
 	if hit: ray.contacts = [ray.b]
 	lab.audio.notify("ember_ray")
@@ -124,6 +145,7 @@ func prime(u: Unit) -> void:
 	lab.audio.notify("nova_arm")
 
 func step() -> void:
+	if not ember.is_empty() and now>=ember.end: _release_ember()
 	recover()
 	for i in range(charges.size()-1,-1,-1):
 		var f := charges[i]
