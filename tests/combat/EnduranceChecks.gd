@@ -476,20 +476,21 @@ func all_ports() -> void:
 			d = lab.sector
 			lab.waiting = false
 			check(not d.finished and d.voyage==plan and r.defense==reserve and r.burden.history.size()==contracts,"regroup keeps burden and depleted defense")
-		for batch in plan.groups.size():
+		for batch in d.waves.size():
 			d.intro = 0
 			d.protected_ticks = 99
 			lab.advance(Z,R,false,Z)
 			check(not d.finished and d.wave==batch,"phase entered %d/%d"%[wave,batch])
+			preload("res://tests/fixtures/BuildFixture.gd").clear_stream(d)
 			for u in d.units:
 				if not d._main(u): continue
 				if u.k in d.BOSSES: check(u.cap==plan.hp(u.k) and u.k==plan.boss_key,"same actual draw")
 				d.kill(u)
 			lab.advance(Z,R,false,Z)
-			check(d.finished==(batch+1==plan.groups.size()),"all hulls required")
+			check(d.finished==(batch+1==d.waves.size()),"all hulls required")
 		lab.feedback.finish_delay = 0
 		check(r.ledger.bosses==seen.size(),"boss ledger %d"%wave)
-		check(audit.last.outcome=="cleared" and audit.last.boss==plan.boss_key and audit.last.ticks==2*plan.groups.size(),"separate wave log without downtime")
+		check(audit.last.outcome=="cleared" and audit.last.boss==plan.boss_key and audit.last.ticks==2*d.waves.size(),"separate wave log without downtime")
 		check(audit.last.boss_ticks==(1 if plan.boss_key else 0),"only live boss ticks")
 		f._choose(0)
 		if wave in [4,8,14]:

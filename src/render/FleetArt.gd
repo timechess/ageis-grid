@@ -347,6 +347,29 @@ func light_hull(u: Sector.Unit, here: Vector2, intro: int) -> void:
 		pen.flush()
 	draw_set_transform(Z)
 
+func approach(stream: Sector.Light, t: float) -> void:
+	if stream.entering.is_empty(): return
+	var axis := stream.direction
+	var across := axis.orthogonal()
+	var point := stream.marker+axis*30
+	var fade := 1.0-smoothstep(20,48,stream.elapsed)
+	for i in 3:
+		var tip := point+axis*(i*14+stream.elapsed*0.65)
+		for side: int in [-1,1]:
+			pen.edge(tip-axis*10+across*side*16,tip,Color(BRASS,fade*(1-i*0.24)),3)
+	for u in stream.entering:
+		var here := u.at(lab.fraction)
+		var tail := here-axis*u.radius
+		pen.edge(tail,tail-axis*clampf(u.radius,18,48),Color(COPPER,0.68),2.5)
+		if u.k in Sector.Light.TYPES:
+			light_hull(u,here,0)
+		else:
+			pen.flush()
+			draw_set_transform(here,axis.angle(),Vector2.ONE*u.radius/50)
+			hull(u,t,0)
+			pen.flush()
+			draw_set_transform(Z)
+
 func warning(u: Sector.Unit) -> void:
 	if u.k in Sector.Wing.TYPES or u.cd>54 or u.disruption>0 or not Sector.Stats.has_cycle(u.k): return
 	var ink := AMBER if u.cd>21 else ROSE
@@ -423,6 +446,7 @@ func paint() -> void:
 		dangers(d)
 		return
 	var t: float = (d.time-1.0+lab.fraction)/60.0
+	if d.stream: approach(d.stream,t)
 	if d.boss:
 		portraits.draw(self,d,lab.fraction,lab.steady)
 		portraits.flush()

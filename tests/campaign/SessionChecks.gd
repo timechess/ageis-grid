@@ -157,7 +157,8 @@ func open_run() -> void:
 func clear_sector() -> void:
 	var d := lab.sector
 	var v := d.voyage
-	for i in v.groups.size():
+	for i in d.waves.size():
+		preload("res://tests/fixtures/BuildFixture.gd").clear_stream(d)
 		d.intro = 0
 		d.protected_ticks = 60
 		for u in d.units:

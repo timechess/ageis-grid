@@ -77,6 +77,7 @@ const TRAIL_COST := {
 }
 var units: Array[Unit] = []
 var level: int
+var stream: Light
 var waves: PackedStringArray
 var wave := -1
 var left := 0
@@ -109,7 +110,8 @@ func setup(plan: Voyage) -> void:
 	_install_wave()
 
 func _install_wave() -> void:
-	waves = voyage.groups
+	waves = voyage.battle_groups()
+	stream = null
 	total_hull = voyage.total
 	health = total_hull
 	left = health
@@ -184,6 +186,12 @@ func _next() -> void:
 	reinforcement = 116
 	half_size = arena_size/2
 	var team := waves[wave]
+	if voyage.light_wings() and team.length()==6:
+		stream = Light.new(team,self)
+		shot = voyage.damage(team[0])
+		sentry = stream.marker
+		old_sentry = sentry
+		return
 	left -= voyage.strength(team)
 	for i in team.length():
 		var k := team[i]
@@ -200,11 +208,6 @@ func _next() -> void:
 		if voyage.cooperative and k not in BOSSES:
 			u.fleet_id = voyage.seat*100+wave*10+i
 			if wave==1 and i>=team.length()-voyage.extra: u.prize = voyage.bounty
-	if voyage.light_wings():
-		var leaders: Array[Unit] = []
-		for hull in units:
-			if _main(hull): leaders.append(hull)
-		if leaders.size()==3: Light.deploy(self,leaders)
 	sentry = units[0].p
 	old_sentry = sentry
 	shot = units[0].attack
@@ -227,6 +230,7 @@ func next_endless() -> void:
 # summoned hazards. Include squads that have not yet entered the field.
 func outstanding() -> int:
 	var n := escorts()
+	if stream: n += stream.remaining()
 	for j in range(wave+1,waves.size()): n += waves[j].length()
 	return n
 
@@ -315,6 +319,7 @@ func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _hal
 	half_size = arena_size/2
 	for f in explosions: f.life -= 1
 	explosions = explosions.filter(func(f: Dictionary) -> bool: return f.life>0)
+	if stream and intro<=Light.FLIGHT: stream.step(self)
 	if intro>0:
 		entrance_step()
 		return
@@ -1012,7 +1017,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 				if u.hp>0 and (_main(u) or u.parent): total += u.hp
 		health = total
 		units = units.filter(func(u: Unit) -> bool: return u.hp>0)
-		if total==left and armor>0 and not finished and not relay:
+		if total==left and armor>0 and not finished and not relay and (not stream or left==0):
 			if left>0: _next()
 			elif voyage and not boss:
 				if voyage.endless and voyage.mode!=Voyage.Mode.SURVIVAL: next_endless()

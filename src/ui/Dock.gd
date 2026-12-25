@@ -1312,7 +1312,7 @@ func _draw() -> void:
 		label(365,46 if not r.endless else 57,L.fmt("第 %d 波    %s",[r.wave,CampaignText.title(r.voyage)]),27,TEXT,406)
 		if not r.strategy or not r.cooperative:
 			var left := 1015 if r.strategy else 790
-			if not r.strategy or r.burden.history.is_empty(): label(left,57,L.t("敌舰 %d 批")%r.voyage.groups.size(),20,DIM,115)
+			if not r.strategy or r.burden.history.is_empty(): label(left,57,L.t("敌舰 %d 批")%r.voyage.battle_groups().size(),20,DIM,115)
 			if r.burden.history.size(): label(1015,57,L.t("苦难  × %d")%r.burden.history.size(),20,Color("ff9d89"),118)
 		btn(1484,19,218,54,"调度协议","dispatch",AQUA)
 	if r.cooperative:

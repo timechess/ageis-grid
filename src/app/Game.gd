@@ -214,7 +214,8 @@ func _resize_arena() -> void:
 	_sync(true)
 
 func _frame_arena() -> void:
-	camera.frame_arena(maxf(arena_height*float(Sector.ZOOM.get(stage_id,1)),900.0*get_viewport_rect().size.y/get_viewport_rect().size.x))
+	var scale := 1.18 if current_plan and current_plan.light_wings() else float(Sector.ZOOM.get(stage_id,1))
+	camera.frame_arena(maxf(arena_height*scale,900.0*get_viewport_rect().size.y/get_viewport_rect().size.x))
 	duel.arena_size = get_viewport_rect().size/camera.current_zoom
 
 func _wrap_player(travel := false) -> void:

@@ -26,7 +26,7 @@ func fly(n: int, shoot:=false) -> void:
 		var d := lab.sector
 		d.armor = 100
 		d.shield = 50
-		lab.advance(Z,lab.ship.pos.direction_to(d.units[0].p),shoot,Z)
+		lab.advance(Z,lab.ship.pos.direction_to(d.units[0].p) if not d.units.is_empty() else R,shoot,Z)
 
 const P := preload("res://src/build/Pacts.gd")
 
@@ -86,10 +86,21 @@ func light_wing_checks() -> void:
 			field.arena_size = Vector2(2240,1260)
 			field.setup(plan)
 			var enabled := not coop and mode!=Sector.Voyage.Mode.SURVIVAL
-			check(field.live("rank").size()==(14 if enabled else 0),"column scope")
-			check(field.live("swarm").size()==(10 if enabled else 0),"pursuit scope")
-			if not enabled: continue
-			check(field.outstanding()==6,"only six original objectives")
+			check((field.stream!=null)==enabled,"continuous formation scope")
+			if not enabled:
+				check(field.waves.size()==2 and field.escorts()==3,"original isolated batches")
+				continue
+			check(field.units.is_empty() and field.outstanding()==6,"reserve counts before contact")
+			for u in field.stream.entering:
+				check(not field.inside_arena(u.p,0),"start beyond edge")
+			for tick in Sector.Light.FLIGHT-1: field.stream.step(field)
+			check(field.units.is_empty() and field.left==plan.total,"no early targets or lost health")
+			field.stream.step(field)
+			check(field.live("rank").size()==7 and field.escorts()==1,"first column")
+			for tick in Sector.Light.FLIGHT: field.stream.step(field)
+			check(field.live("rank").size()==14 and field.escorts()==2,"overlapping columns")
+			for u in field.units:
+				check(field.inside_arena(u.p,0) and u.entry_delay>0,"safe arrival")
 			var scout := field.live("rank")[0]
 			var lead := scout.owner as Sector.Unit
 			var hp := lead.hp
@@ -101,12 +112,16 @@ func light_wing_checks() -> void:
 			field.kill(lead)
 			for u in field.units:
 				if u.owner==lead: check(u.hp==0,"withdraw with the leader")
-			field._next()
-			check(field.outstanding()==3 and field.live("orbit").size()==6 and field.live("swarm").size()==10,"second batch")
-			check(field.left==0 and field.batch_id==2,"unchanged batch budget")
+			for tick in 900: field.stream.step(field)
+			check(field.escorts()==4 and field.stream.remaining()==1,"bounded pressure")
+			check(field.outstanding()==5 and field.batch_id==1,"no extra wave trigger")
+			check(preload("res://tests/fixtures/BuildFixture.gd").clear_stream(field)==5,"reserve replenishes")
+			check(field.left==0 and field.outstanding()==0,"no phantom objectives")
 
 	# An active ram can cross a column without spending its main-hull bounce.
-	var field := test_pack(6,"SBC")
+	lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(6))
+	var field := lab.sector
+	fly(72)
 	var build := P.new()
 	build.pieces[P.RAM] = P.FIRST[P.RAM]
 	build.compile_stats()
@@ -114,6 +129,7 @@ func light_wing_checks() -> void:
 	field.intro = 0
 	lab.ship.burst = 0.2
 	var target := field.live("rank")[0]
+	target.entry_delay = 0
 	target.prev = lab.ship.pos
 	target.p = lab.ship.pos
 	target.hp = 1000
@@ -136,7 +152,7 @@ func _ready() -> void:
 		lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(id))
 		var d := lab.sector
 		check(d.health==d.voyage.total,"budget")
-		check(is_equal_approx(d.arena_size.y,1260.0*float(Sector.ZOOM.get(id,1.0))),"camera")
+		check(is_equal_approx(d.arena_size.y,1260.0*(1.18 if id==6 else float(Sector.ZOOM.get(id,1.0)))),"camera")
 		for w in d.waves.size():
 			check(d.wave==w and d.intro==72,"warp")
 			fly(72)
@@ -183,6 +199,7 @@ func _ready() -> void:
 				lab.ship.vel = R*100
 				lab._wrap_player(true)
 				check(d.mirror and lab.ship.vel.x<0 and lab.ship.pos.x>0,"reflection")
+			preload("res://tests/fixtures/BuildFixture.gd").clear_stream(d)
 			for u in d.units:
 				if u.hp>0: d.kill(u)
 			fly(1)
@@ -284,6 +301,7 @@ func _ready() -> void:
 			lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(id,mode==0))
 			var d := lab.sector
 			check(d.health==d.voyage.total,"fixed hull budget")
+			if d.stream: fly(72)
 			check(is_equal_approx(d.shot,d.voyage.damage(d.units[0].k)),"fixed enemy hit")
 			var target := d.units[0]
 			var hp := target.hp

@@ -16,6 +16,13 @@ func check(ok: bool, label: String) -> void:
 # Inspect actual spawn coordinates and objective accounting. Advance each
 # batch by removing its objectives directly, never by running a combat bot.
 func deployment(d: Sector, plan: Voyage) -> void:
+	if d.stream:
+		check(d.waves.size()==1 and d.left==plan.total and d.outstanding()==6,"continuous roster and reserve")
+		check(preload("res://tests/fixtures/BuildFixture.gd").clear_stream(d)==6,"all scheduled main hulls")
+		d.intro = 0
+		d.resolve(lab.ship,lab.ship.pos)
+		check(d.health==0 and d.finished and d.left==0,"continuous wave settled once")
+		return
 	var pending := plan.total
 	for index in plan.groups.size():
 		var group := plan.groups[index]
@@ -169,7 +176,7 @@ func _ready() -> void:
 			check(group.length()==Voyage.SIZES[id][j] and group!="H","formation size and independent vessels")
 		lab.flow.dock.execute("launch")
 		check(not r.redeem() and not r.refit() and r.clock_left(lab.tick)==(180000 if plan.boss_key else 120000)+(r.defense*1000 if id==15 else 0),"timed manual wave without rescue")
-		check(lab.sector.total_hull==plan.total and lab.sector.waves==plan.groups,"deployment matches port")
+		check(lab.sector.total_hull==plan.total and lab.sector.waves==plan.battle_groups(),"deployment matches port")
 		deployment(lab.sector,plan)
 		check(r.p.layers==PackedInt32Array(r.opening),"no free stacks on an empty ship")
 		lab.flow._choose(0)
