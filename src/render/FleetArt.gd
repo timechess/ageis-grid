@@ -559,6 +559,19 @@ func dangers(d: Sector) -> void:
 			glow(spot,8,WHITE)
 	for b in d.active:
 		var pos := b.previous.lerp(b.pos,lab.fraction)
+		if b.seeking:
+			var tip := pos
+			var red := Color("ff263e")
+			for i in range(b.wake.size()-1,0,-1):
+				var point := b.wake[i-1].lerp(b.wake[i],lab.fraction)
+				var strength := 1.0-(b.wake.size()-i-1)/13.0
+				pen.edge(tip,point,Color(red,0.25*strength),15*strength)
+				pen.edge(tip,point,Color(red,strength),6*strength)
+				tip = point
+			pen.halo(pos,44,Color(red,0.68))
+			pen.disc(pos,b.radius,red)
+			pen.disc(pos,4.5,WHITE)
+			continue
 		if b.pattern==Sector.Path.HOUR and b.age>=48 and b.age<94:
 			var n := -b.departure.normalized()
 			var live: bool = d.boss and d.boss.core.k=="O" and d.boss.can_reverse()

@@ -225,7 +225,7 @@ class Incoming extends MultiMeshInstance2D:
 			buffer.resize(multimesh.instance_count*STRIDE)
 		urgent.clear()
 		for b in duel.active:
-			if b.kind==Duel.Kind.FIELD or b.radius==35: continue
+			if b.kind==Duel.Kind.FIELD or b.radius==35 or b.seeking: continue
 			if not view.has_point(b.pos) and b.radius<=12: continue
 			# Resolve overlaps in two passes without sorting or changing hit order.
 			if b.kind==Duel.Kind.DIRECT:

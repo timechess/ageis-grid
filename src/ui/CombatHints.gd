@@ -30,6 +30,9 @@ static func describe(field: Field) -> String:
 			"tide": return "从青色缺口逆向穿过潮环"
 			"needle": return "锁定后横穿射线"
 			"choir": return "击破共鸣浮标，瓦解回声"
+	if field.stream:
+		for b in field.active:
+			if b.seeking: return "红光追踪，用尾迹拦截或穿屏诱弹撞墙"
 	for u in field.units:
 		if u.jump>0: return "占据折跃信标可阻止敌舰折跃"
 		if u.k=="V" and u.alarm>0: return "高速穿过金环，回收燃料并打断飞梭"

@@ -711,6 +711,7 @@ const MESSAGES := {
 	"锁定后横穿射线": "Cross the beam after it locks",
 	"击破共鸣浮标，瓦解回声": "Destroy the buoy to stop the echo",
 	"占据折跃信标可阻止敌舰折跃": "Stand on the beacon to block the jump",
+	"红光追踪，用尾迹拦截或穿屏诱弹撞墙": "Block the seekers with your trail or wrap to lure them into the wall",
 	"高速穿过金环，回收燃料并打断飞梭": "Race through the gold ring to refuel and interrupt",
 	"击破两枚网结，截断光网": "Break two nodes to cut the net",
 	"摧毁螺壳周围的弹仓，打断齐射": "Destroy the magazines around the shell",

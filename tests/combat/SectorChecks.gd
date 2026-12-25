@@ -186,6 +186,54 @@ func stream_salvos() -> void:
 	Sector.Wing.part(d,beacon,ship)
 	check(d.active.is_empty() and beacon.hp==0,"lost host stops pulse")
 
+func missile_checks() -> void:
+	var d := Sector.new()
+	d.arena_size = Vector2(2240,1260)
+	d.setup(preload("res://tests/fixtures/BuildFixture.gd").plan(6))
+	var ship := Sector.Model.new()
+	ship.pos = Vector2(500,300)
+	var hunter := d.deploy("V",Z,0)
+	hunter.face = R
+	d.fire(hunter,ship)
+	check(d.active.size()==3 and hunter.ray==34,"hunter launches three seekers and dashes")
+	for b in d.active: check(b.seeking and b.trail_blockable,"each seeker has a blockable head")
+	for i in 10: d.steer_rounds(ship.pos)
+	check(d.active[1].velocity.y<0 and d.active[2].velocity.y>0,"salvo fans out before steering")
+	d.active.resize(1)
+	var missile := d.active[0]
+	d.steer_rounds(ship.pos)
+	check(missile.velocity.y>0 and missile.velocity.length()>315 and missile.velocity.angle()<0.07,"seeker accelerates with bounded steering")
+	var trail := preload("res://src/combat/DriftTrail.gd").new()
+	d.trail_blocked.connect(trail.on_block)
+	ship.drift_ready = true
+	ship.drift_count = 1
+	for i in 3: trail.advance(ship,d,i)
+	for c in trail.clouds:
+		c.center = missile.pos+R*42
+		c.previous = c.center
+	var segment := trail.segments[0]
+	var before := segment.durability
+	d.resolve(ship,ship.pos,trail.blocker(1))
+	check(trail.blocks==1 and d.active.is_empty() and segment.durability==before-Sector.TrailRules.SEEKER,"trail consumes the missile once")
+	trail.free()
+	d.fire(hunter,ship)
+	d.active.resize(1)
+	missile = d.active[0]
+	missile.age = 90
+	missile.pos = R*1102
+	missile.velocity = R*840
+	ship.pos = -R*1050
+	d.steer_rounds(ship.pos)
+	check(missile.velocity.x>830,"crossing cannot reverse a missile")
+	d.resolve(ship,ship.pos)
+	check(d.active.is_empty() and d.taken==0,"missile breaks at the near wall without hitting the other side")
+	var ordinary := d.spawn(Sector.Kind.DIRECT,Z,R*500,10,1,60)
+	check(ordinary==missile and not ordinary.seeking and ordinary.wake.is_empty(),"pooled rounds lose guidance")
+	d.active.clear()
+	d.stream = null
+	d.fire(hunter,ship)
+	check(d.active.size()==2 and d.active[0].pattern==Sector.Path.RETURN,"other hunter encounters retain paired return shots")
+
 func _ready() -> void:
 	survival_checks()
 	add_child(lab)
@@ -194,6 +242,7 @@ func _ready() -> void:
 	last_salvo()
 	light_wing_checks()
 	stream_salvos()
+	missile_checks()
 	for id in range(1,16):
 		lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(id))
 		var d := lab.sector

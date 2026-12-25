@@ -341,7 +341,7 @@ func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _hal
 			apply_damage(victim,maxi(1,roundi(dot*(1.0+(mods.exposure(victim)-1.0)/pacts.mark_multiplier(marks) if mods else 1.0))),false,Source.DOT)
 			if hp>victim.hp or shared_damage+(boss.part_total if boss else 0)>shared_before: ink.contact(marks)
 			elif clock and clock.pending>pending: ink.contact(marks,true)
-	steer_rounds()
+	steer_rounds(ship.pos)
 	for u: Unit in units.duplicate():
 		if u.hp<=0: continue
 		shot = u.attack
@@ -621,8 +621,20 @@ static func steered(b: Threat,age: int,speed: Vector2) -> Vector2:
 			if age==40: return speed.rotated(b.curve)*1.65
 	return speed
 
-func steer_rounds() -> void:
+# Finite lateral acceleration widens the turn as the motor speeds up.
+# Steer in arena coordinates so a crossing never teleports the missile.
+static func pursuit(speed: Vector2, delta: Vector2, age: int) -> Vector2:
+	var magnitude := move_toward(speed.length(),840.0,9.0)
+	if age<=10: return speed.normalized()*magnitude
+	var limit := minf(0.065,34.0/magnitude)
+	return speed.normalized().rotated(clampf(speed.angle_to(delta),-limit,limit))*magnitude
+
+func steer_rounds(target := Vector2.ZERO) -> void:
 	for b in active:
+		if b.seeking:
+			b.age += 1
+			b.velocity = pursuit(b.velocity,target-b.pos,b.age)
+			continue
 		if b.pattern==Path.STRAIGHT: continue
 		b.age += 1
 		b.velocity = steered(b,b.age,b.velocity)
@@ -685,8 +697,15 @@ func fire(u: Unit, ship: Model) -> void:
 			for side: int in [-1,1]: round_at(pos,u.face.rotated(side*0.58),545,Path.ARC,-side*0.017)
 		"V":
 			u.ray = 34
-			for side: int in [-1,1]:
-				round_at(pos,u.face.rotated(side*0.39),655,Path.RETURN,-side*0.028)
+			if stream:
+				if inside_arena(pos,-10) and not u.face.is_zero_approx():
+					for side: int in [0,-1,1]:
+						var axis := u.face.rotated(side*0.68)
+						var missile := spawn(Kind.DIRECT,pos,axis*315,10,shot*0.72,360,false,TrailRules.SEEKER)
+						missile.seeking = true
+			else:
+				for side: int in [-1,1]:
+					round_at(pos,u.face.rotated(side*0.39),655,Path.RETURN,-side*0.028)
 		"N": Shell.release(self,u)
 		"E":
 			for post in live("knot"):

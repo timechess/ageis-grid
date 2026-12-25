@@ -132,6 +132,8 @@ class Threat:
 	var end: Vector2
 	var touching := false
 	var grazed := false
+	var seeking := false
+	var wake := PackedVector2Array()
 	var curve := 0.0
 	var age := 0
 	var pattern := 0
@@ -202,6 +204,8 @@ func spawn(kind: int, start: Vector2, velocity: Vector2, radius: float, damage: 
 		b.trail_cost = base if trail_cost<0 else trail_cost
 	b.touching = false
 	b.grazed = false
+	if b.seeking: b.wake.clear()
+	b.seeking = false
 	b.curve = 0.0
 	b.age = 0
 	b.pattern = 0
@@ -362,6 +366,8 @@ func rebase(delta: Vector2) -> void:
 	for b in active:
 		b.pos -= delta
 		b.previous -= delta
+		if b.seeking:
+			for i in b.wake.size(): b.wake[i] -= delta
 		if b.kind==Kind.FIELD: b.end -= delta
 
 # Let a fast player disengage. Catch up only while the pilot is slowing.
@@ -563,6 +569,9 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 		if b.remaining<=0:
 			expired = true
 			continue
+		if b.seeking:
+			if b.wake.size()>=14: b.wake.remove_at(0)
+			b.wake.append(b.pos)
 		b.previous = b.pos
 		var scale := 1.0
 		if mods and mods.flight.bubble_until>style.now: scale = mods.flight.motion_scale(b)
@@ -570,15 +579,19 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 		b.remaining -= 1
 		if b.remaining==0: expired = true
 		var projectile := b.kind==Kind.DIRECT or b.kind==Kind.ROW
+		# The missile nose hits the wall. Ordinary rounds retire off screen.
+		var margin := -b.radius if b.seeking else b.radius
+		var wall := false
 		if projectile and arena_size!=Vector2.ZERO:
-			if not inside_arena(b.pos,b.radius):
+			if not inside_arena(b.pos,margin):
+				wall = b.seeking
 				b.remaining = 0
 				expired = true
 		# A distant projectile can reach a trail even if it misses the player.
 		var block_time := INF
 		if b.trail_blockable and trail_contact.is_valid():
 			block_time = trail_contact.call(b)
-			if block_time<=1 and arena_size!=Vector2.ZERO and not inside_arena(b.previous.lerp(b.pos,block_time),b.radius):
+			if block_time<=1 and arena_size!=Vector2.ZERO and not inside_arena(b.previous.lerp(b.pos,block_time),margin):
 				block_time = INF
 		# Use the closest approach on this one real segment. A co-moving shot
 		# must actually pass the ship. Never award a hit, parry or trail block.
@@ -595,7 +608,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 						graze_pos = b.previous.lerp(b.pos,eta)
 		var pad := HIT_RADIUS+b.radius
 		var arrives := projectile and jump!=Vector2.ZERO and b.pos.distance_squared_to(landing)<=pad*pad
-		if b.kind!=Kind.FIELD and block_time>1 and not arrives:
+		if b.kind!=Kind.FIELD and block_time>1 and not arrives and not wall:
 			if minf(b.pos.x,b.previous.x)>hi.x+pad or maxf(b.pos.x,b.previous.x)<lo.x-pad: continue
 			if minf(b.pos.y,b.previous.y)>hi.y+pad or maxf(b.pos.y,b.previous.y)<lo.y-pad: continue
 		var local := _sweep(b,start,before,0,split)
@@ -608,7 +621,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 		if arrives and time>1:
 			time = 1.0
 			point = landing
-		if projectile and arena_size!=Vector2.ZERO and time<=1 and not inside_arena(b.previous.lerp(b.pos,time),b.radius):
+		if projectile and arena_size!=Vector2.ZERO and time<=1 and not inside_arena(b.previous.lerp(b.pos,time),margin):
 			time = INF
 		if block_time<=1 and block_time<=time:
 			b.remaining = 0
@@ -617,6 +630,9 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 				var segment: Variant = mods.lab.trail.contact_segment
 				mods.block(b.previous.lerp(b.pos,block_time),segment.id,-b.velocity.normalized(),segment.drifted)
 			trail_blocked.emit(b.previous.lerp(b.pos,block_time),b.trail_cost)
+			continue
+		if wall and time>1:
+			style.effect.emit("bloom",b.pos,-b.velocity.normalized())
 			continue
 		if projectile and b.remaining>0:
 			if time<=1 and shield>0 and b.trail_blockable:
