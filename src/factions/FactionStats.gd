@@ -113,14 +113,12 @@ func compile_stats() -> void:
 	duration = TIME_PULSE if active(TIME) else BASE_PULSE
 	trail = neutral*(1.06+0.009*layers[ASH]) if active(ASH) else neutral
 	durability = roundi(65+0.65*layers[ASH]) if active(ASH) else TRAIL_HP
-	var extension := trail_extension()
-	life = roundi(TRAIL_TICKS*(1+extension))
-	# No double conversion. Ash extends lifetime instead of multiplying jet damage twice.
+	life = TRAIL_TICKS
 	if active(FLAME):
 		trail *= (1.06+1.72*major_scale(FLAME))*(1.30 if advanced(FLAME) else 1.0)
 
-func trail_extension() -> float:
-	return 0.12+0.004*layers[ASH] if advanced(ASH) else 0.0
+func free_ignition(rapid: bool) -> bool:
+	return rapid and advanced(ASH)
 
 func refresh_chance() -> float:
 	return minf(0.75,0.1+0.003*layers[LUCK])

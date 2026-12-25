@@ -182,7 +182,7 @@ func _try(action: String,dir: Vector2,move: bool,dash: bool,bias: float) -> void
 		if growth.fire or growth.strict: bias -= 0.72
 	var cost := bias+angle*weight+hand_turn*0.31
 	if action==choice and direction.dot(dir)>0.82: cost -= 0.78
-	if dash and route.view.fuel<39: cost += 1.75
+	if dash and route.view.fuel<39 and not pact.free_ignition(route.view.rapid): cost += 1.75
 	if dash and growth.reserve_fuel and not threatened_soon(): cost += 4.5
 	if cost>=best and not (use_ram and dash): return
 	cost += route.risk(dir,move,dash,lag,use_ram,target,best-cost,action in ["counter","approach_star"])
@@ -425,7 +425,7 @@ func _routes() -> void:
 # Keep the key down for one more beat if the first burn ends too early.
 func _contact_burn(v: Sight) -> bool:
 	var c := route.collision
-	if not profile_ram or not c or v.shield<=4 or v.fuel<=0 or v.intro: return false
+	if not profile_ram or not c or v.shield<=4 or (v.fuel<=0 and not pact.free_ignition(v.rapid)) or v.intro: return false
 	if not can_dash and now-last_dash!=Rhythm.STEP: return false
 	var delta := c.point+c.speed*route.delay-route.origin
 	var step := (c.speed-route.velocity)*Route.DT
@@ -615,7 +615,7 @@ func decide(v: Sight,frame: int,history: Array[Dictionary],mouse: Vector2,segmen
 	gun_line = _intercept() if target else route.heading
 	var closeout := target!=null and v.ships.size()==1 and target.hull<=0.20
 	tactics.plan(v,pact,capabilities,not route.shelter and not route.passage and route.nearby<3,closeout)
-	var reserve := Model.IGNITION*pact.cost+3
+	var reserve := 0.0 if pact.free_ignition(gauges.rapid) else Model.IGNITION*pact.cost+3
 	can_dash = now-last_dash>=(12 if route.precise else 18) and v.fuel>=reserve
 	# A hesitant pilot delays a burn, but still brakes for nearby hulls.
 	if rhythm.grade==Grade.ROOKIE and rhythm.slip==2 and rhythm.age<60 and route.nearby and not route.shelter and not route.collision:

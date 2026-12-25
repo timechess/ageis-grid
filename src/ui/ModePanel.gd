@@ -541,7 +541,7 @@ static func _stats(p: P,id: int) -> Dictionary:
 		P.AIM: return {"主炮伤害":Effects.points(p.shot(false)),"暴击率":_pct(p.crit)}
 		P.VOLLEY: return {"主炮射速":Effects.points(P.BASE_HZ*p.rate),"副弹数":str(p.extra)}
 		P.REPAIR: return {"护甲上限":Effects.points(p.armor),"每秒修复":Effects.points(p.armor_regen)}
-		P.ASH: return {"尾迹伤害":Effects.points(p.trail),"尾迹耐久":str(p.durability),"尾迹时长":_pct(1+p.trail_extension())}
+		P.ASH: return {"尾迹伤害":Effects.points(p.trail),"尾迹耐久":str(p.durability),"超频点火消耗":_pct(0.0 if p.free_ignition(true) else p.cost)}
 		P.COOL: return {"热量上限":Effects.points(p.heat),"免积热概率":_pct(p.no_heat)}
 		P.FUEL: return {"燃料上限":Effects.points(p.fuel),"冲刺消耗":_pct(p.cost)}
 		P.WAVE: return {"护盾上限":Effects.points(p.shield),"每秒回盾":Effects.points(p.shield_regen),"免伤率":_pct(p.immune)}

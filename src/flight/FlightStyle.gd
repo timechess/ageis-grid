@@ -72,7 +72,7 @@ func cancel_redirect() -> void:
 	return_until = -1
 	redirected = false
 
-func begin(ship: Variant, push: Vector2, shielded := true) -> Vector2:
+func begin(ship: Variant, push: Vector2, shielded := true, rapid := false) -> Vector2:
 	now += 1
 	redirected = false
 	if now-last>180:
@@ -91,7 +91,7 @@ func begin(ship: Variant, push: Vector2, shielded := true) -> Vector2:
 		redirect_press = now
 		waiting_dir = push.normalized()
 	if waiting_dir.is_zero_approx() or now-last_ram<KICK_STEPS: return Vector2.ZERO
-	if not ship.can_ignite():
+	if not ship.can_ignite(rapid):
 		waiting_dir = Vector2.ZERO
 		return Vector2.ZERO
 	var direction := waiting_dir

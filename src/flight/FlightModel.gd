@@ -158,21 +158,26 @@ func _drive_axis(drive: Vector2) -> Vector2:
 	var side := Vector2(-axis.y,axis.x)
 	return (axis*maxf(0,-drive.y)+(side*drive.x-axis*maxf(0,drive.y))*float(tune.aux)).limit_length(1.0)
 
-func can_ignite() -> bool:
-	return boost_cd==0 and fuel_debt==0 and fuel>=IGNITION*fuel_cost()-RESERVE
+func ignition_funded(rapid: bool) -> bool:
+	return pacts.free_ignition(rapid) or (fuel_debt==0 and fuel>=IGNITION*fuel_cost()-RESERVE)
 
-func _ignition(impulse: Vector2, held: bool) -> void:
+func can_ignite(rapid := false) -> bool:
+	return boost_cd==0 and ignition_funded(rapid)
+
+func _ignition(impulse: Vector2, held: bool, rapid: bool) -> void:
 	boost_cd = maxi(0,boost_cd-1)
 	if not held: sustaining = false
 	if impulse!=Vector2.ZERO and not sustaining:
 		buffer_left = BUFFER
 		buffered = impulse.normalized()
 	if buffer_left>0:
-		if can_ignite():
-			# A shortfall buys just one pulse. Pay it back before refilling the gauge.
-			fuel_debt = maxf(0,IGNITION*fuel_cost()-fuel)
-			fuel_spent += minf(fuel,IGNITION*fuel_cost())
-			fuel = maxf(0,fuel-IGNITION*fuel_cost())
+		if can_ignite(rapid):
+			# Waive only the pulse. Neither erase earlier debt nor book phantom spend.
+			if not pacts.free_ignition(rapid):
+				var price := IGNITION*fuel_cost()
+				fuel_debt = maxf(0,price-fuel)
+				fuel_spent += minf(fuel,price)
+				fuel = maxf(0,fuel-price)
 			boosted = true
 			boost_dir = buffered
 			vel += boost_dir*float(tune.impulse)
@@ -335,7 +340,7 @@ func vent(amount: float) -> void:
 func _cool(trigger: bool, rapid: bool) -> void:
 	quiet = 0 if shot else quiet+1
 	if locked: locked_ticks += 1
-	if fuel<IGNITION*fuel_cost()-RESERVE: dry_ticks += 1
+	if not ignition_funded(rapid): dry_ticks += 1
 	if holds_heat(rapid):
 		quiet = 0
 		return
@@ -367,9 +372,9 @@ func step(drive: Vector2, look: Vector2, trigger: bool, impulse: Vector2, held :
 	fire_cd = maxi(0,fire_cd-1)
 	# Fade only the impact component. Steering and fresh thrust remain live.
 	vel -= rebound
-	_ignition(impulse,held)
+	_ignition(impulse,held,rapid)
 	if redirect and boosted:
-		# One paid ignition replaces the velocity, including the residual
+		# One ignition replaces the velocity, including the residual
 		# bounce and tangential slide. No extra impulse or synthetic drift.
 		rebound = Vector2.ZERO
 		rebound_left = 0

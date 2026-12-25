@@ -17,6 +17,7 @@ func _ready() -> void:
 	for preset in 2: cruise(preset)
 	steering()
 	boost()
+	ember_ignition()
 	recharge()
 	drift_checks()
 	lab = Lab.new()
@@ -165,6 +166,38 @@ func boost() -> void:
 	m.step(Z,R,false,Vector2(1,1))
 	for i in 18: m.step(Z,R,false,Z)
 	check(m.fuel==0 and m.pos.x>1180 and m.vel.x>180 and m.vel.y>180,"coast through former wall")
+
+func ember_ignition() -> void:
+	const P := Model.Pacts
+	for pieces: int in [2,3]:
+		for rapid: bool in [false,true]:
+			var m := Model.new()
+			m.pacts.pieces[P.ASH] = pieces
+			m.pacts.layers[P.ASH] = 250
+			m.pacts.compile_stats()
+			var free: bool = pieces==3 and rapid
+			m.fuel = 50
+			m.step(Z,R,false,R,false,rapid)
+			check(m.boosted and m.fuel_spent==(0 if free else Model.IGNITION) and m.fuel==50-m.fuel_spent,"Ember ignition %s/%s"%[pieces,rapid])
+			check(m.pacts.life==P.TRAIL_TICKS and m.pacts.durability==228,"Ember retains durability, not lifetime")
+	var ship := Model.new()
+	ship.pacts.pieces[P.ASH] = 3
+	ship.fuel = 0
+	ship.fuel_debt = 4
+	ship.step(Z,R,false,R,true,true)
+	check(ship.boosted and not ship.sustaining and ship.fuel_debt==4 and ship.fuel_spent==0,"free pulse at zero fuel preserves debt")
+	ship.step(Z,R,false,R,false,true)
+	check(not ship.boosted,"Ember respects cooldown")
+	ship.boost_cd = 0
+	ship.step(Z,R,false,R,false,false)
+	check(not ship.boosted,"cost returns after Overdrive")
+	ship.step(Z,R,false,Z,false,true)
+	check(ship.boosted,"buffered ignition uses Overdrive on execution")
+	ship.boost_cd = 0
+	ship.fuel_debt = 0
+	ship.fuel = 50
+	ship.step(Z,R,false,R,true,true)
+	check(ship.boosted and ship.sustaining and is_equal_approx(ship.fuel_spent,Model.HOLD_DRAIN*Model.DT),"held thrust pays only its continuous cost")
 
 func recharge() -> void:
 	var m := Model.new()

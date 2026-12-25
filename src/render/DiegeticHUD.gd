@@ -31,7 +31,7 @@ func reactor(tick: int) -> float:
 	if locked: burn = 0.24*heat_ratio
 	return burn*(0.62 if reduced else 0.89+0.11*cos(tick*0.067))
 
-func read_ship(ship: Model,shield: float,tick: int,steady: bool) -> void:
+func read_ship(ship: Model,shield: float,tick: int,steady: bool,rapid := false) -> void:
 	shield_ratio = clampf(shield/ship.pacts.shield,0,1)
 	heat_ratio = clampf(ship.heat/ship.pacts.heat,0,1)
 	overload_at = Model.Pacts.heat_threshold(ship.pacts.fuse_rank) if ship.pacts.active(Model.Pacts.HEAT) else 0.0
@@ -47,9 +47,9 @@ func read_ship(ship: Model,shield: float,tick: int,steady: bool) -> void:
 		if shield<=0: armor_drain = 1.0 if steady else 0.78+0.22*cos(tick*0.19)
 	elif locked and (overload_at>0 or ship.lock_steps!=Model.LOCK_STEPS):
 		heat_window = 1.0-clampf(ship.quiet/float(ship.lock_steps),0,1)
-	can_dash = ship.sustaining or ship.can_ignite()
+	can_dash = ship.sustaining or ship.can_ignite(rapid)
 	# A short ignition cooldown is not a fuel failure.
-	var low := ship.fuel_debt>0 or ship.fuel<Model.IGNITION*ship.fuel_cost()-Model.RESERVE
+	var low := not ship.ignition_funded(rapid)
 	if low and (not fuel_low or tick==0): warning_tick = tick
 	fuel_low = low
 	var elapsed := tick-warning_tick

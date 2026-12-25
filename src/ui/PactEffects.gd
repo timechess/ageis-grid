@@ -14,7 +14,7 @@ const TEXT := [
 	["主炮伤害提高 {0}%。", "主炮直击有 {0}% 的概率暴击，造成 200% 直击伤害。"],
 	["主炮射速提高 {0}%。", "每 {1} 层连珠多发 1 枚副弹，最多 {2} 枚，每枚造成本次主炮伤害的 {3}%。当前每炮附带 {0} 枚。"],
 	["护甲上限提高 {0}%。", "战斗中每秒修复 {0} 点护甲。"],
-	["尾迹伤害提高 {0}%，每段尾迹的耐久增加 {1} 点。", "普通尾迹持续时间延长 {0}%。"],
+	["尾迹伤害提高 {0}%，每段尾迹的耐久增加 {1} 点。", "超频时点火不消耗燃料，持续推进仍消耗燃料。"],
 	["热量上限提高 {0}%。", "主炮开火有 {0}% 的概率免除本次积热。"],
 	["燃料上限提高 {0}%。", "冲刺点火和持续加力的燃料消耗降低 {0}%。"],
 	["刷新后有 {0}% 的概率再获 1 次免费刷新，上限 75%。达到 100 层后，每次刷新至少上架 1 件与商店同阶的插件。货舱也计件。", ""],
@@ -83,7 +83,6 @@ static func describe(build: P,t: int) -> Array[String]:
 			P.FOLD: second = [pct(P.FOLD_FREE_BELOW)]
 			P.VOLLEY: second = [p.extra,P.VOLLEY_STEP,P.VOLLEY_MAX,pct(P.SIDE_RATIO)]
 			P.REPAIR: second = [points(p.armor_regen)]
-			P.ASH: second = [pct(p.trail_extension())]
 			P.COOL: second = [pct(p.no_heat)]
 			P.FUEL: second = [pct(1-p.cost)]
 			P.WAVE: second = [pct(p.immune)]

@@ -144,7 +144,8 @@ The blue ring marks the 52-pixel hit radius even when shields are down. Shielded
 ### Flight mechanics
 
 - When a hit breaks the shield, half the overflow reaches armor. A ship with no shield takes full damage. Passing from one formation to the next grants no automatic repair or fuel.
-- Ignition can borrow up to 5 fuel. Regeneration waits the usual 0.5 seconds and repays the debt before filling the gauge.
+- With three Ember modules, ignition costs no fuel during Overdrive, even with an empty tank. Holding boost still drains fuel. The ignition cooldown stays the same.
+- Outside this effect, ignition can borrow up to 5 fuel. Regeneration waits the usual 0.5 seconds and repays the debt before filling the gauge.
 - **Comet** can fight at range. With Comet Clip, gun hits splash for 4 seconds after a wrap, even if your trail never touches an enemy. For close combat, pair Loop Gate with Arc Lance. Land a shielded ram within 2 seconds of wrapping to build both Comet and Vanguard stacks.
 - With Comet, drifts restore 5 fuel, or 13 in total for a perfect drift. Three burns on one ship in two seconds trigger a burst for 240% trail damage. Nearby ships take half.
 - Volley and the drift engine fire side shots for 40% of gun damage at launch. Critical hits and Prism damage on impact do not increase that amount.
@@ -158,7 +159,7 @@ At full heat the gun locks for 3.1 seconds. **Frost Clip** shortens that cooldow
 
 **Chronos** earns 3 energy per gun hit outside overdrive. Full energy gives 8 seconds. At the higher rank, start at 25 energy or more for a proportional duration. Press **Space** again to bank the rest. After depletion, spend 10 shield or armor per second for up to 3 more seconds. Shield pays first. You keep at least 1 armor. Each extension pauses shield recovery for 1 second.
 
-**Vanguard** lets you chain rams while shielded. A dash ram restores **3%** of maximum shields. Land a precision ram within 0.15 seconds of ignition for **5%** instead. Both share a 0.8-second cooldown. After a rebound, aim, release **Shift** and press it again within 0.6 seconds. The gold arc closes toward your aim. A press during the first 0.13 seconds stores that heading until the kickback ends. Ignition spends fuel, cancels sideways drift and launches at full speed. Hit again to repeat, even against the same target. The chain counts up to five. Holding the first boost will not retrigger it.
+**Vanguard** lets you chain rams while shielded. A dash ram restores **3%** of maximum shields. Land a precision ram within 0.15 seconds of ignition for **5%** instead. Both share a 0.8-second cooldown. After a rebound, aim, release **Shift** and press it again within 0.6 seconds. The gold arc closes toward your aim. A press during the first 0.13 seconds stores that heading until the kickback ends. Ignition follows the same fuel rules, cancels sideways drift and launches at full speed. Hit again to repeat, even against the same target. The chain counts up to five. Holding the first boost will not retrigger it.
 
 ## The voyage
 

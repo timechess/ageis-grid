@@ -874,7 +874,7 @@ func advance(drive: Vector2, look: Vector2, fire: bool, push: Vector2, held := f
 	_begin_tick()
 	var cursor_turn := _cursor_turn()
 	if duel_mode:
-		push = duel.style.begin(ship,push,duel.shield>0 and duel.pacts.active(Pacts.RAM))
+		push = duel.style.begin(ship,push,duel.shield>0 and duel.pacts.active(Pacts.RAM),duel.pulse>0)
 	var hot := ship.overloaded()
 	ship.fire_interval_scale = 2.0 if fx and tick<fx.guns.pierce_end else 1.0
 	ship.step(drive,look,fire,push,held,duel.pulse>0,cursor_turn,duel_mode and duel.style.redirected)
@@ -1164,7 +1164,7 @@ func _sync(reset: bool) -> void:
 		previous_pos = ship.pos
 		previous_heading = ship.heading
 		previous_target = target
-	rings.read_ship(ship,duel.shield,tick,steady)
+	rings.read_ship(ship,duel.shield,tick,steady,duel.pulse>0)
 	hull.integrity(duel.shield,rings.heat_ratio,ship.locked,tick,steady,rings.overload_at)
 	var viewport_size := get_viewport_rect().size
 	var pointer := _pilot_cursor() if manual else viewport_size*0.5
