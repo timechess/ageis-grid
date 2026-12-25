@@ -539,8 +539,11 @@ func recovery() -> void:
 			cooling = false
 
 # The luminous core is a capsule. The diffuse bloom outside it is cosmetic.
+func lance_power() -> float:
+	return minf(240, p.layers[P.TIME]) / 240.0
+
 func lance_radius() -> float:
-	return 6.0 + minf(240, p.layers[P.TIME]) / 20.0
+	return 6.0 + 18.0 * lance_power()
 
 # Each visible hull covers an angular interval. Try the spaces between
 # consecutive tangents as well as centres. Offset targets can overlap

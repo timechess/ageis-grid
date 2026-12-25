@@ -364,7 +364,7 @@ func present(delta: float) -> void:
 	stage.center = lab.ship.pos
 	stage.gun = lab.ship.gun
 	stage.reduce = lab.steady
-	stage.power = (fx.lance_radius() - 6.0) / 12.0
+	stage.power = fx.lance_power()
 	stage.stored = fx.discharge_count(fx.r, fx.pulse_age) if charging else fx.lances
 	stage.clock += delta
 	var t := stage.clock
