@@ -384,8 +384,7 @@ func present(delta: float) -> void:
 		if lab.audio.muted or fall >= 1.:
 			arc.stop()
 		else:
-			arc.volume_db = -11.5 + linear_to_db(1. - fall)
-			arc.pitch_scale = 1. - .55 * fall
+			arc.volume_db = -7.5 + linear_to_db(1. - fall)
 			if not arc.playing:
 				arc.play()
 	for r in stage.rays:
