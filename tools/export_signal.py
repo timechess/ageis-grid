@@ -71,7 +71,7 @@ def build(editor, output, work):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--godot", default="Godot_v4.7.1-stable_win64_console.exe" if os.name == "nt" else "godot")
+    parser.add_argument("--godot", default="Godot_v4.8-stable_win64_console.exe" if os.name == "nt" else "godot")
     parser.add_argument("--output", type=Path, default=ROOT / "build/signal")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="aegis-signal-") as temp:

@@ -156,12 +156,14 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 
 规则分层与扩展入口见[代码架构](docs/架构.md)。
 
-用 **Godot 4.7.1 标准版**导入 [project.godot](project.godot)，等待资源导入完成后按 <kbd>F5</kbd>。工程使用 GL Compatibility 渲染器。主场景是 [Game.tscn](src/app/Game.tscn)。
+用 **Godot 4.8 标准版**导入 [project.godot](project.godot)，等待资源导入完成后按 <kbd>F5</kbd>。工程使用 GL Compatibility 渲染器。主场景是 [Game.tscn](src/app/Game.tscn)。
 
 <details>
 <summary>测试与三端导出</summary>
 
-在 PowerShell 7 中进入项目根目录。将 Godot 控制台程序加入 PATH，或给脚本传入 `-Godot` 和程序的完整路径。打包需要 Python 3.9 或更高版本，以及所选平台的 Godot 4.7.1 导出模板。
+在 PowerShell 7 中进入项目根目录。将 Godot 控制台程序加入 PATH，或给脚本传入 `-Godot` 和程序的完整路径。打包需要 Python 3.9 或更高版本，以及所选平台的 Godot 4.8 导出模板。
+
+桌面发布统一使用 Godot 4.8 stable 和 GDNC。Windows x64 构建机首次打包前运行 `python tools/install_gdnc.py`，再用下方脚本导出。脚本在临时工程内编译游戏和联机脚本，检查原生库及 WebRTC 依赖。解压时保留整个目录，不能只复制可执行文件。Web 版继续使用 4.8 单线程模板。
 
 ```powershell
 # 查看分组，日常回归运行 Core、Coop 和 AI
@@ -179,7 +181,7 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 ./tools/Test-FlightLab.ps1 -Group Balance -Runs 60 -Seed 20261222 -CurveCsv ./curve.csv
 
 # 真实双进程联机，完整跑过 15 波
-python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --players 2
+python tools/test_coop.py --godot Godot_v4.8-stable_win64_console.exe --players 2
 
 # 导出、启动检查、打包，默认写入 build/
 ./tools/Export-FlightLab.ps1

@@ -517,5 +517,10 @@ func shutdown() -> void:
 		await get_tree().process_frame
 
 func _exit_tree() -> void:
+	# Forced tree teardown (including --quit-after) skips shutdown().
+	# No process frames remain. Allow the desktop audio thread to drain.
+	var pending := music.current >= 0 and DisplayServer.get_name() != "headless" and not OS.has_feature("web")
 	music.stop()
 	silence()
+	if pending:
+		OS.delay_msec(120)

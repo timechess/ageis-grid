@@ -120,7 +120,7 @@ def run_crew(args, work, launcher, signal):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--godot", default="godot")
+    parser.add_argument("--godot", default="Godot_v4.8-stable_win64_console.exe" if os.name == "nt" else "godot")
     parser.add_argument("--players", type=int, choices=[2, 3, 4], default=2)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--visual", action="store_true")

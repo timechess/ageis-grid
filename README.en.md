@@ -154,12 +154,14 @@ Web saves use browser storage and stay separate from desktop saves. On Linux, XD
 
 ## Run from source
 
-Import [project.godot](project.godot) in the standard edition of **Godot 4.7.1**. Wait for the initial asset import, then press <kbd>F5</kbd>. The project uses the GL Compatibility renderer and starts in [Game.tscn](src/app/Game.tscn).
+Import [project.godot](project.godot) in the standard edition of **Godot 4.8**. Wait for the initial asset import, then press <kbd>F5</kbd>. The project uses the GL Compatibility renderer and starts in [Game.tscn](src/app/Game.tscn).
 
 <details>
 <summary>Tests and local builds</summary>
 
-Run these commands in PowerShell 7 at the repository root. Put the Godot console executable on PATH, or pass its full path with `-Godot`. Packaging needs Python 3.9 or later and the matching Godot 4.7.1 export templates.
+Run these commands in PowerShell 7 at the repository root. Put the Godot console executable on PATH, or pass its full path with `-Godot`. Packaging needs Python 3.9 or later and the matching Godot 4.8 export templates.
+
+Desktop releases use Godot 4.8 stable with GDNC. Run `python tools/install_gdnc.py` once on a Windows x64 build host before using the export script. The script compiles the game and co-op code in a staging project and checks the native library and WebRTC dependencies. Extract the complete archive, including the PCK and shared libraries. Web uses the single-threaded 4.8 template.
 
 ```powershell
 # List groups and run the regular headless checks
@@ -175,7 +177,7 @@ Run these commands in PowerShell 7 at the repository root. Put the Godot console
 ./tools/Test-FlightLab.ps1 -Group Balance -Runs 60 -Seed 20261222 -CurveCsv ./curve.csv
 
 # Two game processes, one 15-wave voyage over WebRTC
-python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --players 2
+python tools/test_coop.py --godot Godot_v4.8-stable_win64_console.exe --players 2
 
 # Export, smoke-test and package the game in build/
 ./tools/Export-FlightLab.ps1

@@ -186,7 +186,7 @@ def summarize(folders):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--collect", type=Path, metavar="GODOT_PROJECT")
-    parser.add_argument("--engine", default="Godot_v4.7.1-stable_win64_console.exe")
+    parser.add_argument("--engine", default="Godot_v4.8-stable_win64_console.exe")
     parser.add_argument("folders", nargs="+", type=Path)
     args = parser.parse_args()
     if args.collect:

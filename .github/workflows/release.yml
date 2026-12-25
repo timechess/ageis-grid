@@ -21,7 +21,7 @@ jobs:
   build:
     if: github.event_name == 'workflow_dispatch' || !github.event.deleted
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 60
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
@@ -49,14 +49,17 @@ jobs:
           $engine = ./.github/scripts/Install-Godot.ps1 -Directory $env:RUNNER_TEMP
           (Split-Path -Parent $engine) >> $env:GITHUB_PATH
 
+      - name: Install pinned desktop native compiler
+        run: python tools/install_gdnc.py
+
       - name: Run headless tests
         run: ./tools/Test-FlightLab.ps1
 
       - name: Verify two-player voyage over WebRTC
-        run: python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe
+        run: python tools/test_coop.py --godot Godot_v4.8-stable_win64_console.exe
 
       - name: Verify four-player relay and short invites
-        run: python tools/test_coop.py --godot Godot_v4.7.1-stable_win64_console.exe --players 4 --short-code
+        run: python tools/test_desktop.py --seats WWWW --short-code --autopilot
 
       - name: Export Windows, Linux and Web
         env:

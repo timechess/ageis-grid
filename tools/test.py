@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_GODOT = "Godot_v4.7.1-stable_win64_console.exe"
+DEFAULT_GODOT = "Godot_v4.8-stable_win64_console.exe"
 
 # Same ownership as tools/Test-FlightLab.ps1: each suite belongs to one group.
 GROUPS = {

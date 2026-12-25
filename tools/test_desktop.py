@@ -15,7 +15,7 @@ def wsl_path(path):
 
 def verify(args, tmp):
     stage = tmp / "qa"
-    args.platforms = ["windows", "linux"]
+    args.platforms = [mode for key, mode in [("W", "windows"), ("L", "linux")] if any(key in seats for seats in args.seats)]
     engine, _ = export.stage_game(args, stage, True)
     # A separate autoload operates the original game scene. The normal export
     # path copies neither tests nor this setting into a player package.
@@ -28,7 +28,8 @@ def verify(args, tmp):
         preset, name, _ = export.TARGETS[mode]
         (tmp / mode).mkdir()
         executable = tmp / mode / name
-        export.run(preset, *engine, "--export-release", preset, str(executable))
+        export.run(preset, *engine, "--export-release", preset, str(executable), timeout=1200)
+        export.check_native(mode, executable)
         if not (executable.parent / export.ROOM_LIBRARY[mode]).is_file():
             raise SystemExit("Desktop extension missing")
         binaries[mode] = executable
@@ -40,6 +41,9 @@ def verify(args, tmp):
         # WSL2 has its own loopback. Advertise the address on the shared
         # virtual LAN so guests enter the host IP they can actually reach.
         wsl = ["wsl.exe", "--distribution", args.wsl, "--exec"]
+        if "L" not in seats:
+            test_coop.run(args, work, lambda index, user: ([str(binaries["windows"])], str(work)))
+            continue
         gateway = subprocess.check_output(wsl + ["ip", "-4", "route", "show", "default"], text=True).split()[2]
         guest = subprocess.check_output(wsl + ["hostname", "-I"], text=True).split()[0]
         for index, seat in enumerate(seats, 1):
@@ -61,11 +65,17 @@ def verify(args, tmp):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--godot", default="Godot_v4.7.1-stable_win64_console.exe")
+    parser.add_argument("--godot", default="Godot_v4.8-stable_win64_console.exe")
     parser.add_argument("--wsl", default="Ubuntu")
     parser.add_argument("--seats", nargs="+", default=["WL", "LW", "WLLW"])
+    parser.add_argument("--short-code", action="store_true")
+    parser.add_argument("--autopilot", action="store_true")
+    parser.add_argument("--signal-bin", type=Path)
+    parser.add_argument("--attrition", action="store_true")
     parser.set_defaults(visual=False, verbose=False)
     config = parser.parse_args()
+    if config.signal_bin:
+        config.short_code = True
     if any(not 2 <= len(s) <= 4 or set(s) - set("WL") for s in config.seats):
         parser.error("Use two to four W or L seats per configuration.")
     with TemporaryDirectory(prefix="AG09-Desktop-") as folder:

@@ -1,7 +1,7 @@
-# Windows / Godot 4.7.1. Tests use disposable saves and no private tools.
+# Windows / Godot 4.8. Tests use disposable saves and no private tools.
 [CmdletBinding()]
 param(
-    [string]$Godot = 'Godot_v4.7.1-stable_win64_console.exe',
+    [string]$Godot = 'Godot_v4.8-stable_win64_console.exe',
     [switch]$Graphics,
     [switch]$SkipImport,
     [string]$DamageLog,

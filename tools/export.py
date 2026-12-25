@@ -58,9 +58,10 @@ def check_presets(stage, targets, version):
             if options.get("variant/thread_support") != "false":
                 raise SystemExit("The embedded Web build needs the single-threaded template")
             continue
-        if (options.get("binary_format/embed_pck") != "true" or
+        if (options.get("gdnc/compile_scripts") != "true" or
+                options.get("binary_format/embed_pck") != "false" or
                 options.get("binary_format/architecture") != '"x86_64"'):
-            raise SystemExit(f"Expected embedded x86_64 resources for {name}")
+            raise SystemExit(f"Expected native x86_64 resources for {name}")
         if target == "windows":
             for field in ("file_version", "product_version"):
                 if options.get("application/" + field) != f'"{version}.0"':
@@ -114,6 +115,13 @@ def package(folder, path, binary):
     print(f"{path.name} verified", flush=True)
 
 
+def check_native(target, entry):
+    library = entry.with_suffix(".dll") if target == "windows" else Path(str(entry) + ".so")
+    for required in (library, entry.with_suffix(".pck")):
+        if not required.is_file() or not required.stat().st_size:
+            raise SystemExit(f"Missing native game component {required.name}")
+
+
 def check_export(target, entry, work):
     if target == "web":
         if list(entry.parent.glob("libwebrtc_native*")):
@@ -122,6 +130,7 @@ def check_export(target, entry, work):
             if not entry.with_suffix(ext).stat().st_size:
                 raise SystemExit(f"Missing Web runtime file {ext}")
         return
+    check_native(target, entry)
     library = ROOM_LIBRARY[target]
     companion = entry.parent / library
     if not companion.is_file() or (RTC / "lib" / library).read_bytes() != companion.read_bytes():
@@ -145,6 +154,9 @@ def check_export(target, entry, work):
 
 def stage_game(args, stage, desktop):
     stage.mkdir()
+    version_line = subprocess.check_output([args.godot, "--version"], text=True).strip()
+    if not version_line.startswith("4.8.stable."):
+        raise SystemExit(f"Expected Godot 4.8 stable, got {version_line.strip()}")
     for name in ("src", "assets"):
         shutil.copytree(ROOT / name, stage / name)
     for name in ("project.godot", "default_bus_layout.tres", "export_presets.cfg",
@@ -153,10 +165,15 @@ def stage_game(args, stage, desktop):
     version = re.search(r'^config/version="(\d+\.\d+\.\d+)"$',
                         (stage / "project.godot").read_text("utf-8"), re.M)[1]
     if desktop:
+        addon = Path(os.environ.get("GDNC_ADDON", ROOT / ".local/gdnc/addons/gdnc"))
+        if not (addon / "gdnc.gdextension").is_file():
+            raise SystemExit("Install GDNC with tools/install_gdnc.py first")
+        os.environ.setdefault("GDNC_TOOLCHAIN", str(ROOT / ".local/gdnc/host"))
+        shutil.copytree(addon, stage / "addons/gdnc")
         shutil.copytree(RTC, stage / "addons/webrtc_native")
         (stage / ".godot").mkdir()
         (stage / ".godot/extension_list.cfg").write_text(
-            "res://addons/webrtc_native/webrtc_native.gdextension\n", encoding="utf-8")
+            "res://addons/gdnc/gdnc.gdextension\nres://addons/webrtc_native/webrtc_native.gdextension\n", encoding="utf-8")
     check_presets(stage, args.platforms, version)
     engine = [args.godot, "--headless", "--path", str(stage)]
     run("Godot import", *engine, "--import")
@@ -178,7 +195,10 @@ def build(args, work):
         folder = work / target
         folder.mkdir()
         entry = folder / filename
-        run(preset, *engine, "--export-release", preset, str(entry))
+        run(preset, *engine, "--export-release", preset, str(entry), timeout=1200)
+        if desktop:
+            for notice in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+                shutil.copyfile(Path(engine[3]) / "addons/gdnc" / notice, folder / ("GDNC-" + notice))
         check_export(target, entry, work)
         if args.itch and target != "web":
             (folder / ".itch.toml").write_text(
@@ -204,7 +224,7 @@ def build(args, work):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--godot", default="Godot_v4.7.1-stable_win64_console.exe" if os.name == "nt" else "godot")
+    parser.add_argument("--godot", default="Godot_v4.8-stable_win64_console.exe" if os.name == "nt" else "godot")
     parser.add_argument("--platforms", nargs="+", choices=TARGETS, type=str.lower, default=list(TARGETS))
     parser.add_argument("--output", type=Path, default=ROOT / "build")
     parser.add_argument("--source-url")

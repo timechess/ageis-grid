@@ -4,7 +4,7 @@
 param([Parameter(Mandatory)][string]$Directory)
 
 $ErrorActionPreference = 'Stop'
-$version = '4.7.1'
+$version = '4.8'
 $name = "Godot_v$version-stable"
 $source = "https://github.com/godotengine/godot-builds/releases/download/$version-stable"
 $root = [IO.Directory]::CreateDirectory($Directory).FullName
@@ -36,12 +36,12 @@ function Expand-GodotAsset {
 # Pinned from the matching godot-builds release's SHA512-SUMS.txt.
 Expand-GodotAsset -Asset "$($name)_win64.exe.zip" -Destination $editor -Entries @(
     "$($name)_win64.exe", "$($name)_win64_console.exe"
-) -Sha512 'a6b02c527c18ba9936e63562032701432b2dc57d98d6483ceaccb00fe14af16af5773ae8a55e7b4d614edf121c4d9e420d870f804edb1dac16362298a01ce6c4'
+) -Sha512 '77434f7784af1cdec189904028a8ba1fe491c101d95eed480f9fe09d960eb33c06bd1115b03f5ad70a644315973b869296eb1cc9b8be45940b0acce4a0dd9b7a'
 Expand-GodotAsset -Asset "$($name)_export_templates.tpz" -Destination $templates -Entries @(
     'templates/windows_release_x86_64.exe', 'templates/windows_release_x86_64_console.exe',
     'templates/linux_release.x86_64', 'templates/web_nothreads_release.zip',
     'templates/icudt_godot.dat'
-) -Sha512 'afcc83d8d3d298038f19c58744a0d660fa75dd4baa33cb55d1011bb2565a2a8c2381728924564cb909e37c205a23f21b521b23bd057993afd43ae4da0b2f9d47'
+) -Sha512 '1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307'
 
 [IO.File]::WriteAllText("$editor/_sc_", '')
 $engine = Join-Path $editor "$($name)_win64_console.exe"

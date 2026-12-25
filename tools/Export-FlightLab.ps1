@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 [CmdletBinding()]
 param(
-    [string]$Godot = 'Godot_v4.7.1-stable_win64_console.exe',
+    [string]$Godot = 'Godot_v4.8-stable_win64_console.exe',
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../build'),
     [uri]$SourceUrl,
     [switch]$Itch,
