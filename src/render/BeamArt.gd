@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Lining := preload("BeamLining.gd")
 const Gun := preload("res://src/build/FireControl.gd")
 const ICE := Color("76cbff")
 const IRIS := Color("c4acff")
@@ -89,18 +90,23 @@ static func fire(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 		if length>0.001:
 			var power := fade*(0.55 if steady else 1.0)
 			c.draw_line(a,b,Color(tint,0.14*power),width+6+10*strength,true)
-			c.draw_line(a,b,Color(tint,fade*(1.0-0.38*strength)),width,true)
+			c.draw_line(a,b,Color(tint,fade*(1.0-.47*strength)*(1.-.22*extent)),width,true)
 			if strength>0:
 				var rim := w*(width*0.5-1)
 				for side: int in [-1,1]:
 					c.draw_line(a+rim*side,b+rim*side,Color(tint,fade),2,true)
-				c.draw_line(a,b,Color(tint,0.55*fade),width*0.73,true)
+				c.draw_line(a,b,Color(tint,.29*fade),width*.73,true)
 		c.draw_circle(a,width*0.5,Color(tint,fade*(1.0-0.32*strength)),true,-1,true)
 		if length>0.001:
 			c.draw_circle(b,width*0.5,Color(tint,fade*(1.0-0.32*strength)),true,-1,true)
-			c.draw_line(a,b,Color(WHITE,fade),width*(0.72-0.30*strength)*(1-0.68*age),true)
+			if width>10. and length>=21.:
+				var detail := Lining.new()
+				detail.c = c
+				detail.render(f,dir,width*.5,age,fade,elite,steady)
+			var spine := (.72-.42*strength) if kind!=99 else (.65-.44*strength)
+			c.draw_line(a,b,Color(WHITE,fade),width*spine*(1-.68*age),true)
 			var tip := a.lerp(b,extent)
-			c.draw_line(tip.move_toward(a,78),tip,Color(WHITE,fade),width*(0.88-0.33*strength),true)
+			c.draw_line(tip.move_toward(a,78),tip,Color(WHITE,fade),width*(.86-.50*strength),true)
 		for sign_: int in [-1,1]:
 			var p := a+w*sign_*(width*0.5+5+8*extent)
 			c.draw_line(p-dir*10,p+dir*12,Color(COPPER if elite else tint,fade),2.6,true)
@@ -124,9 +130,9 @@ static func fire(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 				var steps := clampi(ceili(length/12),32,96)
 				for j in steps+1:
 					var u := float(j)/steps
-					var offset := sin(PI*u)*sin(u*TAU*2-age*7)*minf(length*0.20,5+strength*25+threads*2)
+					var offset := sin(PI*u)*sin(u*TAU*2-age*7)*minf(length*.18,5+strength*19+threads*2)
 					path.append(a.lerp(b,u)+w*offset*side)
-				c.draw_polyline(path,Color(tint,0.85*alpha),1.5+1.15*strength,true)
+				c.draw_polyline(path,Color(tint,.68*alpha),1.65+.81*strength,true)
 		if f.get("first",false): contact(c,b,dir,tint,kind,alpha,strength,steady)
 		return
 	if not steady:
@@ -139,13 +145,16 @@ static func fire(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 					var q := a+dir*t+n*(width*0.5+1+(0.6+strength)*((j*7)%9)+age*9)
 					c.draw_line(q,q+dir*(5+j%5*3)-n*(3+4*strength),Color(tint,alpha*0.84),1.3+strength,true)
 			else:
-				for j in 7:
-					var t := 8+j*53+extent*36
-					if t+24+9*strength>=length: break
-					var q := a+dir*t+n*(width*0.5+1)
-					var h := (12+34*strength)*(1.0-0.65*extent)/(1+0.32*j)
-					c.draw_line(q+n*h,q+dir*(15+9*strength),Color(tint,alpha),2+1.4*strength,true)
-					c.draw_line(q+dir*(15+9*strength),q+dir*(24+9*strength),Color(WHITE,alpha),1.5,true)
+				for j in 3:
+					var t := 24+j*121+extent*(33+11*j)
+					if t+48>=length: break
+					var q := a+dir*t+n*(width*.5+2)
+					var h := (6+9*strength)*(1.-.69*extent)
+					var flange := q+dir*7+n*h
+					var lip := flange+dir*(24+7*strength)
+					c.draw_line(q,flange,Color(COPPER if elite else JADE,alpha),3.2,true)
+					c.draw_line(flange,lip,Color(tint,.85*alpha),3.4,true)
+					c.draw_line(lip,lip+dir*9-n*h,Color(WHITE,alpha),2.5,true)
 	for at: Vector2 in f.get("contacts",[]):
 		contact(c,at,dir,tint,kind,alpha,strength,steady)
 

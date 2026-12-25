@@ -336,6 +336,7 @@ func timing() -> void:
 	check(flight.owed==18 and initial-d.shield==2,"119 only immediate excess")
 	for i in 3: hit(a)
 	check(flight.owed==0 and not p.layers[P.WAVE] and not run.uses.has(119),"119 discharge")
+	check(fx.sound_ticks.has("receipt_draw") and fx.sound_ticks.has("receipt_close") and not fx.sound_ticks.has("receipt_due"),"cleared debt has its own release")
 	jump(420)
 	check(flight.motion_scale(orb)==1.0,"109 field expires")
 	d.protected_ticks = 0
@@ -344,6 +345,7 @@ func timing() -> void:
 	check(flight.owed==16 and d.shield==initial-2,"119 before deadline")
 	jump(1)
 	check(flight.owed==0 and d.shield==initial-18,"119 expiry paid")
+	check(fx.sound_ticks.receipt_due==lab.tick,"debit sounds exactly at settlement")
 	jump(1)
 	check(d.shield==initial-18,"119 settle once")
 	equip([0,0,0,0,119],true)
@@ -1343,6 +1345,94 @@ func event_rewards() -> void:
 	fx.growth.record(Run.Catalog.Event.DIRECT_HIT)
 	check(run.uses.get(1)==1 and run.uses.get(30)==1,"sixth direct hit pays only its own listener")
 
+func visible_receipts() -> void:
+	const Bank := Lab.ModuleFX.Bank
+	const M := Lab.ModuleFX.DisplayState
+	equip([74])
+	fx.accent("wing_pair")
+	var start := lab.tick
+	for j in range(1,Bank.spacing("wing_pair")):
+		jump(1)
+		fx.accent("wing_pair")
+		check(fx.sound_ticks.wing_pair==start,"an intermediate shot cannot overwrite the audible pair")
+	jump(1)
+	fx.accent("wing_pair")
+	check(fx.sound_ticks.wing_pair==lab.tick,"the next audible pair has a new stamp")
+	equip([169],true)
+	d.shield = p.shield
+	fx.terminal.paid(6)
+	check(not fx.sound_ticks.has("valve_lift") and fx.rays.is_empty(),"a full shield cannot produce a false refund")
+	equip([169],true)
+	d.shield = p.shield-1.5
+	fx.terminal.paid(5.9)
+	check(fx.rays.is_empty(),"fractional shield spend does not open the valve early")
+	fx.terminal.paid(.1)
+	check(fx.rays.back().kind==169 and is_equal_approx(fx.rays.back().radius,1.5)
+			and fx.sound_ticks.has("valve_lift"),"valve shows only the recovered amount")
+	equip([114])
+	d.ram_ok = true
+	d.style.perfect = true
+	s.fuel = p.fuel
+	flight.impact(a,25)
+	check(fx.rays.is_empty(),"no gear return with a full tank")
+	equip([115],true)
+	d.shield = p.shield*.5
+	flight.flip()
+	check(not M.sample(fx)[M.SAND] and not fx.sound_ticks.has("glass_flip"),"half a shield does not flip the glass")
+	d.shield -= 1
+	flight.flip()
+	var m := M.sample(fx)
+	check(m[M.SAND]==9 and m[M.SAND_LEFT]==140 and m[M.SAND_GRADE]==2,"the whole seven-second window is visible")
+	jump(420)
+	check(not M.sample(fx)[M.SAND],"unused grains expire")
+	equip([119])
+	d.pulse = 80
+	d.shield = 0
+	d.armor = 1
+	flight.defer_damage(12)
+	jump(240)
+	check(d.armor==1 and not fx.sound_ticks.has("receipt_due"),"no debit sound at the nonlethal floor")
+	equip([166],true)
+	p.pieces[P.ETCH] = P.FIRST[P.ETCH]
+	for j in p.etch_limit()-1: a.etch.apply(U,p.etch_limit())
+	fx.terminal.begin_etch(a,R)
+	check(fx.rays.size()==1 and fx.rays.back().slots==1 and fx.rays.back().axis==R,"the last open cut takes only one tooth")
+	fx.terminal.begin_etch(a,U)
+	check(fx.rays.size()==1,"a full engraving cannot grow a cosmetic cut")
+	equip([106],true)
+	a.p = R*400
+	hit(a)
+	check(fx.rays.is_empty(),"near shots have no long-range glint")
+	a.p = R*600
+	hit(a)
+	check(fx.rays.back().kind==106 and is_equal_approx(fx.rays.back().radius,.5),"distance optics read the damage curve")
+	equip([147])
+	for j in 4: fx.terminal.seek(a,Z,R,50,147)
+	check(fx.terminal.seekers.size()==4 and fx.sound_ticks.size()==1,"four seekers share one launch cue")
+	a.hp = 0
+	fx.terminal.step()
+	check(fx.terminal.seekers.is_empty() and fx.rays.is_empty(),"no fake hit when the seeker loses its target")
+	for n: int in [146,164]:
+		equip([n],true)
+		a.entry_delay = 0
+		b.entry_delay = 0
+		a.guard = 0
+		b.guard = 0
+		var radius := 8 if n==146 else 6
+		var tag := P.AIM if n==146 else P.COOL
+		p.pieces[tag] = P.FIRST[tag]
+		p.layers[tag] = 240
+		check(not fx.beam(Z,Z,7,"ffffff",false,null,radius,n) and fx.rays.is_empty(),"zero-length beam skips sound and light")
+		fx.beam(Z,U*700,7,"ffffff",false,null,radius,n)
+		check(fx.rays.back().contacts.is_empty(),"a miss keeps its path without a contact flash")
+		a.hp = 1
+		fx.beam(Z,R*760,7,"ffffff",false,null,radius,n)
+		var ray: Dictionary = fx.rays.back()
+		p.layers[tag] = 0
+		check(ray.radius==radius and ray.layers==120 and ray.petals==2,"a beam keeps its original width and growth")
+		check(ray.contacts.size()==2 and is_equal_approx(ray.contacts[0].x,400-a.radius-radius),
+				"lethal entry point and second hull are both retained")
+
 func _ready() -> void:
 	add_child(lab)
 	lab.audio.muted = true
@@ -1369,6 +1459,7 @@ func _ready() -> void:
 	specialist()
 	low_shield()
 	port()
+	visible_receipts()
 	lab.queue_free()
 	await get_tree().process_frame
 	print("Trigger checks: ",count," failures: ",failures)

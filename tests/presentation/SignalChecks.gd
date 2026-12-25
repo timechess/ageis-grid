@@ -5,7 +5,12 @@ extends Node
 const Audio := preload("res://src/audio/FlightAudio.gd")
 const Music := preload("res://src/audio/FlightMusic.gd")
 const Moves := preload("res://tests/fixtures/BossSoundFixture.gd")
-var sound := Audio.new()
+class MixClock extends Audio:
+	var at := 0
+	func _clock_us() -> int:
+		return at if at else super._clock_us()
+
+var sound := MixClock.new()
 var failures := 0
 var count := 0
 var frames := 0
@@ -172,7 +177,7 @@ func _ready() -> void:
 	skill_sounds()
 	stunned_strings()
 	check(Audio.SIGNALS.has("vent") and sound.cues.has("vent"),"blackout vent is available to notify")
-	check(sound.voices.size()==30 and sound.motors.size()==3 and sound.alerts.size()==14,"voice reservations")
+	check(sound.voices.size()==36 and sound.motors.size()==3 and sound.alerts.size()==14,"voice reservations")
 	var resources := {}
 	for id: String in sound.cues:
 		var stream: AudioStream = sound.cues[id]
@@ -180,7 +185,7 @@ func _ready() -> void:
 		if stream is AudioStreamOggVorbis:
 			resources[stream.resource_path] = true
 			check(not stream.loop,"single play "+id)
-	check(resources.size()==140,"independent positional tells, weapon impacts and clock variants")
+	check(resources.size()==188,"independent positional tells, weapon impacts and clock variants")
 	contact_bank()
 	for i in 4:
 		for group: String in ["hit","gun","pulse"]:
@@ -198,6 +203,7 @@ func _ready() -> void:
 			var tell: AudioStream = sound.cues[kind+key]
 			check(tell is AudioStreamOggVorbis and tell.get_length()>=0.4,"dedicated tell "+kind+key)
 	if DisplayServer.get_name()!="headless":
+		combat_layers()
 		tap.buffer_length = 1.0
 		var slot := AudioServer.get_bus_effect_count(0)
 		check(slot>0 and AudioServer.get_bus_effect(0,0) is AudioEffectHardLimiter,"master peak protection")
@@ -209,6 +215,140 @@ func _ready() -> void:
 	await get_tree().process_frame
 	print("Signal checks: ",count," failures: ",failures)
 	get_tree().quit(failures)
+
+func combat_layers() -> void:
+	var bank := sound.bank
+	var pool := Audio.Bank.POOL
+	var ram := sound.voices[Audio.Bank.RAM]
+	var bow := sound.voices[Audio.Bank.BOW]
+	sound.at = 10000000
+	for key: String in Audio.Bank.CLIPS:
+		var rule: Array = Audio.Bank.CLIPS[key]
+		check(rule.size()==3 and rule[0]<0 and rule[1]>=80 and rule[2] in [1,2,3,4],"mix rule "+key)
+		check(sound.cues[key] is AudioStreamOggVorbis and sound.cues[key].get_length()<.75,"trimmed layer "+key)
+		check(not Audio.SIGNALS.has(key),"isolated from reserved channels "+key)
+		check(Audio.Bank.spacing(key)>=Audio.Bank.HISTORY,"one sampled event per history window "+key)
+	for kind: int in Audio.Bank.ON_RAY:
+		check(Audio.Bank.CLIPS.has(Audio.Bank.ON_RAY[kind]),"mapped ray "+str(kind))
+	for order: String in ["smh","shm","msh","mhs","hsm","hms"]:
+		sound.silence()
+		for step in order:
+			match step:
+				"s": sound.trick("slam",1)
+				"m": sound.notify("medal_lock")
+				"h": sound.cue("break")
+		check(ram.playing and ram.volume_db==-16 and sound.voices[4].stream==sound.cues["break"],
+				"shield loss and slam protect the hit regardless of order "+order)
+		sound.trick("slam",1)
+		sound.cue("armor")
+		check(ram.volume_db==-16,"repeated contacts cannot ratchet down the same tail")
+	for reversed_: bool in [true,false]:
+		sound.silence()
+		sound.notify("bow_shear" if reversed_ else "medal_lock")
+		sound.notify("medal_lock" if reversed_ else "bow_shear")
+		check(bow.playing and bow.volume_db==-14 and ram.volume_db==-9,"only one low impact when the bow launches")
+		sound.cue("pin")
+		check(bow.volume_db==-17 and ram.volume_db==-12,"both ram tails yield to a lock")
+	sound.silence()
+	sound.notify("crystal_feed")
+	sound.notify("wing_pair")
+	sound.notify("jet_bore")
+	sound.notify("valve_lift")
+	check(not sound.voices[pool+3].playing and not sound.deadlines.has("valve_lift"),"limit simultaneous attacks without reserving a silent trigger")
+	sound.notify("tide_recall")
+	check(sound.voices[pool].stream==sound.cues.tide_recall and bank.rank[pool]==4
+		and not sound.voices[pool+3].playing,"recall replaces the smallest click")
+	sound.at += 56000
+	sound.notify("valve_lift")
+	check(sound.voices[pool+3].playing,"a new onset window can overlap the tail")
+	sound.cue("break")
+	check(sound.voices[pool].volume_db<=-13 and sound.voices[pool+3].volume_db<=-24,"prioritise the crack over both water layers")
+	sound.at += 100000
+	sound.notify("piston_tap")
+	check(sound.voices[pool+4].volume_db<=-17.5,"a late layer also yields to damage")
+	sound.clear_combat()
+	check(sound.voices[4].playing and not sound.voices[pool].playing and not sound.deadlines.has("jet_bore")
+		and bank.covered_until==0 and bank.priority_until==0,"handoff stops combat accents and keeps pilot feedback")
+	sound.silence()
+	sound.notify("steam_bank")
+	var at: int = sound.deadlines.steam_bank
+	sound.at = at-1
+	sound.notify("steam_bank")
+	check(sound.deadlines.steam_bank==at and not sound.voices[pool+1].playing,"combine dense steam pulses")
+	sound.at = at
+	sound.notify("steam_bank")
+	check(sound.deadlines.steam_bank==at+105000 and sound.voices[pool+1].playing,"allow a new valve opening exactly at the boundary")
+	sound.silence()
+	sound.trick("wing_pair",1)
+	sound.at+=100000
+	sound.trick("wing_pair",1)
+	check(sound.voices[pool+1].playing,"one frame of delivery jitter does not remove a scheduled twin shot")
+	sound.at+=12000
+	sound.trick("wing_pair",1)
+	check(not sound.voices[pool+2].playing,"do not play a backlog after a stall")
+	check(sound.voices[pool+1].pitch_scale>1.0 and sound.voices[pool+1].volume_db<sound.voices[pool].volume_db,
+		"subsequent twin shots vary behind the first")
+	var random_state := sound.variation.state
+	sound.at+=120000
+	sound.trick("wing_pair",1)
+	check(sound.voices[pool+2].pitch_scale<1.0 and sound.variation.state==random_state,"rejected shots consume neither a step nor RNG")
+	sound.at+=400000
+	sound.trick("wing_pair",1)
+	check(sound.voices[pool+3].pitch_scale==1. and sound.voices[pool+3].volume_db==-15,"a rest restores the full attack")
+	for id: String in Audio.Bank.PHRASES:
+		check(Audio.Bank.CLIPS.has(id) or Audio.SIGNALS.has(id),"phrase has a playable voice "+id)
+		bank.clear()
+		check(bank.inflect(id,0)==Vector2(1,0),"unmodified first note "+id)
+		for i in range(1,26):
+			var shape := bank.inflect(id,i*180000)
+			check(shape.x>=.88 and shape.x<1.09 and shape.y<0 and shape.y>-4,"bounded repeat "+id)
+		check(bank.inflect(id,5100000)==Vector2(1,0),"phrase recovers "+id)
+		bank.clear()
+		check(bank.inflect(id,5100200)==Vector2(1,0),"handoff forgets the last phrase "+id)
+	for order: String in ["gsa","sga","asg"]:
+		sound.silence()
+		sound.variation.state = random_state
+		for key in order:
+			match key:
+				"g": sound.cue("gun")
+				"s": sound.trick("steam_bank",1)
+				"a": sound.trick("anneal_line",1)
+		var soft := sound.voices[2].volume_db
+		sound.silence()
+		sound.variation.state = random_state
+		sound.cue("gun")
+		check(is_equal_approx(sound.voices[2].volume_db-soft,Audio.Bank.MUZZLE_DB),"trim only the overlapping muzzle once "+order)
+	# Keep quiet rooms quiet. Give the spatial tell just the headroom
+	# it needs between a burst and fresh valve attacks, never a lock.
+	for key: String in ["warn","launch"]:
+		var index := Audio.ALERTS.find(key)
+		for attacks in 4:
+			sound.silence()
+			for i in attacks: sound.notify(["comet_ignite","nova_burst","trail_catch"][i])
+			sound.at += 139999
+			sound.cue(key)
+			check(is_equal_approx(sound.alerts[index].volume_db,Audio.ALERT_DB[index]+1.25*mini(attacks,2)),
+				"bounded response to recent layers "+key+str(attacks))
+			check((bank.priority_until>sound.at)==(attacks>=2),"strong dip only for overlapping attacks")
+			check(sound.warning_until==0 and sound.duck_until==0,"avoid pumping music at low warning levels")
+			sound.at += 1
+			check(bank.recent_attacks(sound.at)==0,"the 140 ms boundary excludes old tails")
+			sound.notify("wing_pair")
+			sound.cue("pin")
+			check(sound.alerts[1].volume_db==Audio.ALERT_DB[1],"no extra gain on lock")
+	sound.silence()
+	sound.cue("warn")
+	sound.notify("steam_bank")
+	check(sound.voices[pool].volume_db==-18,"late steam yields to warning at its onset")
+	var pitch := 0.
+	for charge in range(1,4):
+		sound.silence()
+		sound.trick("star_load",charge)
+		check(sound.voices[pool].pitch_scale>pitch,"star chambers rise by charge")
+		pitch = sound.voices[pool].pitch_scale
+	sound.silence()
+	check(bank.slam_at<0 and sound.deadlines.is_empty() and not sound.voices[pool].playing,"pause resets all layers")
+	sound.at = 0
 
 func priorities() -> void:
 	sound.music_enabled = false

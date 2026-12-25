@@ -240,9 +240,11 @@ func revised_combat() -> void:
 	equip([104,166,34])
 	for i in 5: d.hit_unit(a,a.p,-R,true,10,P.Source.MAIN)
 	check(a.etch.stacks==10,"extra marks on every hit")
-	for i in 6:
-		flight.imprint()
-		lab.tick += 6
+	for elapsed in 46:
+		if elapsed: jump(1)
+		flight.step()
+		var stamps := 1+floori(elapsed/15.0)
+		check(b.etch.stacks==stamps and b.hp==3000-5*stamps,"single-target stamp at 0, 15, 30 and 45 ticks")
 	check(b.etch.stacks==4 and b.hp==2980,"four beams to the only other target")
 	flight.spread(a)
 	check(flight.volleys.is_empty(),"once per enemy")

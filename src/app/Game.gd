@@ -871,7 +871,7 @@ func star_pair(value: float,depth: int) -> void:
 	for side: int in [-1,1]:
 		var muzzle := ship.pos-ship.gun*13+ship.gun.orthogonal()*side*(17+depth*3)
 		emit_shot(muzzle,ship.gun*1920,Round.STAR,value)
-	audio.notify("ping",1.22+depth*0.06)
+	if fx: fx.accent("wing_pair")
 
 func advance(drive: Vector2, look: Vector2, fire: bool, push: Vector2, held := false) -> void:
 	if halted or duel.finished: return
@@ -1219,7 +1219,9 @@ func _display(weight: float) -> void:
 	rings.position = hull.position
 	wake.display(hull.position,Vector2.from_angle(hull.rotation-PI/2))
 	discharge.visible = not menu and (fx!=null or ship.pacts.active(Model.Pacts.RAM) or factions.fold>0 or factions.chrono>0)
-	if discharge.visible: discharge.queue_redraw()
+	if discharge.visible:
+		if fx: fx.panel = fx.DisplayState.sample(fx)
+		discharge.queue_redraw()
 	ordnance.queue_redraw()
 	if duel_mode:
 		incoming.display(weight)
@@ -1253,7 +1255,7 @@ func _draw_discharge() -> void:
 	if fx: EffectArt.discharge(discharge,fx)
 	if duel.armor>0:
 		factions.c = discharge
-		factions.ship_fx(hull,wake,tick,duel.pulse>0,duel.hit_fx,steady)
+		factions.ship_fx(hull,wake,tick,duel.pulse>0,duel.hit_fx,steady,ship.gun)
 	if duel.shield>0 and duel.armor>0:
 		var code := Sonic.state(ship.pacts,duel.ramming,duel.style.now-duel.style.last_ram)
 		sonic.draw_wake(hull,code,ship.vel.length(),tick/60.0,0,duel.hit_fx,steady)
@@ -1268,9 +1270,11 @@ func _draw_ordnance() -> void:
 	if fx: EffectArt.draw(ordnance,fx)
 	factions.c = ordnance
 	var tint := weapons.shot_color(duel.pacts)
+	var visible_area := visible_rounds()
 	for i in bullets.size():
-		var axis := speeds[i].normalized()
 		var p := bullets[i]-speeds[i]*(Model.DT*(1.0-fraction))
+		if not visible_area.has_point(p): continue
+		var axis := speeds[i].normalized()
 		weapons.projectile(rounds[i],p,axis,tint)
 		if rounds[i]<Round.SIDE and (fx or details[i].get("hot",false)):
 			weapons.casing(p,axis,details[i],hull.redline_growth,(SECTOR_SHOT_TICKS if sector else 60)-ages[i]-1+fraction,steady)

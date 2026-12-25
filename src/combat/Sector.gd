@@ -307,7 +307,8 @@ func blackout(origin: Vector2, ticks: int) -> void:
 		if cleared.size()>=24:
 			mods.rays.back().contacts = cleared
 			mods.rays.back().first = true
-		mods.lab.audio.notify("vent",0.81)
+			mods.accent("tide_recall")
+		else: mods.lab.audio.notify("vent",0.81)
 	for u: Unit in units:
 		if u.hp<=0 or u.entry_delay>0: continue
 		if not _main(u) and not u.parent and not u.owner: continue
@@ -1006,9 +1007,11 @@ func hit_unit(u: Unit, point: Vector2, normal: Vector2, rapid: bool, base := Pac
 	if amount<=0: return false
 	if u.k=="H" and u.link and not derived and kind!=Source.SIDE: u.load += 1
 	if (kind==Source.MAIN and pacts.active(Pacts.ETCH)) or (kind==Source.TRAIL and not derived and pacts.advanced(Pacts.ETCH)):
+		var prior_marks := u.etch.stacks
 		if mods and kind==Source.MAIN: mods.terminal.begin_etch(u,side)
 		u.etch.apply(side,pacts.etch_limit())
 		if mods:
+			if prior_marks<pacts.etch_limit() and u.etch.stacks==pacts.etch_limit(): mods.accent("cut_latch")
 			mods.growth.etched(u)
 			mods.flight.spread(u)
 	if not rapid and kind==Source.MAIN and u.k not in Light.TYPES: power(hit_charge())

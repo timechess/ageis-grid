@@ -101,7 +101,7 @@ static func imprint(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 	var b := dst-v*minf(28,distance*0.22)
 	if a.distance_to(b)>size*2:
 		var progress := smoothstep(0,12,age)
-		rubbing(c,a,b,v,size,progress,fresh,fade,steady)
+		rubbing(c,a,b,v,size,progress,fresh,fade,steady,f.petals==2)
 		if fresh>0 and distance>size*6:
 			seal(c,a,v,size*1.15,fresh)
 			var point := a.lerp(b,progress)
@@ -110,10 +110,27 @@ static func imprint(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 			seal(c,point,v,size*1.53,opacity)
 	if not f.first: return
 	var press := 1-smoothstep(0,5,age)
-	seal(c,dst,v,size*(1.75+0.48*press),fade)
+	var stamp := size*(1.75+0.48*press)
+	seal(c,dst,v,stamp,fade)
+	if f.petals==2 and fresh>0:
+		# Point-blank transfers have no space for a track. The moving
+		# shoes on the stamp carry the grade on their own.
+		for side: int in [-1,1]:
+			var n := v.orthogonal()*side
+			var center := dst+n*(stamp+6.+9.*press)
+			var lip := center+n*(6.+6.*press)
+			var wide := v*(stamp*.71)
+			var vertices := PackedVector2Array([center-wide,lip-wide*.6,lip+wide*.6,center+wide])
+			c.draw_polygon(vertices,PackedColorArray([Color(DARK,fresh),Color(INK,fresh),
+					Color(WHITE,fresh),Color(STEEL,fresh)]))
+			c.draw_line(center-wide,center+wide,Color(DARK,fresh),3.4,true)
+			c.draw_line(lip-wide*.6,lip+wide*.6,Color(INK,fresh),3.1,true)
+			for j: int in [-1,1]:
+				var knee := center+wide*j
+				c.draw_line(knee,knee-n*14-v*j*7,Color(WHITE,fresh),3.,true)
 	if not steady and age<22: chips(c,dst,v,k,age/22,6+int(6*k),INK)
 
-static func rubbing(c: Node2D,a: Vector2,b: Vector2,v: Vector2,size: float,progress: float,fresh: float,fade: float,steady: bool) -> void:
+static func rubbing(c: Node2D,a: Vector2,b: Vector2,v: Vector2,size: float,progress: float,fresh: float,fade: float,steady: bool,raised: bool) -> void:
 	var distance := a.distance_to(b)
 	var count := clampi(int(distance/27),2,26)
 	var u := v*(distance/count)*0.41
@@ -124,6 +141,17 @@ static func rubbing(c: Node2D,a: Vector2,b: Vector2,v: Vector2,size: float,progr
 		var q := a.lerp(b,t)
 		var z := w*size*(0.45+0.55*sin(t*PI))*(0.42+0.58*fresh)
 		var ink := fade*(1.0 if t<progress else 0.45)
+		if raised and fresh>0 and n%2==0:
+			# Teeth travel with the fresh impression. Where several beams
+			# stack, each spent track drops back to the bare ink.
+			var load := 1.-smoothstep(.0,.44,absf(t-progress))
+			for side: int in [-1,1]:
+				var root := q+(z+v*6)*side
+				var edge := root+w*side*(7.+load*7)-u
+				var lip := edge+u*1.63
+				c.draw_polygon(PackedVector2Array([root-u,edge,lip,root+u]),
+						PackedColorArray([Color(DARK,ink),Color(INK,ink),Color(WHITE,ink),Color(STEEL,ink)]))
+				c.draw_line(edge,lip,Color(INK,ink),2.8,true)
 		if not steady and fresh>0:
 			var edge := z+v*5
 			c.draw_colored_polygon(PackedVector2Array([q-u-edge,q+u-edge,q+u+edge,q-u+edge]),Color("488355",0.28*ink))
@@ -177,6 +205,18 @@ static func hammer(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 			c.draw_line(p+u*rim,p+z*rim,Color(WHITE,fade),4,true)
 			c.draw_line(p+u*low,p+z*low,Color(GOLD,0.81*fade),3,true)
 			c.draw_line(p+u*low,p+u*rim,Color(DARK,0.7*fade),3,true)
+			if f.petals==2 and i%3==1:
+				# Staggered dovetail keys, kept inside the original ridge.
+				var mid := u.lerp(z,.5).normalized()
+				var key := p+mid*(low+depth*.47)
+				var lock := minf(depth*.5,11.+18.*push)
+				var w := mid.orthogonal()*clampf(front*.048,3.,17.)
+				var a := key-mid*lock
+				var b := key+mid*lock
+				c.draw_polygon(PackedVector2Array([a-w*.72,a+w*.72,b+w,b-w]),PackedColorArray([
+						Color(STEEL,fade),Color(DARK,fade),Color(GOLD,fade),Color(ICE,fade)]))
+				c.draw_line(a-w*.63,b-w*.84,Color(WHITE,fade),2.6,true)
+				c.draw_line(key-w*.86,key+w*.86,Color(DARK,fade),3.4,true)
 			if steady: continue
 			for m in 4:
 				var axis := u.lerp(z,0.17+m*0.22)

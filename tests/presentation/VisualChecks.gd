@@ -154,6 +154,45 @@ func hud_clearance() -> void:
 		last = alpha
 	check(view.clearance(Vector2(151,965),40,band)==1.0,"left controls do not fade the centre")
 
+const Faction := preload("res://src/render/FactionArt.gd")
+
+func faction_growth() -> void:
+	# A slow player has no visible history. The clock must still grow,
+	# including in reduced motion and on the other side of the byte codec.
+	var counts := []
+	var pacts := Faction.P.new()
+	pacts.pieces[pacts.TIME] = pacts.FIRST[pacts.TIME]
+	for layers in 241:
+		var clock := Faction.new()
+		pacts.layers[pacts.TIME] = layers
+		clock.read(pacts,90,false,100.,0)
+		var remote := Faction.new()
+		remote.unpack(clock.pack(30),30)
+		clock._clock(Vector2.ZERO,null,30.,1.,true)
+		remote._clock(Vector2.ZERO,null,30.,1.,true)
+		check(clock.verts==remote.verts,"clock teeth match a receiver at %d layers"%layers)
+		if layers%120==0: counts.append(clock.verts.size())
+	check(counts[0]<counts[1] and counts[1]<counts[2],"rack grows on a stationary hull")
+	# At peak travel even a base plate has to clear the shield line. Its
+	# reduced-motion counterpart instead turns entirely inside the shield.
+	var previous := 0.
+	pacts.pieces[pacts.FOLD] = pacts.FIRST[pacts.FOLD]
+	pacts.pieces[pacts.TIME] = 0
+	for layers: int in [0,120,240]:
+		for steady: bool in [false,true]:
+			var wing := Faction.new()
+			pacts.layers[pacts.FOLD] = layers
+			wing.read(pacts,0,false,100.,0)
+			wing.payment = 0
+			wing._plates(Vector2.ZERO,Vector2.RIGHT,Vector2.RIGHT,2.,steady,1.)
+			var reach := 0.
+			for point in wing.verts: reach = maxf(reach,point.length())
+			if steady:
+				check(reach>0 and reach<Flow.Duel.HIT_RADIUS,"reduced crystal vanes stay inside the ring")
+			else:
+				check(reach>Flow.Duel.HIT_RADIUS+8 and reach>previous,"paid stroke clears the shield and grows")
+				previous = reach
+
 func gauges() -> void:
 	var hud := preload("res://src/render/DiegeticHUD.gd").new()
 	var ship := hud.Model.new()
@@ -410,6 +449,7 @@ func _ready() -> void:
 	menu()
 	keyboard()
 	inlays()
+	faction_growth()
 	gauges()
 	hud_clearance()
 	part_feedback()

@@ -61,6 +61,9 @@ func _ready() -> void:
 
 func reset(id: int) -> void:
 	if spectacle: spectacle.reset()
+	if audio is Frame.Audio and (subject!=id or latest!=null): audio.clear_combat()
+	fx.dials.clear()
+	fx.panel = Frame.DisplayState.blank()
 	restore_fire()
 	subject = id
 	finishing = false
@@ -172,13 +175,15 @@ func present(now: int) -> void:
 		sector.craft = ship
 		ship.tune = first.craft.tune
 		first.show_trail(trail)
-		trail.set_heat_level((first.options>>Frame.FLAME_SHIFT)&255)
+		trail.set_heat_level((first.options>>Frame.FLAME_SHIFT)&255,bool(factions.advanced&(1<<FX.P.FLAME)))
 		incoming.duel = sector
 		(incoming.material as ShaderMaterial).set_shader_parameter("steady",steady)
 		Frame._read(rings,Frame.RING_FIELDS,first.gauges)
 		Frame._read(hull,Frame.HULL_FIELDS,first.lights)
 		fx.heat.beam_live = bool(first.options&256)
 		fx.heat.beam_at = first.tick+((first.options>>9)&15)
+		fx.panel = first.panel
+		fx.dials = first.dials
 		_attachments(first)
 		_layout()
 	elif previous==play_ms:
@@ -334,6 +339,14 @@ func _present_special(ray: Dictionary) -> void:
 
 func _events(frame: Frame) -> void:
 	if audio:
+		for cue: String in frame.accents:
+			var start: int = frame.accents[cue]
+			var key := Vector2i(-1-Frame.Audio.Bank.CLIPS.keys().find(cue),start)
+			if start>play_tick or play_tick-start>=Frame.Audio.Bank.HISTORY or seen.has(key): continue
+			seen[key] = true
+			if seen.size()>192: seen.erase(seen.keys()[0])
+			var stars := floori(frame.panel[Frame.DisplayState.STAR]/48.0) if cue=="star_load" else 1
+			audio.trick(cue,stars)
 		for ray: Dictionary in frame.beams:
 			if ray.get("linked",false) and ray.kind!=97: continue
 			if ray.kind==52:
@@ -385,7 +398,7 @@ func _draw_discharge() -> void:
 		sonic.draw_wake(hull,span.a.sonic_state(),ship.vel.length(),play_tick/60.0,elapsed,maxf(0,sector.hit_fx-elapsed),steady)
 	if sector.armor>0:
 		factions.c = discharge
-		factions.ship_fx(hull,wake,play_tick,sector.pulse>0,sector.hit_fx,steady)
+		factions.ship_fx(hull,wake,play_tick,sector.pulse>0,sector.hit_fx,steady,ship.gun)
 	var meter := (span.a.options>>Frame.EMBER_SHIFT)&3
 	if meter: EffectArt.TrailArt.meter(discharge,hull.position,meter-1)
 	if sector.armor>0: EffectArt.Optics.ready_parts(discharge,hull.position,ship.gun,span.a.optics,sector.hit_fx)
@@ -393,23 +406,28 @@ func _draw_discharge() -> void:
 	EffectArt.HeatArt.draw(discharge,fx.heat)
 	EffectArt.PulseArt.draw(discharge,fx)
 	EffectArt.HullArt.draw(discharge,fx.hull)
-	EffectArt.debt(discharge,fx.flight)
+	EffectArt.debt(discharge,fx)
 	EffectArt.draw_rays(discharge,span.a.beams,play_tick,fx.heat,fx.hull,steady,spectacle!=null and spectacle.active)
 
 func _draw_ordnance() -> void:
 	if not span: return
+	if sector.armor>0:
+		EffectArt.GunArt.gunner(ordnance,fx.guns)
+		EffectArt.TrailArt.guidance(ordnance,fx.exhaust)
 	factions.c = ordnance
 	for target: Sector.Unit in sector.units:
 		if target.hp<=0 or not (target.etch.stacks or target.etch.pulse): continue
 		var marks: int = span.a.mark_flags.get(target,0)
 		if marks&8: EffectArt.Impact.prime(ordnance,target.p,target.radius,target.etch.stacks)
 		var ready := bool(marks&4)
-		EffectArt.EtchArt.slots(ordnance,target.p,target.radius,target.etch,bool(marks&2),ready,ready,factions.etch,steady)
+		EffectArt.EtchArt.slots(ordnance,target.p,target.radius,target.etch,bool(marks&2),ready,ready,factions.etch,steady,fx.panel[Frame.DisplayState.LENS],bool(factions.advanced&(1<<FX.P.ETCH)))
 	var flags := span.a.options
+	var visible_area := visible_rounds()
 	for shot: Dictionary in span.shots.values():
 		if play_tick<shot.start or play_tick>=shot.stop: continue
-		var axis: Vector2 = shot.v.normalized()
 		var p: Vector2 = shot.p+shot.v*((play_tick-shot.start+1)/60.0)
+		if not visible_area.has_point(p): continue
+		var axis: Vector2 = shot.v.normalized()
 		weapons.projectile(shot.kind,p,axis,span.a.palette)
 		if shot.kind<Weapon.Round.SIDE:
 			weapons.casing(p,axis,shot.info,hull.redline_growth,play_tick-shot.start+1,steady)

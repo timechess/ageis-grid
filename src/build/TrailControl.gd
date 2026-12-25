@@ -73,6 +73,7 @@ func hit(u: Unit) -> void:
 		assigned = true
 	assign_at = now+18
 	fx.glow(u.p,u.p,"edd19b",u.radius,10,120)
+	fx.rays.back().target = u
 
 func recover() -> void:
 	if rings.is_empty(): return
@@ -85,7 +86,6 @@ func recover() -> void:
 	rings.erase(first)
 	fx.glow(first.pos,target.p,"9cd4c9",0,23,87)
 	fx.blast(target.p,290,p.trail*first.power,"83cfc1",87,32)
-	lab.audio.notify("ping",0.92)
 
 # ViewFrame transmits integer effect parameters in [0,128].
 func _ember_style(id: int) -> Dictionary:

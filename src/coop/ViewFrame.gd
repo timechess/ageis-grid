@@ -11,6 +11,7 @@ const Audio := preload("res://src/audio/FlightAudio.gd")
 const Unit := Sector.Unit
 const Model := Sector.Model
 const Trail := Sector.Trail
+const DisplayState := preload("res://src/render/ModuleState.gd")
 const LENGTH := 26
 const REACTOR := 1<<13
 const FUSE_SHIFT := 14
@@ -56,6 +57,9 @@ var stamp := 0
 var craft := Model.new()
 var lights := []
 var optics := 0
+var accents := {}
+var panel := DisplayState.blank()
+var dials := {}
 var faction_data := PackedByteArray()
 var mark_flags := {}
 var gauges := []
@@ -146,7 +150,7 @@ static func _pose_parts(d: Sector, packet: Array) -> bool:
 				if part.k=="twin": b.twin = part
 	return true
 
-static func _trail(path: Trail) -> Array:
+static func _trail(path: Trail, units := []) -> Array:
 	var data := PackedByteArray()
 	data.resize(mini(256,path.clouds.size())*13)
 	var i := 0
@@ -159,12 +163,23 @@ static func _trail(path: Trail) -> Array:
 		data[i+10] = path.segments.find(c.segment)+1
 		data[i+11] = clampi(c.segment.fade+1,0,255)
 		data[i+12] = int(c.through) | (int(c.segment.jet)<<1) | (int(c.segment.perfect)<<2) | (int(c.segment.track>0)<<3)
-		if c.segment.jet and not c.velocity.is_zero_approx():
+		if (c.segment.jet or c.segment.track>0) and not c.velocity.is_zero_approx():
 			data[i+12] |= (roundi(c.velocity.angle()*16/TAU)&15)<<4
 		i += 13
 	var strength := []
-	for segment in path.segments: strength.append(segment.durability)
-	return [data,strength,path.life,path.durability,path.flame]
+	var guided := PackedByteArray()
+	for segment in path.segments:
+		strength.append(segment.durability)
+		if segment.track<=0 or not segment.target: continue
+		var target := units.find(segment.target)
+		if target<0 or target>=80: continue
+		if guided.is_empty(): guided.resize(path.segments.size()*2)
+		var slot := (strength.size()-1)*2
+		guided[slot] = target+1
+		guided[slot+1] = mini(segment.track,90)
+	var result := [data,strength,path.life,path.durability,path.flame]
+	if not guided.is_empty(): result.append(guided)
+	return result
 
 func sonic_state() -> int:
 	return (options>>SONIC_SHIFT)&((1<<(HEAT_SHIFT-SONIC_SHIFT))-1)
@@ -279,9 +294,16 @@ static func capture(lab: Variant, epoch: int, stamp_ms: int, counts := PackedByt
 		var visible_rays: Array = lab.fx.rays.duplicate()
 		if visible_rays.size()+beams_.size()>32:
 			# Preserve time-critical volleys and impact cues during screen clears.
-			var priority := visible_rays.filter(func(ray: Dictionary) -> bool: return ray.kind==52 or (ray.kind in [107,127] and ray.get("first",false)))
-			visible_rays = priority+visible_rays.filter(func(ray: Dictionary) -> bool: return ray.kind!=52 and not (ray.kind in [107,127] and ray.get("first",false)))
+			var priority := []
+			var secondary := []
+			for ray: Dictionary in visible_rays:
+				if ray.kind in [52,75,91,93,97,104,148] or (ray.kind in [107,127] and ray.get("first",false)):
+					priority.append(ray)
+				else: secondary.append(ray)
+			secondary.reverse()
+			visible_rays = priority+secondary
 		for ray: Dictionary in visible_rays.slice(0,32-beams_.size()):
+			if ray.kind==120 and ray.has("target") and (ray.target.hp<=0 or ray.target.guard>0): continue
 			var origin: Vector2 = ray.target.p if ray.has("target") and ray.target.hp>0 else ray.a
 			var props := {}
 			for key: String in ["axis","first","layers","petals","slots","threads","weak","linked","contacts","cuts"]:
@@ -290,13 +312,22 @@ static func capture(lab: Variant, epoch: int, stamp_ms: int, counts := PackedByt
 	var logbook: FlightLog = lab.flight_log
 	var input := logbook.controls if logbook else PackedByteArray()
 	var pose := _sample(lab.hull,HULL_FIELDS)
+	if lab.fx:
+		var stamps := PackedByteArray()
+		for unit: Unit in lab.fx.dials:
+			var index := d.units.find(unit)
+			var left: int = lab.fx.dials[unit].end-lab.tick
+			if index>=0 and index<80 and left>0 and unit.hp>0:
+				stamps.append(index)
+				stamps.append(mini(240,left))
+		pose.append([DisplayState.sample(lab.fx),Audio.Bank.encode(lab.fx.sound_ticks,lab.tick),stamps])
 	pose.append(visual)
 	if lab.fx:
 		var parts := preload("res://src/render/BeamArt.gd").state(lab.fx.guns)
 		if parts: pose.append(parts)
 	var body := [epoch,lab.tick,stamp_ms,d.arena_size,d.level,d.intro,_sample(d,DUEL),
 		_sample(craft_,SHIP),_motion(craft_.tune),entities,hazards,Ordnance.threats(d),
-		Ordnance.shots(logbook,lab.tick,lab.details),_trail(lab.trail),fx,_pose(d),
+		Ordnance.shots(logbook,lab.tick,lab.details),_trail(lab.trail,d.units),fx,_pose(d),
 		_sample(lab.rings,RING_FIELDS),pose,input,
 		lab.weapons.shot_color(d.pacts).to_rgba32(),flags,ViewEffects.capture(lab.feedback),beams_,lab.aim_distance(),
 		logbook.impacts(lab.tick) if logbook else {},counts]
@@ -381,9 +412,15 @@ func decode(a: Array, epoch: int) -> bool:
 	if not _pose_parts(d,a[15]): return false
 	if not Ordnance.restore_threats(a[11],d,threats) or not Ordnance.restore_shots(a[12],tick,shots): return false
 	ribbons = a[13]
-	if ribbons.size()!=5 or not ribbons[0] is PackedByteArray or ribbons[0].size()%13 or ribbons[0].size()>3328: return false
+	if ribbons.size() not in [5,6] or not ribbons[0] is PackedByteArray or ribbons[0].size()%13 or ribbons[0].size()>3328: return false
 	if not ribbons[1] is Array or not ribbons[2] is int or not ribbons[3] is int or not ribbons[4] is bool: return false
 	if ribbons[2]<1 or ribbons[3]<1: return false
+	if ribbons.size()==6:
+		if not ribbons[5] is PackedByteArray or ribbons[5].size()!=2*ribbons[1].size(): return false
+		for slot in range(0,ribbons[5].size(),2):
+			var target: int = ribbons[5][slot]
+			var remaining: int = ribbons[5][slot+1]
+			if target>d.units.size() or remaining>90 or (target==0)!=(remaining==0): return false
 	for strength: Variant in ribbons[1]:
 		if not strength is int: return false
 	for i in range(0,ribbons[0].size(),13):
@@ -400,6 +437,19 @@ func decode(a: Array, epoch: int) -> bool:
 		d.explosions.append(blast)
 	gauges = a[16]
 	lights = a[17]
+	if lights.size()>HULL_FIELDS.size() and lights[HULL_FIELDS.size()] is Array:
+		var extra: Array = lights[HULL_FIELDS.size()]
+		if not _matches(extra,[TYPE_PACKED_BYTE_ARRAY,TYPE_PACKED_BYTE_ARRAY,TYPE_PACKED_BYTE_ARRAY]): return false
+		if not DisplayState.valid(extra[0]) or not Audio.Bank.decode(extra[1],tick,accents): return false
+		panel = extra[0]
+		var stamps: PackedByteArray = extra[2]
+		if stamps.size()%2 or stamps.size()>sector.units.size()*2: return false
+		for i in range(0,stamps.size(),2):
+			if stamps[i]>=sector.units.size() or stamps[i+1]>240 or not stamps[i+1]: return false
+			var unit := sector.units[stamps[i]]
+			if dials.has(unit): return false
+			dials[unit] = {"end":tick+stamps[i+1]}
+		lights = lights.slice(0,HULL_FIELDS.size())+lights.slice(HULL_FIELDS.size()+1)
 	if lights.size()==HULL_FIELDS.size()+2:
 		if not lights[-1] is int or lights[-1]<0 or lights[-1]>>51: return false
 		optics = lights[-1]
@@ -454,6 +504,11 @@ func show_trail(path: Trail) -> void:
 			segment.jet = bool(bits&2)
 			segment.perfect = bool(bits&4)
 			segment.track = int(bool(bits&8))
+			if segment.jet and panel[DisplayState.EMBER]: segment.residual = panel[DisplayState.EMBER]*.75
+			if segment.track and ribbons.size()==6 and id>=0 and 2*id+1<ribbons[5].size():
+				var target: int = ribbons[5][2*id]-1
+				segment.track = ribbons[5][2*id+1]
+				if target>=0: segment.target = sector.units[target]
 			path.segments.append(segment)
 			known[id] = segment
 		var c := Trail.Cloud.new()
@@ -464,6 +519,6 @@ func show_trail(path: Trail) -> void:
 		c.phase = data.decode_half(i+8)
 		c.through = bool(bits&1)
 		c.segment = known[id]
-		if c.segment.jet: c.velocity = Vector2.from_angle((bits>>4)*TAU/16)
+		if c.segment.jet or c.segment.track: c.velocity = Vector2.from_angle((bits>>4)*TAU/16)
 		path.clouds.append(c)
 	path.queue_redraw()

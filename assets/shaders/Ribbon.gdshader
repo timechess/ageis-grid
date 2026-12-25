@@ -1,6 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 uniform float heat_level = 0.;
+uniform float coil = 0.;
 
 // Cross-section is signed. The second coordinate travels with the exhaust,
 // so reflections and the fine filament continue through curved spans.
@@ -46,6 +47,25 @@ void fragment() {
 		fire = min(fire,1.)*COLOR.b;
 		rgb = mix(rgb,mix(vec3(1.,.46,.13),white,fire),fire);
 		a = max(a,fire+.18*heat_level*veil);
+		// The upgraded wake gains a rolled inner edge. It stays inside
+		// the same curved spine, and never reappears on a spent segment.
+		if (coil>0.) {
+			float twist = 1.39*t+.47*sin(.67*t);
+			float pitch = (.37+.16*heat_level)*sin(twist);
+			float depth = .5+.5*cos(twist);
+			float fold = abs(x-pitch);
+			float lip = 1.-smoothstep(.046,.113+.044*depth+w,fold);
+			float skirt = 1.-smoothstep(.05,.29+w,fold);
+			float lit = coil*sqrt(COLOR.b)*(.73+.27*depth);
+			float return_edge = abs(x+pitch+.05*sin(2.5*t));
+			float reflected = (1.-smoothstep(.025,.102+w,return_edge))*coil*COLOR.b*(.77-.46*depth);
+			float scoria = .49+.25*cos(t*11.+x*4.)+.23*sin(t*19.-x*9.);
+			float shadow = skirt*lit*(1.-lip)*smoothstep(.07,.19,d);
+			rgb = mix(rgb,vec3(.32,.097,.049),shadow*.86);
+			rgb = mix(rgb,vec3(1.,.98,.81),lip*lit*(.88+.12*scoria));
+			rgb = mix(rgb,vec3(1.,.67,.25),reflected);
+			a = max(a,max(reflected,lit*(.71*skirt+.29*lip)));
+		}
 	}
 	// Two continuous gilt rails are unique to perfect turns. Maintain the
 	// original white/ice or white/amber spine and the collision silhouette.
@@ -59,8 +79,10 @@ void fragment() {
 	// A faint veil still shows the full area that can burn a target.
 	if (flags>=4.) {
 		float glow = .64+.21*grain+.15*sweep;
+		float coal = (1.-smoothstep(.026,.08+w,abs(d-.18-.064*grain)))*smoothstep(.08,.85,sweep);
 		rgb = mix(vec3(.86,.20,.045),vec3(1.,.83,.47),core);
-		a = clamp(core+inner*glow*.67+veil*.29,0.,1.);
+		rgb = mix(rgb,vec3(1.,.54,.16),coal);
+		a = clamp(core+inner*glow*.67+veil*.29+coal*.47,0.,1.);
 	}
 	COLOR = vec4(rgb,a*strength*(1.-.13*hot));
 }

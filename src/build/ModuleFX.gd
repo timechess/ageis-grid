@@ -1,6 +1,9 @@
 extends RefCounted
 
 const Mod := preload("res://src/build/ModuleRules.gd")
+const DisplayState := preload("res://src/render/ModuleState.gd")
+var panel := DisplayState.blank()
+const Bank := preload("res://src/audio/CombatBank.gd")
 const Exhaust := preload("TrailControl.gd")
 var exhaust: Exhaust
 const Hull := preload("HullControl.gd")
@@ -38,6 +41,10 @@ var lance_wait := 0
 var lance_fired := 0
 var silence_pending := false
 var wheel_at := -999
+var wheel_fuel := 0.0
+var wheel_cooling := 0.0
+var sound_ticks := {}
+var last_hot_shot := -999
 var lance_contacts := {}
 var bridge_at := -999
 var bridge_close := -999
@@ -125,14 +132,29 @@ func use(n: int) -> float:
 	cooldown[n] = now+Run.DATA[n].cd
 	return r.magnitude(n)
 
+# A muted pilot still sends events. The viewer never reruns the trigger.
+func accent(key: String) -> void:
+	if sound_ticks.has(key) and now-int(sound_ticks[key])<Bank.spacing(key): return
+	sound_ticks[key] = now
+	lab.audio.notify(key,Bank.star_pitch(guns.stars) if key=="star_load" else 1.0,true)
+
 func glow(a: Vector2, b: Vector2, color: String, radius := 0.0, life := 16, kind := 0, damage := 0.0) -> void:
+	if Bank.ON_RAY.has(kind): accent(Bank.ON_RAY[kind])
 	var ray := {"a":a,"b":b,"color":Color(color),"radius":radius,"end":now+life,"life":life,"kind":kind,"damage":damage,"seen":{}}
 	# These values only describe the appearance of this shot. The wire format
 	# stores half stacks and the original firing grade, even after a loadout change.
-	if kind in [87,96,98,100,101,107,150,151]:
+	if kind in [20,35,51,63,76,81,87,89,90,95,96,98,100,101,105,106,107,110,112,114,115,116,120,
+			146,147,149,150,151,154,164,166,169]:
 		ray.petals = r.quality(kind)
 		var tag := -1
 		match kind:
+			35,149: tag = P.ASH
+			51,146: tag = P.AIM
+			63: tag = P.RAM
+			76,164: tag = P.COOL
+			116,166: tag = P.ETCH
+			147: tag = P.VOLLEY
+			154: tag = P.WAVE
 			87,151: tag = P.FUEL
 			96: tag = P.AIM
 			100: tag = P.REPAIR
@@ -191,9 +213,12 @@ func blast(a: Vector2, radius: float, value: float, color: String, kind := 0,lif
 		for u in targets: bodies[hull_of(u)] = true
 		ring.first = bodies.size()>=4
 		if ring.first:
+			accent("anvil_cast")
 			ring.life = 42
 			ring.end = now+ring.life
-	area_damage(targets,value,a)
+		else: accent("piston_tap")
+	if kind==35: ring.contacts = []
+	area_damage(targets,value,a,1.0,ring.get("contacts"))
 	return ring
 
 # A muzzle may cross the seam while the hull is still in the arena.
@@ -248,7 +273,7 @@ func beam(a: Vector2, b: Vector2, value: float, color: String, first := false, s
 			if kind==52: lance_contacts[u] = true
 			# Freeze the crossing on the near edge before a lethal hit
 			# moves the hull or removes it from the encounter.
-			if kind in [52,100,101,126,151]: cuts.append(a.lerp(b,entry))
+			if kind in [52,100,101,126,146,151,164]: cuts.append(a.lerp(b,entry))
 		elif entry<best:
 			best = entry
 			victim = u
@@ -265,14 +290,16 @@ func beam(a: Vector2, b: Vector2, value: float, color: String, first := false, s
 	if kind==99: life = 21
 	if kind==126: life = 18
 	if kind==151: life = 32
-	glow(a,b,color,width if kind in [100,151] else 0.0,life,kind)
+	if kind==146: life = 17
+	if kind==164: life = 15
+	glow(a,b,color,width if kind in [100,146,151,164] else 0.0,life,kind)
 	if kind in [99,126]:
 		rays.back().radius = width
 		rays.back().petals = r.quality(kind)
 		if kind==99:
 			rays.back().first = victim!=null
 			if a==b: rays.back().axis = bearing
-	if kind in [52,100,101,126,151]: rays.back().contacts = cuts
+	if kind in [52,100,101,126,146,151,164]: rays.back().contacts = cuts
 	return victim!=null or not targets.is_empty()
 
 # Save the low point before any same-frame pickup, armor proc or regeneration.
@@ -285,6 +312,7 @@ func paid(amount: float, cannon: bool) -> void:
 	if amount<=0: return
 	observe_shield(lab.duel.shield)
 	if cannon:
+		accent("crystal_feed")
 		growth.record(Event.CANNON_SHIELD_SPENT,Vector2.INF,Vector2.ZERO,amount)
 		terminal.paid(amount)
 
@@ -385,7 +413,7 @@ func primary(u: Variant, dots: int, point: Vector2, info: Dictionary, part: bool
 	if info.has("dial") and valid(u):
 		if not dials.has(u) or now>=dials[u].end:
 			glow(u.p,u.p,"bea6ff",u.radius+24,12)
-			lab.audio.notify("ping",0.85)
+			accent("dial_brake")
 		dials[u] = {"end":now+240,"bonus":info.dial}
 	count_hit(info,part)
 	var shielded: bool = lab.duel.shield>0
@@ -463,15 +491,18 @@ func ignite(origin := Vector2.INF) -> void:
 	flight.flip()
 	if lab.sector.intro==0:
 		terminal.ignition()
+		if lab.duel.shield>0 and p.active(P.RAM): accent("prow_wash")
 		growth.ignite(lab.duel.shield>0)
 		if lab.duel.shield>0: growth.record(Event.SHIELDED_IGNITION)
 		if ready(23):
 			var amount := 20.0 if r.quality(23)==2 else 10.0
-			ship.refuel(amount)
+			wheel_fuel = ship.refuel(amount)
+			var energy := ship.energy
 			if not ship.holds_heat(lab.duel.pulse>0): ship.vent(amount)
+			wheel_cooling = ship.energy-energy
 			wheel_at = now
 			cooldown[23] = now+Run.DATA[23].cd
-			lab.audio.notify("ping",1.05)
+			if wheel_fuel>0 or wheel_cooling>0: accent("wheel_spin")
 
 # Firing time includes the interval between consecutive shots, only after
 # the first real launch. A stopped trigger cannot restart it mid-cooldown.
@@ -483,6 +514,9 @@ func firing_clock(held: bool,hot: bool) -> void:
 func fire(a: Vector2, dir: Vector2, rapid: bool, shield: bool, hot: bool, main: float, high := false) -> Dictionary:
 	var info := {"start":a,"dir":dir,"shield":shield,"track":0.0,"main":main,"rapid":rapid,"hot":hot}
 	info.high = high
+	if hot and p.active(P.HEAT):
+		if now-last_hot_shot>24: accent("kiln_bite")
+		last_hot_shot = now
 	growth.launch(info)
 	terminal.fire(a,dir)
 	guns.stamp(info)
@@ -497,6 +531,9 @@ func fire(a: Vector2, dir: Vector2, rapid: bool, shield: bool, hot: bool, main: 
 	return info
 
 func reset_batch() -> void:
+	sound_ticks.clear()
+	last_hot_shot = -999
+	wheel_at = -999
 	dials.clear()
 	lances = 0
 	lance_contacts.clear()
@@ -508,6 +545,7 @@ func reset_batch() -> void:
 	guns.reset_batch()
 
 func _open_pulse() -> void:
+	if p.active(P.TIME): accent("escapement_pair")
 	terminal.overdrive()
 	flight.pulse()
 	if ready(88):
@@ -531,7 +569,6 @@ func try_silence() -> void:
 		cooldown[95] = now+Run.DATA[95].elite_cd if r.quality(95)==2 else now+Run.DATA[95].cd
 		glow(ship.pos,ship.pos,"80daf1",lab.sector.half_size.length(),24,95)
 		rays.back().contacts = sparks
-		lab.audio.notify("ping",0.77)
 
 func pulse(_full: bool) -> void:
 	var d: Duel = lab.duel
@@ -542,7 +579,7 @@ func pulse(_full: bool) -> void:
 		var bridge_live := p.bridge_stacks()>0
 		if bridge_live and not ship.bridge_active:
 			bridge_at = now
-			lab.audio.notify("ping",1.06)
+			accent("bridge_slide")
 		ship.bridge_active = bridge_live
 	elif pulse_age:
 		flight.unspool()

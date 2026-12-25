@@ -19,6 +19,7 @@ var output := 0.0
 var overheat := false
 var redline_growth := 0.0
 var muted_vents := false
+var vent_phase := 0
 
 func _init() -> void:
 	skin.shader = preload("res://assets/shaders/Bank.gdshader")
@@ -91,6 +92,10 @@ func integrity(shield: float,heat: float,locked: bool,tick: int,steady: bool,cap
 	muted_vents = muted
 	var exposed := shield<=0
 	var power := 0.0 if locked else Model.Pacts.heat_power(heat,cap)
+	var phase := (tick>>1)%24 if not muted and power>=1.0 else 0
+	if vent_phase!=phase:
+		vent_phase = phase
+		queue_redraw()
 	var forced := power>=1.0 and heat>=1.0
 	var warm := power if cap>0 else smoothstep(0.71,1.0,heat)
 	var temperature := heat if cap>0 else smoothstep(0.68,0.93,heat)
@@ -112,21 +117,25 @@ func _radiator(s: int, tip: Vector2) -> void:
 	var spread := smoothstep(0.18,1,output)
 	var hot := Color("e76c39").lerp(Color("ffca67"),output)
 	var lip := Color("ab674f").lerp(Color("fff5d0") if overheat else hot,output)
-	var span := 8+spread*(6+6*redline_growth)
+	var span := 8+spread*(8+8*redline_growth)
 	for i in range(3,-1,-1):
 		var root := tip.lerp(Vector2(17*s,0),i/3.5)
 		# Fold along the spar when cold, then expose dark gaps between blades.
 		var axis := Vector2(s*(0.66-spread*(1.18+0.085*i)),1).normalized()
 		var n := axis.orthogonal()*s
-		var end := root+axis*(span-i*0.8)
+		var vent := .5+.5*cos(vent_phase*TAU/24+s*1.24+i*1.26)
+		var end := root+axis*(span-i*.90+(vent*2.8 if not muted_vents and output>=1 else 0.))
 		ink.edge(root,end,NAVY,7.2)
 		ink.tri(root-n*3.1,root+n*3.1,end,STEEL,CHROME,NAVY)
 		ink.edge(root-n*2.3,end-n*2,lip,2.2)
 		ink.edge(end-n*2.4,end+n*2.4,hot,2.2)
 		if output>=1.0 and not muted_vents and not ink.economy:
-			var reach := (8+redline_growth*12)*(1.5 if overheat else 0.7)
+			var reach := (9+redline_growth*13)*(1.44 if overheat else .93)*(.67+.69*vent)
 			ink.tri(end-n*2,end+n*2,end+Vector2(axis.x*0.34,1)*reach,lip,hot,Color(hot,0))
-			if i==0: ink.halo(end,33,Color("ff692b",0.38))
+			if i==0: ink.halo(end,33,Color("ff692b",.22+.21*vent))
+			if i%2==0:
+				var head := end+axis*3
+				ink.tri(end-n*1.6,head,end+Vector2.DOWN*reach*.65,CHROME,lip,Color(hot,0))
 
 func _wing_flare() -> void:
 	var tint := GOLD if golden and release>0 else CYAN

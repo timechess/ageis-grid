@@ -78,7 +78,11 @@ func paid(amount: float) -> void:
 	if shield_cash+0.00001<6.0: return
 	shield_cash -= 6
 	trigger(169)
-	restore(level(169,4,8))
+	var prior: float = lab.duel.shield
+	lab.duel.shield = minf(p.shield,prior+level(169,4,8))
+	if lab.duel.shield>prior:
+		fx.glow(ship.pos,ship.pos,"68e4f7",lab.duel.shield-prior,19,169)
+		fx.accent("valve_lift")
 
 func restore(amount: float) -> void:
 	lab.duel.shield = minf(p.shield,lab.duel.shield+amount)
@@ -123,6 +127,7 @@ func fire(at: Vector2,dir: Vector2) -> void:
 		for j in 4: seek(u,at,dir.rotated((j-1.5)*0.5),force,147)
 
 func seek(u: Unit,at: Vector2,dir: Vector2,amount: float,n: int) -> void:
+	fx.accent("ripple_four" if n==147 else "coal_spit")
 	seekers.append({"target":u,"at":at,"dir":dir,"amount":amount,"expires":now+130,"id":n})
 
 func step() -> void:
@@ -140,6 +145,12 @@ func step() -> void:
 		var contact := old.distance_to(u.p)<=u.radius+32.0
 		fx.glow(old,u.p if contact else m.at,"ffc16d" if m.id==149 else "9de4ff",0,4,m.id)
 		if contact:
+			var hit: Dictionary = fx.rays.back()
+			hit.first = true
+			hit.axis = axis if not axis.is_zero_approx() else m.dir
+			hit.radius = u.radius
+			hit.life = 12
+			hit.end = now+hit.life
 			fx.damage(u,m.amount,old)
 			seekers.remove_at(j)
 
@@ -163,8 +174,13 @@ func hammer() -> void:
 
 func begin_etch(u: Unit,side: Vector2) -> void:
 	if not r.has(166) or not p.active(P.ETCH): return
+	var before := u.etch.stacks
 	for i in r.quality(166): u.etch.apply(side,p.etch_limit())
-	fx.glow(u.p,u.p,"cf9efc",u.radius+28,16)
+	if u.etch.stacks>before:
+		fx.glow(u.p,u.p,"c4f687",u.radius,14,166)
+		fx.rays.back().slots = u.etch.stacks-before
+		fx.rays.back().axis = u.etch.axis if side.is_zero_approx() else side.normalized()
+		fx.rays.back().target = u
 
 func primary(u: Unit,point: Vector2,info: Dictionary,_count: int,shielded: bool) -> void:
 	if is_prism and shielded:
@@ -191,7 +207,7 @@ func primary(u: Unit,point: Vector2,info: Dictionary,_count: int,shielded: bool)
 		lab.duel.shield -= 6
 		lab.duel.safe_ticks = 0
 		fx.observe_shield(lab.duel.shield)
-		fx.glow(ship.pos,point,"46ddee",0,14,154)
+		fx.glow(ship.pos,point,"46ddee",0,22,154)
 		fx.damage(u,p.shield*level(154,0.6,0.9)+level(154,1.2,1.8)*p.layers[P.WAVE],ship.pos)
 	if is_analysis and u.etch.stacks>=p.etch_limit() and fx.valid(u):
 		fx.etch.strike(u,p.tick_damage()*u.etch.stacks*2,116)

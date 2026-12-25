@@ -66,7 +66,12 @@ func casing(p: Vector2,v: Vector2,info: Dictionary,growth := 0.0,age := 0.0,redu
 		for sign_: int in [-1,1]:
 			var flank := n*sign_
 			var fin := p-v*12+flank*6
-			tri(fin+v*9,fin+flank*5-v*5,fin-v*length+flank*4,gold,Color("ff8b43"),tail)
+			var curl := 0. if reduced or economy else sin(age*.82+sign_*.9)*(1.6+2.8*growth)
+			var lip := fin+flank*5-v*5
+			var knee := fin-v*length*.52+flank*(6+curl)
+			tri(fin+v*9,lip,knee,gold,Color("ff8b43"),Color("ff692f",.59))
+			tri(fin-v*9,knee,fin-v*length+flank*(4-curl),gold,Color("ffa035",.81),tail)
+			if not economy: edge(fin+v*2,lip,Color("fff3c9",.81),2.1)
 	if info.has("rail"): edge(p-v*40,p+v*17,WHITE,3.8)
 	for side: int in [-1,1]:
 		var w := n*side

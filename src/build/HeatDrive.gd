@@ -61,7 +61,7 @@ func loss(broken: bool) -> void:
 	thunder_base = p.shield
 	thunder_end = now+180
 	thunder_at = now
-	lab.audio.notify("ping",0.83)
+	fx.accent("arc_prime")
 
 func temperature(fraction: float) -> void:
 	# Only a natural cool-down can prime annealing.
@@ -78,7 +78,7 @@ func temperature(fraction: float) -> void:
 func anneal() -> void:
 	if r.has(101) and now>=beam_end:
 		anneal_end = now+240
-		lab.audio.notify("ping",1.18)
+		fx.accent("anneal_ready")
 
 func begin() -> void:
 	if ship.locked: stop_fire()
@@ -103,7 +103,6 @@ func launch(info: Dictionary) -> void:
 		beam_live = true
 		beam_at = now+8
 		beam_count += 1
-		if source==101 and beam_count%4==1: lab.audio.notify("ping",1.21)
 	if info.hot and p.sparks(true):
 		last_sparks = now
 	if not r.has(96): return

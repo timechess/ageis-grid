@@ -81,6 +81,20 @@ func impact_sounds() -> void:
 	view.seen.clear()
 	view._strikes(frame)
 	check(probe.played.count("climax_K")==1,"joining later cannot replay the final accent")
+	frame.beams.clear()
+	frame.flashes.clear()
+	probe.played.clear()
+	view.play_tick = 61
+	frame.panel[Live.Frame.DisplayState.STAR] = 144
+	frame.accents = {"dial_brake":56,"steam_bank":55,"star_load":61,"tide_recall":62}
+	view._events(frame)
+	view._events(frame)
+	check(probe.played==[["dial_brake",1],["star_load",3]],"no duplicate, early or stale events in a sparse anchor")
+	view.play_tick = 62
+	view._events(frame)
+	check(probe.played.size()==3 and probe.played.back()==["tide_recall",1],"deferred water accent at its own tick")
+	view.reset(3)
+	check(view.seen.is_empty(),"pilot switch clears event stamps")
 	view.audio = null
 	probe.free()
 
@@ -461,6 +475,93 @@ func relay_show() -> void:
 	lab.fx = null
 	view.audio = null
 
+func module_anchor() -> void:
+	const M := Live.Frame.DisplayState
+	const B := Live.Frame.Audio.Bank
+	var r := Game.ModuleFX.Run.new()
+	for i in 4: r.slots[i] = r.card([74,88,115,119][i],true)
+	r.rebuild()
+	lab.fx = Game.ModuleFX.new(lab,r)
+	var f := lab.fx
+	f.now = lab.tick
+	f.guns.stars = 2
+	f.guns.star_ticks = 17
+	f.flight.owed = 16.
+	f.flight.receipts = 1
+	f.flight.due = lab.tick+114
+	f.flight.sand = 9
+	f.flight.sand_end = lab.tick+420
+	var target := lab.sector.units[0]
+	f.dials[target] = {"end":lab.tick+173,"bonus":.1}
+	f.accent("glass_flip")
+	f.accent("glass_flip")
+	f.sound_ticks.star_load = lab.tick-5
+	f.sound_ticks.wing_pair = lab.tick-6
+	f.sound_ticks.steam_bank = lab.tick+1
+	var path := Live.Frame.Trail.new()
+	var wake := Live.Frame.Trail.Segment.new()
+	wake.jet = true
+	wake.track = 10
+	wake.target = target
+	path.segments.append(wake)
+	var cloud := Live.Frame.Trail.Cloud.new()
+	cloud.segment = wake
+	cloud.velocity = Vector2.RIGHT*200
+	path.clouds.append(cloud)
+	var data := Live.Wire.unpack(Live.capture(lab,724,23100),true)
+	data[13] = Live.Frame._trail(path,lab.sector.units)
+	path.free()
+	var frame := Live.Frame.new()
+	check(frame.decode(data,724),"equipment anchor with an in-flight target")
+	var marks := Live.Frame.HULL_FIELDS.size()
+	var show := frame.panel
+	check(M.MAXIMA.size()==M.SIZE and show.size()==M.SIZE and show[M.STAR]==113
+			and show[M.SAND]==9 and show[M.SAND_LEFT]==140,"partial magazine and full seven-second hourglass")
+	check(show[M.BILL_GRADE]==2 and show[M.BILL_LEVEL]==80,"two unpaid eight-point stubs after one clearance")
+	check(frame.accents=={"glass_flip":lab.tick,"star_load":lab.tick-5},"sparse recent audio only, even for a muted pilot")
+	check(frame.dials.size()==1 and frame.dials.get(frame.sector.units[0],{}).get("end",0)==lab.tick+173,"remaining vulnerability follows the sampled component")
+	frame.show_trail(view.trail)
+	check(view.trail.clouds.size()==1 and view.trail.clouds[0].segment.target==frame.sector.units[0]
+			and view.trail.clouds[0].segment.track==10,"guided wake retains its own target and time left")
+	var old := data.duplicate(true)
+	old[13].pop_back()
+	old[17].remove_at(marks)
+	var legacy := Live.Frame.new()
+	check(legacy.decode(old,724) and legacy.panel==M.blank() and legacy.accents.is_empty(),"frames without optional instruments still decode")
+	for bytes: PackedByteArray in [PackedByteArray([0]),PackedByteArray([B.CLIPS.size(),0]),
+			PackedByteArray([0,B.HISTORY]),PackedByteArray([0,1,0,2])]:
+		var bad := data.duplicate(true)
+		bad[17][marks][1] = bytes
+		check(not Live.Frame.new().decode(bad,724),"bad accent age, code, duplicate or truncation")
+	for bytes: PackedByteArray in [PackedByteArray([0,241]),PackedByteArray([0,0]),
+			PackedByteArray([0,1,0,1]),PackedByteArray([255,2]),PackedByteArray([1])]:
+		var bad := data.duplicate(true)
+		bad[17][marks][2] = bytes
+		check(not Live.Frame.new().decode(bad,724),"bad dial range or duration")
+	for bytes: PackedByteArray in [PackedByteArray(),PackedByteArray([255]),PackedByteArray([255,1]),
+			PackedByteArray([0,1]),PackedByteArray([1,0]),PackedByteArray([1,91])]:
+		var bad := data.duplicate(true)
+		bad[13][5] = bytes
+		check(not Live.Frame.new().decode(bad,724),"invalid guided target or missing segment")
+	var broken := data.duplicate(true)
+	broken[17][marks][0][M.SAND] = 10
+	check(not Live.Frame.new().decode(broken,724),"impossible number of sand grains")
+	broken[17][marks][0] = M.blank().slice(1)
+	check(not Live.Frame.new().decode(broken,724),"incomplete instruments")
+	view.reset(2)
+	view.audio = lab.audio
+	view.fx.panel = show
+	view.fx.dials = frame.dials.duplicate()
+	view.latest = frame
+	lab.audio.deadlines.steam_bank = 4321
+	view.reset(2)
+	check(view.fx.panel==M.blank() and view.fx.dials.is_empty() and view.trail.clouds.is_empty()
+			and not lab.audio.deadlines.has("steam_bank"),"reanchoring the same seat cannot keep the old layer")
+	view.audio = null
+	f.reset_batch()
+	check(f.dials.is_empty() and f.sound_ticks.is_empty(),"no transient state leaks into the next batch")
+	lab.fx = null
+
 func anchors() -> void:
 	# A fresh anchor, without an earlier baseline, must restore upgraded
 	# controls, the last leak counter and the detached boss part pose.
@@ -601,6 +702,7 @@ func _ready() -> void:
 	sonic_anchor()
 	await faction_anchor()
 	await relay_show()
+	module_anchor()
 	print("Feed frames ",frames," largest ",maximum," bytes")
 	print("Feed checks: ",checks," failures: ",failures)
 	await lab.audio.shutdown()

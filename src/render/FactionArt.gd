@@ -35,7 +35,11 @@ func clear() -> void:
 	pulse_end = -100
 
 static func level(p: P, id: int) -> float:
-	return 0.25+0.75*clampf(p.layers[id]/240.0,0,1) if p.active(id) else 0.0
+	if not p.active(id): return 0.
+	# Geometry and discrete counts use exactly what an observer can read.
+	# The underlying faction layers retain their original precision.
+	var strength := .25+.75*clampf(p.layers[id]/240.,0.,1.)
+	return roundi(strength*255.)/255.
 
 func read(p: P, pulse: int, debt: bool, shield: float, tick: int) -> void:
 	chrono = level(p,P.TIME)
@@ -74,15 +78,17 @@ func unpack(data: PackedByteArray, tick: int) -> void:
 	pulse_start = tick-data[7]
 	pulse_end = tick-data[8]
 
-func _facet(q: Vector2, axis: Vector2, width: float, tint: Color) -> void:
+func _facet(q: Vector2, axis: Vector2, width: float, tint: Color,opacity := 1.0) -> void:
 	var n := axis.normalized().orthogonal()*width
 	var tip := q+axis
 	var joint := q+axis*0.38
-	tri(q,joint+n,tip,STEEL,tint,WHITE)
-	tri(q,joint-n,tip,Color("081c30"),STEEL,tint)
-	edge(joint+n,tip,Color(WHITE,0.83),1.35)
+	var steel := Color(STEEL,opacity)
+	var face := Color(tint,opacity)
+	tri(q,joint+n,tip,steel,face,Color(WHITE,opacity))
+	tri(q,joint-n,tip,Color("081c30",opacity),steel,face)
+	edge(joint+n,tip,Color(WHITE,.83*opacity),1.56)
 
-func ship_fx(hull: Node2D, wake: Wake, tick: float, rapid: bool, hurt: int, steady: bool) -> void:
+func ship_fx(hull: Node2D, wake: Wake, tick: float, rapid: bool, hurt: int, steady: bool, gun := Vector2.ZERO) -> void:
 	if not hull.visible or (chrono<=0 and fold<=0): return
 	var axis := Vector2.from_angle(hull.rotation-PI/2)
 	var p := hull.position
@@ -90,7 +96,7 @@ func ship_fx(hull: Node2D, wake: Wake, tick: float, rapid: bool, hurt: int, stea
 	if chrono>0 and intensity>0:
 		var opacity := smoothstep(0,8,tick-pulse_start) if rapid else 1.0-smoothstep(0,15,tick-pulse_end)
 		if opacity>0: _clock(p,wake,tick,opacity*intensity,steady)
-	if fold>0 and intensity>0: _plates(p,axis,tick,steady)
+	if fold>0 and intensity>0: _plates(p,axis,axis if gun.is_zero_approx() else gun,tick,steady,intensity)
 	flush()
 
 func _clock(p: Vector2, wake: Wake, tick: float, opacity: float, steady: bool) -> void:
@@ -120,31 +126,93 @@ func _clock(p: Vector2, wake: Wake, tick: float, opacity: float, steady: bool) -
 				edge(root,nose,Color(tint,alpha*0.72),2.2)
 				edge(wing,wing-direction*17,Color(tint,alpha*0.62),1.8)
 			edge(mid+direction*18,mid+direction*33,Color(WHITE,alpha*0.48),3.5)
-	var bands := 2 if advanced&(1<<P.TIME) and not economy else 1
+	var bands := 2 if advanced&(1<<P.TIME) else 1
+	var engage := 1.0 if steady else smoothstep(0,12,tick-pulse_start)
+	var phase := 0.0 if steady else fposmod(tick/15.0,1.0)
+	var step := floorf(tick/15.)+smoothstep(0,.36,phase)
+	# The footprint still reads at a standstill, where all wing echoes
+	# coincide. Layer count extends the rack, rank adds a counter-rotor.
+	var growth := clampf((chrono-.25)/.75,0.,1.)
+	var teeth := 4+roundi(6.*growth)
+	var pitch := .137 if mixed else .16
+	var span := (teeth-1)*pitch+.092
 	for j in bands:
-		var radius := 72+j*11+(1-opacity)*24
-		var speed := -0.041 if j==0 else 0.029
-		var angle := (0.0 if steady else tick*speed)+j*0.34
+		var radius := 78+j*12+(1-opacity)*13
+		var angle := .0 if steady else (step*.27+tick*.017)*(-1. if j==0 else .73)
+		var weight := opacity*(.58 if mixed else .85)
+		var tone := Color(tint if j==0 else LILAC,weight)
 		for side in 2:
-			var start := side*PI+angle
-			var tone := Color(tint if j==0 else LILAC,opacity*(0.49 if mixed else 0.76))
-			arc(p,radius,tone,2.0,start,start+1.09)
-			for k in 7:
-				var unit := Vector2.from_angle(start+0.16*k)
-				edge(p+unit*radius,p+unit*(radius+(9 if k%3==0 else 4)),tone,2)
+			var start := side*PI+angle+j*.36
+			arc(p,radius,Color("130f27",.87*weight),7,start,start+span)
+			arc(p,radius,tone,2.5,start,start+span)
+			if economy and j: continue
+			for k in teeth:
+				var d := Vector2.from_angle(start+pitch*k)
+				var heel := p+d*radius
+				var end := heel+d*(8 if k%3==0 else 4)
+				edge(heel,end,tone,2.2)
+				if not j and k%3==0 and not economy:
+					tri(heel,end,end+d.orthogonal()*4.2,Color(STEEL,weight),tone,Color(WHITE,weight*.88))
+			if j>0 or economy: continue
+			var normal := Vector2.from_angle(start)
+			var along := normal.orthogonal()
+			var center := p+normal*(radius+4+12*(1-engage))
+			var heel := center+along*12
+			var toe := center-along*7
+			var steel := Color(STEEL,weight)
+			tri(heel,center+normal*7,toe,steel,tone,Color(WHITE,weight))
+			tri(heel,center-normal*6,toe,steel,Color("24253d",weight),tone)
+			edge(heel,center+normal*7,Color(WHITE,weight),2.1)
+	# A fixed pawl steps into the wheel. The two balance weights carry
+	# the rotation even when several factions share the same silhouette.
+	if not mixed and not economy:
+		for side: int in [-1,1]:
+			var axis := Vector2.UP*side
+			var slip := (0.0 if steady else sin(PI*smoothstep(0,.46,phase)))
+			var tip := p+axis*(76+(1-engage)*13+slip*6)
+			var foot := tip+axis*20
+			var cross := axis.orthogonal()
+			tri(foot+cross*5,foot-cross*5,tip,Color(STEEL,opacity),Color(tint,opacity),Color(WHITE,opacity))
+			edge(foot-cross*5,tip,Color(WHITE,.8*opacity),2.1)
 
-func _plates(p: Vector2, axis: Vector2, tick: float, steady: bool) -> void:
-	var dt := clampf((tick-payment)/7.0,0,1)
+func _plates(p: Vector2, axis: Vector2, gun: Vector2, tick: float, steady: bool, intensity: float) -> void:
+	var dt := clampf((tick-payment)/8.,0,1)
 	var count := 4 if advanced&(1<<P.FOLD) else 3
+	var travel := 1.0-pow(1.-dt,2.4)
+	var growth := clampf((fold-.25)/.75,0.,1.)
+	var opened := sin(PI*travel)
+	# Even the shortest stroke must clear the actual 52 px shield ring.
+	# In reduced motion the plates roll in place, inside the shield.
+	var lift := 0. if steady else (22.+14.*growth)*opened*(.88 if mixed else 1.)
+	var roll := (.23+.59*growth)*opened*(.38 if steady else 1.)
+	var lit := 1.0-smoothstep(.16,1,dt)
+	var cold := STEEL if free else MINT
+	var opacity := intensity*(.78 if mixed else 1.)
 	for s: int in [-1,1]:
+		var dest := p+gun*33+gun.orthogonal()*s*7
 		for j in count:
-			var d := axis.rotated(s*((1.02 if mixed else 0.52)+0.42*j))
-			var q := p+d*43
-			_facet(q,d.rotated(-s*1.86)*(12+fold*6),3.6+fold*1.8,MINT if not free else STEEL)
-			if dt<1 and not steady and (not mixed or j==1):
-				var dest := p+axis*35
-				edge(q,dest,Color(MINT,0.30*(1-dt)),2)
-				_facet(q.lerp(dest,dt),q.direction_to(dest)*11,3,WHITE)
+			# Pivot around the thick part of the plate, behind the shield
+			# and fuel readouts. The forward tips stay clear of the gun.
+			var d := axis.rotated(s*((1.02 if mixed else .85)+.39*j))
+			var q := p+d*(42.+lift)
+			var arm := d.rotated(-s*(1.85-roll))*(15.+growth*6.+opened*(6.+growth*7.)*(.42 if steady else 1.))
+			var tint := cold.lerp(WHITE,lit*(.32 if steady else .69))
+			_facet(q-arm*.38,arm,4.0+fold*2.2+lit*1.3,tint,opacity)
+			if opened>.04 and not economy:
+				var seam := arm.normalized().orthogonal()*s
+				edge(q-arm*.18+seam*3.6,q+arm*.24+seam*2.,Color("0a2436",opacity*opened),2.1)
+			if dt>=1 or steady or (mixed and j!=1): continue
+			var u := smoothstep(.041*j,.77+j*.065,dt)
+			var n := gun.orthogonal()*s
+			var source := q+arm*.27
+			var mid := source.lerp(dest,u)+n*(7+8*fold)*sin(u*PI)
+			var tip := mid.direction_to(dest)
+			if tip.is_zero_approx(): continue
+			var trailing := source.lerp(dest,u*u)
+			tri(mid-tip.orthogonal()*2,mid+tip.orthogonal()*2,trailing,Color(MINT,lit*.77),Color(WHITE,lit*.71),Color(MINT,0))
+			_facet(mid,tip*9,3,WHITE,lit*opacity)
+		if lit>0 and not steady:
+			edge(dest-gun*7,dest+gun*(9+fold*16),Color(MINT,.81*lit*opacity),3.1)
 
 func round_fx(p: Vector2, v: Vector2, pulse: bool, reduced: bool) -> void:
 	if fold>0:

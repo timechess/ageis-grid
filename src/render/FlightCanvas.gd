@@ -61,6 +61,11 @@ func _fire_opacity(alpha: float) -> void:
 	discharge.modulate.a = alpha
 	(incoming.material as ShaderMaterial).set_shader_parameter("opacity",alpha)
 
+# Tint, casings and folded fins trail the projectile by up to 120
+# world units. Preserve that margin and the interpolated camera position.
+func visible_rounds() -> Rect2:
+	return (ordnance.get_global_transform_with_canvas().affine_inverse()*get_viewport_rect()).grow(160.)
+
 func retire_fire() -> void:
 	if not is_inside_tree(): return
 	restore_fire()

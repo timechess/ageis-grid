@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Exhaust := preload("res://src/build/TrailControl.gd")
+const S := preload("ModuleState.gd")
 const Unit := Exhaust.Unit
 const Mark := preload("GrowthArt.gd")
 const Face := preload("FireControlArt.gd")
@@ -23,23 +24,38 @@ static func clamp_mark(c: Node2D,at: Vector2,radius: float,tone: Color,phase: fl
 			var edge := v.rotated(0.33*dir)
 			Face.plate(c,at+edge*(r+6),at+edge*(r-12),4.3,tone)
 
-static func draw(c: Node2D,q: Exhaust) -> void:
-	var now := q.now
-	if now<q.guide_end:
+static func guidance(c: Node2D,q: Exhaust) -> void:
+	var state: int = q.fx.panel[S.GUIDE]
+	var elite := state>2
+	if elite: state -= 2
+	if state:
 		var v := -q.ship.heading
 		for side: int in [-1,1]:
 			var axis := v.rotated(0.44*side)
 			var at := q.ship.pos+axis*74
-			Face.plate(c,at-axis*29,at+axis*19,5.7,GOLD if now>=q.assign_at else BRONZE)
-		if now>=q.assign_at: Mark.gem(c,q.ship.pos+v*74,v,ICE,6.8)
-	if q.r.has(120):
-		var marked: Unit
-		for trail: Variant in q.lab.trail.clouds:
-			var seg: Variant = trail.segment
-			if seg.track<=0 or trail.through or seg.fade>=0 or not q.fx.valid(seg.target): continue
-			if seg.target==marked: continue
-			marked = seg.target
-			clamp_mark(c,marked.p,marked.radius+24,GOLD,marked.p.angle_to_point(trail.center))
+			Face.plate(c,at-axis*29,at+axis*19,5.7,GOLD if state==2 else BRONZE,elite)
+			if elite: Face.plate(c,at+axis*4,at+axis.rotated(side*.75)*23,3.7,ICE)
+		if state==2: Mark.gem(c,q.ship.pos+v*74,v,ICE,6.8)
+	var marked: Unit
+	for cloud: Variant in q.lab.trail.clouds:
+		var seg: Variant = cloud.segment
+		if seg.track<=0 or cloud.through or seg.fade>=0 or not seg.target: continue
+		if seg.target==marked or seg.target.hp<=0 or seg.target.guard>0: continue
+		marked = seg.target
+		var turn := marked.p.angle_to_point(cloud.center)
+		clamp_mark(c,marked.p,marked.radius+24,GOLD,turn)
+		var life := clampf(seg.track/90.,0.,1.)
+		# Single winch mouth, no additional projectile or straight line
+		# that could be mistaken for the path of a turning cloud.
+		var spool := marked.p+Vector2.from_angle(turn)*(marked.radius+32.)
+		c.draw_circle(spool,12.,DEEP)
+		c.draw_arc(spool,11.,turn,turn+TAU*life,26,ICE if elite else GOLD,3.,true)
+		Mark.gem(c,spool,Vector2.from_angle(turn+life*PI),GOLD,6.5)
+		if elite: c.draw_arc(spool,16.,turn-.95,turn+.95,12,GOLD,2.2,true)
+
+static func draw(c: Node2D,q: Exhaust) -> void:
+	var now := q.now
+	if q.r.has(120): guidance(c,q)
 	if q.r.has(93):
 		var stored := floori(q.r.progress.get("93:",0.0))
 		meter(c,q.ship.pos,stored)
@@ -66,7 +82,11 @@ static func ray(c: Node2D,f: Dictionary,alpha: float,steady: bool) -> void:
 	match int(f.kind):
 		93: counter(c,f,(1-alpha)*f.life/60.0,steady)
 		97: nova(c,f,1-alpha,steady)
-		120: clamp_mark(c,a,f.radius+alpha*42,ink,0.65)
+		120:
+			if f.has("target"):
+				if f.target.hp<=0 or f.target.guard>0: return
+				a = f.target.p
+			clamp_mark(c,a,f.radius+alpha*42,ink,0.65)
 
 const CORE := Color("fff9d5")
 const COPPER := Color("e56932")
@@ -216,7 +236,17 @@ static func counter(c: Node2D,f: Dictionary,age: float,steady: bool) -> void:
 	var axis := a.direction_to(b) if a!=b else Vector2(f.get("axis",Vector2.RIGHT))
 	var k := float(f.layers)/120.
 	if f.radius>0:
-		gather(c,a,clampf(age*60./Exhaust.WINDUP,0.,1.),k,steady)
+		var phase := clampf(age*60./Exhaust.WINDUP,0.,1.)
+		gather(c,a,phase,k,steady)
+		if not f.weak:
+			var squeeze := smoothstep(.12,.9,phase)
+			for j in 3:
+				var radial := Vector2.from_angle(j*TAU/3.+squeeze*.87)
+				var n := radial.orthogonal()
+				var lip := a+radial*(51-31*squeeze)
+				var heel := lip+radial*13+n*(12+16*squeeze)
+				Face.plate(c,lip-n*12,heel,7.5,BRONZE)
+				c.draw_line(lip-n*8,heel-radial*7,CORE,3.,true)
 		return
 	var fired: bool = f.get("first",false)
 	var alpha := 1.-smoothstep(.15,.35,age) if fired else 1.-smoothstep(.09,.217,age)
@@ -253,6 +283,12 @@ static func nova(c: Node2D,f: Dictionary,t: float,steady: bool) -> void:
 			var p := at+u*(26.+(1.-t)*74.)
 			c.draw_arc(at,165,angle-.32,angle+.32,18,Color(GOLD,.57),3.4,true)
 			c.draw_arc(at,p.distance_to(at),u.angle()-.73,u.angle()-.12,20,GOLD,4.8,true)
+			if not f.weak:
+				var wing := u.orthogonal()
+				var rear := p+u*(19.+23*t)
+				for side: int in [-1,1]:
+					Face.plate(c,rear+wing*side*25,p-u*9,7.6,BRONZE)
+				c.draw_line(rear-wing*22,rear+wing*22,CORE,3.4,true)
 			chip(c,p,-u*34,16,DEEP)
 			chip(c,p,-u*30,11,BRONZE)
 			chip(c,p+u.orthogonal()*4,-u*26,4.6,CORE)
@@ -272,7 +308,14 @@ static func nova(c: Node2D,f: Dictionary,t: float,steady: bool) -> void:
 		var axis := Vector2.from_angle(angle)
 		c.draw_arc(at,f.radius*grow,angle-.78,angle+.78,48,Color(GOLD,fade),6.2,true)
 		c.draw_arc(at,f.radius*grow*.91,angle-.32,angle+.36,22,Color(CORE,fade),3.4,true)
-		if not f.weak: c.draw_arc(at,f.radius*grow*.73,angle-.55,angle+.14,21,Color(CORE,fade),3,true)
+		if not f.weak:
+			var r: float = f.radius*grow*.73
+			c.draw_arc(at,r,angle-.55,angle+.14,21,Color(CORE,fade),3,true)
+			for j in 3:
+				var radial := axis.rotated(-.49+.29*j)
+				var start := at+radial*r
+				var end := start+radial*(23.*grow)+radial.orthogonal()*(17.*grow)
+				Face.plate(c,start,end,6.,Color(BRONZE,fade))
 		if f.linked: c.draw_arc(at,f.radius*grow*.97,angle+.76,angle+1.2,18,Color(SILVER,fade),3,true)
 		sparks(c,at,t*.28,angle,.74+.56*k,steady)
 		chip(c,at+axis*12,axis*grow*fade*136,14.*fade,Color(CORE,fade))

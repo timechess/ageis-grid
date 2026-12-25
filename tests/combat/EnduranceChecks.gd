@@ -354,7 +354,15 @@ func endless() -> void:
 	first.guard = 0
 	first.face = R
 	var hp := first.hp
+	lab.fx.now = lab.tick
 	for i in 3: lab.fx.block(Z,i,R,true)
+	check(not lab.fx.exhaust.ember.is_empty(),"third interception arms the countershot")
+	for step in 12:
+		if step==11:
+			check(first.hp==hp and r.ledger.extra_dealt==0,"windup cannot book early damage")
+		lab.tick += 1
+		lab.fx.now = lab.tick
+		lab.fx.step()
 	check(first.hp<hp and r.ledger.extra_dealt>0 and r.ledger.dealt==741+r.ledger.extra_dealt,"live interception attack and ledger")
 	check(r.p.layers==layers and lab.fx.gains.is_empty(),"interceptions do not give layers")
 	var random_bosses := {}

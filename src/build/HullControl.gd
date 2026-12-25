@@ -52,7 +52,7 @@ func release_arrow(f: Dictionary) -> void:
 		fx.beam(f.a,f.seam[1],f.damage,"edc780",false,null,ARROW_RADIUS,100)
 		fx.beam(f.seam[0],f.b,f.damage,"edc780",false,null,ARROW_RADIUS,100)
 	else: fx.beam(f.a,f.b,f.damage,"edc780",false,null,ARROW_RADIUS,100)
-	lab.audio.cue("reprise")
+	fx.accent("arrow_return")
 
 func ignition(origin := Vector2.INF) -> void:
 	ignition_point = origin if origin.is_finite() else ship.pos
@@ -71,6 +71,7 @@ func ram(u: Unit,old: float,dir: Vector2) -> void:
 		fx.flight.start(108)
 		tether = ignition_point
 		cut.clear()
+		fx.accent("tow_tension")
 		anchor_base = p.shield
 		anchor_until = now+120
 		# On the impact frame the ship centre is still one shield radius away.
@@ -136,8 +137,9 @@ func anchor(endpoint := Vector2.INF) -> void:
 func repair() -> void:
 	if not fx.flight.eligible(110) or lab.duel.armor<=0 or lab.duel.armor>=p.armor: return
 	fx.flight.start(110)
-	lab.duel.armor = minf(p.armor,lab.duel.armor+fx.flight.level(110,7,14))
-	fx.glow(ship.pos-ship.heading*105,ship.pos,"a9e6d1",0,18,110)
+	var prior: float = lab.duel.armor
+	lab.duel.armor = minf(p.armor,prior+fx.flight.level(110,7,14))
+	fx.glow(ship.pos-ship.heading*105,ship.pos,"a9e6d1",lab.duel.armor-prior,23,110)
 
 func outer(size: float,duration: int) -> void:
 	if now>=fx.until: fx.outer = 0
@@ -162,6 +164,6 @@ func pickup(drops: Array[Dictionary]) -> void:
 	var taken := drops[best]
 	drops.remove_at(best)
 	last_pick = now
-	lab.duel.shield = minf(p.shield,lab.duel.shield+fx.flight.level(112,11,17))
-	lab.audio.notify("ping",1.1)
-	fx.glow(taken.pos,ship.pos,"87cde8",0,16,112)
+	var prior: float = lab.duel.shield
+	lab.duel.shield = minf(p.shield,prior+fx.flight.level(112,11,17))
+	fx.glow(taken.pos,ship.pos,"87cde8",lab.duel.shield-prior,16,112)

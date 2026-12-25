@@ -68,7 +68,6 @@ func primary(u: Unit,main := 0.0) -> void:
 		var loss := strike(u,p.tick_damage()*count*Mod.etch_repeats(r.quality(116)),116)
 		fx.glow(u.p,u.p,"d4aff6",u.radius,22,116,loss)
 		fx.rays.back().merge({"target":u,"axis":axis,"first":true})
-		lab.audio.notify("ping",1.08)
 
 static func quake_value(run: Run,marks: int,main := 0.0) -> float:
 	var base := (main if main>0 else run.p.base)*(0.90 if run.quality(90)==2 else 0.60)
@@ -95,4 +94,5 @@ func advance() -> void:
 	fx.rays.back().slots = mini(marks,P.ETCH_LIMIT)
 	fx.rays.back().first = marks>=P.ETCH_LIMIT
 	fx.rays.back().receipts = receipts
+	if not receipts.is_empty(): fx.accent("etch_thump")
 	if not tremors: hub = null
