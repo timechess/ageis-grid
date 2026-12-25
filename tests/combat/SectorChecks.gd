@@ -93,9 +93,16 @@ func light_wing_checks() -> void:
 			check(field.units.is_empty() and field.outstanding()==6,"reserve counts before contact")
 			for u in field.stream.entering:
 				check(not field.inside_arena(u.p,0),"start beyond edge")
-			for tick in Sector.Light.FLIGHT-1: field.stream.step(field)
+			var front := field.stream.entering.filter(func(u: Sector.Unit) -> bool: return u.k=="rank")[0] as Sector.Unit
+			var side := field.stream.direction.orthogonal()
+			var bend := 0.0
+			for tick in Sector.Light.FLIGHT-1:
+				field.stream.step(field)
+				bend = maxf(bend,absf((front.p-front.home).dot(side)))
+			check(bend>30,"column banks before crossing the firing line")
 			check(field.units.is_empty() and field.left==plan.total,"no early targets or lost health")
 			field.stream.step(field)
+			check(front.p.is_equal_approx(front.home) and front.face.dot(Sector.Light.rank_velocity(front).normalized())>0.999,"continuous rank handoff")
 			check(field.live("rank").size()==7 and field.escorts()==1,"first column")
 			for tick in Sector.Light.FLIGHT: field.stream.step(field)
 			check(field.live("rank").size()==14 and field.escorts()==2,"overlapping columns")

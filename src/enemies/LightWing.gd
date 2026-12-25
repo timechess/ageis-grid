@@ -4,6 +4,8 @@ const Unit := preload("FleetUnit.gd")
 const Ship := preload("res://src/flight/FlightModel.gd")
 const TYPES := ["rank","swarm","orbit"]
 const FLIGHT := 54
+const ORBIT_RATE := 0.023
+const PURSUIT_SPEED := 320.0
 const MAX_LEADS := 4
 
 # The roster is fixed at the dock. Only ships that have crossed the edge
@@ -59,9 +61,56 @@ func launch(field: Variant) -> void:
 	for u in entering:
 		u.home = u.p
 		u.face = direction
-		u.p -= direction*650.0
+		u.p = approach_position(u,0.0)
 		u.prev = u.p
 	elapsed = 0
+
+static func rank_velocity(u: Unit) -> Vector2:
+	return Vector2(-signf(u.home.x)*420,-u.flank*225)
+
+# Cubic control points are relative to the existing combat position.
+# The last handle sets the velocity at handoff (derivative = 3 * handle).
+func approach_position(u: Unit, t: float) -> Vector2:
+	var across := direction.orthogonal()
+	var from := -direction*650.0
+	var bank := -direction*376.0
+	var exit_velocity := Vector2.ZERO
+	var offset := Vector2.ZERO
+	match u.k:
+		"rank":
+			# Front ships bank first. Unfold into the diagonal firing line.
+			bank += across*(204.0-24.0*u.seq)-direction*9.0*u.seq
+			exit_velocity = rank_velocity(u)
+		"swarm":
+			# Two staggered files fan out, then converge on their pursuit lanes.
+			var row := u.seq%5
+			var side := 1 if u.seq>=5 else -1
+			bank += across*side*(116.0+row*18.0)
+			bank -= direction*(row*24.0+side*36.0)
+			exit_velocity = direction*PURSUIT_SPEED
+		_:
+			# A carrier, its pods and the orbit centre share one arc.
+			bank += across*(135.0 if next==heavy and next%2 else -135.0)
+			if u.k=="orbit":
+				offset = orbit(u.seq,(t-1.0)*FLIGHT)-orbit(u.seq,0.0)
+	var handle := -exit_velocity*(FLIGHT/180.0)
+	return u.home+offset+from.bezier_interpolate(bank,handle,Vector2.ZERO,t)
+
+func approach_pose(u: Unit, t: float) -> void:
+	u.prev = u.p
+	u.p = approach_position(u,t)
+	if u.k=="orbit":
+		# A follower on the returning side can briefly cancel the carrier's
+		# velocity. Turn into its orbital tangent before that near-stop.
+		var tangent := orbit(u.seq,1.0)-orbit(u.seq,0.0)
+		u.face = direction.rotated(direction.angle_to(tangent)*smoothstep(0.21,1.0,t))
+		return
+	if u.p!=u.prev: u.face = u.prev.direction_to(u.p)
+	if u.k=="rank":
+		u.face = u.face.slerp(rank_velocity(u).normalized(),smoothstep(0.74,1.0,t))
+	else:
+		# Ease into the original combat heading before aim or pursuit takes over.
+		u.face = u.face.slerp(direction,smoothstep(0.72,1.0,t))
 
 func step(field: Variant) -> void:
 	if next>=roster.length(): return
@@ -72,10 +121,7 @@ func step(field: Variant) -> void:
 		launch(field)
 	elapsed += 1
 	var t := minf(1.0,elapsed/float(FLIGHT))
-	# Ease into formation without jumping to the pilot's first steering pose.
-	for u in entering:
-		u.prev = u.p
-		u.p = u.home-direction*(650.0*(1.0-t)*(1.0-0.46*t))
+	for u in entering: approach_pose(u,t)
 	if elapsed<FLIGHT: return
 	var lead := entering[0]
 	field.left -= field.voyage.hp(lead.k)
@@ -86,8 +132,8 @@ func step(field: Variant) -> void:
 	next += 1
 	wait = 180 if next>=3 else 72
 
-static func orbit(index: int, age: int) -> Vector2:
-	return Vector2.from_angle(floorf(index/3.0)*PI+(index%3-1)*0.58+age*0.023)*157.0
+static func orbit(index: int, age: float) -> Vector2:
+	return Vector2.from_angle(floorf(index/3.0)*PI+(index%3-1)*0.58+age*ORBIT_RATE)*157.0
 
 static func steer(u: Unit, ship: Ship, half: Vector2) -> void:
 	var edge := (half-Vector2.ONE*17).max(Vector2.ONE)
@@ -95,14 +141,14 @@ static func steer(u: Unit, ship: Ship, half: Vector2) -> void:
 		"rank":
 			# The entire column commits to the same pass. Bank only at
 			# the edge, without teleporting the swept collision segment.
-			if u.age==1: u.v = Vector2(-signf(u.home.x)*420,-u.flank*225)
+			if u.age==1: u.v = rank_velocity(u)
 			u.p += u.v/60.0
 			if absf(u.p.x)>edge.x: u.v.x = -signf(u.p.x)*absf(u.v.x)
 			if absf(u.p.y)>edge.y: u.v.y = -signf(u.p.y)*absf(u.v.y)
 		"swarm":
 			# Stagger throttle and limit turning so a hard turn can sweep
 			# the whole pursuit across a previously laid trail.
-			if u.age==1: u.v = u.face*320.0
+			if u.age==1: u.v = u.face*PURSUIT_SPEED
 			var delta := ship.pos-u.p
 			var axis := delta.normalized()
 			var goal := delta+axis.orthogonal()*(u.seq%5-2)*26.0

@@ -359,13 +359,14 @@ func approach(stream: Sector.Light, t: float) -> void:
 			pen.edge(tip-axis*10+across*side*16,tip,Color(BRASS,fade*(1-i*0.24)),3)
 	for u in stream.entering:
 		var here := u.at(lab.fraction)
-		var tail := here-axis*u.radius
-		pen.edge(tail,tail-axis*clampf(u.radius,18,48),Color(COPPER,0.68),2.5)
+		var tail := here-u.face*u.radius
+		var length := minf(u.p.distance_to(u.prev)*3.0,clampf(u.radius,18,48))
+		if length>1.0: pen.edge(tail,tail-u.face*length,Color(COPPER,0.68),2.5)
 		if u.k in Sector.Light.TYPES:
 			light_hull(u,here,0)
 		else:
 			pen.flush()
-			draw_set_transform(here,axis.angle(),Vector2.ONE*u.radius/50)
+			draw_set_transform(here,u.face.angle(),Vector2.ONE*u.radius/50)
 			hull(u,t,0)
 			pen.flush()
 			draw_set_transform(Z)
