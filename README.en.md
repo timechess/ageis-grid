@@ -197,7 +197,7 @@ Choose **Actions → Game Release → Run workflow** and select the branch. By d
 - To test a build, uncheck **发布到 GitHub Releases**. The packages are available under **Artifacts** on the workflow run.
 - Pushing a matching version tag such as `v0.9.3` also publishes a release. Use a new build number such as `v0.9.3+1` to repackage the same version. The workflow leaves existing tags in place.
 
-[Release workflow](.github/workflows/release.yml) · [Flight manual](docs/Play.md) · [Architecture (Chinese)](docs/架构.md)
+[Release workflow](.github/workflows/release.yml) · [Flight manual](docs/Play.md)
 
 ## Soundtrack
 

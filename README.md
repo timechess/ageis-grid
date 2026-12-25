@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="#下载试玩">下载试玩</a> · <a href="docs/试玩说明.md">飞行手册</a> · <a href="#从源码运行">运行源码</a> · <a href="docs/架构.md">代码导览</a>
+  <a href="#下载试玩">下载试玩</a> · <a href="docs/试玩说明.md">飞行手册</a> · <a href="#从源码运行">运行源码</a>
 </p>
 
 **《星轨协议》** 是一款以惯性飞行为核心的 2D 弹幕射击游戏。松开推进键，星舰仍会向前滑行。趁这段时间调转舰首，向身后的追兵开火，再用一次漂移把尾迹横在弹幕前。
@@ -154,8 +154,6 @@ Linux      ~/.local/share/godot/app_userdata/星轨协议 · 试玩版
 
 ## 从源码运行
 
-规则分层与扩展入口见[代码架构](docs/架构.md)。
-
 用 **Godot 4.8 标准版**导入 [project.godot](project.godot)，等待资源导入完成后按 <kbd>F5</kbd>。工程使用 GL Compatibility 渲染器。主场景是 [Game.tscn](src/app/Game.tscn)。
 
 <details>
@@ -190,7 +188,7 @@ python tools/test_coop.py --godot Godot_v4.8-stable_win64_console.exe --players 
 ./tools/Export-FlightLab.ps1 -Platforms Linux -Itch -OutputDirectory ./build/itch
 ```
 
-[Test-FlightLab.ps1](tools/Test-FlightLab.ps1) 默认无界面运行，平衡组需单独选择。用 `-Suite Pilot,Visual` 仍可单独运行教程与视觉检查。[Export-FlightLab.ps1](tools/Export-FlightLab.ps1) 支持用 `-OutputDirectory` 指定输出目录。在 Linux 上可直接执行 `python3 tools/export.py --godot godot --platforms linux web`。省略平台参数时导出三端。详见[测试与发布约定](docs/架构.md#测试与发布约定)。
+[Test-FlightLab.ps1](tools/Test-FlightLab.ps1) 默认无界面运行，平衡组需单独选择。用 `-Suite Pilot,Visual` 仍可单独运行教程与视觉检查。[Export-FlightLab.ps1](tools/Export-FlightLab.ps1) 支持用 `-OutputDirectory` 指定输出目录。在 Linux 上可直接执行 `python3 tools/export.py --godot godot --platforms linux web`。省略平台参数时导出三端。
 
 </details>
 
@@ -201,7 +199,7 @@ python tools/test_coop.py --godot Godot_v4.8-stable_win64_console.exe --players 
 - 只想试构建时，取消勾选「发布到 GitHub Releases」，在本次运行的 **Artifacts** 下载产物。
 - 新版本可直接推送与工程版本匹配的标签，例如 `v0.9.3`。同一版本需要重新打包时，使用新标签，例如 `v0.9.3+1`。发布不会移动已有标签。
 
-[工作流配置](.github/workflows/release.yml) · [版本与发包说明](docs/架构.md#打包与发布)
+[工作流配置](.github/workflows/release.yml)
 
 ## 配乐
 
