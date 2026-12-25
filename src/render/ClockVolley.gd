@@ -381,7 +381,7 @@ func present(delta: float) -> void:
 				play(VEILED, -17, 1.0 + 0.02 * (voice % 3))
 			else:
 				# A single strong attack followed by softer alternating pulses.
-				var level := -17.0 if r.index == 1 else (-21.0 if r.index % 2 else -24.0)
+				var level := -9.0 if r.index == 1 else (-11.0 if r.index % 2 else -13.0)
 				play(NORMAL, level, 0.98 if r.index % 2 else 0.93)
 		r.surface.visible = age >= 0 and age < TAIL
 		if r.surface.visible:
