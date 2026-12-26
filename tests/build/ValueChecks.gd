@@ -99,8 +99,12 @@ func relay_opening(elite: bool) -> void:
 	front.enter(d,s,state)
 	flight.begin()
 	check(d.battle==0 and not flight.opening_hits,"relay resets both parts of the opening hit window")
+	for tick in Sector.Light.FLIGHT-1: d.begin(s,tick+1,false)
+	check(d.battle==0 and d.units.is_empty(),"103 does not age before the first relay arrival")
+	d.begin(s,Sector.Light.FLIGHT,false)
+	check(d.battle==1 and d.units.size()==1,"opening window starts on the first eligible target")
 	for i in 5:
-		d.battle += 20 if not i else 10
+		d.battle = 20+i*10
 		hit(d.units[0])
 	check(d.charge==(56 if elite else 28),"103 grants only four hits in the new relay batch")
 	state.field.append(111)

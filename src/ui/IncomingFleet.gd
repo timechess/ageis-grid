@@ -46,8 +46,9 @@ func plot(desk: Control,run: Run,seen: Dictionary,mouse: Vector2) -> bool:
 	var focus := ""
 	var plan := run.voyage
 	desk.label(LEFT,493,"敌舰编队",24,Chart.WHITE)
-	for i in plan.groups.size():
-		var group := plan.groups[i]
+	var batches := plan.battle_groups()
+	for i in batches.size():
+		var group := batches[i]
 		if run.cooperative and i==1 and plan.extra: group = group.left(-plan.extra)
 		var y := 552+118*i
 		var pitch := minf(74.0,312.0/maxi(1,group.length()))

@@ -5,7 +5,7 @@ extends RefCounted
 const Model := preload("res://src/flight/FlightModel.gd")
 const HISTORY := 12
 const STRIDE := 13
-const CASING := ["rail","pressure","glass","ember","moon","guide","hot"]
+const CASING := ["rail","pressure","glass","ember","moon","guide","hot","white_core"]
 var controls := PackedByteArray()
 var flying := []
 var expired := []

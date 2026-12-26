@@ -2,9 +2,9 @@ extends RefCounted
 
 # A small rendezvous service, embedded for LAN rooms or run behind a WSS
 # reverse proxy. It never sees inputs, play states or spectator packets.
-# Boss snapshots now include sockets. All seats must agree on their
-# meaning, including after a change of captain.
-const PROTOCOL := "ag09-11"
+# Every seat runs the same staggered personal batches and eight-ship relay.
+# Older captains can reject valid kills or lose flights during migration.
+const PROTOCOL := "ag10-2"
 const AUTO_PROTOCOL := PROTOCOL+"-auto"
 const CAPACITY := 4
 const MAX_CONNECTIONS := 128

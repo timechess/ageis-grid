@@ -25,13 +25,13 @@ func check(ok: bool, label: String) -> void:
 	failures += 1
 	push_error(label)
 
-func equip(cards: Array, elite := false, plan := 0) -> void:
+func equip(cards: Array, elite := false, plan := 0, group := "SS") -> void:
 	run = Run.new()
 	if plan: check(run.choose_strategy(plan),"strategy selected before first wave")
 	run.wave = 3
 	run.voyage = Run.Voyage.new(3,run.fleet_rng)
-	run.voyage.groups = PackedStringArray(["SS"])
-	run.voyage.total = run.voyage.strength("SS")
+	run.voyage.groups = PackedStringArray([group])
+	run.voyage.total = run.voyage.strength(group)
 	for i in cards.size():
 		if cards[i]: run.slots[i] = run.card(cards[i],elite)
 	run.rebuild()
@@ -291,6 +291,27 @@ func aim_and_etch() -> void:
 	flight.spread(b)
 	flight.imprint()
 	check(a.hp<3000 and a.etch.stacks==1 and not p.layers[P.ETCH],"104 does not grant free faction layers")
+	var anchor := b.p
+	b.p += U*140
+	for stroke in range(2,5):
+		jump(14)
+		flight.imprint()
+		check(a.etch.stacks==stroke-1,"104 does not fire between strokes")
+		jump(1)
+		flight.imprint()
+		var ink: Dictionary = fx.rays.back()
+		check(ink.kind==104 and ink.life==36 and ink.slots==stroke and ink.a==anchor and ink.first and ink.b==a.p,"104 fixed origin and single survivor")
+	check(flight.volleys.is_empty(),"104 ends at the fourth stamp")
+	equip([104],false,0,"SSS")
+	var third: Sector.Unit = d.units[2]
+	third.p = R*900
+	third.hp = 3000
+	for i in 10: a.etch.apply()
+	flight.spread(a)
+	for target: Sector.Unit in [b,third,b,third]:
+		flight.imprint()
+		check(fx.rays.back().b==target.p,"104 alternates the two closest hulls")
+		jump(15)
 
 func timing() -> void:
 	equip([0,0,0,0,119,0,103,109])
@@ -315,6 +336,7 @@ func timing() -> void:
 	check(flight.owed==18 and initial-d.shield==2,"119 only immediate excess")
 	for i in 3: hit(a)
 	check(flight.owed==0 and not p.layers[P.WAVE] and not run.uses.has(119),"119 discharge")
+	check(fx.sound_ticks.has("receipt_draw") and fx.sound_ticks.has("receipt_close") and not fx.sound_ticks.has("receipt_due"),"cleared debt has its own release")
 	jump(420)
 	check(flight.motion_scale(orb)==1.0,"109 field expires")
 	d.protected_ticks = 0
@@ -323,6 +345,7 @@ func timing() -> void:
 	check(flight.owed==16 and d.shield==initial-2,"119 before deadline")
 	jump(1)
 	check(flight.owed==0 and d.shield==initial-18,"119 expiry paid")
+	check(fx.sound_ticks.receipt_due==lab.tick,"debit sounds exactly at settlement")
 	jump(1)
 	check(d.shield==initial-18,"119 settle once")
 	equip([0,0,0,0,119],true)
@@ -368,6 +391,33 @@ func hull_modules() -> void:
 	check(fx.ready(91),"91 does not trigger on a near miss")
 	fx.hurt(30,25,a,true,R)
 	check(not fx.ready(91) and is_equal_approx(fx.rays.back().damage,39.0),"91 uses shield before impact")
+	const Bow := preload("res://src/build/BowWave.gd")
+	for stacks: int in [0,120,240]:
+		var age := Bow.travel(stacks)
+		var reach := Bow.reach(stacks)
+		var half := Bow.half_span(stacks)
+		var wing := reach+Bow.profile(stacks,1).y
+		check(Bow.contact(Vector2(wing,half+2),2,stacks,age).is_finite(),"91 tip grazes a hull")
+		check(not Bow.contact(Vector2(wing,half+2.1),2,stacks,age).is_finite(),"91 wing limit")
+		check(not Bow.contact(R*(reach+3),2,stacks,age).is_finite(),"91 no reach beyond crest")
+		check(not Bow.contact(R*(reach-90),2,stacks,age).is_finite(),"91 debris has no damage")
+	equip([91,2,114])
+	p.layers[P.RAM] = 300
+	a.p = R*129
+	b.p = R*610+U*121
+	fx.hull.wave(R,39)
+	var wave: Dictionary = fx.rays.back()
+	check(wave.radius==200 and wave.b==R*688,"91 clamps at 240 Vanguard stacks")
+	for i in 36:
+		jump(1)
+		fx.step()
+	check(a.hp==2961 and b.hp==2961 and wave.contacts.size()==2,"91 pierces both hulls once")
+	check(wave.cuts.size()==2 and wave.cuts[0].x<wave.cuts[1].x,"91 impacts keep their original frame")
+	wave.seen.clear()
+	b.p = R*688
+	jump(1)
+	fx.step()
+	check(b.hp==2961,"91 fading crest cannot hit")
 	equip([108])
 	b.p += U*540
 	fx.ignite(Z)
@@ -622,6 +672,8 @@ func top_tier() -> void:
 		check(a.hp==3000-roundi(ram)-bonus,"75 shockwave deals secondary damage to the original hull")
 		check(b.hp==3000-(bonus if elite else 0),"75 shockwave reaches the proper radius")
 		check(heavy.remaining and not near.remaining and (edge.remaining==0)==elite and far.remaining,"75 clears normal rounds inside the wave")
+		var ring: Dictionary = fx.rays.filter(func(ray: Dictionary) -> bool: return ray.kind==75).back()
+		check(ring.contacts.size()==(2 if elite else 1) and ring.axis==R,"75 debris only for removed rounds")
 		jump(299)
 		check(not flight.eligible(75),"75 cooldown persists")
 		jump(1)
@@ -686,6 +738,10 @@ func specialist() -> void:
 		check(a.hp==3000,"99 no early trigger")
 		fx.guns.clock(true,true)
 		check(d.shield==10 and a.hp==3000-3*roundi(p.base*(1.05 if elite else 0.7)) and b.hp==3000,"99 three beams on the first target")
+		var chord: Dictionary = fx.rays.back()
+		check(chord.kind==99 and chord.first and chord.threads==3,"99 remembers three coincident contacts")
+		fx.beam(Z,fx.edge(Z,U),1,"c1b0ec",true,null,3,99)
+		check(not fx.rays.back().first,"99 empty direction has no impact")
 		for j in 20: fx.guns.clock(true,true)
 		for j in 31: fx.guns.clock(false,false)
 		check(fx.guns.voices.is_empty(),"99 clears after a half-second gap")
@@ -984,11 +1040,43 @@ func finishers() -> void:
 		fx.lance_damage = 10
 		fx.fire_lance()
 		check(a.hp==2990 and b.hp==2990 and not fx.lances,"52 finds a penetrating angle between staggered hulls")
-		jump(4)
+		jump(12)
 		var fresh := d.make("S",Vector2(-310,320),500)
 		fx.lances = 1
 		fx.fire_lance()
 		check(fresh.hp==490,"52 covers an untouched ship on the next discharge")
+		equip([52],elite)
+		p.layers[P.TIME]=0
+		check(fx.lance_radius()==6.0,"52 base diameter")
+		for layers in range(0,241,60):
+			p.layers[P.TIME]=layers
+			check(fx.lance_radius()*2==12+9*(layers/60),"52 gains nine pixels per sixty layers")
+		p.layers[P.TIME]=400
+		check(fx.lance_radius()==24.0,"52 maximum radius")
+		var outside := d.make("S",Vector2(520,69),500)
+		b.p = Vector2(650,67)
+		fx.beam(Z,R*950,10,"c2acef",false,null,fx.lance_radius(),52)
+		check(a.hp==2990 and b.hp==2990 and outside.hp==500,"52 pierces through both hulls but not the halo")
+		equip([52],elite)
+		fx.pulse_age=599
+		fx.pulse(false)
+		fx.fire_lance()
+		for i in 4: fx.advance_frozen_lances()
+		check(fx.lances==8 and fx.lance_fired==1,"52 nine stored beams use the ordinary clock")
+		jump(11)
+		fx.fire_lance()
+		check(fx.lance_fired==1,"52 ordinary volley holds for eleven ticks")
+		jump(1)
+		fx.fire_lance()
+		check(fx.lance_fired==2,"52 ordinary volley fires every twelve ticks")
+		equip([52],elite)
+		fx.pulse_age=600
+		fx.pulse(false)
+		fx.fire_lance()
+		for i in 35: fx.advance_frozen_lances()
+		check(fx.lance_fired==9 and fx.lances==1,"52 ten-beam burst keeps four-tick intervals")
+		fx.advance_frozen_lances()
+		check(fx.lance_fired==10 and fx.lances==0 and fx.now==1 and fx.rays.back().radius==fx.lance_radius(),"52 final beam uses the same core without advancing flight time")
 		equip([55,43,71],elite)
 		p.layers[P.ETCH] = 80
 		p.compile_stats()
@@ -1056,11 +1144,20 @@ func finishers() -> void:
 		jump(1)
 		fx.step()
 		check(a.hp==3000-roundi(p.trail*(8 if elite else 4)+((1.3 if elite else 0.8)*60)),"97 full value adds current pact and trail damage")
+		check(fx.rays.back().radius==165 and fx.rays.back().a==a.p,"97 burst matches collision circle")
 		var before := a.hp
-		for i in 3: fx.block(Z,i,R,true)
+		for i in 3:
+			fx.block(Z,i,R,true)
+			check(fx.exhaust.ember.is_empty()==(i<2),"93 only charges on the third block")
+		check(a.hp==before,"93 no damage before release")
+		a.p += R*80
+		jump(12)
+		fx.step()
+		check(fx.rays.back().first and fx.rays.back().b.x>0,"93 aims at the current position on release")
+		check(fx.rays.back().contacts==[fx.rays.back().b],"93 sparks stop at the first contact")
 		check(a.hp<before and b.hp==3000,"93 counts all segments and tracks the closest ship")
 		for i in 2: fx.block(Z,i,R,true)
-		jump(24)
+		jump(12)
 		fx.block(Z,1,R,true)
 		check(floori(run.progress["93:"])==1,"93 cooldown cannot accumulate hidden progress")
 		fx.drift(false)
@@ -1248,6 +1345,94 @@ func event_rewards() -> void:
 	fx.growth.record(Run.Catalog.Event.DIRECT_HIT)
 	check(run.uses.get(1)==1 and run.uses.get(30)==1,"sixth direct hit pays only its own listener")
 
+func visible_receipts() -> void:
+	const Bank := Lab.ModuleFX.Bank
+	const M := Lab.ModuleFX.DisplayState
+	equip([74])
+	fx.accent("wing_pair")
+	var start := lab.tick
+	for j in range(1,Bank.spacing("wing_pair")):
+		jump(1)
+		fx.accent("wing_pair")
+		check(fx.sound_ticks.wing_pair==start,"an intermediate shot cannot overwrite the audible pair")
+	jump(1)
+	fx.accent("wing_pair")
+	check(fx.sound_ticks.wing_pair==lab.tick,"the next audible pair has a new stamp")
+	equip([169],true)
+	d.shield = p.shield
+	fx.terminal.paid(6)
+	check(not fx.sound_ticks.has("valve_lift") and fx.rays.is_empty(),"a full shield cannot produce a false refund")
+	equip([169],true)
+	d.shield = p.shield-1.5
+	fx.terminal.paid(5.9)
+	check(fx.rays.is_empty(),"fractional shield spend does not open the valve early")
+	fx.terminal.paid(.1)
+	check(fx.rays.back().kind==169 and is_equal_approx(fx.rays.back().radius,1.5)
+			and fx.sound_ticks.has("valve_lift"),"valve shows only the recovered amount")
+	equip([114])
+	d.ram_ok = true
+	d.style.perfect = true
+	s.fuel = p.fuel
+	flight.impact(a,25)
+	check(fx.rays.is_empty(),"no gear return with a full tank")
+	equip([115],true)
+	d.shield = p.shield*.5
+	flight.flip()
+	check(not M.sample(fx)[M.SAND] and not fx.sound_ticks.has("glass_flip"),"half a shield does not flip the glass")
+	d.shield -= 1
+	flight.flip()
+	var m := M.sample(fx)
+	check(m[M.SAND]==9 and m[M.SAND_LEFT]==140 and m[M.SAND_GRADE]==2,"the whole seven-second window is visible")
+	jump(420)
+	check(not M.sample(fx)[M.SAND],"unused grains expire")
+	equip([119])
+	d.pulse = 80
+	d.shield = 0
+	d.armor = 1
+	flight.defer_damage(12)
+	jump(240)
+	check(d.armor==1 and not fx.sound_ticks.has("receipt_due"),"no debit sound at the nonlethal floor")
+	equip([166],true)
+	p.pieces[P.ETCH] = P.FIRST[P.ETCH]
+	for j in p.etch_limit()-1: a.etch.apply(U,p.etch_limit())
+	fx.terminal.begin_etch(a,R)
+	check(fx.rays.size()==1 and fx.rays.back().slots==1 and fx.rays.back().axis==R,"the last open cut takes only one tooth")
+	fx.terminal.begin_etch(a,U)
+	check(fx.rays.size()==1,"a full engraving cannot grow a cosmetic cut")
+	equip([106],true)
+	a.p = R*400
+	hit(a)
+	check(fx.rays.is_empty(),"near shots have no long-range glint")
+	a.p = R*600
+	hit(a)
+	check(fx.rays.back().kind==106 and is_equal_approx(fx.rays.back().radius,.5),"distance optics read the damage curve")
+	equip([147])
+	for j in 4: fx.terminal.seek(a,Z,R,50,147)
+	check(fx.terminal.seekers.size()==4 and fx.sound_ticks.size()==1,"four seekers share one launch cue")
+	a.hp = 0
+	fx.terminal.step()
+	check(fx.terminal.seekers.is_empty() and fx.rays.is_empty(),"no fake hit when the seeker loses its target")
+	for n: int in [146,164]:
+		equip([n],true)
+		a.entry_delay = 0
+		b.entry_delay = 0
+		a.guard = 0
+		b.guard = 0
+		var radius := 8 if n==146 else 6
+		var tag := P.AIM if n==146 else P.COOL
+		p.pieces[tag] = P.FIRST[tag]
+		p.layers[tag] = 240
+		check(not fx.beam(Z,Z,7,"ffffff",false,null,radius,n) and fx.rays.is_empty(),"zero-length beam skips sound and light")
+		fx.beam(Z,U*700,7,"ffffff",false,null,radius,n)
+		check(fx.rays.back().contacts.is_empty(),"a miss keeps its path without a contact flash")
+		a.hp = 1
+		fx.beam(Z,R*760,7,"ffffff",false,null,radius,n)
+		var ray: Dictionary = fx.rays.back()
+		p.layers[tag] = 0
+		check(ray.radius==radius and ray.layers==120 and ray.petals==2,"a beam keeps its original width and growth")
+		check(ray.contacts.size()==2 and is_equal_approx(ray.contacts[0].x,400-a.radius-radius),
+				"lethal entry point and second hull are both retained")
+
 func _ready() -> void:
 	add_child(lab)
 	lab.audio.muted = true
@@ -1274,6 +1459,7 @@ func _ready() -> void:
 	specialist()
 	low_shield()
 	port()
+	visible_receipts()
 	lab.queue_free()
 	await get_tree().process_frame
 	print("Trigger checks: ",count," failures: ",failures)

@@ -1,6 +1,9 @@
 extends RefCounted
 
 const Mod := preload("res://src/build/ModuleRules.gd")
+const DisplayState := preload("res://src/render/ModuleState.gd")
+var panel := DisplayState.blank()
+const Bank := preload("res://src/audio/CombatBank.gd")
 const Exhaust := preload("TrailControl.gd")
 var exhaust: Exhaust
 const Hull := preload("HullControl.gd")
@@ -30,6 +33,7 @@ static func discharge_count(run: Run, ticks: int) -> int:
 	return mini(10,ticks/60) if run.has(52) else 0
 
 var after_impact := -999
+signal lance_launched(ray: Dictionary, index: int, total: int)
 var lances := 0
 var lance_damage := 0.0
 var next_lance := 0
@@ -37,6 +41,10 @@ var lance_wait := 0
 var lance_fired := 0
 var silence_pending := false
 var wheel_at := -999
+var wheel_fuel := 0.0
+var wheel_cooling := 0.0
+var sound_ticks := {}
+var last_hot_shot := -999
 var lance_contacts := {}
 var bridge_at := -999
 var bridge_close := -999
@@ -124,8 +132,35 @@ func use(n: int) -> float:
 	cooldown[n] = now+Run.DATA[n].cd
 	return r.magnitude(n)
 
+# A muted pilot still sends events. The viewer never reruns the trigger.
+func accent(key: String) -> void:
+	if sound_ticks.has(key) and now-int(sound_ticks[key])<Bank.spacing(key): return
+	sound_ticks[key] = now
+	lab.audio.notify(key,Bank.star_pitch(guns.stars) if key=="star_load" else 1.0,true)
+
 func glow(a: Vector2, b: Vector2, color: String, radius := 0.0, life := 16, kind := 0, damage := 0.0) -> void:
-	rays.append({"a":a,"b":b,"color":Color(color),"radius":radius,"end":now+life,"life":life,"kind":kind,"damage":damage,"seen":{}})
+	if Bank.ON_RAY.has(kind): accent(Bank.ON_RAY[kind])
+	var ray := {"a":a,"b":b,"color":Color(color),"radius":radius,"end":now+life,"life":life,"kind":kind,"damage":damage,"seen":{}}
+	# These values only describe the appearance of this shot. The wire format
+	# stores half stacks and the original firing grade, even after a loadout change.
+	if kind in [20,35,51,63,76,81,87,89,90,95,96,98,100,101,105,106,107,110,112,114,115,116,120,
+			146,147,149,150,151,154,164,166,169]:
+		ray.petals = r.quality(kind)
+		var tag := -1
+		match kind:
+			35,149: tag = P.ASH
+			51,146: tag = P.AIM
+			63: tag = P.RAM
+			76,164: tag = P.COOL
+			116,166: tag = P.ETCH
+			147: tag = P.VOLLEY
+			154: tag = P.WAVE
+			87,151: tag = P.FUEL
+			96: tag = P.AIM
+			100: tag = P.REPAIR
+			101,150: tag = P.COOL
+		if tag>=0: ray.layers = clampi(roundi(p.active_layers(tag)*0.5),0,120)
+	rays.append(ray)
 
 # Pre-fired shots can acquire and follow a hull before it can take a hit.
 func can_track(u: DuelUnit) -> bool:
@@ -151,26 +186,40 @@ func nearest(at: Vector2,distance := INF,except: DuelUnit = null) -> DuelUnit:
 			found = u
 	return found
 
-func damage(u: Variant, value: float, origin: Vector2) -> void:
-	if value<=0 or u.hp<=0: return
-	lab.sector.hit_unit(u,origin,Vector2.ZERO,true,value,Source.SIDE,true)
+func damage(u: Variant, value: float, origin: Vector2) -> bool:
+	if value<=0 or u.hp<=0: return false
+	return lab.sector.hit_unit(u,origin,Vector2.ZERO,true,value,Source.SIDE,true)
 
 # A beam or explosion may sweep a ship and several of its attached hitboxes.
 # Resolve the hull once if present. Exposed parts outside it remain valid hits.
-func area_damage(targets: Array[DuelUnit], value: float, origin: Vector2, main_scale := 1.0) -> void:
+func area_damage(targets: Array[DuelUnit], value: float, origin: Vector2, main_scale := 1.0, contacts: Variant = null) -> void:
 	for u in targets:
 		# Mines, bells and other detached objectives have owners too. Only
 		# physically attached pods and spine segments share the hull here.
 		if (u.parent and u.parent in targets) or (u.k=="scale" and u.owner in targets): continue
-		damage(u,value*main_scale if main_scale!=1 and lab.sector._main(u) else value,origin)
+		var point := u.p
+		if damage(u,value*main_scale if main_scale!=1 and lab.sector._main(u) else value,origin) and contacts!=null:
+			contacts.append(point)
 
-func blast(a: Vector2, radius: float, value: float, color: String, kind := 0) -> void:
-	glow(a,a,color,radius,16,kind)
+func blast(a: Vector2, radius: float, value: float, color: String, kind := 0,life := 16) -> Dictionary:
+	glow(a,a,color,radius,life,kind)
+	var ring: Dictionary = rays.back()
 	var targets: Array[DuelUnit] = []
 	for u: DuelUnit in lab.sector.units:
 		if not valid(u): continue
 		if u.p.distance_to(a)<=radius+u.radius: targets.append(u)
-	area_damage(targets,value,a)
+	if kind==107:
+		var bodies := {}
+		for u in targets: bodies[hull_of(u)] = true
+		ring.first = bodies.size()>=4
+		if ring.first:
+			accent("anvil_cast")
+			ring.life = 42
+			ring.end = now+ring.life
+		else: accent("piston_tap")
+	if kind==35: ring.contacts = []
+	area_damage(targets,value,a,1.0,ring.get("contacts"))
+	return ring
 
 # A muzzle may cross the seam while the hull is still in the arena.
 # Delayed directions (e.g. the first two voices of a chord) can point
@@ -190,12 +239,24 @@ func edge(a: Vector2, dir: Vector2) -> Vector2:
 	if leave<=enter or not is_finite(leave): return a
 	return (a+dir*leave).clamp(-h,h)
 
+# Sample before hits can grant more stacks. The same radius travels to spectators.
+func optical_radius(id: int) -> float:
+	var stacks := 0
+	for tag: int in Run.DATA[id].scale: stacks += p.active_layers(tag)
+	var t := clampf(stacks/240.0,0,1)
+	match id:
+		85: return lerpf(3,22,t)
+		99: return lerpf(3,18,t)
+		126: return lerpf(6,29,t)
+	return 3.0
+
 func beam(a: Vector2, b: Vector2, value: float, color: String, first := false, skip: Variant = null, width := 3.0, kind := 0) -> bool:
 	# Return arrows retrace a finite shot, including point-blank contacts.
 	if kind!=100:
 		if a.is_equal_approx(b): return false
 		var half: Vector2 = lab.sector.half_size
 		if absf(a.x)>half.x or absf(a.y)>half.y: a = edge(b,a-b)
+	var bearing := a.direction_to(b) if kind==99 else Vector2.ZERO
 	var best := INF
 	var victim: Variant = null
 	var targets: Array[DuelUnit] = []
@@ -212,7 +273,7 @@ func beam(a: Vector2, b: Vector2, value: float, color: String, first := false, s
 			if kind==52: lance_contacts[u] = true
 			# Freeze the crossing on the near edge before a lethal hit
 			# moves the hull or removes it from the encounter.
-			if kind in [100,101,126]: cuts.append(a.lerp(b,entry))
+			if kind in [52,100,101,126,146,151,164]: cuts.append(a.lerp(b,entry))
 		elif entry<best:
 			best = entry
 			victim = u
@@ -222,11 +283,23 @@ func beam(a: Vector2, b: Vector2, value: float, color: String, first := false, s
 	elif not first: area_damage(targets,value,a)
 	if kind==99:
 		for ray in rays:
-			if ray.kind==99 and ray.end==now+13 and ray.a==a and ray.b.distance_squared_to(b)<1.0:
+			if ray.kind==99 and ray.end-ray.life==now and ray.a==a and ray.b.distance_squared_to(b)<1.0:
 				ray.threads = int(ray.get("threads",1))+1
 				return victim!=null or not targets.is_empty()
-	glow(a,b,color,0,Hull.RETURN_AFTERGLOW if kind==100 else 13,kind)
-	if kind in [100,101,126]: rays.back().contacts = cuts
+	var life := Hull.RETURN_AFTERGLOW if kind==100 else 13
+	if kind==99: life = 21
+	if kind==126: life = 18
+	if kind==151: life = 32
+	if kind==146: life = 17
+	if kind==164: life = 15
+	glow(a,b,color,width if kind in [100,146,151,164] else 0.0,life,kind)
+	if kind in [99,126]:
+		rays.back().radius = width
+		rays.back().petals = r.quality(kind)
+		if kind==99:
+			rays.back().first = victim!=null
+			if a==b: rays.back().axis = bearing
+	if kind in [52,100,101,126,146,151,164]: rays.back().contacts = cuts
 	return victim!=null or not targets.is_empty()
 
 # Save the low point before any same-frame pickup, armor proc or regeneration.
@@ -239,6 +312,7 @@ func paid(amount: float, cannon: bool) -> void:
 	if amount<=0: return
 	observe_shield(lab.duel.shield)
 	if cannon:
+		accent("crystal_feed")
 		growth.record(Event.CANNON_SHIELD_SPENT,Vector2.INF,Vector2.ZERO,amount)
 		terminal.paid(amount)
 
@@ -339,7 +413,7 @@ func primary(u: Variant, dots: int, point: Vector2, info: Dictionary, part: bool
 	if info.has("dial") and valid(u):
 		if not dials.has(u) or now>=dials[u].end:
 			glow(u.p,u.p,"bea6ff",u.radius+24,12)
-			lab.audio.notify("ping",0.85)
+			accent("dial_brake")
 		dials[u] = {"end":now+240,"bonus":info.dial}
 	count_hit(info,part)
 	var shielded: bool = lab.duel.shield>0
@@ -377,10 +451,11 @@ func hit(u: Variant, dots: int, point: Vector2, info: Dictionary) -> void:
 func laser(info: Dictionary) -> void:
 	var a: Vector2 = info.start
 	var b := edge(a,info.dir)
+	var radius := optical_radius(85) if info.laser==85 else 3.0
 	var hits := {}
 	for u: DuelUnit in lab.sector.units:
 		if not valid(u): continue
-		var entry := Duel.contact(a-u.p,b-a,u.radius+3.0)
+		var entry := Duel.contact(a-u.p,b-a,u.radius+radius)
 		if entry<=1: hits[u] = entry
 	var targets := hits.keys()
 	targets.sort_custom(func(x: DuelUnit,y: DuelUnit) -> bool: return hits[x]<hits[y])
@@ -392,16 +467,21 @@ func laser(info: Dictionary) -> void:
 		if not lab.sector.hit_unit(u,point,-info.dir,info.rapid,value,Source.MAIN,false,info.get("moon",0.0),false,a): continue
 		cuts.append(point)
 		if lab.sector._main(u): hit(u,u.etch.stacks,point,info)
-		elif u.owner or u.parent: part_hit(u,u.etch.stacks,point,info)
+		elif u.k not in lab.sector.Light.TYPES and (u.owner or u.parent): part_hit(u,u.etch.stacks,point,info)
 	if cuts.is_empty(): miss()
 	if info.has("path"): heat.trace(info,b)
-	glow(a,b,"9fdef1",0,9,101)
+	if info.laser==85:
+		glow(a,b,"9fdef1",radius,16,85)
+		rays.back().petals = r.quality(85)
+	else: glow(a,b,"9fdef1",radius,13,101)
 	rays.back().contacts = cuts
 
 func return_shot(point: Vector2, info: Dictionary) -> void:
 	if info.shield and ready(100):
 		glow(point,info.start,"ffe094",Hull.ARROW_RADIUS,Hull.RETURN_WAIT,100,float(info.get("main",p.base))*use(100)/100)
-		if info.has("seam"): rays.back().seam = info.seam
+		if info.has("seam"):
+			rays.back().seam = info.seam
+			rays.back().cuts = Array(info.seam)
 
 func drift_rounds() -> int:
 	return guns.echo_power if now<guns.echo_end and r.effect_enabled(41) else 0
@@ -411,15 +491,18 @@ func ignite(origin := Vector2.INF) -> void:
 	flight.flip()
 	if lab.sector.intro==0:
 		terminal.ignition()
+		if lab.duel.shield>0 and p.active(P.RAM): accent("prow_wash")
 		growth.ignite(lab.duel.shield>0)
 		if lab.duel.shield>0: growth.record(Event.SHIELDED_IGNITION)
 		if ready(23):
 			var amount := 20.0 if r.quality(23)==2 else 10.0
-			ship.refuel(amount)
+			wheel_fuel = ship.refuel(amount)
+			var energy := ship.energy
 			if not ship.holds_heat(lab.duel.pulse>0): ship.vent(amount)
+			wheel_cooling = ship.energy-energy
 			wheel_at = now
 			cooldown[23] = now+Run.DATA[23].cd
-			lab.audio.notify("ping",1.05)
+			if wheel_fuel>0 or wheel_cooling>0: accent("wheel_spin")
 
 # Firing time includes the interval between consecutive shots, only after
 # the first real launch. A stopped trigger cannot restart it mid-cooldown.
@@ -431,6 +514,9 @@ func firing_clock(held: bool,hot: bool) -> void:
 func fire(a: Vector2, dir: Vector2, rapid: bool, shield: bool, hot: bool, main: float, high := false) -> Dictionary:
 	var info := {"start":a,"dir":dir,"shield":shield,"track":0.0,"main":main,"rapid":rapid,"hot":hot}
 	info.high = high
+	if hot and p.active(P.HEAT):
+		if now-last_hot_shot>24: accent("kiln_bite")
+		last_hot_shot = now
 	growth.launch(info)
 	terminal.fire(a,dir)
 	guns.stamp(info)
@@ -440,11 +526,14 @@ func fire(a: Vector2, dir: Vector2, rapid: bool, shield: bool, hot: bool, main: 
 	if r.tick(126,Mod.LANCE_INTERVAL):
 		var target := nearest(a)
 		if target:
-			beam(a,edge(a,a.direction_to(target.p)),info.main*Mod.lance(r.p,r.quality(126)),"a2f6fc",false,null,6,126)
-			lab.audio.notify("ping",1.28)
+			beam(a,edge(a,a.direction_to(target.p)),info.main*Mod.lance(r.p,r.quality(126)),"a2f6fc",false,null,optical_radius(126),126)
+			lab.audio.notify("star_lance")
 	return info
 
 func reset_batch() -> void:
+	sound_ticks.clear()
+	last_hot_shot = -999
+	wheel_at = -999
 	dials.clear()
 	lances = 0
 	lance_contacts.clear()
@@ -456,6 +545,7 @@ func reset_batch() -> void:
 	guns.reset_batch()
 
 func _open_pulse() -> void:
+	if p.active(P.TIME): accent("escapement_pair")
 	terminal.overdrive()
 	flight.pulse()
 	if ready(88):
@@ -468,18 +558,17 @@ func try_silence() -> void:
 	if pulse_age>36 or lab.duel.pulse<=0:
 		silence_pending = false
 		return
-	var sparks := 0
+	var sparks := PackedVector2Array()
 	for b: Variant in lab.duel.active:
 		if b.remaining<=0 or b.kind not in [Duel.Kind.DIRECT,Duel.Kind.ROW]: continue
 		b.remaining = 0
 		# Keep the flash budget bounded even during a full barrage.
-		if sparks<40: glow(b.pos,b.pos,"9eeaff",0,10,95)
-		sparks += 1
-	if sparks:
+		if sparks.size()<40: sparks.append(b.pos)
+	if not sparks.is_empty():
 		silence_pending = false
 		cooldown[95] = now+Run.DATA[95].elite_cd if r.quality(95)==2 else now+Run.DATA[95].cd
-		glow(ship.pos,ship.pos,"80daf1",lab.sector.half_size.length(),20,95)
-		lab.audio.notify("ping",0.77)
+		glow(ship.pos,ship.pos,"80daf1",lab.sector.half_size.length(),24,95)
+		rays.back().contacts = sparks
 
 func pulse(_full: bool) -> void:
 	var d: Duel = lab.duel
@@ -490,7 +579,7 @@ func pulse(_full: bool) -> void:
 		var bridge_live := p.bridge_stacks()>0
 		if bridge_live and not ship.bridge_active:
 			bridge_at = now
-			lab.audio.notify("ping",1.06)
+			accent("bridge_slide")
 		ship.bridge_active = bridge_live
 	elif pulse_age:
 		flight.unspool()
@@ -537,12 +626,18 @@ func recovery() -> void:
 			heat.anneal()
 			cooling = false
 
+# The luminous core is a capsule. The diffuse bloom outside it is cosmetic.
+func lance_power() -> float:
+	return minf(240, p.layers[P.TIME]) / 240.0
+
+func lance_radius() -> float:
+	return 6.0 + 18.0 * lance_power()
+
 # Each visible hull covers an angular interval. Try the spaces between
 # consecutive tangents as well as centres. Offset targets can overlap
 # without either centre line crossing the other hull.
-const LANCE_WIDTH := 6.0
-
 func lance_direction(start: Vector2) -> Vector2:
+	var width := lance_radius()
 	var bodies: Array[DuelUnit] = []
 	for u: DuelUnit in lab.sector.units:
 		if valid(u) and lab.sector._main(u): bodies.append(u)
@@ -556,7 +651,7 @@ func lance_direction(start: Vector2) -> Vector2:
 		var offset := u.p-start
 		var center := offset.angle()
 		bearings.append(center)
-		var radius := u.radius+LANCE_WIDTH
+		var radius := u.radius+width
 		if offset.length()<=radius: continue
 		var spread := asin(radius/offset.length())
 		bounds.append(fposmod(center-spread,TAU))
@@ -575,7 +670,7 @@ func lance_direction(start: Vector2) -> Vector2:
 		var weight := 0
 		var nearest_hit := INF
 		for u in bodies:
-			var t := Duel.contact(start-u.p,delta,u.radius+LANCE_WIDTH)
+			var t := Duel.contact(start-u.p,delta,u.radius+width)
 			if t>1.0: continue
 			weight += 1 if lance_contacts.has(u) else bodies.size()+2
 			nearest_hit = minf(nearest_hit,t*t*delta.length_squared())
@@ -585,21 +680,33 @@ func lance_direction(start: Vector2) -> Vector2:
 			distance = nearest_hit
 	return aim
 
+# While a solo freeze holds the flight clock, only the four-tick
+# discharge interval advances. Never tick other procs, fuel or cooldowns.
+func advance_frozen_lances() -> void:
+	if lances<=0 or lances+lance_fired!=10: return
+	if next_lance>now: next_lance-=1
+	fire_lance()
+
 func fire_lance() -> void:
 	if lances<=0 or now<next_lance: return
 	var half: Vector2 = lab.sector.half_size-Vector2.ONE
 	var start := (ship.pos+ship.gun.orthogonal()*(85 if lance_fired%2 else -85)).clamp(-half,half)
+	var radius := lance_radius()
 	var dir := lance_direction(start)
-	if dir.is_zero_approx() or not beam(start,edge(start,dir),lance_damage,"c2acef",false,null,LANCE_WIDTH,52):
+	if dir.is_zero_approx() or not beam(start,edge(start,dir),lance_damage,"c2acef",false,null,radius,52):
 		lance_wait -= 1
 		if lance_wait<=0: lances = 0
 		return
 	if not lance_fired: cooldown[52] = now+Run.DATA[52].cd
-	next_lance = now+4
+	next_lance = now + (4 if lances + lance_fired == 10 else 12)
 	lances -= 1
 	lance_fired += 1
-	rays.back().radius = 1 if not lances else 0
-	lab.audio.notify("ping",1.04+0.035*lance_fired)
+	var ray: Dictionary = rays.back()
+	ray.radius = radius
+	ray.last = not lances
+	ray.slots = lance_fired
+	ray.threads = lance_fired+lances
+	lance_launched.emit(ray,lance_fired,lance_fired+lances)
 
 func step() -> void:
 	growth.step()
@@ -622,7 +729,7 @@ func step() -> void:
 				continue
 			f.a = unit.p
 		if f.kind==96 and t<1: heat.rail(f)
-		if f.kind==91: hull.front(f,t)
+		if f.kind==91: hull.front(f)
 		if t>=1:
 			if f.kind==100 and f.damage>0: hull.release_arrow(f)
 			rays.erase(f)

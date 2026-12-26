@@ -39,6 +39,7 @@ var visual := false
 var online := false
 var handed_over := false
 var relay_clears := 0
+var eight_at := 0
 var relay_start := 0
 var attrition := false
 var automatic := false
@@ -312,6 +313,11 @@ func enter(now: int) -> void:
 					if not found: end(false,"unclaimed module")
 		if stage in ["boss","battle"]:
 			local_ships = 0
+			if s.pilots[index].life>0 and ui.party.room.playing(index):
+				var field := lab.sector
+				if not field or not field.relief or field.relay or field.boss or not field.units.is_empty():
+					end(false,"personal formation already on the field")
+					return
 			if automatic and not lab.pilot:
 				end(false,"autopilot missing")
 				return
@@ -344,7 +350,7 @@ func enter(now: int) -> void:
 			last_view = -1
 			if not attrition and count==4 and s.wave==7:
 				if s.pilot==3:
-					if s.field.size()!=7: end(false,"not 5+2")
+					if s.field.size()!=7: end(false,"lost ships from the two lanes")
 					relay_start = ui.party.room.remaining()
 				elif s.pilot==4:
 					if s.field.size()!=6 or ui.party.room.remaining()>=relay_start-500: end(false,"relay reset")
@@ -384,6 +390,10 @@ func enter(now: int) -> void:
 		last_view = ui.live.number
 		if frames>3: snap("watch-%d"%s.wave)
 		if s.stage=="relay" and s.wave==7 and age>=680: snap("live-%d"%s.pilot)
+		if s.stage=="relay" and s.wave==9:
+			var seen := ui.live.sector
+			if seen.relief and seen.relief.flights.size()==2: snap("watch-inbound")
+			if seen.escorts()==Session.Routes.LIMIT: snap("watch-eight")
 	if s.stage=="battle" and p.status=="down" and p.life>0 and ui.party.watching:
 		end(false,"premature spectating before joint defense")
 	if s.stage=="battle" and p.status=="down" and s.wave==7: snap("waiting")
@@ -527,7 +537,16 @@ func enter(now: int) -> void:
 
 func combat(s: Dictionary, age: int, now: int) -> void:
 	var d := lab.sector
+	if d and not d.relay and d.relief and d.intro>0 and d.intro<=22:
+		if d.relief.flights.is_empty() or not d.units.is_empty():
+			end(false,"missing personal fly-in")
+			return
+		if s.wave in [1,4,6,13] and index==1:
+			snap("lane-%02d-%d"%[s.wave,d.wave])
 	if not d or d.intro or d.finished or d.battle<3: return
+	if visual and s.stage=="battle" and s.wave==6 and index==1 and d.relief:
+		if d.escorts()>=2: snap("lane-reinforcements-%d"%d.wave)
+		return
 	# Stationary test pilots must live through phase attacks to deliver
 	# the prescribed ranking split. Real deaths are scripted in lanes and relay.
 	if final_loss and s.stage=="boss" and s.wave==15:
@@ -568,11 +587,26 @@ func combat(s: Dictionary, age: int, now: int) -> void:
 		return
 	if s.stage=="boss" and index==1 and s.core.damage[2]==0: return
 	if s.stage=="relay":
+		if d.escorts()+d.relief.flights.size()>Session.Routes.LIMIT:
+			end(false,"too many relay ships")
+			return
+		if not attrition and not automatic and s.wave==9 and not relay_clears:
+			if d.relief.flights.size()==2: snap("inbound")
+			if d.escorts()<mini(Session.Routes.LIMIT,s.field.size()) and age<7500: return
+			if d.escorts()!=Session.Routes.LIMIT:
+				end(false,"did not reach eight ships")
+				return
+			if not eight_at:
+				eight_at = age
+				print("RELAY active=",d.escorts()," queued=",s.field.size()-d.escorts()," arrival_ms=",age)
+				snap("eight")
+			if age-eight_at<680: return
 		if age<1000 or now-last_action<180: return
 		if attrition:
 			d.armor = 0
 			return
 		if s.wave in [7,9] and age<1150: snap("defend-%d"%s.wave)
+		if count==4 and s.wave==7 and index==3 and not relay_clears and d.escorts()<2: return
 		if count==4 and s.wave==7 and index==3 and relay_clears:
 			# Wait for the first kill's room receipt, independent of draw FPS.
 			if s.field.size()>6: return

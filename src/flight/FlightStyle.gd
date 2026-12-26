@@ -170,5 +170,5 @@ func impact(d: Variant, ship: Variant, id: int, axis: Vector2) -> bool:
 	effect.emit("slam" if perfect else "dash_hit",ship.pos,axis)
 	if perfect:
 		d.shock(ship.pos,id)
-		if d.mods: d.mods.flight.shockwave(ship.pos,damage)
+		if d.mods: d.mods.flight.shockwave(ship.pos,damage,axis)
 	return true

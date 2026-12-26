@@ -26,8 +26,13 @@ static func part(d: Variant, u: Unit, ship: Ship) -> void:
 			host.guard = maxi(host.guard,21)
 		d.cue_at("pin",u.p)
 		var dir := u.p.direction_to(ship.pos)
-		for side: int in [-1,1]:
-			d.round_at(u.p,dir.rotated(side*0.39),440,d.Path.ARC,-side*0.011)
+		if d.stream:
+			if dir.is_zero_approx(): dir = Vector2.RIGHT
+			for i in range(-1,2):
+				d.round_at(u.p,dir.rotated(i*0.29),420,d.Path.STRAIGHT)
+		else:
+			for side: int in [-1,1]:
+				d.round_at(u.p,dir.rotated(side*0.39),440,d.Path.ARC,-side*0.011)
 
 static func sever(d: Variant, u: Unit) -> void:
 	var host := u.owner as Unit
@@ -85,6 +90,7 @@ static func steer(d: Variant, u: Unit, ship: Ship) -> void:
 					z.anchor = u
 					z.hurt_scale = 1.12
 			"v":
+				if d.voyage.light_wings(): return
 				var inward := u.seq%2==0
 				var ring: Zone = d.zone("tide",u,Zone.Shape.RIPPLE,u.p,u.lock.rotated(u.flank*0.52),17,74,96)
 				ring.reach = 1270
@@ -111,6 +117,7 @@ static func steer(d: Variant, u: Unit, ship: Ship) -> void:
 				u.link = ally
 				var point := u.p.lerp(ally.p,0.78) if ally else (u.p+u.wind*180).clamp(-edge,edge)
 				var beacon := pod(d,"buoy",u,point,173)
+				if d.voyage.light_wings(): return
 				var wave: Zone = d.zone("choir",beacon,Zone.Shape.RIPPLE,point,dir,12,74,77)
 				wave.breach = 1.09
 				wave.reach = 850
@@ -125,9 +132,15 @@ static func steer(d: Variant, u: Unit, ship: Ship) -> void:
 				# an exposed hull before the sniper relocates.
 				u.exposed = 81
 			"v":
-				for i in 9:
-					var a := u.lock.rotated((i-4)*0.46+PI)
-					d.round_at(u.p,a,347,d.Path.ARC,0.008*u.flank)
+				if d.stream:
+					# Sweep through the predicted line, then reverse on the next volley.
+					for i in range(-3,4):
+						var aim := u.lock.rotated(i*0.22-0.39*u.flank)
+						d.round_at(u.p,aim,405,d.Path.ARC,0.009*u.flank)
+				else:
+					for i in 9:
+						var a := u.lock.rotated((i-4)*0.46+PI)
+						d.round_at(u.p,a,347,d.Path.ARC,0.008*u.flank)
 			"c":
 				for i: int in [-2,0,2]: d.round_at(u.p,u.face.rotated(i*0.14),402,d.Path.RETURN,0.017*u.flank)
 			"r":

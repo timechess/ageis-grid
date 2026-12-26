@@ -22,11 +22,14 @@ const WHITE := Color("effaff")
 const AQUA := Color("60f1d0")
 const SOFT := Color("95b5d0")
 const INK := Color("0a1526")
+var rail := preload("FlightRail.gd").new()
+var practice := preload("res://src/training/PracticeReadout.gd").new()
 var lab: Node2D
 var cutout := ShaderMaterial.new()
 var seal := preload("res://src/render/bosses/Heraldry.gd").new()
 
 func _ready() -> void:
+	rail.c = self
 	font.base_font = preload("res://assets/fonts/Dock.otf")
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cutout.shader = preload("res://assets/shaders/HudClearance.gdshader")
@@ -58,6 +61,10 @@ func visibility_for(rect: Rect2,include_enemies:=false) -> float:
 			if unit.hp<=0: continue
 			var at: Vector2 = size/2+lab.camera.relative(unit.at(lab.fraction))
 			fade = minf(fade,clearance(at,unit.radius*lab.camera.zoom.x,rect))
+		if lab.sector.relief:
+			for flight: RefCounted in lab.sector.relief.flights:
+				var at: Vector2 = size/2+lab.camera.relative(flight.entering[0].at(lab.fraction))
+				fade = minf(fade,clearance(at,100*lab.camera.zoom.x,rect))
 	return fade
 
 func _draw() -> void:
@@ -81,20 +88,17 @@ func _draw() -> void:
 		_phase_matte(lab.sector.boss)
 	if lab.duel_mode: _duel(lab.duel)
 	if lab.fx and not lab.duel.finished: _layer_gains()
-	var fade := visibility_for(Rect2(size.x-373,14,328,44))
-	var jet := Color(GOLD if s.burst else WHITE,fade)
-	var drive := -1 if s.reversing else 1
-	var tip := Vector2(size.x-355,35)
-	for j in (2 if s.burst else 1):
-		Chart.chevron(self,tip-Vector2(11*drive*j,0),9*drive,jet,2)
-	_text(Vector2(size.x-343,45),"%d"%roundi(s.vel.length()),24,jet,66,HORIZONTAL_ALIGNMENT_RIGHT)
+	var fade := visibility_for(Rect2(size.x-409,0,409,64),true)
+	var digits := visibility_for(Rect2(size.x-337,16,73,37),true)
+	var jet := Color(GOLD if s.burst else WHITE,digits)
 	var speed := clampf(s.vel.length()/s.tune.boost_speed,0,1)
-	for i in 24:
-		var v := Vector2(size.x-53-i*9,31)
-		var tint := (GOLD if i>=14 else AQUA) if speed*24>i else Color(SOFT,0.28)
-		draw_line(v,v+Vector2(-3,10),Color(tint,tint.a*fade),5,true)
+	rail.drive(size.x,speed,s.tune.speed/s.tune.boost_speed,s.reversing,s.burst>0,fade)
+	rail.flush()
+	_engraved(Vector2(size.x-337,46),"%d"%roundi(s.vel.length()),30,jet,73,HORIZONTAL_ALIGNMENT_RIGHT)
 	if lab.training:
-		_text(Vector2(48,size.y-42),"T  装配     C  清空统计     R  重练",19,SOFT)
+		var hints := "T  装配与选敌     R  重练" if lab.sector else "T  装配     C  清空统计     R  重练"
+		var zone := Rect2(35,size.y-78,381,75)
+		_text(Vector2(48,size.y-42),hints,19,Color(SOFT,visibility_for(zone,true)),359)
 
 const BADGES := preload("res://src/render/FactionBadges.gd").BADGES
 const COLORS := preload("EffectText.gd").ACCENT
@@ -158,7 +162,7 @@ func _boss(d: Duel) -> void:
 	var name_: String = DuelSector.Stats.caption(body.k)
 	var intro: int = lab.sector.intro
 	var ratio := clampf(body.hp/float(body.cap),0,1)
-	var w := minf(768,size.x*0.46)
+	var w := clampf(size.x-2*(584+52),648,768)
 	var left := x-w*0.5
 	var y := 52.0
 	var ink := Color("050d1e")
@@ -176,10 +180,13 @@ func _boss(d: Duel) -> void:
 	var at: Vector2 = size/2+lab.camera.relative(body.at(lab.fraction))
 	var clear := clearance(at,body.radius*lab.camera.zoom.x*1.20,Rect2(left,8,w,92))
 	var density := lerpf(0.39,1.0,clear)
+	rail.flagship(x,w,density,hue)
+	rail.flush()
 	Chart.glow(self,Vector2(x,35),Vector2(w*0.89,72),Color(ink,0.66*density))
-	var inset := 172.0 if L.english else 0.0
-	_engraved(Vector2(left,39),L.t(mode)+"   "+L.t(name_),25,GOLD if plan.enhanced else WHITE,320 if L.english else -1)
-	_engraved(Vector2(left+inset,39),phase+"    "+L.t(boss.title()),22,Color(hue,density),w-inset,HORIZONTAL_ALIGNMENT_CENTER)
+	var name_width := w*(0.46 if L.english else 0.34)
+	_engraved(Vector2(left,39),L.t(mode)+"   "+L.t(name_),25,GOLD if plan.enhanced else WHITE,name_width)
+	var inset := name_width+12
+	_engraved(Vector2(left+inset,39),phase+"    "+L.t(boss.title()),22,Color(hue,density),w-inset-(96 if L.english else inset),HORIZONTAL_ALIGNMENT_CENTER)
 	_engraved(Vector2(left,39),"%d%%"%ceili(ratio*100),23,Color(AQUA if boss.stun else WHITE,density),w,HORIZONTAL_ALIGNMENT_RIGHT)
 	var bar := Rect2(left,y,w,8)
 	draw_rect(bar.grow(2),Color(ink,0.83*density))
@@ -300,6 +307,10 @@ const DuelSector := preload("res://src/combat/Sector.gd")
 
 # The report stays on the static HUD layer. Only focus and prompts on the
 # input layer need to be redrawn as the pointer moves.
+func _drill_label() -> String:
+	var i: int = Hints.Drills.ROSTER.find("".join(lab.sector.waves))
+	return L.fmt("演练    /    %s",[Hints.Drills.NAMES[i]])
+
 func _debrief(d: Duel) -> void:
 	if lab.campaign and lab.campaign.endless and (not lab.campaign.uses_defense() or not lab.campaign.defense):
 		_scoreboard(lab.campaign.ledger)
@@ -316,6 +327,7 @@ func _debrief(d: Duel) -> void:
 	var title := "靶舰击破"
 	if lab.sector: title = "首领击破" if b else "本波肃清"
 	if lab.campaign and lab.stage_id==15: title = "航程完成"
+	if lab.training and lab.sector: title = "演练完成"
 	var defending: bool = lab.campaign!=null and lab.campaign.uses_defense()
 	if not won:
 		title = "救援耗尽" if lab.campaign and not lab.campaign.rescues else "舰体损毁"
@@ -325,6 +337,7 @@ func _debrief(d: Duel) -> void:
 	var mission := "单舰对练"
 	if lab.sector: mission = L.fmt("第 %d 波    /    %s",[lab.stage_id,CampaignText.title(lab.sector.voyage)])
 	if lab.campaign and lab.campaign.endless: mission = L.t("无尽模式    /    第 %02d 波")%lab.sector.voyage.endless
+	if lab.training and lab.sector: mission = _drill_label()
 	if b: mission += L.fmt("     ·     第 %d 相   %s",[b.phase,b.title()])
 	var summary := L.t("本波用时   %.2f 秒")%(lab.tick/60.0)
 	if b: summary = L.t("首领战   %.2f 秒")%(b.time/60.0)
@@ -394,69 +407,69 @@ func _status(d: Duel,x: float) -> void:
 		tint = ROSE
 		label = L.fmt("%s  -%d / 秒",["护盾" if d.shield>0 else "护甲",Duel.Pacts.HEAT_DRAIN])
 	if label.is_empty(): return
-	var fade := visibility_for(Rect2(x-6,58,244,37),true)
+	var fade := visibility_for(Rect2(x-6,64,244,37),true)
 	if wait>0: label = L.t(label)+"   %.1f s"%(ceilf(wait*10)/10.0)
-	_engraved(Vector2(x,83),label,19,Color(tint,fade),162 if receipts>=0 else 233)
+	_engraved(Vector2(x,93),label,19,Color(tint,fade),162 if receipts>=0 else 233)
 	if receipts>=0:
 		for j in 3:
-			var p := Vector2(x+174+18*j,76)
+			var p := Vector2(x+174+18*j,86)
 			draw_line(p-Vector2(2,-5),p+Vector2(2,-5),Color(tint,fade if j<receipts else 0.35*fade),6,true)
 
 # Both meters stay put when a hit changes the number of digits.
-func _gauge(x: float,pattern: String,value: float,capacity: float,tint: Color,segments: int) -> void:
-	var field := 120.0 if L.english else 98.0
-	var bar := x+field+14.0
-	var ink := Color(tint,visibility_for(Rect2(x-4,14,bar-x+106,44)))
-	_engraved(Vector2(x,46),L.t(pattern)%ceili(value),23,ink,field)
-	_meter(Vector2(bar,34),102,value/capacity,ink,segments)
+func _gauge(x: float,shield: bool,value: float,capacity: float,tint: Color) -> void:
+	var ink := Color(tint,visibility_for(Rect2(x-5,11,255,52),true))
+	rail.reserve(x,shield,value/maxf(1.0,capacity),ink)
+	rail.flush()
+	_engraved(Vector2(x+32,44),"护盾" if shield else "护甲",21,Color(tint,ink.a*0.87),54)
+	_engraved(Vector2(x+93,46),str(ceili(value)),28,ink,46,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _duel(d: Duel) -> void:
 	var cx := size.x*0.5
-	_gauge(48,"护甲  %d",d.armor,d.pacts.armor,ROSE if d.armor<35 else WHITE,10)
-	var shield_x := 302.0 if L.english else 280.0
-	_gauge(shield_x,"护盾  %d",d.shield,d.pacts.shield,ROSE if d.shield<=0 else AQUA,5)
-	var status_x := 48.0
+	rail.hull_plate(visibility_for(Rect2(0,0,584,64),true))
+	_gauge(26,false,d.armor,d.pacts.armor,ROSE if d.armor<35 else WHITE)
+	var shield_x := 296.0
+	_gauge(shield_x,true,d.shield,d.pacts.shield,ROSE if d.shield<=0 else AQUA)
+	var status_x := 30.0
 	if lab.campaign and lab.campaign.uses_defense() and not lab.campaign.cooperative:
-		var alpha := visibility_for(Rect2(44,55,226,40),true)
-		Dial.draw(self,Vector2(48,83),lab.campaign.clock_left(lab.tick),lab.campaign.final_reserve,alpha,lab.campaign.defense,true)
+		var alpha := visibility_for(Rect2(24,64,235,40),true)
+		Dial.draw(self,Vector2(30,93),lab.campaign.clock_left(lab.tick),lab.campaign.final_reserve,alpha,lab.campaign.defense,true)
 		status_x = shield_x
 	if not d.finished: _status(d,status_x)
-	if lab.training:
-		var m := d.meter
-		_center(56,L.t("平均秒伤   %.1f      近 3 秒   %.1f")%[m.average(),m.recent()],30,AQUA)
-		_center(97,L.t("累计伤害   %.1f     /     %.2f 秒     /     主炮命中   %d")%[m.total,m.elapsed/60.0,lab.hits],22,WHITE)
-		draw_rect(Rect2(35,126,280,273),Color(INK,0.8))
-		_text(Vector2(54,163),"伤害来源",21,GOLD)
-		for i in 6:
-			_text(Vector2(54,202+i*35),["主炮","副弹","护盾附伤","尾迹","持续伤害","撞击"][i],20,SOFT)
-			_text(Vector2(154,202+i*35),"%.1f"%m.sources[i],20,WHITE,142,HORIZONTAL_ALIGNMENT_RIGHT)
-		if m.events==0: _center(136,"首次命中开始计时",20,SOFT)
+	if lab.training and not lab.sector:
+		var upper := visibility_for(Rect2(cx-334,0,668,110))
+		var side := visibility_for(Rect2(28,126,333,337))
+		practice.live(self,d.meter,lab.hits,cx,upper,side)
 	elif lab.sector and lab.sector.boss:
 		_boss(d)
 	elif lab.sector:
-		var title := L.fmt("%02d    %s",[lab.stage_id,CampaignText.title(lab.sector.voyage)])
+		var title := _drill_label() if lab.training else L.fmt("%02d    %s",[lab.stage_id,CampaignText.title(lab.sector.voyage)])
 		var n: int = lab.sector.voyage.endless
 		if lab.campaign and lab.campaign.survival: title = L.t("远征  %02d")%(lab.stage_id+n)
 		elif n>0: title = L.t("无尽    %02d")%n
-		if lab.pilot: title = L.t("自律")+"   /   "+title
 		var batches: int = lab.sector.waves.size()
-		_engraved(Vector2(cx-204,39),title,22,WHITE,390-batches*21)
-		for j in batches:
-			var point := Vector2(cx+194-(batches-1-j)*21,31)
-			Chart.flare(self,point,7,GOLD if j==lab.sector.wave else (AQUA if j<lab.sector.wave else SOFT.darkened(0.48)))
-		_meter(Vector2(cx-204,56),408,lab.sector.objective_ratio(),ROSE,20)
+		var alpha := visibility_for(Rect2(cx-253,0,506,74),true)
+		rail.wave(cx,lab.sector.objective_ratio(),batches,lab.sector.wave,alpha)
+		rail.flush()
+		var seat := 81.0 if lab.pilot else 0.0
+		var col := cx-209
+		if lab.pilot:
+			_engraved(Vector2(col,40),"自律",21,Color(AQUA,alpha),60)
+			draw_line(Vector2(col+67,19),Vector2(col+60,43),Color(SOFT,0.65*alpha),2,true)
+		_engraved(Vector2(col+seat,41),title,25,Color(WHITE,alpha),411-batches*26-seat)
 	else:
 		_center(57,L.t("单舰对练    /    脉冲靶舰     %04d")%d.health,24,WHITE)
 		_meter(Vector2(cx-204,78),408,d.health/float(Duel.HEALTH),ROSE,20)
 	var target: Vector2 = lab.camera.relative(d.old_sentry.lerp(d.sentry,lab.fraction))
 	var edge := size/2-Vector2(85,175)
 	var factor := maxf(absf(target.x)/edge.x,absf(target.y)/edge.y)
-	if factor>1:
+	# The arrival arrows already show the real lanes. The last combat
+	# target may be gone while its replacement is still inbound.
+	if factor>1 and not (lab.sector and (lab.sector.relay or lab.sector.relief)):
 		var pos := size/2+target/factor
 		var v := target.normalized()*15
 		draw_polyline(PackedVector2Array([pos-v+v.orthogonal()*0.6,pos,pos-v-v.orthogonal()*0.6]),ROSE,3,true)
 	var clock_y := size.y-44.0
-	var power_alpha := visibility_for(Rect2(cx-213,clock_y-53,426,86),true)
+	var power_alpha := visibility_for(Rect2(cx-252,clock_y-53,504,97),true)
 	if d.enabled:
 		var active := d.pulse>0
 		var label := L.t("超频    %d / 100")%d.charge
@@ -471,11 +484,17 @@ func _duel(d: Duel) -> void:
 				if not lab.pilot: label += L.t("    {overdrive}")
 			elif not lab.pilot and d.charge>=Duel.Pacts.TIME_MIN and available: label = L.t("{overdrive}超频    %.1f / 100")%d.charge
 		if active and lab.fx and lab.fx.flight.deferred>0:
-			label += L.t("   ·   待结算伤害 %.1f")%lab.fx.flight.balance_due()
-		_engraved(Vector2(0,clock_y-14),label,24,Color(VIOLET if active or (available and d.charge==100) else WHITE,power_alpha),size.x,HORIZONTAL_ALIGNMENT_CENTER)
+			var debt := L.t("待结算伤害 %.1f")%lab.fx.flight.balance_due()
+			var zone := Rect2(cx-232,clock_y-82,464,34)
+			_engraved(Vector2(zone.position.x,clock_y-54),debt,21,Color(ROSE,visibility_for(zone,true)),zone.size.x,HORIZONTAL_ALIGNMENT_CENTER)
 		var remaining := d.pulse/float(d.pulse_duration) if active else d.charge/100.0
 		if d.sustaining_time: remaining = 1.0-d.borrowed_ticks/float(Duel.Pacts.TIME_LIMIT)
-		_meter(Vector2(cx-156,clock_y),312,remaining,Color(ROSE if d.sustaining_time else VIOLET,power_alpha),20)
+		var ready: bool = available and d.charge==100 and not active
+		rail.capacitor(Vector2(cx,clock_y),remaining,active,ready,d.sustaining_time,power_alpha)
+		rail.flush()
+		var span := 330.0
+		var tone := ROSE if d.sustaining_time else (VIOLET if active or ready else WHITE)
+		_engraved(Vector2(cx-span/2,clock_y-13),label,25,Color(tone,power_alpha),span,HORIZONTAL_ALIGNMENT_CENTER)
 		if lab.fx: preload("res://src/render/PulseArt.gd").meter(self,lab.fx,Vector2(cx-156,clock_y),power_alpha)
 		if lab.fx and lab.fx.r.has(103) and (lab.sector.battle<=300 or lab.fx.flight.unsettled>0):
 			var origin := Vector2(cx-155,clock_y+14)

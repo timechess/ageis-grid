@@ -50,7 +50,7 @@ const ROWS := {
 	"Y":["双相镜蝶",2420,9.5,108,0]}
 # Parts do not count towards wave completion. Detached mines, anchors and
 # decoys inherit their caster's attack. Boss parts use the caller's HP share.
-const PARTS := {"mote":29,"mine":21,"well":25,"orb":23,"pod":32,
+const PARTS := {"rank":15,"swarm":14,"orbit":16,"mote":29,"mine":21,"well":25,"orb":23,"pod":32,
 	"shade":78,"pearl":39,"scale":62,"bell":56,"pendulum":47,"knot":35,
 	"vise":46,"peg":33,"twin":72,"mirror":31,"buoy":31}
 
@@ -64,11 +64,21 @@ const PART_SHARE := {"pearl":0.026,"shade":0.055,"scale":0.075,"bell":0.020,
 	"pendulum":0.025,"vise":0.054,"peg":0.033,"twin":0.052}
 const LIGHT_SHARE := {"scale":0.052}
 
+# Practice hulls share dimensions and damage resolution. Keep them out of
+# ROWS, the manifest for the campaign, encounter archive and spectator wire.
+const DRILLS := preload("res://src/training/DrillBook.gd").HULLS
+
+static func row(k: String) -> Array:
+	return ROWS[k] if k in ROWS else DRILLS[k]
+
+static func main_hull(k: String) -> bool:
+	return k in ROWS or k in DRILLS
+
 static func caption(k: String) -> String:
-	return ROWS[k][NAME]
+	return row(k)[NAME]
 
 static func radius(k: String) -> float:
-	return ROWS[k][RADIUS] if k in ROWS else PARTS[k]
+	return PARTS[k] if k in PARTS else row(k)[RADIUS]
 
 static func has_cycle(k: String) -> bool:
 	return k in ROWS and ROWS[k][INTERVAL]>0

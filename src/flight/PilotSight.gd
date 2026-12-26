@@ -74,14 +74,17 @@ class Shot:
 	var catch_left := 0
 	var path := PackedVector2Array()
 
-	func trace(b: Sector.Threat) -> void:
+	func trace(b: Sector.Threat, target: Vector2, motion: Vector2) -> void:
 		speed = b.velocity
-		if b.pattern==Sector.Path.STRAIGHT: return
+		if not b.seeking and b.pattern==Sector.Path.STRAIGHT: return
 		var at := point
 		var v := speed
 		path.append(at)
 		for n in range(1,HORIZON*STRIDE+1):
-			v = Sector.steered(b,b.age+n,v)
+			if b.seeking:
+				v = Sector.pursuit(v,target+motion*(n/60.0)-at,b.age+n)
+			else:
+				v = Sector.steered(b,b.age+n,v)
 			at += v/60.0
 			if n%STRIDE==0: path.append(at)
 
@@ -372,7 +375,7 @@ func sample(d: Sector,s: Sector.Model,step: int,previous: RefCounted,enhanced :=
 		if not d.inside_arena(b.pos,b.radius): continue
 		var shot := Shot.new()
 		shot.point = b.pos
-		if precise: shot.trace(b)
+		if precise: shot.trace(b,pos,velocity)
 		else: shot.speed = _estimate(previous,-b.id,b.pos,3600.0)
 		if precise and b.pattern==Sector.Path.HOUR and d.boss is ClockBoss and d.boss.can_reverse():
 			shot.catch_in = ClockBoss.CATCH_START-b.age

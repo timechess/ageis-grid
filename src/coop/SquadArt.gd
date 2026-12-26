@@ -392,7 +392,7 @@ func _relay_intro() -> void:
 	_text(-210,105,tr_("接手    %s","Pilot    %s")%_name(s.pilot),32,MINT,420,CENTER)
 	_text(-208,157,tr_("联防期间不叠层","No stacks during joint defense"),25,GOLD,416,CENTER)
 	c.draw_set_transform(c.offset)
-	_mid(904,tr_("场上 %d 艘    ·    后备 %d 艘","%d in play    ·    %d in reserve")%[mini(5,s.field.size()),maxi(0,s.field.size()-5)],24,DIM)
+	_mid(904,tr_("首批 %d 艘逐一进场    ·    后备 %d 艘","%d approaching in turn    ·    %d in reserve")%[mini(Rules.LIMIT,s.field.size()),maxi(0,s.field.size()-Rules.LIMIT)],24,DIM)
 
 func _result_header(title: String,subtitle: String,hue: Color,compact := false) -> void:
 	_sky()
@@ -522,6 +522,8 @@ func _briefing() -> void:
 func _leaks(id: int) -> int:
 	if c.party.watching>0 and c.live.span and c.live.span.a.tally.size()==Rules.CAPACITY and Time.get_ticks_msec()-c.live.received<=850:
 		return c.live.span.a.tally[id-1]
+	if s.stage=="relay" and s.pilot==me and c.lab.sector and c.lab.sector.relay:
+		return c.front.tally(c.lab.sector,s)[id-1]
 	return c.party.room.count(id)
 
 func _status(id: int) -> String:
@@ -669,15 +671,27 @@ func _bar(finished := false) -> void:
 		_text(1740,124,_time(),30,Color(_timer_ink(),fade),114,RIGHT)
 	if relay:
 		var total := 0
-		for id: int in s.order: total += _leaks(id)
-		var panel := Rect2(1495,166,382,131)
+		var leaks := 0
+		for id: int in s.order:
+			var count := _leaks(id)
+			total += count
+			if watching and id==me and me!=s.pilot: leaks = count
+		# A cleared pilot needs only the shared formation readout.
+		var panel := Rect2(1495,166,382,131 if leaks else 53)
 		fade = _visibility(panel,watching)
 		Chart.plate(c,panel,Color(PANEL,0.91*fade),Color(LINE,fade))
-		_text(1516,204,tr_("场上 %d     后备 %d","Active %d     Reserve %d")%[mini(total,5),maxi(0,total-5)],22,Color(DIM,fade),336)
-		var leaks := _leaks(me)
-		_text(1516,246,tr_("我的防区    残敌 %d 艘","My lane    %d left")%leaks,27,Color(GOLD if leaks else MINT,fade),336)
-		if not leaks: _text(1516,278,tr_("本波防线未受损","Defense intact"),19,Color(MINT,fade),336)
-		else: _text(1516,278,tr_("若此刻失守，防线强度 −%d","Defense at risk    %d")%mini(s.pilots[me].life,mini(leaks,Rules.LOSS_CAP)),19,Color(ROSE,fade),336)
+		var field: Variant = c.live.sector if watching else c.lab.sector
+		var engaged := mini(total,field.escorts()) if field else 0
+		var inbound := mini(total-engaged,field.relief.flights.size()) if field and field.relief else 0
+		var line := tr_("场上 %d    飞入 %d    后备 %d","Active %d   Inbound %d   Reserve %d")
+		# A ship clipping the bottom edge should not erase the entire ledger.
+		fade = _visibility(Rect2(1516,180,336,29),watching)
+		_text(1516,204,line%[engaged,inbound,total-engaged-inbound],21,Color(WHITE,fade),336)
+		if leaks:
+			fade = _visibility(Rect2(1516,215,336,37),watching)
+			_text(1516,246,tr_("我的防区    残敌 %d 艘","My lane    %d left")%leaks,27,Color(GOLD,fade),336)
+			fade = _visibility(Rect2(1516,256,336,26),watching)
+			_text(1516,278,tr_("若此刻失守，防线强度 −%d","Defense at risk    %d")%mini(s.pilots[me].life,mini(leaks,Rules.LOSS_CAP)),19,Color(ROSE,fade),336)
 		if c.tail_epoch<0 and c.clock-c.since<1.05:
 			_mid(179,tr_("%s 接手联防","%s on defense")%_name(s.pilot),29,GOLD,755)
 	if watching:
@@ -698,6 +712,10 @@ func _visibility(rect: Rect2, watching: bool) -> float:
 		var p: Vector2 = view.position+unit.p*view.scale
 		var radius: float = unit.radius*view.scale.x
 		fade = minf(fade,c.lab.instruments.clearance(p,radius,rect))
+	if view.sector.relief:
+		for flight: Rules.Relay.Arrival in view.sector.relief.flights:
+			var p: Vector2 = view.position+flight.entering[0].p*view.scale
+			fade = minf(fade,c.lab.instruments.clearance(p,100*view.scale.x,rect))
 	return fade
 
 func _watch_port() -> void:

@@ -19,6 +19,7 @@ class Flash:
 	var age := 0.0
 	var life: float
 	var seed_angle: float
+	var facets := 0
 	var pieces: Array[PackedVector2Array] = []
 	var angle := 0.0
 	var encounter := ""
@@ -32,6 +33,7 @@ var blasts := MultiMeshInstance2D.new()
 var finale := preload("res://src/render/bosses/Finale.gd").new()
 var events: Array[Flash] = []
 var economy := false
+var suppress_ram_flash := false
 var stop_until := 0
 var ready_at := 0
 var priority := 0
@@ -113,7 +115,11 @@ func _stop(ms: int, rank: int) -> void:
 	stop_until = maxi(stop_until,now+ms*1000)
 	ready_at = now+250000
 
-func receive(kind: String, origin: Vector2, axis: Vector2, tick: int, tuning: Dictionary, charged: bool, through := false) -> void:
+const CRYSTAL := 1
+const ECHO := 2
+const COMPACT := 4
+
+func receive(kind: String, origin: Vector2, axis: Vector2, tick: int, tuning: Dictionary, charged: bool, through := false, redline := false, facets := 0) -> void:
 	var tint := ICE
 	var duration := 0.18
 	var force := 0.0
@@ -161,7 +167,8 @@ func receive(kind: String, origin: Vector2, axis: Vector2, tick: int, tuning: Di
 			if tuning.kick: kick = -axis*(1.8 if charged else 2.5)
 			return
 		"hit":
-			if charged: tint = VIOLET
+			if redline: tint = Color("ff9a43")
+			elif charged: tint = VIOLET
 			duration = 0.135
 		"drift":
 			tint = Color("a1e3f5")
@@ -202,6 +209,7 @@ func receive(kind: String, origin: Vector2, axis: Vector2, tick: int, tuning: Di
 	if events.size()>=MAX_EVENTS: events.pop_front()
 	var fx := Flash.new()
 	fx.kind = kind
+	fx.facets = facets
 	fx.origin = origin
 	fx.axis = axis
 	fx.tint = tint
@@ -399,6 +407,41 @@ func _seam(fx: Flash, t: float) -> void:
 			draw_polygon(PackedVector2Array([tail-wing*3*a,head,tail+wing*3*a]),PackedColorArray([Color(ink,0.9*a),fade,Color(BRIGHT,a)]))
 			pen.disc(head,1.9*a,Color(BRIGHT,a))
 
+# Keep the contact flash on the target and eject metal along its tangent.
+func _ram_contact(fx: Flash, t: float) -> void:
+	var p := fx.origin
+	var flash := exp(-7.0*t)
+	pen.halo(p,96*flash,Color(ICE,flash*0.75))
+	pen.disc(p,12*flash,Color(BRIGHT,flash))
+	var fade := 1.0-t
+	for i in (12 if economy else 26):
+		var side := 1 if i%2 else -1
+		var axis := fx.axis.rotated(side*PI*0.5+0.61*sin(i*4.5+fx.seed_angle))
+		var q := p+axis*(15+(89+54*sin(i*7.2))*(1-exp(-5*t)))
+		var tip := q+axis.rotated(t*3)*23*fade
+		var wing := (tip-q).orthogonal()*0.22
+		var tone := Color(ICE if i%3 else Color("e79352"),fade)
+		pen.tri(q,q.lerp(tip,0.3)+wing,tip,Color("101d29",fade),tone,Color(BRIGHT,fade))
+		pen.tri(q,q.lerp(tip,0.3)-wing,tip,tone,Color("354f6c",fade),tone)
+
+func _round_impact(fx: Flash, t: float) -> void:
+	var spread := 1.0-exp(-5*t)
+	var fade := 1.0-t
+	var axis := fx.axis.normalized()
+	if fx.facets&ECHO:
+		for j in 2:
+			var theta := axis.angle()
+			pen.arc(fx.origin+axis*13*j,14+spread*38,Color(VIOLET,fade*0.78),2.2,theta-0.93,theta+0.93)
+	if fx.facets&CRYSTAL:
+		for i in (5 if fx.facets&COMPACT or economy else 11):
+			var dir := axis.rotated(1.57*sin(i*2.31+fx.seed_angle))
+			var p := fx.origin+dir*spread*(51+27*cos(i*8.9))
+			var spin := dir.rotated(3.5*t)
+			var wing := spin.orthogonal()*4*fade
+			var end := p+spin*19*fade
+			pen.tri(p-wing,p+wing,end,Color("278da0",fade),Color("7dffdc",fade),Color(BRIGHT,fade))
+			pen.edge(p+wing,end,Color(BRIGHT,fade),1.4)
+
 func _draw() -> void:
 	pen.c = self
 	pen.pixel = clampf(1.0/maxf(0.01,get_screen_transform().x.length()),0.8,2.4)
@@ -473,6 +516,13 @@ func _draw() -> void:
 					var q := p+dir.orthogonal()*side*39*spread
 					pen.edge(q,q+dir*13*a,Color(BRIGHT,a),1.8)
 			"nova":
+				# Three broken arcs trace the real area of the third hit.
+				var extent := 175.0*(1-exp(-8*t))
+				for j in 3:
+					var start := fx.seed_angle+j*TAU/3.0
+					pen.arc(p,extent,Color("ffbd62",a*0.84),2+2*a,start,start+1.62)
+					if not fx.reduced and not economy:
+						pen.arc(p,extent*0.88,Color(BRIGHT,0.46*a),2,start+0.28,start+1.38)
 				# The instance colour selects the faceted shock in the shared batch.
 				blasts.multimesh.set_instance_transform_2d(count,Transform2D(0.0,p).scaled_local(Vector2.ONE*1.45))
 				blasts.multimesh.set_instance_color(count,Color(1,0,1,a))
@@ -488,6 +538,7 @@ func _draw() -> void:
 			"slam","dash_hit":
 				var r := 17+spread*(154 if fx.kind=="slam" else 99)
 				_sparks(fx,t,true)
+				if not fx.reduced and not suppress_ram_flash: _ram_contact(fx,t)
 				# A pair of swept pressure fronts with a gap on the ship side.
 				for side: int in [-1,1]:
 					var start := angle+side*(0.69+0.33*t)
@@ -525,6 +576,7 @@ func _draw() -> void:
 						var reach := (20.0 if i%2==0 else 47.0)*a
 						pen.tri(p-edge,p+edge,p+ray*reach,light,light,flare)
 						pen.arc(p,6+spread*28,flare,1.8,ray.angle()-0.47,ray.angle()+0.47)
+				if fx.facets and not fx.reduced: _round_impact(fx,t)
 				_sparks(fx,t,false)
 				pen.disc(p,8*a,Color(BRIGHT,a))
 				pen.arc(p,6+spread*19,Color(c,a),1.6,angle-1.18,angle+1.18)

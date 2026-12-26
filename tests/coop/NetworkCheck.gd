@@ -132,7 +132,7 @@ func _process(_delta: float) -> bool:
 		9:
 			if together("relay",crew):
 				if a.room.s.pilot!=1 or a.room.s.field.size()!=6: finish("relay formation")
-				a.action("combat",[[300],false,0,0,{400:[10,0,0,10,25,30,1]}])
+				a.action("combat",[[300],false,0,0,{400:[10,0,0,10,25,30,1],310:[2,1,41],410:[3,3,14]}])
 				switched = now
 				next += 1
 		10:
@@ -142,11 +142,13 @@ func _process(_delta: float) -> bool:
 		11:
 			if a.closed and b.captain() and together("relay",[2,3,4]):
 				if b.room.s.pilot!=2 or b.room.s.wounds[400][0]!=10 or b.room.remaining()>119700: finish("handoff state")
+				if b.room.s.wounds.get(310)!=[2,1,41] or b.room.s.wounds.get(410)!=[3,3,14]: finish("inbound handoff")
 				c.leave()
 				next += 1
 		12:
 			if c.closed and together("relay",[2,4]):
 				if b.room.s.field.size()!=3 or b.room.count(3)>0: finish("withdrawal")
+				if b.room.s.wounds.has(310) or b.room.s.wounds.get(410)!=[3,3,14]: finish("withdraw incoming")
 				b.action("combat",[[400,410,411],false,0,0,{}])
 				next += 1
 		13:

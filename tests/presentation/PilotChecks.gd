@@ -142,6 +142,76 @@ func interception_practice() -> void:
 	check(lab.ship.drift_count==1 and lab.duel.charge==lab.Duel.DRIFT_CHARGE,"one real drift grants its usual charge")
 	check(lab.trail.blocks==flow.BLOCKS and flow.victory_hold==1,"intercepting with a live trail passes immediately")
 
+func pointer(point: Vector2) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index=MOUSE_BUTTON_LEFT
+	e.position=lab.flow.desk.origin+point
+	e.pressed=true
+	lab._input(e)
+	e.pressed=false
+	lab._input(e)
+
+func training() -> void:
+	var desk := lab.flow.desk
+	var targets := desk.targets
+	var archive := lab.flow.session.archive
+	var before := archive.progress.duplicate(true)
+	var original := lab.loadout
+	key(KEY_T)
+	key(KEY_SPACE)
+	check(original.pieces[0]>0,"training changes loadout")
+	key(KEY_TAB)
+	check(desk.visible and targets.selecting,"Tab opens the target selection")
+	key(KEY_DOWN)
+	key(KEY_RIGHT)
+	var t := targets.clock
+	check(targets.choice==1 and targets.paused,"stepping freezes the chosen demonstration")
+	key(KEY_LEFT)
+	check(targets.clock!=t,"step backward")
+	key(KEY_SPACE)
+	check(not targets.paused,"resume demonstration")
+	pointer(targets.TRACK.get_center())
+	check(targets.clock>95 and targets.clock<112 and targets.paused and not targets.scrubbing,"click seeks without sticking")
+	pointer(targets.row(3).get_center())
+	key(KEY_ESCAPE)
+	check(not targets.selecting and desk.visible and targets.choice==3 and original.pieces[0]>0,"target selection retains equipment")
+	pointer(targets.TAB.get_center())
+	check(targets.selecting,"target tab supports pointer input")
+	pointer(desk.action(2).get_center())
+	check(lab.training and lab.sector and not lab.duel.dummy and not lab.campaign and lab.sector.units[0].k=="W","start a live gate drill")
+	lab.flow.gate.finish()
+	var start := lab.sector
+	for i in 158: lab.advance(Z,R,i>80,Z)
+	check(lab.hits>0 and start.zones.size()==2,"live drill has standard hits and a warning")
+	var prior := lab.hits
+	key(KEY_C)
+	check(lab.hits==prior,"dummy meter reset cannot clear live results")
+	key(KEY_ESCAPE)
+	var saved := start.zones[0].age
+	lab.advance(Z,R,false,Z)
+	check(lab.halted and start.zones[0].age==saved,"pause freezes the cast")
+	key(KEY_ESCAPE)
+	key(KEY_R)
+	check(lab.sector!=start and lab.tick==0 and lab.sector.zones.is_empty() and lab.sector.units[0].k=="W","retry starts a clean instance")
+	lab.sector.intro=0
+	lab.sector.kill(lab.sector.units[0])
+	lab.advance(Z,R,false,Z)
+	check(lab.duel.finished and lab.duel.armor>0 and not lab.campaign,"practice win requires no campaign")
+	lab.feedback.finish_delay=0
+	click(1)
+	check(desk.visible and targets.selecting and targets.choice==3,"reselect from the debrief")
+	pointer(targets.row(0).get_center())
+	key(KEY_ENTER)
+	check(lab.duel.dummy and not lab.sector and not lab.current_plan and lab.loadout==original,"restore original dummy and build")
+	check(archive.progress==before,"training leaves voyage progress alone")
+	key(KEY_ESCAPE)
+	check(lab.flow.builds.visible and lab.halted,"dummy opens training readout")
+	key(KEY_T)
+	check(not lab.flow.builds.visible and desk.visible,"change build directly from the paused readout")
+	key(KEY_SPACE)
+	key(KEY_SPACE)
+	key(KEY_ENTER)
+
 func _ready() -> void:
 	add_child(lab)
 	lab.set_physics_process(false)
@@ -229,7 +299,8 @@ func _ready() -> void:
 	click(2)
 	await snap("desk")
 	key(KEY_ENTER)
-	check(lab.duel.dummy and lab.training,"dummy only")
+	check(lab.duel.dummy and lab.training,"dummy is the default")
+	training()
 	key(KEY_ESCAPE)
 	check(lab.halted,"pause")
 	click(1)

@@ -25,7 +25,7 @@ static func capture(feedback: Feedback) -> Array:
 		data.encode_u16(i+20,roundi(fx.age*1000))
 		data.encode_u16(i+22,roundi(fx.life*1000))
 		data[i+24] = KINDS.find(fx.kind)
-		data[i+25] = roundi(fx.seed_angle/0.13)
+		data[i+25] = (roundi(fx.seed_angle/0.13)&31) | (fx.facets<<5)
 		if fx.encounter!="":
 			# Only boss break effects need the location of detached parts.
 			poses.append([i,fx.encounter,fx.angle,fx.radius,fx.bell_link,Array(fx.anchors)])
@@ -47,7 +47,8 @@ static func restore(packet: Array, events: Dictionary) -> bool:
 		fx.age = data.decode_u16(i+20)*0.001
 		fx.life = data.decode_u16(i+22)*0.001
 		fx.kind = KINDS[data[i+24]]
-		fx.seed_angle = data[i+25]*0.13
+		fx.seed_angle = (data[i+25]&31)*0.13
+		fx.facets = data[i+25]>>5
 		if not fx.axis.is_finite() or fx.axis.length()>20000 or fx.life<=0 or fx.life>3: return false
 		events[id] = fx
 	for pose: Variant in packet[1]:

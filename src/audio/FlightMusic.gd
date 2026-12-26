@@ -65,7 +65,17 @@ static func layers(cue: int, phase := 0, key := "") -> AudioStreamSynchronized:
 		group.set_sync_stream(i,stream)
 	return group
 
+var clock_held := false
+
+func hold_clock(value: bool) -> void:
+	if value==clock_held: return
+	clock_held = value
+	for player: AudioStreamPlayer in [active,outgoing]:
+		if player.stream: player.stream_paused = value
+	for player in residuals: player.stream_paused = value
+
 func stop() -> void:
+	clock_held = false
 	for player in residuals:
 		player.stop()
 		player.queue_free()
@@ -132,6 +142,7 @@ static func pickup_start(key: String, phase: int, remaining: int, latency: float
 	return elapsed/60.0+offset
 
 func update_mix(cue: int, delta: float, pulse: bool, dip_db: float, quiet: bool, phase := 0, remaining := 0, key := "") -> void:
+	if clock_held: return
 	if cue!=current or section!=phase or arrangement!=key:
 		# Reopening a menu mid-fade should continue its phrase at the same gain.
 		var resume := phase==0 and cue==outgoing_cue and outgoing.playing

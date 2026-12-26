@@ -19,7 +19,7 @@ func draw(canvas: Node2D, d: Variant, top: bool, blend := 1.0) -> void:
 		elif not top and d.boss and (z.tag.begins_with("phase_") or z.tag=="lateral_press"):
 			passage(family,d.boss.phase,z,weight,steady)
 		if top and z.tag=="phase_J" and d.craft: shelter_bubble(z,d.craft.pos,steady)
-		if not top and z.tag=="tide": tide_path(z)
+		if not top and z.tag=="tide" and z.shape==Zone.Shape.RAIL: tide_path(z)
 		if not top and z.active() and z.tag in ["sun_pass","phase_K"]:
 			pass_head(z,"K",HOT.K)
 		if top and z.age<z.windup and z.shape in [Zone.Shape.LANE,Zone.Shape.BAND,Zone.Shape.SHELTERS]:

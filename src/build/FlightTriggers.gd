@@ -80,8 +80,9 @@ func defer_damage(amount: float) -> float:
 	owed = minf(amount,level(119,18,30))
 	due = now+240
 	receipts = 0
-	lab.fx.glow(ship.pos,ship.pos,"cea5ff",108,24)
-	lab.audio.notify("ping",0.78)
+	lab.fx.glow(ship.pos,ship.pos,"cea5ff",108,24,119)
+	lab.fx.rays.back().first = true
+	lab.fx.accent("receipt_draw")
 	return amount-owed
 
 func collect() -> void:
@@ -89,8 +90,11 @@ func collect() -> void:
 	if lab.duel.armor>0:
 		var old: float = lab.duel.shield+lab.duel.armor
 		lab.duel.pay(owed)
+		if lab.duel.shield+lab.duel.armor<old: lab.fx.accent("receipt_due")
 		if lab.sector: lab.sector.ledger.loss(old-lab.duel.shield-lab.duel.armor,r.endless)
-		lab.fx.glow(ship.pos,ship.pos,"ff8d87",92,20)
+		lab.fx.glow(ship.pos,ship.pos,"ff8d87",92,20,119)
+		lab.fx.rays.back().weak = true
+		lab.fx.rays.back().slots = receipts
 	owed = 0
 	receipts = 0
 
@@ -98,6 +102,7 @@ func pulse() -> void:
 	if not eligible(109): return
 	start(109)
 	bubble_until = now+int(level(109,240,360))
+	lab.fx.accent("bubble_open")
 
 func balance_due() -> float:
 	return maxf(0.0,deferred-p.active_layers(P.COOL)*level(76,0.5,0.75))
@@ -119,15 +124,14 @@ func unspool() -> void:
 		if lab.sector: lab.sector.ledger.loss(before+armor-d.shield-d.armor,r.endless)
 		lab.fx.hurt(before,d.shield,null,false,Vector2.ZERO)
 	lab.fx.glow(ship.pos-Vector2(80,0),ship.pos,"ff927d" if amount>0 else "94e4f1",amount,24,76)
-	lab.audio.notify("ping",0.88)
 
 func chord_hit(u: Unit) -> void:
 	if not eligible(81) or lab.duel.shield>=p.shield: return
 	if ship.pos.distance_to(u.p)>u.radius+CHORD_GAP: return
 	start(81)
-	lab.duel.shield = minf(p.shield,lab.duel.shield+level(81,24,48))
-	lab.fx.glow(u.p,ship.pos,"89edff",0,16,81)
-	lab.audio.notify("ping",1.14)
+	var prior: float = lab.duel.shield
+	lab.duel.shield = minf(p.shield,prior+level(81,24,48))
+	lab.fx.glow(u.p,ship.pos,"89edff",lab.duel.shield-prior,22,81)
 
 func clear_subject(u: Unit) -> void:
 	if last==u: last = null
@@ -138,14 +142,15 @@ func flip() -> void:
 	sand = int(level(115,6,9))
 	sand_end = now+int(level(115,240,420))
 	next_grain = now
-	lab.audio.notify("ping",0.92)
+	lab.fx.accent("glass_flip")
 
 func spend_sand() -> void:
 	if now<next_grain or now>=sand_end or lab.duel.shield>=p.shield: return
+	var before: float = lab.duel.shield
 	lab.duel.shield = minf(p.shield,lab.duel.shield+5)
 	next_grain = now+24
 	sand -= 1
-	lab.fx.glow(ship.pos+ship.gun.orthogonal()*96,ship.pos,"8ddfec",0,14,115)
+	lab.fx.glow(ship.pos+ship.gun.orthogonal()*96,ship.pos,"8ddfec",lab.duel.shield-before,14,115)
 
 func count_hit(_streak: int, _info: Dictionary) -> void:
 	if sand>0: spend_sand()
@@ -153,19 +158,25 @@ func count_hit(_streak: int, _info: Dictionary) -> void:
 		owed -= owed/(3-receipts)
 		receipts += 1
 		lab.fx.glow(ship.pos+ship.gun*51,ship.pos+Vector2((receipts-2)*17,86),"98cec2",0,12,119)
+		lab.fx.rays.back().slots = receipts
 		if receipts==3:
 			owed = 0
 			lab.fx.glow(ship.pos,ship.pos,"9ee1c5",112,17,119)
-			lab.audio.notify("ping",1.22)
+			lab.fx.accent("receipt_close")
 
-func shockwave(at: Vector2,impact_damage: float) -> void:
+func shockwave(at: Vector2,impact_damage: float,axis := Vector2.RIGHT) -> void:
 	if not eligible(75): return
 	start(75)
 	var radius := level(75,320,440)
+	var cleared := PackedVector2Array()
 	for b: Variant in lab.duel.active:
 		if b.remaining>0 and b.trail_blockable and b.pos.distance_squared_to(at)<=radius*radius:
 			b.remaining = 0
-	lab.fx.blast(at,radius,impact_damage*Mod.impact_ratio(r.quality(75)),"ffd88a",75)
+			if cleared.size()<16: cleared.append(b.pos)
+	var ring: Dictionary = lab.fx.blast(at,radius,impact_damage*Mod.impact_ratio(r.quality(75)),"ffd88a",75,24)
+	ring.axis = axis.normalized()
+	ring.contacts = cleared
+	lab.audio.notify("medal_lock")
 
 func motion_scale(b: Variant) -> float:
 	if now>=bubble_until or not b.trail_blockable: return 1.0
@@ -185,7 +196,7 @@ func impact(u: Unit, old: float,dir := Vector2.ZERO) -> void:
 	if eligible(114) and lab.duel.ram_ok and lab.duel.style.perfect and old>0:
 		start(114)
 		var paid := ship.refuel(Mod.ram_fuel(r.quality(114)))
-		lab.fx.glow(ship.pos,ship.pos+ship.boost_dir*109,"e6cc96",paid,15,114)
+		if paid>0: lab.fx.glow(ship.pos,ship.pos+ship.boost_dir*109,"e6cc96",paid,24,114)
 
 func turn() -> void:
 	log_action("drift")
@@ -207,8 +218,8 @@ func wrap(landing: Vector2) -> void:
 	if ship.sustaining: lab.fx.growth.record(Event.DASH_WRAP,landing)
 	if eligible(105):
 		start(105)
-		ship.refuel(level(105,18,27))
-		lab.fx.glow(landing+ship.vel.normalized()*90,landing,"a1dac1",0,16,105)
+		var paid := ship.refuel(level(105,18,27))
+		if paid>0: lab.fx.glow(landing+ship.vel.normalized()*90,landing,"a1dac1",paid,16,105)
 	if ship.heat>=p.heat*0.75: lab.fx.growth.record(Event.HOT_WRAP,landing)
 
 func carried_hit(point: Vector2, info: Dictionary) -> void:
@@ -219,11 +230,16 @@ func carried_hit(point: Vector2, info: Dictionary) -> void:
 		lab.duel.power(amount)
 		var added: float = lab.duel.charge-before
 		credited += added
+		lab.fx.glow(point,ship.pos,"bdadff",maxf(added,0),16,103)
+		lab.fx.rays.back().slots = opening_hits
 		unsettled += amount-added
 
 func primary_hit(u: Unit, _dots: int, point: Vector2, info: Dictionary) -> void:
 	lab.fx.exhaust.hit(u)
 	carried_hit(point,info)
+
+func charging_seal(u: Unit) -> bool:
+	return u.etch.stacks>=7 and u.etch.stacks<10 and r.has(104) and lab.sector._main(u) and not etched_once.has(u.get_instance_id())
 
 func spread(u: Unit) -> void:
 	if not r.has(104) or u.etch.stacks<10 or not lab.sector._main(u): return
@@ -237,7 +253,8 @@ func spread(u: Unit) -> void:
 	targets.sort_custom(func(a: Unit,b: Unit) -> bool: return u.p.distance_squared_to(a.p)<u.p.distance_squared_to(b.p))
 	targets.resize(mini(targets.size(),2))
 	var shot := p.shot(lab.duel.pulse>0,ship.redline())*r.magnitude(104)
-	volleys.append({"origin":u.p,"targets":targets,"at":now,"index":0,"amount":shot})
+	volleys.append({"origin":u.p,"targets":targets,"at":now,"index":0,"amount":shot,
+		"radius":u.radius,"layers":clampi(roundi(p.active_layers(P.ETCH)*0.5),0,120)})
 
 func imprint() -> void:
 	for volley: Dictionary in volleys.duplicate():
@@ -247,14 +264,19 @@ func imprint() -> void:
 			volleys.erase(volley)
 			continue
 		var target: Unit = targets[volley.index%targets.size()]
-		volley.at = now+6
+		volley.at = now+15
 		volley.index += 1
 		if volley.index>=4: volleys.erase(volley)
-		lab.fx.glow(volley.origin,target.p,"ac9cde",0,10,104)
+		lab.fx.glow(volley.origin,target.p,"bbf782",volley.radius,36,104)
+		var ray: Dictionary = lab.fx.rays.back()
+		ray.layers = volley.layers
+		ray.slots = volley.index
+		ray.petals = r.quality(104)
+		lab.audio.notify("etch_seal" if volley.index==1 else "etch_press")
 		target.etch.apply(target.p.direction_to(volley.origin),p.etch_limit())
 		lab.fx.growth.etched(target)
 		spread(target)
-		lab.fx.damage(target,volley.amount,volley.origin)
+		ray.first = lab.fx.damage(target,volley.amount,volley.origin)
 
 func begin() -> void:
 	collect()

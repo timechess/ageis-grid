@@ -13,3 +13,4 @@ const WEAVE := 8
 const IGNITE := 15
 const BLOOM := 8
 const SPIRAL := 6
+const SEEKER := 8

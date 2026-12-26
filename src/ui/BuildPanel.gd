@@ -1,5 +1,7 @@
 extends Control
 const Hints := preload("res://src/ui/CombatHints.gd")
+const CHANGE := Rect2(461,900,536,69)
+var practice := preload("res://src/training/PracticeReadout.gd").new()
 const CampaignText := preload("res://src/ui/CampaignText.gd")
 
 # Shared by combat, port and deep-space supplies. Only a solo flight pauses.
@@ -49,7 +51,7 @@ func _ready() -> void:
 	hide()
 
 func _layout() -> void:
-	model.position = offset+SHIP
+	model.position = offset+(Vector2(1410,334) if flow and flow.lab.training else SHIP)
 
 func open() -> void:
 	run = flow.lab.campaign
@@ -74,6 +76,7 @@ func open() -> void:
 	focus = PACT+factions.front() if factions else (-1 if entries.is_empty() else entries.front())
 	choice = 0
 	pointer = Vector2.INF
+	model.visible = not flow.lab.training or factions.is_empty()
 	_layout()
 	show()
 	if flow.coop.visible: flow.coop.cover_flight(true)
@@ -127,6 +130,14 @@ func _entry(i: int) -> Rect2:
 	return Rect2(1055+368*(k/rows),220+54*(k%rows),343,54)
 
 func handle(event: InputEvent) -> void:
+	if flow.lab.training and event.is_pressed() and not event.is_echo():
+		var change: bool = event is InputEventKey and event.keycode==KEY_T
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+			change = CHANGE.has_point(event.position-offset)
+		if change:
+			close()
+			flow.desk.open()
+			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		pointer = Vector2.INF
 		match event.keycode:
@@ -196,14 +207,20 @@ func _header() -> void:
 		if run and run.uses_defense():
 			Dial.draw(self,Vector2(1310,137),run.clock_left(flow.lab.tick),run.final_reserve,1.0,run.defense)
 		_label(1434,138,"已暂停",29,GOLD,321,HORIZONTAL_ALIGNMENT_RIGHT)
-	var amount := entries.size()-cargo.size()-factions.size()
-	_label(164,209,"装配插件",26)
-	_label(847,209,"%d  /  8"%amount,25,MINT,150,HORIZONTAL_ALIGNMENT_RIGHT)
+	if not flow.lab.training:
+		var amount := entries.size()-cargo.size()-factions.size()
+		_label(164,209,"装配插件",26)
+		_label(847,209,"%d  /  8"%amount,25,MINT,150,HORIZONTAL_ALIGNMENT_RIGHT)
 	_label(1064,209,"已激活阵营",26)
 	_label(1576,209,str(factions.size()),25,MINT,180,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(1030,185),Vector2(1030,703),LINE,1.5,true)
 
 func _rig() -> void:
+	if flow.lab.training:
+		if flow.lab.sector: practice.paused(self,flow.lab.sector,offset,flow.lab.hits)
+		else: practice.meter(self,flow.lab.duel.meter,flow.lab.hits)
+		_stats(164,684,837)
+		return
 	Chart.glow(self,SHIP,Vector2(171,195),Color(MINT,0.15))
 	for i in 24:
 		var a := i*TAU/24
@@ -295,10 +312,14 @@ func _module(slot: int) -> void:
 func _factions() -> void:
 	if not factions:
 		var origin := Vector2(1410,440)
+		if flow.lab.training:
+			Chart.glow(self,Vector2(1410,334),Vector2(155,155),Color(MINT,0.21))
+			origin.y += 24
 		for i in 6:
 			var pt := origin+R*(i-2.5)*86
 			_icon(i,pt,65,Color(DIM,0.27))
 		_label(1062,529,"尚未激活阵营",25,DIM,697,HORIZONTAL_ALIGNMENT_CENTER)
+		if flow.lab.training: _label(1062,584,"可在装配页选择阵营和层数",22,MINT,697,HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	var compact := factions.size()>8
 	for t in factions:
@@ -384,6 +405,9 @@ func _footer() -> void:
 			tip = field.boss.regalia.tip if field.boss and field.boss.regalia.left>0 else Hints.describe(field)
 		if run and flow.session.warning()!="": tip = flow.session.warning()
 		if tip: _label(453,943,tip,L.fitted(Chart.FONT,L.t(tip),596,21),GOLD,597)
+	if flow.lab.training:
+		Chart.control(self,CHANGE,MINT,false,CHANGE.has_point(pointer))
+		_label(CHANGE.position.x,944,"T   结束本次并重新装配",24,WHITE,CHANGE.size.x,HORIZONTAL_ALIGNMENT_CENTER)
 	var saved := "保存并返回标题" if run else "返回标题"
 	if flow.coop.visible: saved = "离开房间"
 	elif flow.dock.visible: saved = "退出航程"

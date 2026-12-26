@@ -61,7 +61,7 @@ func loss(broken: bool) -> void:
 	thunder_base = p.shield
 	thunder_end = now+180
 	thunder_at = now
-	lab.audio.notify("ping",0.83)
+	fx.accent("arc_prime")
 
 func temperature(fraction: float) -> void:
 	# Only a natural cool-down can prime annealing.
@@ -78,7 +78,7 @@ func temperature(fraction: float) -> void:
 func anneal() -> void:
 	if r.has(101) and now>=beam_end:
 		anneal_end = now+240
-		lab.audio.notify("ping",1.18)
+		fx.accent("anneal_ready")
 
 func begin() -> void:
 	if ship.locked: stop_fire()
@@ -103,7 +103,6 @@ func launch(info: Dictionary) -> void:
 		beam_live = true
 		beam_at = now+8
 		beam_count += 1
-		if beam_count%4==1: lab.audio.notify("ping",1.21)
 	if info.hot and p.sparks(true):
 		last_sparks = now
 	if not r.has(96): return
@@ -151,8 +150,8 @@ func impact(u: Unit,point: Vector2,info: Dictionary) -> void:
 	if now<thunder_end and now>=thunder_at and fx.valid(u):
 		thunder_at = now+24
 		fx.damage(u,thunder_base*Mod.thunder_ratio(r.quality(98)),point)
-		fx.glow(ship.pos+ship.gun*26,point,"a0d7fc",u.radius,14,98)
+		fx.glow(ship.pos+ship.gun*26,point,"a0d7fc",u.radius,21,98)
 	# Count real gun hits. Damage from the blast never calls impact().
 	if red and info.get("hot",false) and r.tick(107,Mod.PISTON_INTERVAL):
 		piston = now
-		fx.blast(point,220,info.main*Mod.piston_ratio(r.quality(107)),"efab72",107)
+		fx.blast(point,220,info.main*Mod.piston_ratio(r.quality(107)),"efab72",107,29)

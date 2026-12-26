@@ -142,6 +142,7 @@ func advance(ship: Model, duel: Duel, tick: int) -> void:
 		segment.perfect = drift and ship.perfect_turn
 		segment.drifted = drift
 		segment.jet = flame
+		if flame and duel.mods: duel.mods.accent("comet_ignite")
 		if flame and p.ember_rank>0: segment.residual = 1.50 if p.ember_rank==2 else 0.75
 		segment.durability = durability
 		if drift and flame:

@@ -51,10 +51,41 @@ func lines() -> void:
 			var other := b.hp
 			info = fx.fire(Z,R,false,true,false,100.0)
 			fx.laser(info)
+			var frost: Dictionary = fx.rays.back()
+			check(frost.kind==85 and frost.contacts.size()==2 and frost.petals==(2 if elite else 1),"85 owns both cuts and its grade")
 			var raw := 150.0+stacks*(3.0 if elite else 1.5)
 			check(base-a.hp==roundi(raw) and other-b.hp==roundi(raw),"85 pierces both hulls at "+str(stacks))
 			jump(60)
 		check(not fx.fire(Z,R,false,true,false,100.0).has("laser"),"85 returns to ordinary fire after five seconds")
+
+func beam_edges() -> void:
+	for stacks: int in [0,120,240,360]:
+		for id: int in [85,99,126]:
+			var sizes := {85:[6,25,44],99:[6,21,36],126:[12,35,58]}
+			var radius: float = sizes[id][mini(2,stacks/120)]*0.5
+			for inside: bool in [true,false]:
+				equip([id,46,122,15])
+				p.layers[P.AIM] = stacks if id==85 else stacks>>1
+				p.layers[P.VOLLEY] = stacks if id==99 else stacks>>1
+				p.compile_stats()
+				# The second ship grazes the beam. For Trio it sits in front.
+				b.p = R*(250 if id==99 else 550)+U*(b.radius+radius+(-0.25 if inside else 0.25))
+				b.prev = b.p
+				match id:
+					85:
+						fx.guns.pierce_end = lab.tick+300
+						fx.laser(fx.fire(Z,R,false,true,false,10))
+					99:
+						d.pulse = 220
+						s.gun = R
+						for j in 36: fx.guns.clock(true,true)
+					126:
+						for j in 5: fx.fire(Z,R,false,true,false,10)
+				var beam: Dictionary = fx.rays.back()
+				var label := "%d at %d stacks, inside=%s"%[id,stacks,inside]
+				check(beam.kind==id and is_equal_approx(beam.radius,radius),"draw radius "+label)
+				check((b.hp<3000)==inside,"damage edge "+label)
+				check((a.hp<3000)==(id!=99 or not inside),"first vs piercing "+label)
 
 func fire_windows() -> void:
 	equip([104,106,103])
@@ -152,11 +183,15 @@ func costs() -> void:
 	p.no_heat = 0.0
 	d.shield = 50
 	heat_step(true)
-	check(s.full_heat() and s.shot and s.spent==0 and d.shield==50,"the shot reaching full heat is still free")
+	check(s.full_start<0 and s.full_heat() and s.shot and s.spent==0 and d.shield==50,"the shot reaching full heat is still free")
 	d.charge = 100
 	lab._press(lab.PilotKey.PULSE)
 	check(not lab.activate and not lab.pulse_buffer,"overheat does not queue an overdrive key")
-	for i in 420: heat_step(true,i>=360)
+	var paid_rounds := 0
+	for i in 420:
+		heat_step(true,i>=360)
+		if s.shot and s.full_start==0: paid_rounds += s.salvo.size()
+	check(paid_rounds>0,"white cores start after reaching the limit")
 	check(s.full_heat() and not d.pulse and d.charge==100 and is_equal_approx(d.shield,15) and d.safe_ticks==0,"paid fire rejects overdrive without spending charge")
 	var left := d.shield
 	heat_step(false)
@@ -363,6 +398,7 @@ func _ready() -> void:
 	neutral()
 	neutral_hull()
 	lines()
+	beam_edges()
 	fire_windows()
 	costs()
 	full_heat_combo()

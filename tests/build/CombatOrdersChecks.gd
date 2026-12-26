@@ -31,9 +31,28 @@ func small_pacts() -> void:
 		fx.terminal.hammer()
 		check(fx.ready(148),"empty cone does not consume cooldown")
 		b.p = R.rotated(deg_to_rad(59))*330
-		fx.terminal.hammer()
+		s.gun = -R
+		check(not p.active(P.RAM) and p.active(P.REPAIR),"148 requires Carapace alone")
+		hit(a)
+		var wave: Dictionary = fx.rays.back()
+		check(wave.kind==148 and wave.a==Z and wave.b==R*380 and wave.radius==380 and wave.contacts==[b.p],"gun hit behind the ship only hammers the bow sector")
+		check(wave.layers==10 and wave.petals==(2 if elite else 1),"hammer growth and grade snapshot")
 		var hammer := p.armor*(0.52 if elite else 0.35)+(21 if elite else 14)
 		check(not fx.ready(148) and a.hp==3000 and is_equal_approx(b.hp,3000-roundi(hammer)),"cone follows the bow, not gun aim")
+		jump(89)
+		check(not fx.ready(148),"148 still reloading")
+		jump(1)
+		check(fx.ready(148),"148 rearms after 90 frames")
+		for stacks: int in [0,120,240,360]:
+			equip([148,138],elite)
+			p.layers[P.REPAIR] = stacks
+			s.heading = R
+			var reach := 360+mini(stacks,240)
+			a.p = R*(reach+a.radius-0.25)
+			b.p = R*(reach+b.radius+0.25)
+			fx.terminal.hammer()
+			check(a.hp<3000 and b.hp==3000,"hammer edge follows Carapace stacks")
+			check(fx.rays.back().radius==reach,"hammer visuals match the capped damage radius")
 		equip([149,139],elite)
 		p.layers[P.ASH] = 10
 		fx.terminal.trail_contact(1,Z)

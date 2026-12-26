@@ -16,6 +16,11 @@ func reflect(elite: bool, offset: int, jet := false) -> void:
 	for i in 3:
 		d.spawn(d.Kind.DIRECT,point+R*2,-R*120,3,5,40)
 	d.resolve(s,Z,lab.trail.blocker(d.active.size()))
+	jump(11)
+	fx.step()
+	check(a.hp==3000 and not fx.exhaust.ember.is_empty(),"93 waits at the actual interception point")
+	jump(1)
+	fx.step()
 	var rays: Array = fx.rays.filter(func(f: Dictionary) -> bool: return f.kind==93)
 	var last: float = rays.back().a.distance_to(rays.back().b) if rays else 0.
 	print("93 elite=",elite," jet=",jet," offset=",offset," blocks=",lab.trail.blocks," rays=",rays.size()," length=",last," damage=",3000-a.hp," expected=",roundi(p.trail*(10 if elite else 5)))

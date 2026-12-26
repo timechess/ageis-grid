@@ -69,7 +69,9 @@ func _select() -> Sight.Contact:
 	var picked: Sight.Contact
 	var high := -INF
 	for c in route.view.ships:
-		if c.guarded: continue
+		# Aim through the screen at the leader. Light hulls remain
+		# hazards in the route planner and can intercept a shot.
+		if c.guarded or c.kind in Sight.Sector.Light.TYPES: continue
 		var delta := c.point-at
 		var dist := delta.length()
 		var value := float(Priority.get(c.kind,0.0))+growth.preference(route.view,c)

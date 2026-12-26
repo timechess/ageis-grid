@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Bow := preload("BowWave.gd")
 const Mod := preload("ModuleRules.gd")
 const Run := preload("res://src/campaign/DockRun.gd")
 const Unit := preload("res://src/enemies/FleetUnit.gd")
@@ -51,7 +52,7 @@ func release_arrow(f: Dictionary) -> void:
 		fx.beam(f.a,f.seam[1],f.damage,"edc780",false,null,ARROW_RADIUS,100)
 		fx.beam(f.seam[0],f.b,f.damage,"edc780",false,null,ARROW_RADIUS,100)
 	else: fx.beam(f.a,f.b,f.damage,"edc780",false,null,ARROW_RADIUS,100)
-	lab.audio.cue("reprise")
+	fx.accent("arrow_return")
 
 func ignition(origin := Vector2.INF) -> void:
 	ignition_point = origin if origin.is_finite() else ship.pos
@@ -70,6 +71,7 @@ func ram(u: Unit,old: float,dir: Vector2) -> void:
 		fx.flight.start(108)
 		tether = ignition_point
 		cut.clear()
+		fx.accent("tow_tension")
 		anchor_base = p.shield
 		anchor_until = now+120
 		# On the impact frame the ship centre is still one shield radius away.
@@ -84,18 +86,32 @@ func ram(u: Unit,old: float,dir: Vector2) -> void:
 func wave(axis: Vector2,value: float) -> void:
 	fx.cooldown[91] = now+Run.DATA[91].cd
 	var v := axis.normalized()
-	fx.glow(ship.pos,ship.pos+v*260,"edc984",68,15,91,value)
+	var stacks := clampi(p.active_layers(P.RAM),0,240)
+	fx.glow(ship.pos,ship.pos+v*Bow.reach(stacks),"edc984",Bow.half_span(stacks),Bow.travel(stacks)+Bow.FADE,91,value)
+	var ray: Dictionary = fx.rays.back()
+	ray.petals = r.quality(91)
+	ray.contacts = []
+	ray.cuts = []
+	lab.audio.notify("bow_shear")
 
-# Test relative motion. Only a closest approach crossed during this
-# step qualifies. A collision with any hull cancels the entire pass.
-func front(ray: Dictionary,t: float) -> void:
-	var v: Vector2 = ray.a.lerp(ray.b,t)
+func front(ray: Dictionary) -> void:
+	var age: int = now-ray.end+ray.life
+	if age>ray.life-Bow.FADE: return
+	var stacks := Bow.layers(ray.radius)
+	var axis: Vector2 = ray.a.direction_to(ray.b)
+	var side := axis.orthogonal()
 	for u: Unit in lab.sector.units:
 		if not fx.valid(u): continue
 		var body: Unit = fx.hull_of(u)
-		if ray.seen.has(body) or v.distance_to(u.p)>u.radius+ray.radius: continue
+		if ray.seen.has(body): continue
+		var d: Vector2 = u.p-ray.a
+		var hit := Bow.contact(Vector2(d.dot(axis),d.dot(side)),u.radius,stacks,age)
+		if not hit.is_finite(): continue
 		ray.seen[body] = true
-		fx.damage(u,ray.damage,v)
+		var at: Vector2 = ray.a+axis*hit.x+side*hit.y
+		if fx.damage(u,ray.damage,at) and ray.contacts.size()<12:
+			ray.contacts.append(at)
+			ray.cuts.append(Vector2(age,0))
 
 func sever() -> void:
 	if now<anchor_until:
@@ -121,8 +137,9 @@ func anchor(endpoint := Vector2.INF) -> void:
 func repair() -> void:
 	if not fx.flight.eligible(110) or lab.duel.armor<=0 or lab.duel.armor>=p.armor: return
 	fx.flight.start(110)
-	lab.duel.armor = minf(p.armor,lab.duel.armor+fx.flight.level(110,7,14))
-	fx.glow(ship.pos-ship.heading*105,ship.pos,"a9e6d1",0,18,110)
+	var prior: float = lab.duel.armor
+	lab.duel.armor = minf(p.armor,prior+fx.flight.level(110,7,14))
+	fx.glow(ship.pos-ship.heading*105,ship.pos,"a9e6d1",lab.duel.armor-prior,23,110)
 
 func outer(size: float,duration: int) -> void:
 	if now>=fx.until: fx.outer = 0
@@ -147,6 +164,6 @@ func pickup(drops: Array[Dictionary]) -> void:
 	var taken := drops[best]
 	drops.remove_at(best)
 	last_pick = now
-	lab.duel.shield = minf(p.shield,lab.duel.shield+fx.flight.level(112,11,17))
-	lab.audio.notify("ping",1.1)
-	fx.glow(taken.pos,ship.pos,"87cde8",0,16,112)
+	var prior: float = lab.duel.shield
+	lab.duel.shield = minf(p.shield,prior+fx.flight.level(112,11,17))
+	fx.glow(taken.pos,ship.pos,"87cde8",lab.duel.shield-prior,16,112)

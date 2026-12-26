@@ -26,7 +26,7 @@ func fly(n: int, shoot:=false) -> void:
 		var d := lab.sector
 		d.armor = 100
 		d.shield = 50
-		lab.advance(Z,lab.ship.pos.direction_to(d.units[0].p),shoot,Z)
+		lab.advance(Z,lab.ship.pos.direction_to(d.units[0].p) if not d.units.is_empty() else R,shoot,Z)
 
 const P := preload("res://src/build/Pacts.gd")
 
@@ -76,17 +76,191 @@ func last_salvo() -> void:
 			"last": check(d.armor==1 and d.finished and d.active.is_empty() and d.cues.has("win"),"a living pilot clears the final salvo")
 			_: check(d.armor==0 and d.finished and d.cues.has("loss"),"no last-shot reprieve when "+outcome)
 
+func light_wing_checks() -> void:
+	var plan := preload("res://tests/fixtures/BuildFixture.gd").plan(6)
+	for mode: int in [Sector.Voyage.Mode.STANDARD,Sector.Voyage.Mode.AUTO,Sector.Voyage.Mode.SURVIVAL]:
+		plan.mode = mode
+		for coop: bool in [false,true]:
+			plan.cooperative = coop
+			plan.seat = 2 if coop else 0
+			var field := Sector.new()
+			field.arena_size = Vector2(2240,1260)
+			field.setup(plan)
+			var enabled := not coop and mode!=Sector.Voyage.Mode.SURVIVAL
+			check((field.stream!=null)==enabled,"continuous formation scope")
+			if coop:
+				check(field.waves.size()==2 and field.escorts()==0 and field.outstanding()==6,"both personal batches begin offscreen")
+				field.equip(P.new())
+				var ship := Sector.Model.new()
+				ship.equip(field.pacts)
+				var opening := field.intro
+				for tick in range(1,opening+2*Sector.Relay.GAP+1):
+					field.begin(ship,tick,false)
+					if tick==opening or tick==opening+Sector.Relay.GAP:
+						check(field.escorts()==(1 if tick==opening else 2),"stagger personal ships")
+				check(field.wave==0 and field.escorts()==3 and field.outstanding()==6 and not field.relief,"first batch complete, second still reserved")
+				continue
+			if not enabled:
+				check(field.waves.size()==2 and field.escorts()==3 and not field.relief,"unchanged solo survival batches")
+				continue
+			check(field.units.is_empty() and field.outstanding()==6,"reserve counts before contact")
+			for u in field.stream.entering:
+				check(not field.inside_arena(u.p,0),"start beyond edge")
+			var front := field.stream.entering.filter(func(u: Sector.Unit) -> bool: return u.k=="rank")[0] as Sector.Unit
+			var side := field.stream.direction.orthogonal()
+			var bend := 0.0
+			for tick in Sector.Light.FLIGHT-1:
+				field.stream.step(field)
+				bend = maxf(bend,absf((front.p-front.home).dot(side)))
+			check(bend>30,"column banks before crossing the firing line")
+			check(field.units.is_empty() and field.left==plan.total,"no early targets or lost health")
+			field.stream.step(field)
+			check(front.p.is_equal_approx(front.home) and front.face.dot(Sector.Light.rank_velocity(front).normalized())>0.999,"continuous rank handoff")
+			check(field.live("rank").size()==7 and field.escorts()==1,"first column")
+			for tick in Sector.Light.FLIGHT: field.stream.step(field)
+			check(field.live("rank").size()==14 and field.escorts()==2,"overlapping columns")
+			for u in field.units:
+				check(field.inside_arena(u.p,0) and u.entry_delay>0,"safe arrival")
+			var scout := field.live("rank")[0]
+			var lead := scout.owner as Sector.Unit
+			var hp := lead.hp
+			var charge := field.charge
+			field.hit_unit(scout,scout.p,R,false,10000)
+			check(scout.dead and lead.hp==hp-scout.cap,"no overkill transfer")
+			check(field.ledger.dealt==scout.cap and field.dealt[Sector.Source.MAIN]==scout.cap,"one damage credit")
+			check(field.charge==charge and field.outstanding()==6,"no extra pulse or defense credit")
+			field.kill(lead)
+			for u in field.units:
+				if u.owner==lead: check(u.hp==0,"withdraw with the leader")
+			for tick in 900: field.stream.step(field)
+			check(field.escorts()==4 and field.stream.remaining()==1,"bounded pressure")
+			check(field.outstanding()==5 and field.batch_id==1,"no extra wave trigger")
+			check(preload("res://tests/fixtures/BuildFixture.gd").clear_stream(field)==5,"reserve replenishes")
+			check(field.left==0 and field.outstanding()==0,"no phantom objectives")
+
+	# An active ram can cross a column without spending its main-hull bounce.
+	lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(6))
+	var field := lab.sector
+	fly(72)
+	var build := P.new()
+	build.pieces[P.RAM] = P.FIRST[P.RAM]
+	build.compile_stats()
+	field.equip(build)
+	field.intro = 0
+	lab.ship.burst = 0.2
+	var target := field.live("rank")[0]
+	target.entry_delay = 0
+	target.prev = lab.ship.pos
+	target.p = lab.ship.pos
+	target.hp = 1000
+	target.cap = 1000
+	var before := field.style.last_ram
+	field.resolve(lab.ship,lab.ship.pos)
+	var remaining := target.hp
+	check(remaining<1000 and field.style.last_ram==before,"light hull does not consume rebound")
+	field.resolve(lab.ship,lab.ship.pos)
+	check(target.hp==remaining,"sustained light contact cannot hit every tick")
+
+func stream_salvos() -> void:
+	var d := Sector.new()
+	d.arena_size = Vector2(2240,1260)
+	d.setup(preload("res://tests/fixtures/BuildFixture.gd").plan(6))
+	var ship := Sector.Model.new()
+	ship.pos = R*400
+	var guard := d.deploy("B",Z,0)
+	guard.face = R
+	guard.load = 5
+	d.fire(guard,ship)
+	check(d.active.size()==5 and d.active[0].velocity==R*735 and guard.exposed>0,"directional shield counter")
+	for b in d.active: check(b.trail_cost>0,"counter can be intercepted")
+	d.active.clear()
+	var well := d.attachment("well",Z,guard,false)
+	well.age = Sector.MINE_ARM
+	d.hazard(well,ship)
+	check(well.lock==R and d.active.is_empty(),"well warns before firing")
+	ship.pos = -R*400
+	well.age = Sector.WELL_BURST
+	d.hazard(well,ship)
+	check(d.active.size()==3 and d.active[1].velocity==R*465 and d.active[1].lifetime==54,"well shards keep original aim and expire locally")
+	d.active.clear()
+	var sail := d.deploy("v",Z,0)
+	sail.cd = 75
+	Sector.Wing.steer(d,sail,ship)
+	sail.cd = 1
+	Sector.Wing.steer(d,sail,ship)
+	check(d.active.size()==7 and d.active[3].curve>0 and d.zones.is_empty(),"sail sweeps without ripple")
+	d.active.clear()
+	var beacon := Sector.Wing.pod(d,"buoy",guard,Z,173)
+	beacon.age = d.interval(54)-9
+	Sector.Wing.part(d,beacon,ship)
+	check(d.active.size()==3 and d.active[1].velocity==-R*420,"beacon pulses")
+	d.active.clear()
+	guard.hp = 0
+	Sector.Wing.part(d,beacon,ship)
+	check(d.active.is_empty() and beacon.hp==0,"lost host stops pulse")
+
+func missile_checks() -> void:
+	var d := Sector.new()
+	d.arena_size = Vector2(2240,1260)
+	d.setup(preload("res://tests/fixtures/BuildFixture.gd").plan(6))
+	var ship := Sector.Model.new()
+	ship.pos = Vector2(500,300)
+	var hunter := d.deploy("V",Z,0)
+	hunter.face = R
+	d.fire(hunter,ship)
+	check(d.active.size()==3 and hunter.ray==34,"hunter launches three seekers and dashes")
+	for b in d.active: check(b.seeking and b.trail_blockable,"each seeker has a blockable head")
+	for i in 10: d.steer_rounds(ship.pos)
+	check(d.active[1].velocity.y<0 and d.active[2].velocity.y>0,"salvo fans out before steering")
+	d.active.resize(1)
+	var missile := d.active[0]
+	d.steer_rounds(ship.pos)
+	check(missile.velocity.y>0 and missile.velocity.length()>315 and missile.velocity.angle()<0.07,"seeker accelerates with bounded steering")
+	var trail := preload("res://src/combat/DriftTrail.gd").new()
+	d.trail_blocked.connect(trail.on_block)
+	ship.drift_ready = true
+	ship.drift_count = 1
+	for i in 3: trail.advance(ship,d,i)
+	for c in trail.clouds:
+		c.center = missile.pos+R*42
+		c.previous = c.center
+	var segment := trail.segments[0]
+	var before := segment.durability
+	d.resolve(ship,ship.pos,trail.blocker(1))
+	check(trail.blocks==1 and d.active.is_empty() and segment.durability==before-Sector.TrailRules.SEEKER,"trail consumes the missile once")
+	trail.free()
+	d.fire(hunter,ship)
+	d.active.resize(1)
+	missile = d.active[0]
+	missile.age = 90
+	missile.pos = R*1102
+	missile.velocity = R*840
+	ship.pos = -R*1050
+	d.steer_rounds(ship.pos)
+	check(missile.velocity.x>830,"crossing cannot reverse a missile")
+	d.resolve(ship,ship.pos)
+	check(d.active.is_empty() and d.taken==0,"missile breaks at the near wall without hitting the other side")
+	var ordinary := d.spawn(Sector.Kind.DIRECT,Z,R*500,10,1,60)
+	check(ordinary==missile and not ordinary.seeking and ordinary.wake.is_empty(),"pooled rounds lose guidance")
+	d.active.clear()
+	d.stream = null
+	d.fire(hunter,ship)
+	check(d.active.size()==2 and d.active[0].pattern==Sector.Path.RETURN,"other hunter encounters retain paired return shots")
+
 func _ready() -> void:
 	survival_checks()
 	add_child(lab)
 	lab.set_physics_process(false)
 	lab.audio.muted = true
 	last_salvo()
+	light_wing_checks()
+	stream_salvos()
+	missile_checks()
 	for id in range(1,16):
 		lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(id))
 		var d := lab.sector
 		check(d.health==d.voyage.total,"budget")
-		check(is_equal_approx(d.arena_size.y,1260.0*float(Sector.ZOOM.get(id,1.0))),"camera")
+		check(is_equal_approx(d.arena_size.y,1260.0*(1.18 if id==6 else float(Sector.ZOOM.get(id,1.0)))),"camera")
 		for w in d.waves.size():
 			check(d.wave==w and d.intro==72,"warp")
 			fly(72)
@@ -133,6 +307,7 @@ func _ready() -> void:
 				lab.ship.vel = R*100
 				lab._wrap_player(true)
 				check(d.mirror and lab.ship.vel.x<0 and lab.ship.pos.x>0,"reflection")
+			preload("res://tests/fixtures/BuildFixture.gd").clear_stream(d)
 			for u in d.units:
 				if u.hp>0: d.kill(u)
 			fly(1)
@@ -234,6 +409,7 @@ func _ready() -> void:
 			lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(id,mode==0))
 			var d := lab.sector
 			check(d.health==d.voyage.total,"fixed hull budget")
+			if d.stream: fly(72)
 			check(is_equal_approx(d.shot,d.voyage.damage(d.units[0].k)),"fixed enemy hit")
 			var target := d.units[0]
 			var hp := target.hp

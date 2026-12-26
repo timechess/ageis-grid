@@ -165,6 +165,14 @@ func _draw() -> void:
 		pen.edge(gate*(R_OUTER-5),gate*(R_OUTER+4),BASE,6.0)
 		var active := not locked and Model.Pacts.heat_power(heat_ratio,overload_at)>=1.0
 		pen.edge(gate*(R_OUTER-4),gate*(R_OUTER+3),Color("fff3c2" if active else "ff8b49"),2.9)
+		if overload_at<.75:
+			var cross := gate.orthogonal()
+			var rim := gate*(R_OUTER+12)
+			var tip := gate*(R_OUTER+3)
+			pen.tri(tip,rim-cross*6,rim+cross*6,BASE,BASE,BASE)
+			var brass := Color("ffe8ac" if active else "ec8746")
+			pen.tri(tip+gate,rim-cross*4,rim+cross*4,Color.WHITE if active else brass,brass,Color("844129"))
+			if overload_at<.5: pen.edge(rim-cross*5+gate*3,rim+cross*5+gate*3,brass,2.3)
 		if active and heat_ratio>overload_at:
 			pen.arc(Vector2.ZERO,R_OUTER,Color("ff6638"),3.7,PI-HALF+2*HALF*overload_at,PI-HALF+2*HALF*heat_ratio)
 	if heat_window>=0:

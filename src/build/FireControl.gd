@@ -27,6 +27,7 @@ var star_ticks := 0
 var stars := 0
 var loose := 0
 var wing_start := -1000
+var wing_shot := -1000
 var wing_end := -1
 var wing_clock := 0.0
 var wing_value := 0.0
@@ -58,6 +59,7 @@ func load_comet() -> void:
 func drift() -> void:
 	load_comet()
 	if not r.effect_enabled(41): return
+	fx.accent("wing_hinge")
 	echo_end = now+Run.DATA[41].duration
 	echo_power = int(r.magnitude(41))
 
@@ -75,7 +77,7 @@ func _wing(trigger: bool,active: bool) -> void:
 			if star_ticks>=48:
 				stars += 1
 				star_ticks = 0
-				lab.audio.notify("ping",0.86+0.13*stars)
+				fx.accent("star_load")
 		loose = 0 if trigger or not stars else loose+1
 		if loose<12: return
 		wing_start = now
@@ -85,6 +87,7 @@ func _wing(trigger: bool,active: bool) -> void:
 		stars = 0
 		loose = 0
 	while wing_clock>=1.0:
+		wing_shot = now
 		lab.star_pair(wing_value,wings())
 		wing_clock -= 1.0
 	wing_clock += P.BASE_HZ*p.fire_rate(lab.duel.pulse>0,ship.redline())/60.0
@@ -103,11 +106,12 @@ func _trio(trigger: bool,active: bool) -> void:
 	if voices.size()<36: return
 	var a: Vector2 = ship.pos+ship.gun*lab.MUZZLE_OFFSET
 	var value: float = p.shot(true,ship.redline())*r.magnitude(99)*0.01
+	var radius: float = fx.optical_radius(99)
 	for i: int in [11,23,35]:
 		var v: Vector2 = voices[i]
-		fx.beam(a,fx.edge(a,v),value,"c1b0ec",true,null,3.0,99)
+		fx.beam(a,fx.edge(a,v),value,"c1b0ec",true,null,radius,99)
 	voices.clear()
-	lab.audio.notify("ping",1.12)
+	lab.audio.notify("trio_ray")
 
 func clock(trigger: bool,active: bool) -> void:
 	if lab.sector.intro: return
@@ -120,9 +124,12 @@ func stamp(info: Dictionary) -> void:
 	if now<comet_end: info.ember = true
 	if now<pierce_end: info.rail = true
 
+func _range_gain(center: Vector2) -> float:
+	return clampf((ship.pos.distance_to(center)-400.0)/400.0,0.0,1.0)
+
 func distance_bonus(point: Vector2) -> float:
 	if not r.has(106): return 1.0
-	return 1.0+r.magnitude(106)*clampf((ship.pos.distance_to(point)-400.0)/400.0,0.0,1.0)
+	return 1.0+r.magnitude(106)*_range_gain(point)
 
 func _facet(u: Unit,point: Vector2) -> void:
 	if not fx.ready(89): return
@@ -136,5 +143,13 @@ func direct(u: Unit,point: Vector2,info: Dictionary,_part: bool) -> void:
 	if now<comet_end and now>=comet_ready:
 		comet_ready = now+Run.DATA[35].cd
 		var value: float = p.trail*r.magnitude(35)*0.01
-		fx.blast(point,260,value,"f2ab67",35)
-	if info.has("moon"): fx.glow(point,point,"98e4ef",34,12,51)
+		var shell: Dictionary = fx.blast(point,260,value,"f2ab67",35)
+		shell.axis = info.get("dir",ship.gun)
+	if info.has("moon"):
+		fx.glow(point,point,"98e4ef",34,12,51)
+		fx.rays.back().axis = info.get("dir",ship.gun)
+	if r.has(106):
+		var range_gain := _range_gain(u.p)
+		if range_gain>0:
+			fx.glow(point,point,"edce8a",range_gain,12,106)
+			fx.rays.back().axis = info.get("dir",ship.gun)

@@ -6,6 +6,8 @@ const Chart := preload("res://src/ui/StarChart.gd")
 var marks := preload("res://src/ui/IndexArt.gd").new()
 const EffectText := preload("res://src/ui/EffectText.gd")
 
+const Field := preload("DrillField.gd")
+var targets := preload("DrillPanel.gd").new()
 const P := preload("res://src/build/Pacts.gd")
 const BADGES := preload("res://src/render/FactionBadges.gd").BADGES
 const ICE := Color("e7f8ff")
@@ -44,10 +46,13 @@ var mouse := Vector2.ZERO
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(targets)
 	font.base_font = preload("res://assets/fonts/Dock.otf")
 	hide()
 
-func open() -> void:
+func open(choose := false) -> void:
+	targets.steady = flow.lab.steady
+	targets.flip(choose)
 	build = flow.lab.loadout
 	editing = false
 	show()
@@ -95,7 +100,7 @@ func run(i: int) -> void:
 		2:
 			hide()
 			flow.lab.training = true
-			flow.lab.current_plan = null
+			flow.lab.current_plan = Field.plan(targets.choice)
 			flow._start(0,false)
 			flow.lab.audio.notify("ui_launch",1.10)
 			if not flow.lab.steady: flow.gate.release()
@@ -107,6 +112,13 @@ func begin_edit() -> void:
 	editing = true
 
 func handle(event: InputEvent) -> void:
+	var page := targets.selecting
+	if targets.handle(event,event.position-origin if event is InputEventMouse else Vector2.ZERO):
+		if page!=targets.selecting:
+			editing = false
+			if flow: flow.lab.audio.notify("ui_page")
+			queue_redraw()
+		return
 	if event is InputEventKey and event.pressed:
 		var key: int = event.keycode
 		if event.echo and key in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]: return
@@ -157,6 +169,7 @@ func handle(event: InputEvent) -> void:
 		return
 	if event.button_index!=MOUSE_BUTTON_LEFT: return
 	for i in 3:
+		if targets.selecting and i==1: continue
 		if action(i).has_point(at):
 			run(i)
 			return
@@ -245,12 +258,13 @@ func row(i: int) -> void:
 
 func _draw() -> void:
 	origin = (size-Vector2(1728,1000))/2
+	targets.position = origin
 	Chart.sky(self,size)
 	draw_set_transform(origin)
 	marks.c = self
 	build.compile_stats()
-	label(0,61,"训练场   /   羁绊装配",43,ICE)
-	var hint := "滚轮调整层数    ·    Shift 微调"
+	label(0,61,"训练场   /   演练目标" if targets.selecting else "训练场   /   羁绊装配",43,ICE)
+	var hint := "仅用于练习，不计入航程。" if targets.selecting else "滚轮调整层数    ·    Shift 微调"
 	if editing: hint = L.t("%s   /   层数 0 – 999      Enter  确认      Esc  取消输入")%L.t(P.NAMES[focus])
 	label(0,110,hint,23,GOLD if editing else DIM)
 	var stats := [build.armor,build.shield,build.heat,build.fuel]
@@ -259,6 +273,10 @@ func _draw() -> void:
 		draw_line(Vector2(x-17,35),Vector2(x-17,63),Chart.LINE,1.5)
 		L.draw(self,font,Vector2(x,59),["护甲","护盾","热量","燃料"][j],HORIZONTAL_ALIGNMENT_LEFT,83,20,DIM)
 		L.draw(self,font,Vector2(x+88,60),str(int(stats[j])),HORIZONTAL_ALIGNMENT_RIGHT,64,25,ICE)
+	if not targets.selecting: _equipment()
+	_footer()
+
+func _equipment() -> void:
 	for j in 3:
 		var x := j*583
 		var section := GOLD if not j else MINT
@@ -283,14 +301,18 @@ func _draw() -> void:
 	var lines := EffectText.effect_lines(tip,1728,23)
 	for i in lines.size():
 		label(0,830+i*ceili(font.get_height(23)),lines[i],23,ICE)
-	for i in 2:
+
+func _footer() -> void:
+	for i in (1 if targets.selecting else 2):
 		var box := action(i)
 		var lit := box.has_point(mouse-origin)
 		var edge := MINT if not i else GOLD
 		Chart.control(self,box,edge,false,lit)
 		var caption: String = ["返回标题","全部清空"][i]
 		L.draw(self,font,box.position+Vector2(0,41),caption,HORIZONTAL_ALIGNMENT_CENTER,box.size.x,24,edge if lit else ICE)
-	label(470,959,"上下  选择       空格  切档       左右  件数       数字  层数",20,DIM)
+	if targets.selecting:
+		L.draw(self,font,Vector2(283,959),"上下  选择       空格  暂停或播放       左右  逐帧       拖动  查看动作",HORIZONTAL_ALIGNMENT_LEFT,1018,21,DIM)
+	else: label(470,959,"上下  选择       空格  切档       左右  件数       数字  层数",20,DIM)
 	var begin := action(2)
 	Chart.launch(self,begin,0.0,false)
 	if begin.has_point(mouse-origin): Chart.frame(self,begin.grow(4),ICE,20,2.0)

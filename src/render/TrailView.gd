@@ -3,6 +3,9 @@ extends "res://src/combat/DriftTrail.gd"
 # The simulation keeps every cloud. Only this visual spine is resampled.
 var pen := preload("VectorInk.gd").new()
 var economy := false
+var reduced := false
+var heat_level := -1
+var coil := -1.0
 var ribbon := Node2D.new()
 var vertices := PackedVector2Array()
 var colors := PackedColorArray()
@@ -29,7 +32,18 @@ func rebase(delta: Vector2) -> void:
 	super.rebase(delta)
 	for i in fragments.size(): fragments[i] -= delta
 
+func set_heat_level(level: int,advanced := false) -> void:
+	var current := (.42 if reduced else (.67 if economy else 1.)) if advanced else .0
+	if current!=coil:
+		coil = current
+		ribbon.material.set_shader_parameter("coil",current)
+	level = clampi(level,0,240)
+	if heat_level!=level:
+		heat_level = level
+		ribbon.material.set_shader_parameter("heat_level",level/240.0)
+
 func advance(ship: Model, duel: Duel, tick: int) -> void:
+	set_heat_level(ship.pacts.active_layers(Model.Pacts.FLAME),ship.pacts.advanced(Model.Pacts.FLAME))
 	if not fragments.is_empty():
 		fragment_age += 1
 		if fragment_age>=FLASH_TICKS: fragments.clear()
@@ -79,6 +93,8 @@ func _draw() -> void:
 	if not indices.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(canvas,indices,vertices,colors,uv)
 
+	if flame and not reduced: _jet_embers()
+	if not clouds.is_empty(): _seams()
 	for i in fragments.size():
 		var u := fragment_age/float(FLASH_TICKS)
 		var n := Vector2.from_angle(i*2.4+0.34)
@@ -89,18 +105,43 @@ func _draw() -> void:
 	for i in flashes.size():
 		var t := ages[i]/float(FLASH_TICKS)
 		var p := flashes[i]
-		pen.arc(p,6+22*t,Color(0.45,1,1,1-t),2.5)
+		pen.arc(p,6+22*t,Color("ffad58",1-t) if flame else Color(0.45,1,1,1-t),2.5)
 		for j in 6:
 			var axis := Vector2.from_angle(j*TAU/6+0.35)
 			pen.edge(p+axis*(3+28*t),p+axis*(17+20*t),Color(1,1,1,1-t),2)
 	pen.flush()
+
+# Use only the extant jet core. A spent or fading plume must not
+# advertise another interception. No extra audio event is generated.
+func _jet_embers() -> void:
+	var level := clampf(heat_level/240.0,0,1)
+	var last := Vector2.INF
+	var left := 12 if economy else 32
+	for i in range(clouds.size()-1,-1,-1):
+		var cloud := clouds[i]
+		if not cloud.segment.jet or cloud.segment.fade>=0 or cloud.segment.durability<=0: continue
+		if cloud.center.distance_squared_to(last)<144: continue
+		last = cloud.center
+		var v := cloud.velocity.normalized()
+		if v.is_zero_approx(): continue
+		var r := minf(cloud.radius,84)
+		var alpha := clampf(_visibility(cloud),0,1)
+		pen.halo(last,r*1.5,Color("ff822e",alpha*(0.12+level*0.17)))
+		for j in (1 if economy else 2+roundi(2*level)):
+			var phase := cloud.phase*2.74+j*7.91+cloud.age*0.14
+			var q := last+v.orthogonal()*r*0.68*sin(phase)
+			var n := v.orthogonal()*1.8
+			var tip := q+v*(8+level*13+6*cos(phase))
+			pen.tri(q-n,q+n,tip,Color("ff862b",0),Color("ffb055",alpha),Color("fffbd8",alpha))
+		left -= 1
+		if left==0: break
 
 func _flags(segment: Segment) -> float:
 	return (int(segment.jet)+2*int(segment.perfect)+4*int(segment.durability==0))/7.0
 
 func _visibility(c: Cloud) -> float:
 	var strength := 0.22+0.78*c.segment.durability/float(durability)
-	if c.segment.jet and c.segment.durability==0: strength = 0.83
+	if c.segment.jet and c.segment.durability==0: strength = .96 if c.segment.residual>1 else .69
 	if c.segment.fade>=0: strength *= c.segment.fade/float(FADE_TICKS)
 	return strength if flame else strength*(1.0-smoothstep(0.0,1.0,c.age/float(life)))
 
@@ -195,6 +236,9 @@ func _trail(first: int,last: int) -> void:
 	_shape_rails(76.0 if segment.jet else 66.0)
 	var flags := _flags(segment)
 	var s := 0.0
+	var rolled := segment.jet and segment.durability>0 and coil>0. and not reduced and not economy
+	var seam := Vector2.INF
+	var last_light := 0.
 	for i in count:
 		var p := centers[i]
 		if i: s += p.distance_to(centers[i-1])
@@ -208,8 +252,23 @@ func _trail(first: int,last: int) -> void:
 		var edge := smoothstep(0.52,1.0,minf(rails.x,rails.y)/radii[i])
 		var data := Color(strengths[i]*tail,flags,edge,radii[i]*tail/96.0)
 		_section(p,axis,rails.x,rails.y,phases[i],data,i!=0)
-		if i>0 and guided[i] and guided[i-1]:
-			pen.edge(centers[i-1],p,Color("ffdfa1",data.r*0.77),3.6)
+		if rolled:
+			# The near lip catches light as it turns. Use the same phase
+			# as the shader, breaking at pinches, reversals and spent spans.
+			var twist := 1.39*phases[i]+.47*sin(.67*phases[i])
+			var depth := .5+.5*cos(twist)
+			var fold := sin(twist)*(.37+.16*heat_level/240.)
+			var light := data.r*edge*fade*(.25+.74*depth)
+			var at := p+axis*(fold*tail*radii[i])
+			if seam.is_finite() and last_light>.08 and light>.08 and axis==exits[i]:
+				var intensity := .5*(last_light+light)
+				pen.edge(seam,at,Color("a73712",.81*intensity),8.3)
+				pen.edge(seam,at,Color("fff3bc",intensity),2.7+2.3*depth)
+			seam = at if axis==exits[i] else Vector2.INF
+			last_light = light
+		if i>0 and guided[i] and guided[i-1] and segment.target and segment.target.hp>0 and segment.target.guard<=0:
+			pen.edge(centers[i-1],p,Color("513c26",data.r*.83),6.6)
+			pen.edge(centers[i-1],p,Color("ffdfa1",data.r*.82),2.7)
 		if axis!=exits[i]:
 			_round_join(i,rails,data)
 			continue
@@ -313,3 +372,51 @@ func _section(center: Vector2,axis: Vector2,left: float,right: float,phase: floa
 			indices.append(j)
 			indices.append(j-2)
 			indices.append(j+1)
+
+# A guide follows the velocity of each live cloud, not the order of
+# points along a ribbon. These can differ by 180 degrees during a turn.
+func _seams() -> void:
+	var left := 12 if economy or reduced else 28
+	var previous := Vector2.INF
+	for i in range(clouds.size()-1,-1,-1):
+		var cloud := clouds[i]
+		var segment := cloud.segment
+		if segment.fade>=0 or (segment.track<=0 and not segment.jet): continue
+		var steering := segment.track>0 and not cloud.through and segment.target and segment.target.hp>0 and segment.target.guard<=0
+		var bare := segment.durability<=0 and segment.residual>0
+		var gap := 37 if steering else (56 if segment.jet else 72)
+		var p := cloud.center
+		if p.distance_squared_to(previous)<gap*gap: continue
+		var v := cloud.velocity.normalized()
+		if v.is_zero_approx(): continue
+		previous = p
+		var n := v.orthogonal()
+		var opacity := clampf(_visibility(cloud),0,1)
+		if steering:
+			var lead := p+v*8
+			for sign_i: int in [-1,1]:
+				var joint := p+n*sign_i*10-v*4
+				pen.edge(lead,joint,Color("30283b",opacity),5.8)
+				pen.edge(lead,joint,Color("ffe1a3",opacity),2.9)
+				if not reduced: pen.edge(joint,joint-v*8,Color("efac67",opacity*.76),2)
+		elif segment.jet:
+			var phase := cloud.phase*4.57+cloud.age*.12
+			var r := minf(66,cloud.radius)
+			var sign_i := 1 if left%2 else -1
+			var port := n*sign_i
+			if bare:
+				# A narrow split filament replaces the continuous shell.
+				var tip := p+port*(5+4*sin(phase))
+				var copper := Color("f98a36",opacity*.87)
+				pen.tri(tip-port*2,tip+port*2,tip-v*(18+11*segment.residual),Color("ffe3a6",opacity),copper,Color(copper,0))
+				if segment.residual>1:
+					pen.edge(p-port*6,p-v*14-port*9,Color("ffb565",opacity*.74),2.2)
+			else:
+				var at := p+port*r*(.55+.12*sin(phase))
+				var tail := at-v*(21+12*heat_level/240.)
+				var tip := at+v*11-port*5
+				var hue := Color("e98f41",opacity*.82)
+				pen.tri(tail,at+port*3,tip,Color("6f3424",0),hue,Color("ffe3a6",opacity*.8))
+				pen.edge(at+port*2,tip,Color("ffe0a2",opacity*.9),1.9)
+		left -= 1
+		if left<=0: break

@@ -2,6 +2,8 @@ extends Node
 
 const Pacts := preload("res://src/build/Pacts.gd")
 const RATE := 22050
+const Bank := preload("CombatBank.gd")
+var bank := Bank.new()
 var music := preload("FlightMusic.gd").new()
 var variation := RandomNumberGenerator.new()
 var music_enabled := DisplayServer.get_name()!="headless"
@@ -30,6 +32,10 @@ var deadlines := {}
 # Reserve channels so a UI click, volley or stack burst cannot steal a tell.
 # channel, dB, minimum interval (ms), focus time (ms)
 const SIGNALS := {
+	"medal_lock":[28,-9,350,0],"bow_shear":[29,-11,260,0],
+	"keel_hammer":[25,-7,350,0],"etch_seal":[26,-11,190,0],"etch_press":[27,-16,76,0],
+	"frost_ray":[22,-13,98,0],"trio_ray":[23,-9,260,0],"star_lance":[24,-10,110,0],
+	"ember_ray":[20,-7,120,0],"nova_arm":[21,-6,120,0],"nova_burst":[21,-6,120,0],
 	"phase":[14,-12,200,420],"stagger":[15,-10,220,285],"collapse":[14,-8,500,740],
 	"crack":[16,-15,95,0],"sever":[15,-13,110,120],"graze":[17,-15,120,0],
 	"slipgate":[17,-14,120,0],"clock":[15,-14,350,180],"bloom":[16,-16,250,0],
@@ -70,8 +76,6 @@ const PORT := "Hull left"
 const STARBOARD := "Hull right"
 var strike_index := 0
 const VOLLEY_MS := {"warn":140,"pin":174,"laser":125,"launch":90}
-# Align with the second pulse in ForgeCombat.alerts.
-const LOCK_RESPONSE := 0.112
 # Four groups of three. Every third note resolves higher, ending an octave
 # above the first. Keep even the lowest note inside the 250 ms beat.
 const TOLLS := [-3,0,4,-1,2,6,0,4,7,2,7,9]
@@ -104,11 +108,12 @@ func _ready() -> void:
 	for key: String in ["shield","break","armor","warn","launch","burst","nova","precision",
 			"purge","heat","hot","reset","vent","ready","pulse","cool","laurel","reprise"]:
 		_load_sound(key)
+	for key: String in Bank.CLIPS: _load_sound(key)
 	for key: String in SIGNALS:
 		if not cues.has(key): _load_sound(key)
 	for k: String in music.SCORES:
 		for cue_name: String in ["arrival","invoke","cast"]: _load_sound(cue_name+"_"+k)
-	for key: String in ["tick","blocked","pin","laser"]: _load_sound(key)
+	for key: String in ["tick","blocked","pin","pin_reply","laser"]: _load_sound(key)
 	for key: String in ["clock_invoke_O","clock_cast_O","clock_tick"]: _load_sound(key)
 	for key: String in STRIKE_DB: _load_sound(key)
 	for i in 4:
@@ -121,7 +126,7 @@ func _ready() -> void:
 		alerts.append(alert)
 		alert.bus = ACCENTS
 		add_child(alert)
-	for i in 20:
+	for i in Bank.LIMIT:
 		var player := AudioStreamPlayer.new()
 		voices.append(player)
 		player.bus = "Effects"
@@ -201,18 +206,42 @@ func _load_sound(key: String) -> void:
 	var suffix := ".wav" if key.begins_with("ui_") else ".ogg"
 	cues[key] = load("res://assets/audio/sfx/"+key+suffix)
 
-func notify(key: String, pitch := 1.0) -> void:
+# All onset spacing and fades use the same monotonic clock. Replays
+# can sample the recorded time even if rendering is slower than playback.
+func _clock_us() -> int:
+	return Time.get_ticks_usec()
+
+func notify(key: String, pitch := 1.0, sampled := false) -> void:
 	if muted or DisplayServer.get_name()=="headless": return
 	var signature := key.begins_with("arrival_")
-	if not signature and not SIGNALS.has(key): return
-	var rule: Array = [14,-8,350,270] if signature else SIGNALS[key]
-	var now := Time.get_ticks_usec()
-	if now<int(deadlines.get(key,0)): return
-	deadlines[key] = now+int(rule[2])*1000
-	if int(rule[3])>0: duck_until = maxi(duck_until,now+int(rule[3])*1000)
-	var v := voices[rule[0]]
+	var layer := Bank.CLIPS.has(key)
+	if not layer and not signature and not SIGNALS.has(key): return
+	var now := _clock_us()
+	# A sampled layer has already passed its game-tick guard. Allow one
+	# frame of presentation jitter, but never dump a stalled queue at once.
+	var slack := 16667 if layer and sampled else 0
+	if now+slack<int(deadlines.get(key,0)): return
+	var rule: Array = Bank.CLIPS[key] if layer else ([14,-8,350,270] if signature else SIGNALS[key])
+	var channel: int = bank.slot(voices,now,rule[2]) if layer else rule[0]
+	if channel<0: return
+	deadlines[key] = now+int(rule[1 if layer else 2])*1000
+	if not layer and int(rule[3])>0:
+		duck_until = maxi(duck_until,now+int(rule[3])*1000)
+		bank.duck(voices,duck_until,false)
+	var v := voices[channel]
 	v.stream = cues[key]
-	v.volume_db = rule[1]
+	var gain: float = rule[0] if layer else rule[1]
+	if channel>=Bank.FIRST:
+		if key in Bank.FOREGROUND:
+			# Contact and fire callbacks can arrive in either order. If
+			# fire came first, the previous barrel owns today's onset.
+			if last_gun>=bank.muzzle_until and now-last_gun<22000:
+				voices[3-barrel].volume_db -= Bank.MUZZLE_DB
+			bank.muzzle_until = now+132000
+		var shape := bank.inflect(key,now)
+		pitch *= shape.x
+		gain = bank.accent(voices,channel,now,gain+shape.y,rule[2] if layer else 4)
+	v.volume_db = gain
 	v.pitch_scale = pitch
 	v.play()
 
@@ -226,6 +255,9 @@ func trick(id: String, chain: int) -> void:
 		snap.pitch_scale = 0.90+0.078*chain
 		snap.play()
 		return
+	if Bank.CLIPS.has(id):
+		notify(id,Bank.star_pitch(chain) if id=="star_load" else 1.0,true)
+		return
 	if id.begins_with("arrival_") or SIGNALS.has(id):
 		notify(id,variation.randf_range(0.965,1.035) if id in ["crack","sever","graze"] else 1.0)
 		return
@@ -237,6 +269,7 @@ func trick(id: String, chain: int) -> void:
 		v.play()
 		return
 	if id=="nova": v = voices[0]
+	if id=="slam": bank.slam(voices,_clock_us())
 	var clips := {"slam":"burst","dash_hit":"hit2","parry":"hit1","warp":"reverse","emerge":"reverse","turn":"laurel","nova":"nova"}
 	if not clips.has(id): return
 	v.stream = cues[clips[id]]
@@ -290,6 +323,7 @@ func _strike(id: String, echo: bool, now: int) -> void:
 		warning_until = maxi(warning_until,now+185000)
 	elif not echo:
 		warning_until = maxi(warning_until,now+128000)
+	if now<warning_until: bank.duck(voices,warning_until,false)
 
 func _impact_bus() -> String:
 	var view := get_viewport()
@@ -307,7 +341,7 @@ func cue(id: String, energy := 100.0, rapid := false, cap := 0.0) -> void:
 	if id in ["storm","slipgate"]:
 		notify(id)
 		return
-	var now := Time.get_ticks_usec()
+	var now := _clock_us()
 	var strike := strike_key(id)
 	if STRIKE_DB.has(strike):
 		_strike(strike,strike!=id,now)
@@ -335,20 +369,25 @@ func cue(id: String, energy := 100.0, rapid := false, cap := 0.0) -> void:
 		var source := alerts[alert]
 		source.global_position = source_pos
 		var key := id+"_"+boss if id in ["invoke","cast"] else id
+		# A quick follow-up keeps the new position, but answers only once.
+		# The full lock pair remains reserved for first and boss locks.
+		if clustered and id=="pin": key = "pin_reply"
 		if boss=="O" and clock_arrangement and id in ["invoke","cast","tick"]:
 			key = "clock_"+key
 		if not cues.has(key): return
 		source.stream = cues[key]
-		source.volume_db = ALERT_DB[alert]-(2.5 if clustered else 0.0)
+		# A fresh comet burst or multiple vent attacks can cover the
+		# spatial tell. Preserve the quiet mix and the lock's two pulses.
+		var overlap := bank.recent_attacks(now) if id in ["warn","launch"] else 0
+		source.volume_db = ALERT_DB[alert]-(2.5 if clustered else 0.0)+overlap*1.25
 		source.pitch_scale = 1.0
 		if beat:
 			source.pitch_scale = pow(2,TOLLS[beat-1]/12.0)
 			source.volume_db = -9.5 if beat%3==0 else -12.5
-		# Multiple locks still report their own direction. Play the answer
-		# alone for the follow-ups so two ships cannot start a wall of beeps.
-		source.play(LOCK_RESPONSE if clustered and id=="pin" else 0.0)
+		source.play()
 		if id in ["pin","laser","invoke","cast"]:
 			warning_until = maxi(warning_until,now+(310000 if id=="invoke" else 221000))
+		bank.duck(voices,maxi(warning_until,now+138000),overlap==2)
 		return
 	# Weak points keep their amber marker but share the same impact and volley limit.
 	if id=="weak": id = "hit"
@@ -383,6 +422,7 @@ func cue(id: String, energy := 100.0, rapid := false, cap := 0.0) -> void:
 			clip_id = ("pulse%d" if rapid else "gun%d")%gun_variant
 			gun_variant = (gun_variant+variation.randi_range(1,3))%4
 			loudness = _fire_level(now,rapid)
+			if now<bank.muzzle_until: loudness -= Bank.MUZZLE_DB
 		"purge","precision":
 			channel = 13
 			loudness = -11.0 if id=="precision" else -10.0
@@ -395,6 +435,7 @@ func cue(id: String, energy := 100.0, rapid := false, cap := 0.0) -> void:
 		"shield","break","armor":
 			channel = 4
 			duck_until = maxi(duck_until,now+350000)
+			bank.duck(voices,now+350000,true)
 			for i in range(7,11): voices[i].volume_db = minf(-22,voices[i].volume_db)
 		"pulse","cool","ready": channel = 5
 		"loss","win": channel = 6
@@ -451,13 +492,13 @@ func score(cue: int, delta: float, pulse: bool, quiet: bool, phase := 0, remaini
 		if music.current>=0: music.stop()
 		return
 	# Hits and continuous fire never retrigger the music envelope.
-	var now := Time.get_ticks_usec()
+	var now := _clock_us()
 	var dip := 2.0 if now<duck_until else (1.0 if now<warning_until else 0.0)
 	music.update_mix(cue,delta,pulse,dip*cue_weight,quiet,phase,remaining,key)
 
 func burn(force: float, speed: float, boost := 0.0) -> void:
 	if muted or DisplayServer.get_name()=="headless": return
-	var duck := 5.0 if Time.get_ticks_usec()<duck_until else 0.0
+	var duck := 5.0 if _clock_us()<duck_until else 0.0
 	# Independent pressure envelopes let a quick thrust register before the
 	# ship gains speed. The high layer follows actual fuel burn, even in reverse.
 	spool = lerpf(spool,force,0.34 if force>spool else 0.14)
@@ -472,7 +513,7 @@ func burn(force: float, speed: float, boost := 0.0) -> void:
 	onset *= 0.87
 	var pitch := 0.84+0.15*spool+0.24*speed+0.09*afterburn-0.105*onset
 	var turbine := 0.32*smoothstep(0.28,0.95,speed)*spool+0.68*afterburn
-	if Time.get_ticks_usec()<warning_until: duck = maxf(duck,2.5)
+	if _clock_us()<warning_until: duck = maxf(duck,2.5)
 	_mix(0,0.038+0.036*spool,0.96+0.13*speed+0.10*spool,duck)
 	_mix(1,0.120*spool*(1-0.18*afterburn+0.62*onset),pitch,duck)
 	_mix(2,0.138*turbine,pitch*1.018,duck)
@@ -486,7 +527,16 @@ func stop_engines() -> void:
 		layer.stop()
 		layer.volume_db = -72
 
+func clear_combat() -> void:
+	bank.clear()
+	for i in range(Bank.FIRST,voices.size()):
+		voices[i].stop()
+	for id: String in Bank.CLIPS: deadlines.erase(id)
+	for id: String in SIGNALS:
+		if SIGNALS[id][0]>=Bank.FIRST: deadlines.erase(id)
+
 func silence() -> void:
+	bank.clear()
 	_hold_accents(false)
 	stop_engines()
 	if muted: music.stop()

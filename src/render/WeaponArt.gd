@@ -20,7 +20,7 @@ func projectile(kind: int, point: Vector2, axis: Vector2, tint: Color) -> void:
 static func shot_color(p: P) -> Color:
 	if p.active(P.HEAT): return Color("ffad62")
 	if p.active(P.FOLD): return Color("79ffdd")
-	if p.active(P.ETCH): return Color("b7a2ff")
+	if p.active(P.ETCH): return Color("b5ec88")
 	return ICE
 
 func bolt(p: Vector2,v: Vector2,tone: Color,factor: float) -> void:
@@ -45,17 +45,33 @@ func bolt(p: Vector2,v: Vector2,tone: Color,factor: float) -> void:
 	tri(tip,p+n*3.7,p-n*3.7,WHITE,WHITE,WHITE)
 	tri(p-n*3.7,p+n*3.7,back+v*14*factor,WHITE,WHITE,Color(WHITE,0.07))
 
-func casing(p: Vector2,v: Vector2,info: Dictionary) -> void:
+func casing(p: Vector2,v: Vector2,info: Dictionary,growth := 0.0,age := 0.0,reduced := false) -> void:
 	var n := v.orthogonal()
 	if info.get("hot",false):
 		# A paired copper wake belongs to the shot, even if the ship has
 		# since entered cooldown. Its silhouette stays behind the nose.
-		var gold := Color("ffda85")
+		var full: bool = info.get("white_core",false)
+		var gold := Color("ffb254").lerp(Color("fff6d8"),1.0 if full else growth*0.65)
+		var length := 36+growth*38+(17 if full else 0)
+		if full:
+			tri(p+n*3,p-n*3,p-v*length,WHITE,WHITE,Color(gold,0))
+		if not economy and not reduced:
+			for j in 2+roundi(growth*4):
+				var u := fposmod(age*0.061+j*0.618,1.0)
+				var side := n*(1 if j%2==0 else -1)
+				var root := p-v*(18+u*length)+side*(5+u*10)
+				var tip := root-v*(6+14*(1-u))+side*4
+				tri(root-n*1.4,root+n*1.4,tip,Color(gold,1-u),Color("ff9034",1-u),Color(gold,0))
 		var tail := Color("ff642c",0)
 		for sign_: int in [-1,1]:
 			var flank := n*sign_
 			var fin := p-v*12+flank*6
-			tri(fin+v*9,fin+flank*5-v*5,fin-v*58+flank*4,gold,Color("ff8b43"),tail)
+			var curl := 0. if reduced or economy else sin(age*.82+sign_*.9)*(1.6+2.8*growth)
+			var lip := fin+flank*5-v*5
+			var knee := fin-v*length*.52+flank*(6+curl)
+			tri(fin+v*9,lip,knee,gold,Color("ff8b43"),Color("ff692f",.59))
+			tri(fin-v*9,knee,fin-v*length+flank*(4-curl),gold,Color("ffa035",.81),tail)
+			if not economy: edge(fin+v*2,lip,Color("fff3c9",.81),2.1)
 	if info.has("rail"): edge(p-v*40,p+v*17,WHITE,3.8)
 	for side: int in [-1,1]:
 		var w := n*side
@@ -103,34 +119,6 @@ func star_round(p: Vector2,v: Vector2) -> void:
 
 # Heat tracks are persistent friendly hazards. Their segmented side marks
 # and white core are distinct from a continuous red enemy sight line.
-static func lance(canvas: Node2D,ray: Dictionary,life: float,steady: bool) -> void:
-	var axis: Vector2 = ray.a.direction_to(ray.b)
-	var side := axis.orthogonal()
-	var width := 2.0+life*3.0
-	if not steady: canvas.draw_line(ray.a,ray.b,Color(ICE,0.16*life),width*4,true)
-	for sign_: int in [-1,1]:
-		var rim := side*sign_*width
-		canvas.draw_line(ray.a+rim,ray.b+rim,Color(ICE,life),1.8,true)
-	canvas.draw_line(ray.a,ray.b,Color(WHITE,life),width,true)
-	for at: Vector2 in ray.get("contacts",[]):
-		var split := side*(10+22*(1-life))
-		canvas.draw_line(at-split,at+split,Color(WHITE,life),3,true)
-
-static func blackout(canvas: Node2D,f: Dictionary,life: float,steady: bool) -> void:
-	if f.life>27:
-		var at: Vector2 = f.a+Vector2.UP*(f.radius+15)
-		for side: int in [-1,1]:
-			var p := at+Vector2.RIGHT*side*5
-			canvas.draw_line(p+Vector2.UP*7,p+Vector2.DOWN*7,Color("0b1923"),7,true)
-			canvas.draw_line(p+Vector2.UP*7,p+Vector2.DOWN*7,ICE,3,true)
-		canvas.draw_line(at+Vector2(-12,12),at+Vector2(24*life-12,12),WHITE,2,true)
-		return
-	var radius: float = 38+f.radius*(1.0-life*life)
-	for j in 12:
-		var angle := j*TAU/12.0
-		canvas.draw_arc(f.a,radius,angle,angle+0.48,18,Color(f.color,life),2 if steady else 4,true)
-		if not steady: canvas.draw_arc(f.a,radius-14,angle,angle+0.47,18,Color(ICE,0.15*life),10,true)
-
 static func beam(canvas: Node2D,start: Vector2,end: Vector2,tone: Color,life: float,steady: bool) -> void:
 	var delta := end-start
 	var distance := delta.length()

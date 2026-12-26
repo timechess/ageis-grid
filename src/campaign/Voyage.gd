@@ -95,10 +95,10 @@ func scaled(base: float) -> int:
 
 func hp(k: String) -> int:
 	if cooperative and k==boss_key: return core_hp
-	return scaled(Stats.ROWS[k][Stats.HP])
+	return scaled(Stats.row(k)[Stats.HP])
 
 func damage(k: String) -> float:
-	return Stats.ROWS[k][Stats.DAMAGE]*hit_scale*bonus_damage
+	return Stats.row(k)[Stats.DAMAGE]*hit_scale*bonus_damage
 
 func strength(group: String) -> int:
 	var result := 0
@@ -172,6 +172,15 @@ func _init(stage: int, rng: RandomNumberGenerator, head := "", burden: Ordeals=n
 			previous = group
 	if boss_key!="": groups.append(boss_key)
 	for group in groups: total += strength(group)
+
+func light_wings() -> bool:
+	return id==6 and not cooperative and not endless and mode in [Mode.STANDARD,Mode.AUTO]
+
+# Preserve the two original draws in saves and the same RNG sequence.
+func battle_groups() -> PackedStringArray:
+	if light_wings() and groups.size()==2 and groups[0].length()==3 and groups[1].length()==3:
+		return PackedStringArray(["".join(groups)])
+	return groups
 
 func formation(count: int, rng: RandomNumberGenerator) -> String:
 	var normals := "SCV" if id==1 else ("SCBTLV" if id==2 else Stats.NORMAL)

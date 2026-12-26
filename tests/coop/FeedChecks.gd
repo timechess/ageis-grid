@@ -40,6 +40,33 @@ func impact_sounds() -> void:
 	view._events(frame)
 	view._events(frame)
 	check(probe.played==["hit",["slam",1]],"one fresh ram uses the trick bank, no late or repeated audio")
+	frame.beams = [{"kind":93,"first":false,"life":13,"end":13},
+		{"kind":93,"first":true,"life":13,"end":13},
+		{"kind":97,"radius":0,"life":36,"end":36},
+		{"kind":97,"radius":165,"life":17,"end":53}]
+	view._events(frame)
+	view._events(frame)
+	check(probe.played.slice(2)==[["ember_ray",1],["nova_arm",1]],"silent interception and no repeated or early discharge")
+	view.play_tick = 37
+	view._events(frame)
+	check(probe.played.size()==5 and probe.played.back()==["nova_burst",1],"one delayed nova cue")
+	frame.beams.clear()
+	for id: int in [85,99,99,99,126]:
+		frame.beams.append({"kind":id,"life":16,"end":53})
+	view._events(frame)
+	view._events(frame)
+	check(probe.played.slice(5)==[["frost_ray",1],["trio_ray",1],["star_lance",1]],"one cue per beam weapon, including a simultaneous chord")
+	frame.beams = [{"kind":148,"life":30,"end":67},{"kind":104,"life":36,"end":73,"slots":1}]
+	view._events(frame)
+	view._events(frame)
+	view.play_tick += 15
+	frame.beams.append({"kind":104,"life":36,"end":88,"slots":2})
+	view._events(frame)
+	check(probe.played.slice(8)==[["keel_hammer",1],["etch_seal",1],["etch_press",1]],"hammer and stamp sounds follow their own ticks once")
+	frame.beams = [{"kind":75,"life":24,"end":76},{"kind":91,"life":48,"end":100}]
+	view._events(frame)
+	view._events(frame)
+	check(probe.played.slice(11)==[["medal_lock",1],["bow_shear",1]],"simultaneous ram cues play once")
 	var z := frame.sector.zone("phase_K",null,0,Vector2.LEFT*740,Vector2.RIGHT*740,85,24,14)
 	frame.zones[1] = z
 	z.rail_cue = "climax_K"
@@ -54,6 +81,20 @@ func impact_sounds() -> void:
 	view.seen.clear()
 	view._strikes(frame)
 	check(probe.played.count("climax_K")==1,"joining later cannot replay the final accent")
+	frame.beams.clear()
+	frame.flashes.clear()
+	probe.played.clear()
+	view.play_tick = 61
+	frame.panel[Live.Frame.DisplayState.STAR] = 144
+	frame.accents = {"dial_brake":56,"steam_bank":55,"star_load":61,"tide_recall":62}
+	view._events(frame)
+	view._events(frame)
+	check(probe.played==[["dial_brake",1],["star_load",3]],"no duplicate, early or stale events in a sparse anchor")
+	view.play_tick = 62
+	view._events(frame)
+	check(probe.played.size()==3 and probe.played.back()==["tide_recall",1],"deferred water accent at its own tick")
+	view.reset(3)
+	check(view.seen.is_empty(),"pilot switch clears event stamps")
 	view.audio = null
 	probe.free()
 
@@ -115,8 +156,16 @@ func sample(key: String, epoch: int) -> void:
 			"A": check(d.boss.jaws.size()==source.boss.jaws.size(),"crab pincers")
 			"R": check(d.boss.pegs.size()==source.boss.pegs.size(),"lyre pegs")
 			"Y": check((d.boss.twin==null)==(source.boss.twin==null),"moth twin")
-	elif source.wave==1:
-		check(d.units.any(func(u: Game.Sector.Unit) -> bool: return u.prize==3),"bounty markers")
+	else:
+		var inbound := source.relief.flights.size() if source.relief else 0
+		check(inbound==(d.relief.flights.size() if d.relief else 0),"personal approaches visible in spectator feed")
+		if inbound and d.relief:
+			for i in mini(inbound,d.relief.flights.size()):
+				var lead := source.relief.flights[i].entering[0]
+				var copy := d.relief.flights[i].entering[0]
+				check(lead.fleet_id==copy.fleet_id and lead.p==copy.p and lead.prize==copy.prize,"personal flight and bounty in sync")
+		if source.wave==1 and not source.relief:
+			check(d.units.any(func(u: Game.Sector.Unit) -> bool: return u.prize==3),"bounty markers")
 
 func hear_passage(key: String, phase: int, beat: int, epoch: int) -> void:
 	var f := Live.Frame.new()
@@ -315,6 +364,312 @@ func network_flight() -> void:
 	view.reset(3)
 	check(not view.visible and view.incoming.multimesh.visible_instance_count==0 and view.frames.is_empty() and view.feedback.events.is_empty(),"pilot switch left old geometry")
 
+func warning_anchor() -> void:
+	const Sight := preload("res://src/render/AttackSight.gd")
+	var saved := lab.sector
+	var d := Game.Sector.new()
+	d.arena_size = saved.arena_size
+	d.setup(Voyage.new(3,RandomNumberGenerator.new()))
+	d.units.clear()
+	lab.sector = d
+	lab.duel = d
+	var tender := d.make("H",Z,100)
+	var gun := d.make("L",Vector2(340,160),110)
+	var orb := d.attachment("orb",Vector2(233,80),gun,false)
+	gun.link = orb
+	var shepherd := d.make("r",Vector2(125,352),230)
+	var buoy := d.attachment("buoy",Vector2(253,90),shepherd)
+	buoy.solid = false
+	tender.cd = -242
+	d.voyage.difficulty = Voyage.NORMAL
+	tender.age = d.interval(178)-42
+	for linked: bool in [false,true]:
+		tender.link = gun if linked else null
+		shepherd.link = gun if linked else null
+		var frame := Live.Frame.new()
+		var ok := frame.decode(Live.Wire.unpack(Live.capture(lab,706,22600),true),706)
+		check(ok,"decode telegraph anchor")
+		if not ok: continue
+		var copy := frame.sector
+		check(Sight.delay(copy,copy.units[0])==(-1 if linked else 17),"repair and self-defence match the pilot")
+		check(copy.units[1].link==copy.units[2] and not copy.units[2].owner,"independent orbital lens keeps its gun link")
+		check(copy.units[4].owner==copy.units[3],"relay keeps its shepherd")
+		check(copy.units[3].link==(copy.units[1] if linked else null),"pictured support route matches live target")
+		check(tender.cd==-242,"capturing a timer cannot alter pilot state")
+	lab.sector = saved
+	lab.duel = saved
+
+func inbound_anchor() -> void:
+	const Front := preload("res://src/coop/Front.gd")
+	const Span := preload("res://src/coop/ViewSpan.gd")
+	var front := Front.new()
+	var lane := {"seat":3,"groups":["SC","HT"],"hull":2.0,"hit":1.0,"basis":0,"cap":0,"extra":0,"bounty":0}
+	lab.flow.launch(Voyage.new(9,RandomNumberGenerator.new(),"",null,0,0,lane))
+	var d := lab.sector
+	var state := {"seq":732,"field":[],"ships":{},"wounds":{}}
+	for i in 10:
+		state.field.append(100+i)
+		state.ships[100+i] = {"owner":1,"k":"gMESNvBLsT"[i],"prize":3 if i==0 else 0}
+	front.enter(d,lab.ship,state)
+	var anchor: Live.Frame
+	var middle := Vector2.ZERO
+	var max_size := 0
+	view.reset(3)
+	for step in range(1,271):
+		d.protected_ticks = 120
+		lab.advance(Z,Vector2.RIGHT,false,Z)
+		if step==40: middle = d.relief.flights[0].entering[0].p
+		if step%6: continue
+		var packed := Live.capture(lab,state.seq,1000+step*17,front.tally(d,state))
+		max_size = maxi(max_size,packed.size())
+		check(view.accept(packed,state.seq,6000+step*17,Vector2(1280,720)),"relay frame accepted")
+		view.set_process(false)
+		view.present(6000+step*17)
+		var data := Live.Wire.unpack(packed,true)
+		var decoded := Live.Frame.new()
+		check(decoded.decode(data,state.seq) and decoded.tally==PackedByteArray([10,0,0,0]),"all remaining enemies in the tally")
+		var copy := decoded.sector
+		check(copy.escorts()==d.escorts() and copy.escorts()<=Rules.LIMIT,"observer counts actual combatants")
+		if not d.relief.flights.is_empty():
+			check(copy.relief and copy.relief.flights.size()==d.relief.flights.size(),"all arrivals reached the viewer")
+			if not copy.relief: return
+			for j in copy.relief.flights.size():
+				var observed := copy.relief.flights[j]
+				var real := d.relief.flights[j]
+				check(observed.state()==real.state() and observed.marker==real.marker,"same lane and progress")
+				check(observed.entering.size()==real.entering.size(),"visible props stay with their hull")
+				for i in observed.entering.size():
+					var a := observed.entering[i]
+					var b := real.entering[i]
+					check(a.p==b.p and a.prev==b.prev and a.face==b.face and a.prize==b.prize,"live approach pose")
+		if step==36: anchor = decoded
+		if step==42:
+			var span := Span.new(anchor,decoded)
+			span.sample(4.0/6)
+			check(anchor.sector.relief.flights[0].entering[0].p==middle,"exact bank between independent samples")
+			span.sample(4.0/6)
+			check(anchor.sector.relief.flights[0].entering[0].p==middle,"resampling a flight does not run its clock twice")
+			var row: Array = data[26][0]
+			for invalid: Variant in [[0,-1,1],[0,1,54],[8,0,0],[0,0],null]:
+				row[3] = invalid
+				check(not Live.Frame.new().decode(data,state.seq),"reject invalid relay route")
+			row[3] = [0,0,42]
+			row[1] = "K"
+			check(not Live.Frame.new().decode(data,state.seq),"no inbound boss in relay")
+			row[1] = "g"
+			data[26].append(row)
+			check(not Live.Frame.new().decode(data,state.seq),"no duplicate inbound ID")
+	check(max_size<=Radio.MAX_VIEW and d.escorts()==8 and not view.latest.sector.relief,"all eight delivered without ghost approaches")
+	maximum = maxi(maximum,max_size)
+	view.reset(4)
+	check(not view.sector.relief and not view.span,"handoff clears pilot-specific states")
+
+func sonic_anchor() -> void:
+	var p := lab.ship.pacts
+	var saved := p.pieces.duplicate()
+	var layers := p.layers.duplicate()
+	var ram := Game.Model.Pacts.RAM
+	p.pieces[ram] = 6
+	p.pieces[Game.Model.Pacts.HEAT] = 6
+	p.layers[ram] = 240
+	p.layers[Game.Model.Pacts.HEAT] = 177
+	var frame := Live.Frame.new()
+	var data := Live.Wire.unpack(Live.capture(lab,704,22100),true)
+	check(frame.decode(data,704),"sonic view anchor")
+	check(((frame.options>>Live.Frame.HEAT_SHIFT)&255)==177,"radiator growth survives simultaneous sonic wake")
+	var logbook := Live.Frame.FlightLog.new()
+	logbook.launch(19,Vector2.ZERO,Vector2.RIGHT,0)
+	var shots := Live.Frame.Ordnance.shots(logbook,19,[{"white_core":true,"hot":true,"rail":true}])
+	var index := {}
+	check(Live.Frame.Ordnance.restore_shots(shots,19,index) and index[1].info.has("white_core") and index[1].info.has("hot") and index[1].info.has("rail"),"white core preserves other casing flags")
+	var code := frame.sonic_state()
+	check((code&255)==241 and (code&Live.Sonic.MIXED)!=0 and (code&Live.Sonic.ADVANCED)!=0,"preserve sonic layers and mixed build across wire")
+	p.pieces[ram] = 0
+	check(Live.Sonic.state(p,true,0)==0,"boost without ram has no pressure front")
+	p.pieces = saved
+	p.layers = layers
+
+func faction_anchor() -> void:
+	var p := lab.ship.pacts
+	for id in 6:
+		p.pieces[id] = 6
+		p.layers[id] = 240
+	var d := lab.sector
+	var unit := d.units[0]
+	unit.etch.apply(Vector2.UP)
+	unit.etch.contact(1)
+	unit.scorch.times.assign([d.style.now-100,d.style.now-2])
+	d.pulse = 1
+	d.sustaining_time = true
+	lab.factions.read(p,d.pulse,true,0,lab.tick)
+	lab.factions.payment = lab.tick-5
+	lab.feedback.clear()
+	lab.feedback.receive("hit",unit.p,Vector2.UP,lab.tick,lab.ship.tune,true,false,true,7)
+	d.explosions.clear()
+	d.explosions.append({"p":unit.p,"r":unit.radius,"life":14,"axis":Vector2.LEFT,"etched":Vector2.UP})
+	var packet := Live.capture(lab,705,22400)
+	var data := Live.Wire.unpack(packet,true)
+	var frame := Live.Frame.new()
+	check(frame.decode(data,705),"six-faction capture")
+	check(frame.sector.explosions[0].etched==Vector2.UP,"etched debris follows the original seam")
+	view.reset(2)
+	check(view.accept(packet,705,29400,Vector2(1920,1080)),"late join into mixed effects")
+	view.set_process(false)
+	if graphical: await RenderingServer.frame_post_draw
+	var paint := view.factions
+	check(paint.advanced==63 and paint.mixed and paint.sustaining and paint.free and paint.payment==lab.tick-5,"coincident overdrive, Fold and debt")
+	var copy := frame.sector.units[0]
+	check(copy.etch.stacks==unit.etch.stacks and copy.etch.pulse==6 and copy.etch.axis.dot(Vector2.UP)>0.99,"etch belongs to the hit component")
+	check(copy.scorch.times==[frame.tick-100,frame.tick-2] and unit.scorch.times.size()==2,"both jet hits preserved without retiring local timers")
+	check(frame.flashes.values()[0].facets==7,"crystal and echo share the hit")
+	data[17][-1][9] = 255
+	check(not Live.Frame.new().decode(data,705),"unknown marked component rejected")
+	view.reset(3)
+	check(not paint.mixed and paint.fold==0 and paint.chrono==0,"no old armour or echoes on spectator switch")
+
+func relay_show() -> void:
+	view.audio = lab.audio
+	lab.fx = Game.ModuleFX.new(lab,Game.ModuleFX.Run.new())
+	lab.fx.now = lab.tick
+	for kind: int in [52,107,127]:
+		lab.fx.rays.clear()
+		lab.fx.glow(lab.ship.pos,lab.ship.pos+Vector2.RIGHT*260,"ffffff",24,20,kind)
+		lab.fx.rays.back().merge({"slots":1,"threads":10,"contacts":[lab.ship.pos],"first":kind!=52})
+		var packet := Live.capture(lab,709,22500)
+		check(view.accept(packet,709,29500,Vector2(1920,1080)),"relay show accepted")
+		view.set_process(false)
+		view.present(29501)
+		if graphical: await RenderingServer.frame_post_draw
+		var show_fx := view.spectacle
+		if kind==52:
+			check(show_fx!=null and show_fx.active and show_fx.stage.full and not show_fx.hold_world(),"relay visual only")
+			if show_fx:
+				check(show_fx.stage.rays.size()==1,"single replay of pilot event")
+				check(show_fx.veil.get_canvas_layer_node()==view.get_canvas_layer_node() and show_fx.veil.size==view.sector.arena_size,"time stop covers the viewed arena")
+		else:
+			check(view.latest.beams[0].first,"signature streamed on the triggering ray")
+			check((not show_fx or not show_fx.active) and not lab.audio.music.clock_held,"only Chrono stops time")
+		view.reset(4)
+		check(not lab.audio.music.clock_held and (not show_fx or not show_fx.active),"release on relay handoff")
+	var fx := lab.fx
+	fx.r.slots[0] = fx.r.card(52,true)
+	fx.r.rebuild()
+	fx.pulse_age = 420
+	fx.rays.clear()
+	fx.heat.thunder_end = lab.tick+150
+	fx.heat.thunder_at = lab.tick+5
+	fx.heat.arc = lab.tick+40
+	fx.flight.bubbles.append({"pos":Vector2(155,-2),"expires":lab.tick+175})
+	fx.flight.bubble_until = lab.tick+100
+	fx.flight.owed = 5
+	fx.flight.due = lab.tick+100
+	fx.hull.wedge_end = lab.tick+14
+	fx.hull.blocks = 2
+	fx.wheel_at = lab.tick-2
+	fx.terminal.reserve = 40
+	fx.terminal.frost = 60
+	fx.r.progress["107:"] = 9.0
+	fx.hull.tether = lab.ship.pos+Vector2(122,76)
+	fx.hull.anchor_until = lab.tick+60
+	fx.exhaust.rings.append({"pos":lab.ship.pos,"left":lab.tick-1,"end":lab.tick+90})
+	check(view.accept(Live.capture(lab,710,22600),710,29600,Vector2(1920,1080)),"relay equipment anchor")
+	view.set_process(false)
+	if graphical: await RenderingServer.frame_post_draw
+	check(view.spectacle.charging_remote and view.spectacle.stage.stored==7 and not view.spectacle.active,"seven stored beams do not fire during relay")
+	check(view.fx.hull.blocks==2 and view.fx.flight.bubbles.size()==1 and view.fx.heat.thunder_at==lab.tick+5,"relay shield attachments")
+	check(view.fx.flight.due==lab.tick+100 and view.fx.wheel_at==lab.tick-2,"relay ship timers")
+	view.reset(5)
+	check(not view.spectacle.charging_remote,"charge cleared on handoff")
+	lab.fx = null
+	view.audio = null
+
+func module_anchor() -> void:
+	const M := Live.Frame.DisplayState
+	const B := Live.Frame.Audio.Bank
+	var r := Game.ModuleFX.Run.new()
+	for i in 4: r.slots[i] = r.card([74,88,115,119][i],true)
+	r.rebuild()
+	lab.fx = Game.ModuleFX.new(lab,r)
+	var f := lab.fx
+	f.now = lab.tick
+	f.guns.stars = 2
+	f.guns.star_ticks = 17
+	f.flight.owed = 16.
+	f.flight.receipts = 1
+	f.flight.due = lab.tick+114
+	f.flight.sand = 9
+	f.flight.sand_end = lab.tick+420
+	var target := lab.sector.units[0]
+	f.dials[target] = {"end":lab.tick+173,"bonus":.1}
+	f.accent("glass_flip")
+	f.accent("glass_flip")
+	f.sound_ticks.star_load = lab.tick-5
+	f.sound_ticks.wing_pair = lab.tick-6
+	f.sound_ticks.steam_bank = lab.tick+1
+	var path := Live.Frame.Trail.new()
+	var wake := Live.Frame.Trail.Segment.new()
+	wake.jet = true
+	wake.track = 10
+	wake.target = target
+	path.segments.append(wake)
+	var cloud := Live.Frame.Trail.Cloud.new()
+	cloud.segment = wake
+	cloud.velocity = Vector2.RIGHT*200
+	path.clouds.append(cloud)
+	var data := Live.Wire.unpack(Live.capture(lab,724,23100),true)
+	data[13] = Live.Frame._trail(path,lab.sector.units)
+	path.free()
+	var frame := Live.Frame.new()
+	check(frame.decode(data,724),"equipment anchor with an in-flight target")
+	var marks := Live.Frame.HULL_FIELDS.size()
+	var show := frame.panel
+	check(M.MAXIMA.size()==M.SIZE and show.size()==M.SIZE and show[M.STAR]==113
+			and show[M.SAND]==9 and show[M.SAND_LEFT]==140,"partial magazine and full seven-second hourglass")
+	check(show[M.BILL_GRADE]==2 and show[M.BILL_LEVEL]==80,"two unpaid eight-point stubs after one clearance")
+	check(frame.accents=={"glass_flip":lab.tick,"star_load":lab.tick-5},"sparse recent audio only, even for a muted pilot")
+	check(frame.dials.size()==1 and frame.dials.get(frame.sector.units[0],{}).get("end",0)==lab.tick+173,"remaining vulnerability follows the sampled component")
+	frame.show_trail(view.trail)
+	check(view.trail.clouds.size()==1 and view.trail.clouds[0].segment.target==frame.sector.units[0]
+			and view.trail.clouds[0].segment.track==10,"guided wake retains its own target and time left")
+	var old := data.duplicate(true)
+	old[13].pop_back()
+	old[17].remove_at(marks)
+	var legacy := Live.Frame.new()
+	check(legacy.decode(old,724) and legacy.panel==M.blank() and legacy.accents.is_empty(),"frames without optional instruments still decode")
+	for bytes: PackedByteArray in [PackedByteArray([0]),PackedByteArray([B.CLIPS.size(),0]),
+			PackedByteArray([0,B.HISTORY]),PackedByteArray([0,1,0,2])]:
+		var bad := data.duplicate(true)
+		bad[17][marks][1] = bytes
+		check(not Live.Frame.new().decode(bad,724),"bad accent age, code, duplicate or truncation")
+	for bytes: PackedByteArray in [PackedByteArray([0,241]),PackedByteArray([0,0]),
+			PackedByteArray([0,1,0,1]),PackedByteArray([255,2]),PackedByteArray([1])]:
+		var bad := data.duplicate(true)
+		bad[17][marks][2] = bytes
+		check(not Live.Frame.new().decode(bad,724),"bad dial range or duration")
+	for bytes: PackedByteArray in [PackedByteArray(),PackedByteArray([255]),PackedByteArray([255,1]),
+			PackedByteArray([0,1]),PackedByteArray([1,0]),PackedByteArray([1,91])]:
+		var bad := data.duplicate(true)
+		bad[13][5] = bytes
+		check(not Live.Frame.new().decode(bad,724),"invalid guided target or missing segment")
+	var broken := data.duplicate(true)
+	broken[17][marks][0][M.SAND] = 10
+	check(not Live.Frame.new().decode(broken,724),"impossible number of sand grains")
+	broken[17][marks][0] = M.blank().slice(1)
+	check(not Live.Frame.new().decode(broken,724),"incomplete instruments")
+	view.reset(2)
+	view.audio = lab.audio
+	view.fx.panel = show
+	view.fx.dials = frame.dials.duplicate()
+	view.latest = frame
+	lab.audio.deadlines.steam_bank = 4321
+	view.reset(2)
+	check(view.fx.panel==M.blank() and view.fx.dials.is_empty() and view.trail.clouds.is_empty()
+			and not lab.audio.deadlines.has("steam_bank"),"reanchoring the same seat cannot keep the old layer")
+	view.audio = null
+	f.reset_batch()
+	check(f.dials.is_empty() and f.sound_ticks.is_empty(),"no transient state leaks into the next batch")
+	lab.fx = null
+
 func anchors() -> void:
 	# A fresh anchor, without an earlier baseline, must restore upgraded
 	# controls, the last leak counter and the detached boss part pose.
@@ -430,10 +785,16 @@ func _ready() -> void:
 			d.boss.phase = d.boss.titles.size()
 			d.boss.core.hp = floori(d.boss.core.cap*0.26)
 		else:
-			for u in d.units: d.kill(u)
-			d.intro = 0
+			lab.ship.pacts.pieces[Game.Model.Pacts.RAM] = 6
+			lab.ship.pacts.layers[Game.Model.Pacts.RAM] = 240
+			lab.ship.pacts.pieces[Game.Model.Pacts.HEAT] = 6
+			lab.ship.pacts.layers[Game.Model.Pacts.HEAT] = 180
+			lab.ship.energy = 4
+			lab.ship.vel = Vector2(740,230)
 		for step in 600:
 			d.protected_ticks = 100
+			if not hp and d.wave==0 and not d.relief:
+				for u in d.units: d.kill(u)
 			lab.advance(Z,Vector2.RIGHT,step%10<3,Z)
 			if key=="D" and step==154: d.kill(d.boss.joints[1])
 			# Stay within the 30-tick anchor window. Keep a sample immediately
@@ -444,8 +805,15 @@ func _ready() -> void:
 			if failures>8: break
 		if failures>8: break
 		if d.boss: await phase_samples(key,epoch)
+		elif not hp: check(d.wave==1 and not d.relief and d.escorts()==6,"both lane batches arrived")
 	network_flight()
 	anchors()
+	warning_anchor()
+	sonic_anchor()
+	await faction_anchor()
+	await relay_show()
+	module_anchor()
+	inbound_anchor()
 	print("Feed frames ",frames," largest ",maximum," bytes")
 	print("Feed checks: ",checks," failures: ",failures)
 	await lab.audio.shutdown()

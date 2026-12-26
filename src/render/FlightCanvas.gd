@@ -11,7 +11,10 @@ const Fleet := preload("FleetArt.gd")
 const FlightHull := preload("FlightHull.gd")
 const Effects := preload("DuelEffects.gd")
 const Feedback := preload("CombatFeedback.gd")
+const Sonic := preload("SonicWake.gd")
 const Weapon := preload("WeaponArt.gd")
+var sonic := Sonic.new()
+var factions := preload("FactionArt.gd").new()
 var ship := Model.new()
 var steady := false
 var tick := 0
@@ -42,6 +45,7 @@ func mount_flight(world: Node, threats: Node) -> void:
 	danger_art.top = true
 	effects.lab = self
 	discharge.draw.connect(_draw_discharge)
+	sonic.c = discharge
 	weapons.c = ordnance
 	ordnance.draw.connect(_draw_ordnance)
 	# Cables and beams pass behind the ship, fire control in front.
@@ -56,6 +60,11 @@ func _fire_opacity(alpha: float) -> void:
 	ordnance.modulate.a = alpha
 	discharge.modulate.a = alpha
 	(incoming.material as ShaderMaterial).set_shader_parameter("opacity",alpha)
+
+# Tint, casings and folded fins trail the projectile by up to 120
+# world units. Preserve that margin and the interpolated camera position.
+func visible_rounds() -> Rect2:
+	return (ordnance.get_global_transform_with_canvas().affine_inverse()*get_viewport_rect()).grow(160.)
 
 func retire_fire() -> void:
 	if not is_inside_tree(): return
@@ -72,6 +81,7 @@ func restore_fire() -> void:
 # View-specific camera transforms stay in the caller. A spectator has the
 # current phase and clock, but no AI thresholds or combat simulation.
 func update_sky(zone: Sector, damage: Duel, frame_tick: float) -> void:
+	trail.reduced = steady
 	var time := 0.0 if steady else frame_tick/60.0
 	var scene := Vector4.ZERO
 	if zone and zone.boss:
@@ -104,9 +114,11 @@ func set_economy(value: bool) -> void:
 	fleet_art.set_economy(value)
 	danger_art.set_economy(value)
 	hull.ink.economy = value
+	factions.economy = value
+	sonic.economy = value
 	weapons.economy = value
 	trail.economy = value
 	wake.economy = value
 	feedback.economy = value
-	for layer: Node2D in [fleet_art,danger_art,trail,wake,hull,feedback,ordnance]:
+	for layer: Node2D in [fleet_art,danger_art,trail,wake,hull,feedback,ordnance,discharge]:
 		layer.queue_redraw()

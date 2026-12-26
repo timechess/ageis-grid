@@ -58,3 +58,17 @@ static func plan(id: int, isolated := true) -> Run.Voyage:
 		wave.groups = PackedStringArray([boss])
 		wave.total = wave.hp(boss)
 	return wave
+
+# Routing tests skip combat but must still pass through every scheduled entry.
+const Field := preload("res://src/combat/Sector.gd")
+static func clear_stream(d: Field) -> int:
+	var deployed := 0
+	if not d.stream: return deployed
+	for tick in 2000:
+		for u in d.units:
+			if d._main(u) and u.hp>0:
+				deployed += 1
+				d.kill(u)
+		if not d.stream.remaining(): break
+		d.stream.step(d)
+	return deployed

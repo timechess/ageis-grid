@@ -49,10 +49,12 @@ func _draw() -> void:
 	if d.until_fire>=0 and d.until_fire<=Duel.WARNING and not d.finished:
 		_sight(d)
 	if not lab.sector: _sentry(d)
-	if d.pacts.active(Duel.Pacts.FLAME):
+	if lab.factions.flame>0 or d.pacts.active(Duel.Pacts.FLAME):
 		if lab.sector:
 			for u: Variant in lab.sector.units:
-				if not u.scorch.times.is_empty(): _heat_marks(u.p,u.radius,u.scorch,d.style.now)
+				if u.hp<=0 or u.scorch.times.is_empty(): continue
+				var offset := 19.0 if u.etch.stacks or u.etch.pulse else 0.0
+				_heat_marks(u.prev.lerp(u.p,lab.fraction),u.radius+offset,u.scorch,d.style.now)
 		elif lab.lesson!=5: _heat_marks(d.sentry,Duel.BODY,d.scorch,d.style.now)
 	_player_fx(d,player)
 
@@ -67,10 +69,10 @@ func _heat_marks(p: Vector2, radius: float, heat: Duel.HeatLoad, now: int) -> vo
 	var amount := active_marks(heat,now)
 	if amount==0: return
 	var age := now-heat.times[-1]
-	var flash := 1.0-smoothstep(0,10,age)
+	var flash := 0.0 if lab.steady else 1.0-smoothstep(0,10,age)
 	var slots := Duel.HeatLoad.HITS-1
 	var urgent := amount==slots
-	var pulse := 0.5+0.5*sin(age*0.42) if urgent else 0.0
+	var pulse := 0.5+0.5*sin(age*0.42) if urgent and not lab.steady else 0.0
 	var tint := Color("ff6429") if urgent else Color("ffb52e")
 	var r := radius+17+flash*6+3*pulse
 	var remaining := clampf(1.0-(now-heat.times[-amount])/float(Duel.HeatLoad.WINDOW),0,1)
@@ -78,7 +80,7 @@ func _heat_marks(p: Vector2, radius: float, heat: Duel.HeatLoad, now: int) -> vo
 	draw_arc(p,r,-PI/2,-PI/2+TAU*remaining,60,Color(tint,0.76),2,true)
 	if urgent:
 		for j in 6:
-			var angle := j*TAU/6-now*0.045
+			var angle := j*TAU/6-(0.0 if lab.steady else now*0.045)
 			draw_arc(p,r+6,angle,angle+0.68,14,Color("ffda6a",0.46+0.5*pulse),3,true)
 	for i in slots:
 		var at := p+Vector2((i-(slots-1)*0.5)*23,-radius-30)
@@ -225,7 +227,7 @@ class Incoming extends MultiMeshInstance2D:
 			buffer.resize(multimesh.instance_count*STRIDE)
 		urgent.clear()
 		for b in duel.active:
-			if b.kind==Duel.Kind.FIELD or b.radius==35: continue
+			if b.kind==Duel.Kind.FIELD or b.radius==35 or b.seeking: continue
 			if not view.has_point(b.pos) and b.radius<=12: continue
 			# Resolve overlaps in two passes without sorting or changing hit order.
 			if b.kind==Duel.Kind.DIRECT:
