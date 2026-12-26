@@ -344,7 +344,7 @@ const MESSAGES := {
 	"进入飞行教程": "Start tutorial",
 	"继续联机": "Continue to LAN",
 	"首次出击": "First sortie",
-	"   ·   待结算伤害 %.1f": "   ·   Damage due %.1f",
+	"待结算伤害 %.1f": "Damage due %.1f",
 	"超频    主炮 +%.1f%%    射速 +%.1f%%": "Overdrive    Gun +%.1f%%    Rate +%.1f%%",
 	"暂存至下次出击前": "Hold until launch",
 	"待入舱 %d 件    腾出空位自动领取，出击时清空余件": "%d waiting    Free space to claim before launch",

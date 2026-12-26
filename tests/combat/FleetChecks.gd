@@ -292,7 +292,67 @@ func ambushes() -> void:
 	var edge := guard.face*ring.radius()
 	check(ring.overlaps(ring.a+edge,20) and not ring.overlaps(ring.a-edge,20),"rear gap matches the guard")
 
+# Compare the display geometry with live spawns. These checks cover both
+# light-wing and ordinary fleets and do not substitute a second shot model.
+func sights() -> void:
+	const Sight := preload("res://src/render/AttackSight.gd")
+	for wings: bool in [false,true]:
+		for k: String in ["B","C","V"]:
+			for load_: int in ([0,5] if k=="B" else [0]):
+				var u := setup(k,1)
+				if wings: d.stream = Sector.Light.new("SCLVTM",d)
+				u.load = load_
+				u.face = Vector2.from_angle(2.96)
+				var rays := Sight.shield_fan(u.load,wings) if k=="B" else Sight.secondary(k,wings)
+				d.fire(u,s)
+				var velocities := PackedFloat32Array()
+				for b in d.active:
+					velocities.append(u.face.angle_to(b.velocity))
+					check(b.seeking==(wings and k=="V"),k+" seeker marker matches steering")
+				velocities.sort()
+				check(velocities.size()==rays.size(),k+" warning counts real projectiles")
+				for j in mini(rays.size(),velocities.size()):
+					check(absf(velocities[j]-rays[j])<0.0001,k+" preview aligns with muzzle")
+	for k: String in ["C","V"]:
+		for near: bool in [true,false]:
+			var u := setup(k,1)
+			u.face = Vector2(-0.76,-0.65).normalized()
+			u.p = Vector2(-834,-151) if near else Vector2(623,129)
+			var route := Sight.rush(u.p,u.face,d.half_size,u.radius,k=="V")
+			d.fire(u,s)
+			u.cd=d.cycle(k)
+			for i in u.ray: d.pilot(u,s)
+			check(route[-1].distance_to(u.p)<0.01,k+" rush reaches predicted end even against wall")
+	var mender := setup("H",1)
+	for level in Sector.Voyage.LEVELS.size():
+		d.voyage.difficulty = level
+		mender.age = d.interval(178)-79
+		check(Sight.delay(d,mender)==54,"tender warning follows difficulty")
+		mender.link = Unit.new()
+		check(Sight.delay(d,mender)<0,"no false ray when repairing")
+		mender.link = null
+		mender.age += 53
+		check(Sight.delay(d,mender)==1,"last pair warning before launch")
+		mender.age += 1
+		d.active.clear()
+		d.pilot(mender,s)
+		check(Sight.delay(d,mender)<0 and d.active.size()==2,"tender arcs leave on the predicted tick")
+	var sight := Sight.new()
+	var sweeper := setup("S",1)
+	sweeper.seq = 2
+	sweeper.face = -R
+	d.fire(sweeper,s)
+	var trail := sight.bend(Sector.Path.WEAVE,710,0.051,60)
+	var round_: Sector.Threat = d.active[2]
+	var start := round_.pos
+	for j in 60:
+		d.steer_rounds()
+		round_.pos += round_.velocity/60
+		if (j+1)%3==0:
+			check(round_.pos.distance_to(start-trail[(j+1)/3])<0.01,"weave forecaster follows live steering")
+
 func _ready() -> void:
+	sights()
 	fleet()
 	ambushes()
 	elite()

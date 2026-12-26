@@ -356,6 +356,35 @@ func network_flight() -> void:
 	view.reset(3)
 	check(not view.visible and view.incoming.multimesh.visible_instance_count==0 and view.frames.is_empty() and view.feedback.events.is_empty(),"pilot switch left old geometry")
 
+func warning_anchor() -> void:
+	const Sight := preload("res://src/render/AttackSight.gd")
+	var saved := lab.sector
+	var d := Game.Sector.new()
+	d.arena_size = saved.arena_size
+	d.setup(Voyage.new(3,RandomNumberGenerator.new()))
+	d.units.clear()
+	lab.sector = d
+	lab.duel = d
+	var tender := d.make("H",Z,100)
+	var gun := d.make("L",Vector2(340,160),110)
+	var orb := d.attachment("orb",Vector2(233,80),gun,false)
+	gun.link = orb
+	tender.cd = -242
+	d.voyage.difficulty = Voyage.NORMAL
+	tender.age = d.interval(178)-42
+	for linked: bool in [false,true]:
+		tender.link = gun if linked else null
+		var frame := Live.Frame.new()
+		var ok := frame.decode(Live.Wire.unpack(Live.capture(lab,706,22600),true),706)
+		check(ok,"decode telegraph anchor")
+		if not ok: continue
+		var copy := frame.sector
+		check(Sight.delay(copy,copy.units[0])==(-1 if linked else 17),"repair and self-defence match the pilot")
+		check(copy.units[1].link==copy.units[2] and not copy.units[2].owner,"independent orbital lens keeps its gun link")
+		check(tender.cd==-242,"capturing a timer cannot alter pilot state")
+	lab.sector = saved
+	lab.duel = saved
+
 func sonic_anchor() -> void:
 	var p := lab.ship.pacts
 	var saved := p.pieces.duplicate()
@@ -699,6 +728,7 @@ func _ready() -> void:
 		if d.boss: await phase_samples(key,epoch)
 	network_flight()
 	anchors()
+	warning_anchor()
 	sonic_anchor()
 	await faction_anchor()
 	await relay_show()

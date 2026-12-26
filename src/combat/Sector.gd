@@ -419,6 +419,12 @@ func flank_point(u: Unit, ship: Model, radius: float) -> Vector2:
 func interval(ticks: int) -> int:
 	return voyage.interval(ticks) if voyage else ticks
 
+# Tenders do not use the common firing cycle. Keep the defensive pair
+# on the original 25-tick offset at every difficulty.
+func tender_delay(u: Unit) -> int:
+	var period := interval(178)
+	return period-u.age%period-25
+
 func cycle(k: String) -> int:
 	return interval(Stats.ROWS[k][Stats.INTERVAL])
 
@@ -483,10 +489,9 @@ func pilot(u: Unit, ship: Model) -> void:
 					if u.age%300==135: a.guard = 35
 		else:
 			move(u,ship.pos-dir*450,165)
-			var period := interval(178)
-			var until := period-u.age%period
-			if until==79: cue_at("warn",u.p)
-			if until==25:
+			var until := tender_delay(u)
+			if until==54: cue_at("warn",u.p)
+			if until==0:
 				for j: int in [-1,1]: round_at(u.p,dir.rotated(j*0.44),475,Path.ARC,-j*0.0105)
 		return
 	if k=="C":
