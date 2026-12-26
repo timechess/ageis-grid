@@ -12,7 +12,7 @@ const Unit := Sector.Unit
 const Model := Sector.Model
 const Trail := Sector.Trail
 const DisplayState := preload("res://src/render/ModuleState.gd")
-const LENGTH := 26
+const LENGTH := 27
 const REACTOR := 1<<13
 const FUSE_SHIFT := 14
 const FLAME_SHIFT := 16
@@ -330,16 +330,22 @@ static func capture(lab: Variant, epoch: int, stamp_ms: int, counts := PackedByt
 	if lab.fx:
 		var parts := preload("res://src/render/BeamArt.gd").state(lab.fx.guns)
 		if parts: pose.append(parts)
+	var arrivals := []
+	if d.relief:
+		for flight in d.relief.flights:
+			var lead := flight.entering[0]
+			arrivals.append([lead.fleet_id,lead.k,lead.prize,flight.state()])
 	var body := [epoch,lab.tick,stamp_ms,d.arena_size,d.level,d.intro,_sample(d,DUEL),
 		_sample(craft_,SHIP),_motion(craft_.tune),entities,hazards,Ordnance.threats(d),
 		Ordnance.shots(logbook,lab.tick,lab.details),_trail(lab.trail,d.units),fx,_pose(d),
 		_sample(lab.rings,RING_FIELDS),pose,input,
 		lab.weapons.shot_color(d.pacts).to_rgba32(),flags,ViewEffects.capture(lab.feedback),beams_,lab.aim_distance(),
-		logbook.impacts(lab.tick) if logbook else {},counts]
+		logbook.impacts(lab.tick) if logbook else {},counts,arrivals]
 	return Wire.pack(body,true)
 
 func decode(a: Array, epoch: int) -> bool:
 	if a.size()!=LENGTH or a[0]!=epoch or not a[24] is Dictionary: return false
+	if not a[26] is Array or a[26].size()>Sector.Relay.LIMIT: return false
 	if not a[25] is PackedByteArray or a[25].size() not in [0,4]: return false
 	tally = a[25]
 	for count in tally:
@@ -396,6 +402,18 @@ func decode(a: Array, epoch: int) -> bool:
 			if u.k=="r" and link.k not in ["r","H"] and link.k.length()==1 \
 					and link.k in (Sector.Stats.NORMAL+Sector.Stats.ELITE):
 				u.link = link
+	if not a[26].is_empty():
+		if d.boss: return false
+		d.relief = Sector.Relay.new()
+		var occupied := {}
+		for u in d.units: occupied[u.fleet_id] = true
+		for row: Variant in a[26]:
+			if not _matches(row,[TYPE_INT,TYPE_STRING,TYPE_INT,TYPE_ARRAY]): return false
+			if row[0]<100 or row[0]>=500 or occupied.has(row[0]): return false
+			if row[1].length()!=1 or row[1] not in (Sector.Stats.NORMAL+Sector.Stats.ELITE): return false
+			if row[2]<0 or row[2]>3 or not Sector.Relay.valid(row[3]): return false
+			d.relief.resume(row[0],row[1],row[2],row[3],d.half_size)
+			occupied[row[0]] = true
 	for z: Variant in a[10]:
 		if not z is Array or z.size() not in [14,15] or not z[13] is int or not z[0] is String or not z[1] is int or not z[2] is Vector2 or not z[3] is Vector2 or not z[12] is int: return false
 		if not z[4] is float or not z[5] is int or not z[6] is int or not z[7] is int or not z[8] is float or not z[9] is float or not z[10] is bool or not z[11] is bool: return false

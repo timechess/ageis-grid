@@ -20,6 +20,7 @@ var world_time := 0
 var intro := 0
 var controls_used := 0
 var new_rounds := []
+var arrivals := []
 
 func _init(first: Frame, last: Frame) -> void:
 	a = first
@@ -28,6 +29,8 @@ func _init(first: Frame, last: Frame) -> void:
 	world_time = a.sector.time
 	intro = a.sector.intro
 	_pilot()
+	if a.sector.relief:
+		for flight in a.sector.relief.flights: arrivals.append([flight,flight.elapsed])
 	shots = a.shots.duplicate()
 	shots.merge(b.shots,true)
 	# A missing round that does not have a recent retire event must not
@@ -154,6 +157,11 @@ func sample(t: float) -> void:
 	if a==b: return
 	var step := t*ticks
 	var world := a.sector
+	for row: Array in arrivals:
+		var flight: Sector.Relay.Arrival = row[0]
+		var age := minf(Sector.Light.FLIGHT,row[1]+step)
+		flight.elapsed = roundi(age)
+		flight.pose(age)
 	world.time = roundi(lerpf(world_time,b.sector.time,t))
 	world.intro = roundi(lerpf(intro,b.sector.intro,t)) if b.sector.intro<=intro else intro
 	for row: Array in units:

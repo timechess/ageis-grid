@@ -391,6 +391,71 @@ func warning_anchor() -> void:
 	lab.sector = saved
 	lab.duel = saved
 
+func inbound_anchor() -> void:
+	const Front := preload("res://src/coop/Front.gd")
+	const Span := preload("res://src/coop/ViewSpan.gd")
+	var front := Front.new()
+	var lane := {"seat":3,"groups":["SC","HT"],"hull":2.0,"hit":1.0,"basis":0,"cap":0,"extra":0,"bounty":0}
+	lab.flow.launch(Voyage.new(9,RandomNumberGenerator.new(),"",null,0,0,lane))
+	var d := lab.sector
+	var state := {"seq":732,"field":[],"ships":{},"wounds":{}}
+	for i in 10:
+		state.field.append(100+i)
+		state.ships[100+i] = {"owner":1,"k":"gMESNvBLsT"[i],"prize":3 if i==0 else 0}
+	front.enter(d,lab.ship,state)
+	var anchor: Live.Frame
+	var middle := Vector2.ZERO
+	var max_size := 0
+	view.reset(3)
+	for step in range(1,271):
+		d.protected_ticks = 120
+		lab.advance(Z,Vector2.RIGHT,false,Z)
+		if step==40: middle = d.relief.flights[0].entering[0].p
+		if step%6: continue
+		var packed := Live.capture(lab,state.seq,1000+step*17,front.tally(d,state))
+		max_size = maxi(max_size,packed.size())
+		check(view.accept(packed,state.seq,6000+step*17,Vector2(1280,720)),"relay frame accepted")
+		view.set_process(false)
+		view.present(6000+step*17)
+		var data := Live.Wire.unpack(packed,true)
+		var decoded := Live.Frame.new()
+		check(decoded.decode(data,state.seq) and decoded.tally==PackedByteArray([10,0,0,0]),"all remaining enemies in the tally")
+		var copy := decoded.sector
+		check(copy.escorts()==d.escorts() and copy.escorts()<=Rules.LIMIT,"observer counts actual combatants")
+		if not d.relief.flights.is_empty():
+			check(copy.relief and copy.relief.flights.size()==d.relief.flights.size(),"all arrivals reached the viewer")
+			if not copy.relief: return
+			for j in copy.relief.flights.size():
+				var observed := copy.relief.flights[j]
+				var real := d.relief.flights[j]
+				check(observed.state()==real.state() and observed.marker==real.marker,"same lane and progress")
+				check(observed.entering.size()==real.entering.size(),"visible props stay with their hull")
+				for i in observed.entering.size():
+					var a := observed.entering[i]
+					var b := real.entering[i]
+					check(a.p==b.p and a.prev==b.prev and a.face==b.face and a.prize==b.prize,"live approach pose")
+		if step==36: anchor = decoded
+		if step==42:
+			var span := Span.new(anchor,decoded)
+			span.sample(4.0/6)
+			check(anchor.sector.relief.flights[0].entering[0].p==middle,"exact bank between independent samples")
+			span.sample(4.0/6)
+			check(anchor.sector.relief.flights[0].entering[0].p==middle,"resampling a flight does not run its clock twice")
+			var row: Array = data[26][0]
+			for invalid: Variant in [[0,-1,1],[0,1,54],[8,0,0],[0,0],null]:
+				row[3] = invalid
+				check(not Live.Frame.new().decode(data,state.seq),"reject invalid relay route")
+			row[3] = [0,0,42]
+			row[1] = "K"
+			check(not Live.Frame.new().decode(data,state.seq),"no inbound boss in relay")
+			row[1] = "g"
+			data[26].append(row)
+			check(not Live.Frame.new().decode(data,state.seq),"no duplicate inbound ID")
+	check(max_size<=Radio.MAX_VIEW and d.escorts()==8 and not view.latest.sector.relief,"all eight delivered without ghost approaches")
+	maximum = maxi(maximum,max_size)
+	view.reset(4)
+	check(not view.sector.relief and not view.span,"handoff clears pilot-specific states")
+
 func sonic_anchor() -> void:
 	var p := lab.ship.pacts
 	var saved := p.pieces.duplicate()
@@ -739,6 +804,7 @@ func _ready() -> void:
 	await faction_anchor()
 	await relay_show()
 	module_anchor()
+	inbound_anchor()
 	print("Feed frames ",frames," largest ",maximum," bytes")
 	print("Feed checks: ",checks," failures: ",failures)
 	await lab.audio.shutdown()
