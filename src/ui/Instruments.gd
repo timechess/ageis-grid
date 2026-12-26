@@ -61,6 +61,10 @@ func visibility_for(rect: Rect2,include_enemies:=false) -> float:
 			if unit.hp<=0: continue
 			var at: Vector2 = size/2+lab.camera.relative(unit.at(lab.fraction))
 			fade = minf(fade,clearance(at,unit.radius*lab.camera.zoom.x,rect))
+		if lab.sector.relief:
+			for flight: RefCounted in lab.sector.relief.flights:
+				var at: Vector2 = size/2+lab.camera.relative(flight.entering[0].at(lab.fraction))
+				fade = minf(fade,clearance(at,100*lab.camera.zoom.x,rect))
 	return fade
 
 func _draw() -> void:
@@ -458,7 +462,9 @@ func _duel(d: Duel) -> void:
 	var target: Vector2 = lab.camera.relative(d.old_sentry.lerp(d.sentry,lab.fraction))
 	var edge := size/2-Vector2(85,175)
 	var factor := maxf(absf(target.x)/edge.x,absf(target.y)/edge.y)
-	if factor>1:
+	# The relay uses an inward marker at each actual lane. Its sentry
+	# is only a combat fallback and can point at an empty edge.
+	if factor>1 and not (lab.sector and lab.sector.relay):
 		var pos := size/2+target/factor
 		var v := target.normalized()*15
 		draw_polyline(PackedVector2Array([pos-v+v.orthogonal()*0.6,pos,pos-v-v.orthogonal()*0.6]),ROSE,3,true)
