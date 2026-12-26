@@ -146,7 +146,7 @@ func make(k: String, p: Vector2, hp: int, parent: Unit=null, offset:=Vector2.ZER
 	u.hp = hp
 	u.parent = parent
 	u.offset = offset
-	u.attack = voyage.damage(k) if voyage and k in Stats.ROWS else attack(parent)
+	u.attack = voyage.damage(k) if voyage and Stats.main_hull(k) else attack(parent)
 	units.append(u)
 	return u
 
@@ -292,7 +292,7 @@ func live(k: String, owner: Unit=null) -> Array[Unit]:
 	return result
 
 func _main(u: Unit) -> bool:
-	return Stats.ROWS.has(u.k)
+	return Stats.main_hull(u.k)
 
 # The defensive pulse is neither a trail block nor a skill break.
 # Keep physical zones, pending phase changes and damage-over-time clocks.
@@ -426,7 +426,7 @@ func tender_delay(u: Unit) -> int:
 	return period-u.age%period-25
 
 func cycle(k: String) -> int:
-	return interval(Stats.ROWS[k][Stats.INTERVAL])
+	return interval(Stats.row(k)[Stats.INTERVAL])
 
 func pilot(u: Unit, ship: Model) -> void:
 	var k := u.k

@@ -29,6 +29,9 @@ var preview := ""
 var preview_clock := 0.0
 var pen := preload("LineShips.gd").new()
 const Sight := preload("AttackSight.gd")
+const DrillField := preload("res://src/training/DrillField.gd")
+var trial := preload("res://src/training/TrialArt.gd").new()
+var diagram := preload("res://src/training/TrialSignals.gd").new()
 var sights := Sight.new()
 var rupture := preload("Rupture.gd").new()
 var wing := preload("EliteArt.gd").new()
@@ -42,6 +45,8 @@ var lights := PackedVector4Array()
 func set_economy(value: bool) -> void:
 	pen.economy = value
 	sights.economy = value
+	trial.economy = value
+	diagram.economy = value
 	rupture.economy = value
 	wing.economy = value
 	portraits.economy = value
@@ -80,6 +85,13 @@ func ring(p: Vector2, r: float, ink: Color, w:=2.0, a:=0.0, b:=TAU) -> void:
 func hull(u: Sector.Unit, clock: float, _phase: int) -> void:
 	var k := u.k
 	pen.halo(Z,117,Color("030719dc"))
+	if k in Sector.Stats.DRILLS:
+		pen.flush()
+		trial.c = self
+		trial.pixel = pen.pixel
+		trial.hull(u,clock)
+		trial.flush()
+		return
 	if k in Sector.Wing.TYPES:
 		pen.flush()
 		wing.draw(self,u,clock)
@@ -228,7 +240,7 @@ func paint() -> void:
 		var sample := Sector.Unit.new()
 		sample.k = preview
 		sample.cd = 90
-		sample.radius = Sector.Stats.ROWS[preview][Sector.Stats.RADIUS]
+		sample.radius = Sector.Stats.radius(preview)
 		if preview in ["M","g"]:
 			var pod := Sector.Unit.new()
 			pod.k = "pod"
@@ -243,8 +255,21 @@ func paint() -> void:
 	if contact_light: contact_light.show_contact(d,lab.fraction,lab.steady)
 	if not d: return
 	signals.steady = lab.steady
-	signals.draw(self,d,top,lab.fraction)
-	signals.flush()
+	if d is DrillField:
+		signals.c = self
+		if not d.intro and not d.finished:
+			diagram.c = self
+			# The earliest of coincident marks owns the visible countdown.
+			for i in range(d.zones.size()-1,-1,-1):
+				diagram.cast(d.zones[i],top,lab.fraction,lab.steady)
+			for u in d.units:
+				if u.k!="I": continue
+				if top: diagram.lock_meter(u,lab.ship.pos)
+				else: diagram.watch(u,lab.fraction)
+			diagram.flush()
+	else:
+		signals.draw(self,d,top,lab.fraction)
+		signals.flush()
 	if top:
 		dangers(d)
 		return
@@ -291,7 +316,7 @@ func paint() -> void:
 		if u.k in Sector.Light.TYPES:
 			light_hull(u,u.at(lab.fraction),d.intro)
 			continue
-		if u.k in Sector.BOSSES or (not Sector.Stats.ROWS.has(u.k) and not u.parent): continue
+		if u.k in Sector.BOSSES or (not Sector.Stats.main_hull(u.k) and not u.parent): continue
 		var r := u.radius
 		var here := u.at(lab.fraction)
 		var a := u.lock.angle() if u.k=="C" and u.ray>0 else u.face.angle()

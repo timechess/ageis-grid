@@ -239,8 +239,10 @@ func _wrap_player(travel := false) -> void:
 	ship.pos -= delta
 	previous_pos -= delta
 
+const DrillField := preload("res://src/training/DrillField.gd")
+
 func _new_sector() -> Sector:
-	return Sector.new()
+	return DrillField.new() if training else Sector.new()
 
 func restart() -> void:
 	if clock_show: clock_show.reset()
@@ -281,7 +283,7 @@ func restart() -> void:
 	if duel_mode: course = false
 	ship = Model.new()
 	ship.tune = presets[profile]
-	duel.dummy = training
+	duel.dummy = training and not sector
 	var sortie := campaign
 	if training or (sortie and sector):
 		if sortie and sector:
@@ -297,7 +299,7 @@ func restart() -> void:
 					clock_show = ClockShow.new()
 					add_child(clock_show)
 				fx.lance_launched.connect(clock_show.launch)
-		if training:
+		if duel.dummy:
 			ship.tune = ship.tune.duplicate()
 			ship.tune.recoil = false
 			ship.tune.hitstop = false
@@ -572,7 +574,7 @@ func set_steady(value: bool) -> void:
 		settings.kick = not steady
 		settings.hitstop = not steady
 	ship.tune.kick = not steady
-	ship.tune.hitstop = not steady and not training
+	ship.tune.hitstop = not steady and not (training and not sector)
 	slow_frames = 0
 	feedback.reset_motion()
 	camera.motion(Vector2.ZERO,0,0)
@@ -809,7 +811,7 @@ func _trick(kind: String, at: Vector2, axis: Vector2, with_sound := true) -> voi
 	if with_sound: audio.trick(kind,duel.style.chain)
 
 func _present(kind: String, origin: Vector2, axis: Vector2, rapid := false, main_round := false) -> void:
-	if kind=="pulse" and lesson==0 and not training and not steady: slow_frames = 12
+	if kind=="pulse" and lesson==0 and not (training and not sector) and not steady: slow_frames = 12
 	audio.source_pos = origin
 	if kind=="gun" and fx and tick<fx.guns.pierce_end:
 		audio.notify("frost_ray")

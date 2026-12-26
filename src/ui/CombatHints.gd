@@ -13,8 +13,12 @@ static func boss_hint(boss: Field.Boss) -> String:
 		ClockBoss.BELL_HINT: return L.t(key)%(boss as ClockBoss).toll+L.t(boss.advice)
 	return L.t(key)
 
+const Drills := preload("res://src/training/DrillBook.gd")
+
 static func describe(field: Field) -> String:
 	if field.boss: return boss_hint(field.boss)
+	if field.waves.size() and not field.waves[0].is_empty() and field.waves[0][0] in Field.Stats.DRILLS:
+		return Drills.description("".join(field.waves))
 	if field.intro>0:
 		var names := PackedStringArray()
 		for k in field.waves[field.wave]: names.append(L.t(Field.Stats.caption(k)))

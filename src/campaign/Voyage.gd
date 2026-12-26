@@ -95,10 +95,10 @@ func scaled(base: float) -> int:
 
 func hp(k: String) -> int:
 	if cooperative and k==boss_key: return core_hp
-	return scaled(Stats.ROWS[k][Stats.HP])
+	return scaled(Stats.row(k)[Stats.HP])
 
 func damage(k: String) -> float:
-	return Stats.ROWS[k][Stats.DAMAGE]*hit_scale*bonus_damage
+	return Stats.row(k)[Stats.DAMAGE]*hit_scale*bonus_damage
 
 func strength(group: String) -> int:
 	var result := 0

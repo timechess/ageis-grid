@@ -351,7 +351,136 @@ func sights() -> void:
 		if (j+1)%3==0:
 			check(round_.pos.distance_to(start-trail[(j+1)/3])<0.01,"weave forecaster follows live steering")
 
+const Field := preload("res://src/training/DrillField.gd")
+const Cast := Field.Cast
+const Book := Field.Book
+
+func prepare_drill(index: int) -> Unit:
+	d = Field.new()
+	s = Sector.Model.new()
+	s.pos = -R*300
+	d.arena_size = Vector2(2240,1260)
+	d.setup(Field.plan(index))
+	tick = 0
+	d.intro = 0
+	return d.units[0]
+
+func drill_geometry() -> void:
+	var caster := prepare_drill(1)
+	var blade := Cast.scythe(caster,Z,R*960,UP*240)
+	blade.age = blade.windup-1
+	check(not blade.overlaps(Z,52),"the preflight trace is harmless")
+	blade.age = blade.windup+52
+	check(blade.point(blade.age).distance_to(blade.b)<0.01,"sickle reaches the marked apex")
+	check(not blade.overlaps(R*480,52),"sickle does not fill its chord")
+	check(not blade.crosses(R*480+UP*130,R*480+UP*320,52),"pilot can cross the spent wake")
+	check(blade.crosses(blade.b+UP*106,blade.b-UP*106,52),"relative opposing sweep meets the blade")
+	blade.age = blade.windup+78
+	check(blade.overlaps(R*480-UP*240,52),"return stroke occupies the other side")
+	blade.age = blade.windup+blade.duration-1
+	check(blade.point(blade.age).is_zero_approx(),"blade returns to its empty cradle")
+	blade.advance()
+	check(not blade.overlaps(Z,52),"the recovery is harmless")
+
+	var limit := Book.GAP-Book.RAIL-Sector.HIT_RADIUS
+	for j: int in [-1,1]:
+		var rail := Cast.gate(caster,Z,R,j,90)
+		rail.age = rail.windup
+		var n := R.orthogonal()*j
+		check(not rail.overlaps(n*limit,52) and rail.overlaps(n*(limit+0.05),52),"gate endcap is open at exact tangency")
+		rail.advance()
+		check(rail.a.is_equal_approx(n*Book.GAP+R*Book.SLIDE),"wall travels with its endcaps")
+		check(rail.crosses(rail.a+R*110,rail.a-R*115,52),"moving gate catches a fast reverse crossing")
+		check(not rail.crosses(R*110,-R*115,52),"gate leaves the marked opening clear")
+		check(not rail.crosses(rail.a+R*420,rail.a-R*420,52),"wrapping is not a cut through the wall")
+		check(not rail.crosses(rail.b+n*71+R*120,rail.b+n*71-R*120,52),"finite wall has a route around each tip")
+		caster.hp = 0
+		check(rail.expired() and not rail.crosses(rail.a,rail.a,52),"destroying the emitter cancels the wall")
+		caster.hp = caster.cap
+	for i in 8:
+		s.pos = (d.half_size-Vector2.ONE*52)*Vector2.from_angle(i*PI/4).sign()
+		var normal := caster.p.direction_to(s.pos).orthogonal()
+		var gap := s.pos+normal*Field._space(s.pos,normal,d.half_size-Vector2.ONE*52)
+		var limit_at := d.half_size-Vector2.ONE*52
+		check(gap.is_equal_approx(gap.clamp(-limit_at,limit_at)),"edge of arena leaves a reachable opening")
+
+func drill_timing() -> void:
+	for key: String in Book.HULLS:
+		check(key not in Sector.Stats.ROWS and key not in Sector.Stats.PARTS,"no campaign or archive slot for "+key)
+	var u := prepare_drill(1)
+	run(u.cd-Book.READY)
+	check(d.zones.size()==1 and d.zones[0].age==1 and d.cues.has("warn"),"sickle cues when the path appears")
+	run(Book.READY-1)
+	check(not d.zones[0].active() and u.alarm==0,"blade has a complete warning")
+	run(1)
+	check(d.zones[0].active() and u.alarm==Book.RETURN_TIME and d.cues.has("launch"),"weapon release matches the first swept tick")
+	run(58)
+	check(d.zones[0].spent and (d.zones[0] as Cast).contact_tick>=0 and u.exposed>0,"only one scored contact and a real counter window")
+
+	u = prepare_drill(2)
+	run(u.cd-Field.TRACK+1)
+	var spot := s.pos
+	s.pos += R*300
+	run(Book.STAMP_STEP)
+	s.pos += UP*340
+	run(Book.STAMP_STEP)
+	check(d.zones.size()==3 and d.zones[0].a==spot and d.zones[1].a==spot+R*300 and d.zones[2].a==s.pos,"press records each position independently")
+	for i in 3:
+		run(u.cd-(2-i)*Book.STAMP_STEP)
+		var found := 0
+		for zone in d.zones:
+			if zone.age==zone.windup: found+=1
+		check(found==1 and d.cues.has("launch"),"each press begins once and on cue")
+	check(u.exposed>0 and u.cd==d.cycle("U"),"heavy breech opens after the third strike")
+
+	u = prepare_drill(3)
+	run(u.cd)
+	check(d.zones.size()==2 and d.zones[0].active() and d.zones[1].active(),"gate halves start together")
+	s.pos=(d.zones[0].a+d.zones[1].a)/2
+	run(1)
+	check(not d.zones[0].spent and not d.zones[1].spent,"pass through gate at full shield radius")
+	s.pos=d.zones[0].a
+	run(1)
+	check(d.zones[0].spent and not d.zones[1].spent,"contact consumes only the touched half")
+	d.kill(u)
+	d.resolve_zones(s)
+	check(d.zones.is_empty(),"destroyed caster leaves no live rails")
+
+	u = prepare_drill(4)
+	run(u.cd-Book.SCAN+48)
+	check(u.load>0 and u.load<Book.ACQUIRE,"lamp bank fills inside the cone")
+	s.pos=u.p+R*300
+	run(16)
+	check(u.load==0,"acquisition drains outside the scan")
+	run(48)
+	check(not u.alarm and d.active.is_empty() and u.exposed>0,"broken track has no outgoing volley")
+
+	u = prepare_drill(4)
+	run(u.cd-Book.SCAN)
+	for i in Book.SCAN:
+		run(1)
+		if u.alarm: break
+	check(u.alarm==Field.VOLLEY and u.load==Book.ACQUIRE and d.cues.has("pin"),"four lights pin the old position")
+	var fixed := u.face
+	s.pos+=UP*340
+	run(Book.FIXED-1)
+	check(d.active.is_empty(),"full warning delay after lock")
+	for i in 3:
+		run(1 if i==0 else Book.BURST_STEP)
+		check(d.active.size()==i+1 and d.active.back().velocity.normalized().is_equal_approx(fixed),"burst does not retarget a dodge")
+	check(u.exposed>0 and not u.alarm and not u.load,"tracking resets after volley")
+
+	prepare_drill(5)
+	check(d.waves==PackedStringArray(["FW","UI"]) and d.outstanding()==4,"a tandem drill has two finite groups")
+	run(66)
+	for ship in d.units: d.kill(ship)
+	run(1)
+	check(d.wave==1 and d.outstanding()==2 and d.zones.is_empty() and d.intro==72,"second flight gets a clean entrance")
+	check(d.health==d.voyage.strength("UI"),"remaining hull budget belongs to flight two")
+
 func _ready() -> void:
+	drill_geometry()
+	drill_timing()
 	sights()
 	fleet()
 	ambushes()

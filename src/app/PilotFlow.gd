@@ -456,7 +456,8 @@ func _choose(i: int) -> void:
 		title()
 		if i==1: session.ask_sortie(false,kind)
 	elif i==1:
-		if can_refit(): refit()
+		if lab.training and lab.sector and lab.duel.finished: desk.open(true)
+		elif can_refit(): refit()
 		else: title()
 	elif complete:
 		var stage: int = lab.lesson+1
@@ -562,7 +563,7 @@ func handle(event: InputEvent) -> bool:
 	if lab.training and key==KEY_T:
 		desk.open()
 		return true
-	if lab.training and not lab.halted and key==KEY_C:
+	if lab.training and not lab.sector and not lab.halted and key==KEY_C:
 		lab.duel.meter = Duel.Pacts.Meter.new()
 		lab.hits = 0
 		return true
@@ -1113,6 +1114,7 @@ func _draw() -> void:
 			if can_refit():
 				_button(1,"返港改装")
 				_center(size.y/2+(320 if _wave_report() else 218),L.t("两项均消耗 1 次救援    ·    剩余 %d 次")%lab.campaign.rescues,21,MUTED)
+			elif lab.training and lab.sector: _button(1,"重选目标")
 			else: _button(1,"保存并返回标题" if lab.campaign else "返回标题")
 		return
 	if lab.halted or complete:
@@ -1134,6 +1136,9 @@ func _draw() -> void:
 		if lab.sector and lab.sector.boss:
 			var tip: String = lab.sector.boss.regalia.tip if lab.sector.boss.regalia.left>0 else Hints.describe(lab.sector)
 			_center(origin.y-150,tip,maxi(16,L.fitted(font,L.t(tip),760,21)),GOLD)
+		elif lab.training and lab.sector:
+			var hint := L.t(Hints.describe(lab.sector))
+			_center(origin.y-150,hint,L.fitted(font,hint,760,21),GOLD)
 		_center(size.y/2-65,"已暂停",62,WHITE)
 		_draw_options()
 		var leave := "返回标题"

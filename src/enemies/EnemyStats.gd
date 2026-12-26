@@ -64,11 +64,21 @@ const PART_SHARE := {"pearl":0.026,"shade":0.055,"scale":0.075,"bell":0.020,
 	"pendulum":0.025,"vise":0.054,"peg":0.033,"twin":0.052}
 const LIGHT_SHARE := {"scale":0.052}
 
+# Practice hulls share dimensions and damage resolution. Keep them out of
+# ROWS, the manifest for the campaign, encounter archive and spectator wire.
+const DRILLS := preload("res://src/training/DrillBook.gd").HULLS
+
+static func row(k: String) -> Array:
+	return ROWS[k] if k in ROWS else DRILLS[k]
+
+static func main_hull(k: String) -> bool:
+	return k in ROWS or k in DRILLS
+
 static func caption(k: String) -> String:
-	return ROWS[k][NAME]
+	return row(k)[NAME]
 
 static func radius(k: String) -> float:
-	return ROWS[k][RADIUS] if k in ROWS else PARTS[k]
+	return PARTS[k] if k in PARTS else row(k)[RADIUS]
 
 static func has_cycle(k: String) -> bool:
 	return k in ROWS and ROWS[k][INTERVAL]>0

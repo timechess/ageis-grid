@@ -91,7 +91,9 @@ func _draw() -> void:
 	rail.flush()
 	_engraved(Vector2(size.x-337,46),"%d"%roundi(s.vel.length()),30,jet,73,HORIZONTAL_ALIGNMENT_RIGHT)
 	if lab.training:
-		_text(Vector2(48,size.y-42),"T  装配     C  清空统计     R  重练",19,SOFT)
+		var hints := "T  装配与选敌     R  重练" if lab.sector else "T  装配     C  清空统计     R  重练"
+		var zone := Rect2(35,size.y-78,381,75)
+		_text(Vector2(48,size.y-42),hints,19,Color(SOFT,visibility_for(zone,true)),359)
 
 const BADGES := preload("res://src/render/FactionBadges.gd").BADGES
 const COLORS := preload("EffectText.gd").ACCENT
@@ -300,6 +302,10 @@ const DuelSector := preload("res://src/combat/Sector.gd")
 
 # The report stays on the static HUD layer. Only focus and prompts on the
 # input layer need to be redrawn as the pointer moves.
+func _drill_label() -> String:
+	var i: int = Hints.Drills.ROSTER.find("".join(lab.sector.waves))
+	return L.fmt("演练    /    %s",[Hints.Drills.NAMES[i]])
+
 func _debrief(d: Duel) -> void:
 	if lab.campaign and lab.campaign.endless and (not lab.campaign.uses_defense() or not lab.campaign.defense):
 		_scoreboard(lab.campaign.ledger)
@@ -316,6 +322,7 @@ func _debrief(d: Duel) -> void:
 	var title := "靶舰击破"
 	if lab.sector: title = "首领击破" if b else "本波肃清"
 	if lab.campaign and lab.stage_id==15: title = "航程完成"
+	if lab.training and lab.sector: title = "演练完成"
 	var defending: bool = lab.campaign!=null and lab.campaign.uses_defense()
 	if not won:
 		title = "救援耗尽" if lab.campaign and not lab.campaign.rescues else "舰体损毁"
@@ -325,6 +332,7 @@ func _debrief(d: Duel) -> void:
 	var mission := "单舰对练"
 	if lab.sector: mission = L.fmt("第 %d 波    /    %s",[lab.stage_id,CampaignText.title(lab.sector.voyage)])
 	if lab.campaign and lab.campaign.endless: mission = L.t("无尽模式    /    第 %02d 波")%lab.sector.voyage.endless
+	if lab.training and lab.sector: mission = _drill_label()
 	if b: mission += L.fmt("     ·     第 %d 相   %s",[b.phase,b.title()])
 	var summary := L.t("本波用时   %.2f 秒")%(lab.tick/60.0)
 	if b: summary = L.t("首领战   %.2f 秒")%(b.time/60.0)
@@ -422,7 +430,7 @@ func _duel(d: Duel) -> void:
 		Dial.draw(self,Vector2(30,93),lab.campaign.clock_left(lab.tick),lab.campaign.final_reserve,alpha,lab.campaign.defense,true)
 		status_x = shield_x
 	if not d.finished: _status(d,status_x)
-	if lab.training:
+	if lab.training and not lab.sector:
 		var m := d.meter
 		_center(56,L.t("平均秒伤   %.1f      近 3 秒   %.1f")%[m.average(),m.recent()],30,AQUA)
 		_center(97,L.t("累计伤害   %.1f     /     %.2f 秒     /     主炮命中   %d")%[m.total,m.elapsed/60.0,lab.hits],22,WHITE)
@@ -435,7 +443,7 @@ func _duel(d: Duel) -> void:
 	elif lab.sector and lab.sector.boss:
 		_boss(d)
 	elif lab.sector:
-		var title := L.fmt("%02d    %s",[lab.stage_id,CampaignText.title(lab.sector.voyage)])
+		var title := _drill_label() if lab.training else L.fmt("%02d    %s",[lab.stage_id,CampaignText.title(lab.sector.voyage)])
 		var n: int = lab.sector.voyage.endless
 		if lab.campaign and lab.campaign.survival: title = L.t("远征  %02d")%(lab.stage_id+n)
 		elif n>0: title = L.t("无尽    %02d")%n
