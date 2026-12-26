@@ -76,8 +76,6 @@ const PORT := "Hull left"
 const STARBOARD := "Hull right"
 var strike_index := 0
 const VOLLEY_MS := {"warn":140,"pin":174,"laser":125,"launch":90}
-# Align with the second pulse in ForgeCombat.alerts.
-const LOCK_RESPONSE := 0.112
 # Four groups of three. Every third note resolves higher, ending an octave
 # above the first. Keep even the lowest note inside the 250 ms beat.
 const TOLLS := [-3,0,4,-1,2,6,0,4,7,2,7,9]
@@ -115,7 +113,7 @@ func _ready() -> void:
 		if not cues.has(key): _load_sound(key)
 	for k: String in music.SCORES:
 		for cue_name: String in ["arrival","invoke","cast"]: _load_sound(cue_name+"_"+k)
-	for key: String in ["tick","blocked","pin","laser"]: _load_sound(key)
+	for key: String in ["tick","blocked","pin","pin_reply","laser"]: _load_sound(key)
 	for key: String in ["clock_invoke_O","clock_cast_O","clock_tick"]: _load_sound(key)
 	for key: String in STRIKE_DB: _load_sound(key)
 	for i in 4:
@@ -371,6 +369,9 @@ func cue(id: String, energy := 100.0, rapid := false, cap := 0.0) -> void:
 		var source := alerts[alert]
 		source.global_position = source_pos
 		var key := id+"_"+boss if id in ["invoke","cast"] else id
+		# A quick follow-up keeps the new position, but answers only once.
+		# The full lock pair remains reserved for first and boss locks.
+		if clustered and id=="pin": key = "pin_reply"
 		if boss=="O" and clock_arrangement and id in ["invoke","cast","tick"]:
 			key = "clock_"+key
 		if not cues.has(key): return
@@ -383,9 +384,7 @@ func cue(id: String, energy := 100.0, rapid := false, cap := 0.0) -> void:
 		if beat:
 			source.pitch_scale = pow(2,TOLLS[beat-1]/12.0)
 			source.volume_db = -9.5 if beat%3==0 else -12.5
-		# Multiple locks still report their own direction. Play the answer
-		# alone for the follow-ups so two ships cannot start a wall of beeps.
-		source.play(LOCK_RESPONSE if clustered and id=="pin" else 0.0)
+		source.play()
 		if id in ["pin","laser","invoke","cast"]:
 			warning_until = maxi(warning_until,now+(310000 if id=="invoke" else 221000))
 		bank.duck(voices,maxi(warning_until,now+138000),overlap==2)

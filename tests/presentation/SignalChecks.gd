@@ -146,15 +146,68 @@ func skill_sounds() -> void:
 		check(contacts==(["stagger"] if one else ["sever","stagger"]),key+" one sound per broken part")
 		check(recorder.visuals.has([recorder.tick,"sever"]),key+" fragments on the interrupting hit")
 
-# Decode the shipped files through Godot. The energy of the first difference
-# exposes a noisy high end even when the peak and overall level look normal.
-func check_contact_energy(key: String) -> void:
+func decode(key: String) -> PackedVector2Array:
 	var stream: AudioStream = sound.cues[key]
 	var playback := stream.instantiate_playback()
 	var rate := AudioServer.get_mix_rate()
 	playback.start()
 	var samples := playback.mix_audio(1.0,ceili(stream.get_length()*rate)+128)
 	playback.stop()
+	return samples
+
+# Normalise first differences by energy and rate. Turning up a cue cannot
+# pass the contour check. Require some body even in the falling release.
+func edge_ratio(samples: PackedVector2Array, start: float, end: float) -> float:
+	var rate := AudioServer.get_mix_rate()
+	var energy_sum := 0.0
+	var edge := 0.0
+	for i in range(maxi(1,roundi(start*rate)),mini(samples.size(),roundi(end*rate))):
+		energy_sum += samples[i].length_squared()
+		edge += samples[i].distance_squared_to(samples[i-1])
+	return edge*pow(rate/48000.0,2)/maxf(energy_sum,0.000001)
+
+func warning_bank() -> void:
+	var answer := decode("pin_reply")
+	var original: AudioStream = sound.cues.pin
+	var repeat: AudioStream = sound.cues.pin_reply
+	check(absf(original.get_length()-.112-repeat.get_length())<.002, "one answer in the second pulse slot")
+	var front := 0.0
+	var tail := 0.0
+	for i in answer.size():
+		if i<.09*AudioServer.get_mix_rate(): front += answer[i].length_squared()
+		else: tail += answer[i].length_squared()
+	check(front>0.1 and tail<.012*front, "no phantom second beat in the lock answer")
+	var pair := decode("pin")
+	var previous := 0.0
+	for i in range(roundi(.112*AudioServer.get_mix_rate()),pair.size()):
+		previous += pair[i].length_squared()
+	check(front+tail<previous and front+tail>.45*previous, "single lock answer keeps a quieter energy budget")
+	for key: String in ["warn","launch"]:
+		var release := key=="launch"
+		var samples := decode(key)
+		var power := 0.0
+		var crest := 0.0
+		for sample in samples:
+			power += sample.length_squared()
+			crest = maxf(crest,maxf(absf(sample.x),absf(sample.y)))
+		var duration: float = sound.cues[key].get_length()
+		var level := linear_to_db(sqrt(power/(2.0*duration*AudioServer.get_mix_rate())))
+		check(absf(duration-(.220 if release else .286))<.002,"original alert duration "+key)
+		check(crest<.41 and level> -28.0 and level<(-22.5 if release else -24.2),
+				"positional alert level budget "+key)
+		var body := edge_ratio(samples,.026,.049)
+		if release:
+			var fade := edge_ratio(samples,.070,.090)
+			check(body>.05 and body<.10 and fade>.012 and fade<.66*body,"descending muzzle release")
+		else:
+			var attack := edge_ratio(samples,0,.011)
+			check(attack>.005 and body>1.45*attack and body<.055,"scanner narrows into a rising warning")
+
+# The energy of the first difference exposes a noisy high end even when
+# the peak and overall level look normal.
+func check_contact_energy(key: String) -> void:
+	var samples := decode(key)
+	var rate := AudioServer.get_mix_rate()
 	var total := 0.0
 	var edge := 0.0
 	var prior := Vector2.ZERO
@@ -185,8 +238,9 @@ func _ready() -> void:
 		if stream is AudioStreamOggVorbis:
 			resources[stream.resource_path] = true
 			check(not stream.loop,"single play "+id)
-	check(resources.size()==188,"independent positional tells, weapon impacts and clock variants")
+	check(resources.size()==189,"independent positional tells, weapon impacts and clock variants")
 	contact_bank()
+	warning_bank()
 	for i in 4:
 		for group: String in ["hit","gun","pulse"]:
 			var one_shot: AudioStream = sound.cues[group+str(i)]
@@ -404,12 +458,20 @@ func priorities() -> void:
 	var initial := sound.alerts[1].volume_db
 	sound.deadlines["pin"] = Time.get_ticks_usec()-1000
 	sound.cue("pin")
-	check(sound.alerts[1].global_position==sound.source_pos and sound.alerts[1].volume_db<initial-2,
+	check(sound.alerts[1].stream==sound.cues.pin_reply and sound.alerts[1].global_position==sound.source_pos
+			and is_equal_approx(sound.alerts[1].volume_db,initial-2.5),
 		"follow-up lock keeps the latest position at lower gain")
+	sound.cue("laser")
+	check(sound.alerts[1].stream==sound.cues.pin_reply, "same volley cannot replace the lock answer")
+	sound.deadlines["pin"] = Time.get_ticks_usec()-250000
+	sound.cue("pin")
+	check(sound.alerts[1].stream==sound.cues.pin and is_equal_approx(sound.alerts[1].volume_db,initial),
+		"a separate lock after a gap plays both pulses")
 	sound.boss = "K"
 	sound.deadlines["pin"] = Time.get_ticks_usec()-1000
 	sound.cue("pin")
-	check(is_equal_approx(sound.alerts[1].volume_db,initial),"boss lock retains its full attack")
+	check(sound.alerts[1].stream==sound.cues.pin and is_equal_approx(sound.alerts[1].volume_db,initial),
+		"boss lock retains its full attack")
 	sound.boss = ""
 	sound.deadlines["pin"] = 0
 	sound.cue("laser")

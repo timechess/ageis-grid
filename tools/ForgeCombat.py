@@ -3,7 +3,9 @@
 Run with Python, NumPy, SciPy and soundfile. Pass individual names to audition
 a subset. With --takes DIR, layer the local ElevenLabs takes over the synths
 and render the game bank. Without takes the dry previews default to build/sfx.
-Use --output DIR to override either destination. All timings in seconds.
+Use --output DIR to override either destination. To remaster just the three
+warning cues, use --alert-source DIR with the original mono warn.ogg, launch.ogg
+and pin.ogg. An optional --takes DIR supplies pull2.mp3. All timings in seconds.
 """
 import argparse
 import copy
@@ -283,6 +285,80 @@ def impacts(emit):
         emit(name,s,-8.5 if i>=5 else -5.1,-21.8 if i>=5 else -16.5,3670)
 
 
+def unit(y):
+    return y/max(1e-8, np.mean(y*y)**.5)
+
+
+def fade(x, start, end):
+    return np.sin(np.clip((x-start)/(end-start), 0, 1)*np.pi/2)**2
+
+
+def lock_reply(master):
+    """Single repeat from the same latch, without retriggering the pair."""
+    y = master[round(.112*SR):]
+    t = np.arange(len(y))/SR
+    # The short answer has to coexist with another ship's release. Bring out
+    # the existing third partial as the latch seats, without adding a beat.
+    phase = tau*(1902*(t-.052*.011*(1-np.exp(-t/.011)))-21*t)
+    mode = np.sin(phase)+.18*np.sin(1.012*phase+.49)+.085*np.sin(1.505*phase-.30)
+    ring = mode*fade(t,0,.006)*(1-.46*fade(t,.006,.032))*(1-fade(t,.032,.071))
+    body = .60*unit(y)+.80*unit(ring)
+    return np.tanh(body*.121)/.121*.057456435
+
+
+def warning_contour(name, source, takes=None):
+    """Finish the mono scanner and muzzle masters before spatial playback."""
+    t = np.arange(len(source))/SR
+
+    # Keep the original leading contact. Let one resonance cross the space
+    # between cannon strikes and decay before the next close volley.
+    release = name == 'launch'
+    if release:
+        start, middle, end, knee, stop = 2910, 2750, 1410, .036, .088
+        rise, fall, tail, decay, amount = .011, .037, .091, .55, .66
+        depth, lower, upper, rasp, drive = 19, .285, .082, .105, .13
+        body = 1-.42*fade(t,.006,.025)*(1-fade(t,.064,.106))
+    else:
+        # The scanner starts on the original frame. Its crest comes between
+        # the cannon transient and the noisy part of the overlapping vent.
+        start, middle, end, knee, stop = 1140, 1760, 1870, .034, .086
+        rise, fall, tail, decay, amount = .040, .054, .095, .66, .66
+        depth, lower, upper, rasp, drive = 18, .23, .085, .08, .14
+        body = 1-.14*fade(t,.009,.030)*(1-fade(t,.064,.125))
+
+    motion = np.sin(tau*38*t+.7)+.58*np.sin(tau*87*t-.29)+.31*np.sin(tau*123*t-2.)
+    pitch = start+(middle-start)*fade(t,-.006,knee)+(end-middle)*fade(t,knee,stop)
+    phase = np.cumsum(pitch+depth*motion)*tau/SR
+    env = fade(t,0,rise)*(1-decay*fade(t,rise,fall))*(1-fade(t,fall,tail))
+    mode = np.sin(phase)+lower*np.sin(.501*phase-.32)+upper*np.sin(1.47*phase+.74)*np.exp(-t/.045)
+    ring = env*(mode+rasp*np.cos(phase)*motion)
+    y = unit(source*body)*np.sqrt(1-amount)+unit(ring)*np.sqrt(amount)
+
+    # Optional air passing through the open port. The dry generator and
+    # older source libraries can still render both contours without it.
+    if release and takes and (takes/'pull2.mp3').is_file():
+        wave, rate = sf.read(takes/'pull2.mp3', always_2d=True)
+        air = wave.mean(axis=1)[round(.024*rate):round(.236*rate)]
+        air = signal.resample(air, round(len(air)*SR/(rate*1.51)))
+        band = signal.butter(3, [770,3400], 'bandpass', fs=SR, output='sos')
+        air = signal.sosfiltfilt(band,air)
+        for side, n in [(air,148),(air[::-1],round(len(air)*.51))]:
+            side[:n] *= np.sin(np.linspace(0,np.pi/2,n))**2
+        at = round(.002*SR)
+        y += .115*unit(np.pad(air,(at,len(y)-at-len(air))))
+
+    # Preserve headroom and keep the whole event below the old level even
+    # with the brighter shape. The game applies its existing distance law.
+    y = np.tanh(y*drive)/drive
+    # Trims calibrated on decoded Vorbis, including the resampled attack.
+    y *= .06747684246 if release else .0561831
+    # Round only the tips of the loudest contacts. A global peak trim
+    # would reduce the entire sliding resonance for a handful of samples.
+    tips = np.abs(y) > .384
+    y[tips] = np.sign(y[tips])*(.384+.016*np.tanh((np.abs(y[tips])-.384)/.016))
+    return y
+
+
 def alerts(emit):
     # Search, two-step lock, beam charge, release. The four contours remain
     # different on a small speaker and line up with the visual tells.
@@ -549,37 +625,66 @@ def main():
     parser.add_argument('--output',type=Path,help='output folder (default build/sfx, or assets/audio/sfx with takes)')
     parser.add_argument('--takes',type=Path,help='local MP3 takes, e.g. kite1.mp3')
     parser.add_argument('--report',type=Path,help='write take-to-event mapping as JSON')
+    parser.add_argument('--alert-source',type=Path,help='remaster warnings from existing 44.1 kHz mono Ogg cues')
     parser.add_argument('names',nargs='*')
     args = parser.parse_args()
-    if args.output is None:
-        args.output = DEST if args.takes else Path(__file__).resolve().parents[1] / 'build/sfx'
-    args.output.mkdir(exist_ok=True,parents=True)
     selected = set(args.names)
+    if args.output is None:
+        args.output = DEST if args.takes and not args.alert_source else Path(__file__).resolve().parents[1] / 'build/sfx'
+    if args.alert_source:
+        warnings = {'warn','launch','pin_reply'}
+        selected = selected or warnings
+        if not selected <= warnings or args.alert_source.resolve()==args.output.resolve():
+            parser.error('--alert-source expects a separate output folder and only warn, launch or pin_reply')
+    args.output.mkdir(exist_ok=True,parents=True)
     written = set()
     palette = Palette(args.takes,SR)
 
-    def emit(name,voice,peak,rms,top):
-        if selected and name not in selected:
-            return
+    def save(name,data):
         assert name not in written, name
         path = args.output/(name+'.ogg')
-        # The two clock arrangements share the same dry master.
-        if name in ('invoke_O','cast_O'):
-            voice = copy.deepcopy(voice)
-        palette.finish(name,voice)
-        if name in ('break','sever','mirror_wake'):
-            top = 5670
-        data = voice.render(peak,rms,top)
         sf.write(path,data,SR,format='OGG',subtype='VORBIS')
         check, sr = sf.read(path)
         assert sr==SR and check.shape==data.shape
         assert abs(check).max()<.82 and .025<np.mean(check**2)**.5<.22, name
         written.add(name)
 
-    for bank in (weapons,contacts,impacts,alerts,bosses,feedback,lyre,attacks):
-        bank(emit)
-    palette.passages(Voice,emit)
-    palette.cockpit(Voice,emit)
+    def emit(name,voice,peak,rms,top):
+        answer = name=='pin' and (not selected or 'pin_reply' in selected)
+        if selected and name not in selected and not answer:
+            return
+        if args.alert_source:
+            data, rate = sf.read(args.alert_source/(name+'.ogg'))
+            if rate!=SR or data.shape!=voice.t.shape or not np.isfinite(data).all():
+                parser.error('expected the original mono 44.1 kHz master for '+name)
+            palette.used[name+'.ogg'] = {name}
+        else:
+            # The two clock arrangements share the same dry master.
+            if name in ('invoke_O','cast_O'):
+                voice = copy.deepcopy(voice)
+            palette.finish(name,voice)
+            if name in ('break','sever','mirror_wake'):
+                top = 5670
+            data = voice.render(peak,rms,top)
+        if name in ('warn','launch'):
+            data = warning_contour(name,data,args.takes)
+            if name=='launch' and args.takes and (args.takes/'pull2.mp3').is_file():
+                palette.used.setdefault('pull2',set()).add(name)
+        if answer:
+            save('pin_reply',lock_reply(data))
+            for uses in palette.used.values():
+                if 'pin' in uses:
+                    uses.add('pin_reply')
+        if not selected or name in selected:
+            save(name,data)
+
+    if args.alert_source:
+        alerts(emit)
+    else:
+        for bank in (weapons,contacts,impacts,alerts,bosses,feedback,lyre,attacks):
+            bank(emit)
+        palette.passages(Voice,emit)
+        palette.cockpit(Voice,emit)
     if args.report:
         report = {k: sorted(v & written) for k,v in palette.used.items() if v & written}
         args.report.write_text(json.dumps(report,indent=2,sort_keys=True),encoding='utf8')
