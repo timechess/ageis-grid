@@ -754,7 +754,19 @@ func drift_replay() -> void:
 	check(span.pilot(observer,4)==30,"anchor retains the fading gold flare")
 	check(b.controls.size()==4*logbook.STRIDE,"drift lights fit the existing input history")
 
+func hunter_rounds() -> void:
+	var source := Game.Sector.new()
+	var viewer := Game.Sector.new()
+	var b := source.spawn(Game.Sector.Kind.DIRECT,Z,Vector2(300,20),10,1,360)
+	b.seeking = true
+	b.wake = PackedVector2Array([Vector2(-10,0),Vector2(-5,0)])
+	source.spawn(Game.Sector.Kind.DIRECT,Z,Vector2.RIGHT,10,1,360)
+	var packet := Live.Frame.Ordnance.threats(source)
+	check(packet.size()==2*Live.Frame.Ordnance.THREAT and Live.Frame.Ordnance.restore_threats(packet,viewer,{}),"fixed-width seeker sample")
+	check(viewer.active.size()==2 and viewer.active[0].seeking and viewer.active[0].curve>0 and not viewer.active[1].seeking,"viewer distinguishes hunter fire from ordinary rounds")
+
 func _ready() -> void:
+	hunter_rounds()
 	drift_replay()
 	dock_packets()
 	graphical = DisplayServer.get_name()!="headless"

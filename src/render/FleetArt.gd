@@ -368,9 +368,13 @@ func dangers(d: Sector) -> void:
 		if b.seeking:
 			var tip := pos
 			var red := Color("ff263e")
-			for i in range(b.wake.size()-1,0,-1):
-				var point := b.wake[i-1].lerp(b.wake[i],lab.fraction)
-				var strength := 1.0-(b.wake.size()-i-1)/13.0
+			# Viewers have sampled velocity and turn, pilots have the real path.
+			var sampled := b.wake.is_empty()
+			var count := mini(b.age,14) if sampled else b.wake.size()
+			for i in range(count-1,0,-1):
+				var offset := count-i-1
+				var point := tip-b.velocity.rotated(-b.curve*offset)/60.0 if sampled else b.wake[i-1].lerp(b.wake[i],lab.fraction)
+				var strength := 1.0-offset/13.0
 				pen.edge(tip,point,Color(red,0.25*strength),15*strength)
 				pen.edge(tip,point,Color(red,strength),6*strength)
 				tip = point

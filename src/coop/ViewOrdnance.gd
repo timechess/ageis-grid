@@ -5,6 +5,7 @@ const FlightLog := preload("FlightLog.gd")
 # Fixed width fields avoid serializing an array of Variants per round.
 # Positions resolve to 1/8 world unit, speeds to 1/4 unit per second.
 const THREAT := 25
+const SEEKING := 0x80
 const SHOT := 20
 const MAX_THREATS := 512
 const MAX_SHOTS := 208
@@ -30,10 +31,14 @@ static func threats(d: Sector) -> PackedByteArray:
 		data.encode_half(i+16,b.radius)
 		data[i+18] = b.kind
 		data[i+19] = b.pattern
-		data[i+20] = b.motif
+		data[i+20] = b.motif | (SEEKING if b.seeking else 0)
 		# Only one of these is used by any given visual pattern.
 		if b.kind==Sector.Kind.FIELD: put_vec(data,i+21,b.end)
 		elif b.pattern==Sector.Path.HOUR: put_vec(data,i+21,b.departure,4.0)
+		elif b.seeking and b.wake.size()>1:
+			# A straight-path seeker has no curve payload. Preserve its recent
+			# turn for the viewer without adding samples to every packet.
+			data.encode_float(i+21,(b.pos-b.wake[0]).angle_to(b.velocity)*2.0/(b.wake.size()-1))
 		else: data.encode_float(i+21,b.curve)
 		i += THREAT
 	return data
@@ -52,7 +57,9 @@ static func restore_threats(data: PackedByteArray, d: Sector, index: Dictionary)
 		b.radius = data.decode_half(i+16)
 		b.kind = data[i+18]
 		b.pattern = data[i+19]
-		b.motif = data[i+20]
+		b.motif = data[i+20] & ~SEEKING
+		b.seeking = (data[i+20] & SEEKING)!=0
+		if b.seeking and (b.kind!=Sector.Kind.DIRECT or b.pattern!=Sector.Path.STRAIGHT): return false
 		if b.kind==Sector.Kind.FIELD: b.end = vec(data,i+21)
 		elif b.pattern==Sector.Path.HOUR: b.departure = vec(data,i+21,4.0)
 		else: b.curve = data.decode_float(i+21)

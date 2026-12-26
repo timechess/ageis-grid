@@ -78,6 +78,7 @@ func _init(first: Frame, last: Frame) -> void:
 		shot.radius = dest.radius
 		shot.velocity = dest.velocity
 		shot.pattern = dest.pattern
+		shot.seeking = dest.seeking
 		shot.motif = dest.motif
 		shot.curve = dest.curve
 		shot.end = dest.end
