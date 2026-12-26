@@ -156,8 +156,16 @@ func sample(key: String, epoch: int) -> void:
 			"A": check(d.boss.jaws.size()==source.boss.jaws.size(),"crab pincers")
 			"R": check(d.boss.pegs.size()==source.boss.pegs.size(),"lyre pegs")
 			"Y": check((d.boss.twin==null)==(source.boss.twin==null),"moth twin")
-	elif source.wave==1:
-		check(d.units.any(func(u: Game.Sector.Unit) -> bool: return u.prize==3),"bounty markers")
+	else:
+		var inbound := source.relief.flights.size() if source.relief else 0
+		check(inbound==(d.relief.flights.size() if d.relief else 0),"personal approaches visible in spectator feed")
+		if inbound and d.relief:
+			for i in mini(inbound,d.relief.flights.size()):
+				var lead := source.relief.flights[i].entering[0]
+				var copy := d.relief.flights[i].entering[0]
+				check(lead.fleet_id==copy.fleet_id and lead.p==copy.p and lead.prize==copy.prize,"personal flight and bounty in sync")
+		if source.wave==1 and not source.relief:
+			check(d.units.any(func(u: Game.Sector.Unit) -> bool: return u.prize==3),"bounty markers")
 
 func hear_passage(key: String, phase: int, beat: int, epoch: int) -> void:
 	var f := Live.Frame.new()
@@ -777,8 +785,6 @@ func _ready() -> void:
 			d.boss.phase = d.boss.titles.size()
 			d.boss.core.hp = floori(d.boss.core.cap*0.26)
 		else:
-			for u in d.units: d.kill(u)
-			d.intro = 0
 			lab.ship.pacts.pieces[Game.Model.Pacts.RAM] = 6
 			lab.ship.pacts.layers[Game.Model.Pacts.RAM] = 240
 			lab.ship.pacts.pieces[Game.Model.Pacts.HEAT] = 6
@@ -787,6 +793,8 @@ func _ready() -> void:
 			lab.ship.vel = Vector2(740,230)
 		for step in 600:
 			d.protected_ticks = 100
+			if not hp and d.wave==0 and not d.relief:
+				for u in d.units: d.kill(u)
 			lab.advance(Z,Vector2.RIGHT,step%10<3,Z)
 			if key=="D" and step==154: d.kill(d.boss.joints[1])
 			# Stay within the 30-tick anchor window. Keep a sample immediately
@@ -797,6 +805,7 @@ func _ready() -> void:
 			if failures>8: break
 		if failures>8: break
 		if d.boss: await phase_samples(key,epoch)
+		elif not hp: check(d.wave==1 and not d.relief and d.escorts()==6,"both lane batches arrived")
 	network_flight()
 	anchors()
 	warning_anchor()

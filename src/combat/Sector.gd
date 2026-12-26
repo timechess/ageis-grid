@@ -163,6 +163,11 @@ func deploy(k: String, pos: Vector2, index: int) -> Unit:
 	u.cd = 80+index*(29-Relay.GAP if relay else 29)+(78 if k in ["L","E"] else 0)
 	if k=="N": u.cd = 218+(0 if relay else index*9)
 	u.cd = voyage.interval(u.cd)
+	if relief and not relay:
+		# A personal batch retains its original opening salvo schedule.
+		# Time spent flying in after the first landing has already elapsed.
+		# Even the last bounty nautilus must still get its load cue.
+		u.cd = maxi(Shell.LOAD+1 if k=="N" else 1,u.cd-battle)
 	u.seq = index%2 if k=="S" else 0
 	if k in BOSSES:
 		boss = BOSSES[k].new()
@@ -192,6 +197,17 @@ func _next() -> void:
 	reinforcement = 116
 	half_size = arena_size/2
 	var team := waves[wave]
+	relief = null
+	if voyage.cooperative and team[0] not in BOSSES:
+		# Keep the room's batch IDs, including the bounty suffix. A guard
+		# squad comes through here too. The shared boss has its own intro.
+		relief = Relay.new()
+		for i in team.length():
+			var uid := voyage.seat*100+wave*10+i
+			var prize := voyage.bounty if wave==1 and i>=team.length()-voyage.extra else 0
+			relief.waiting.append([uid,team[i],prize,i])
+		shot = voyage.damage(team[0])
+		return
 	if voyage.light_wings() and team.length()==6:
 		stream = Light.new(team,self)
 		shot = voyage.damage(team[0])
@@ -210,10 +226,7 @@ func _next() -> void:
 			pos = Vector2((0.68 if right else -0.68)*(1 if wave%2==0 else -1),y)
 		if wave%2: pos.y *= -1
 		if k in BOSSES: pos = Vector2(0.18,0)
-		var u := deploy(k,pos*half_size,i)
-		if voyage.cooperative and k not in BOSSES:
-			u.fleet_id = voyage.seat*100+wave*10+i
-			if wave==1 and i>=team.length()-voyage.extra: u.prize = voyage.bounty
+		deploy(k,pos*half_size,i)
 	sentry = units[0].p
 	old_sentry = sentry
 	shot = units[0].attack
@@ -334,7 +347,11 @@ func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _hal
 	for f in explosions: f.life -= 1
 	explosions = explosions.filter(func(f: Dictionary) -> bool: return f.life>0)
 	if stream and intro<=Light.FLIGHT: stream.step(self)
-	if relief: relief.step(self,ship)
+	if relief and intro<=Light.FLIGHT:
+		# Land the leader on the last intro tick, never at the dock dissolve.
+		relief.step(self,ship)
+		if not relay and relief.waiting.is_empty() and relief.flights.is_empty():
+			relief = null
 	if intro>0:
 		entrance_step()
 		return
@@ -1085,7 +1102,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 				if u.hp>0 and (_main(u) or u.parent): total += u.hp
 		health = total
 		units = units.filter(func(u: Unit) -> bool: return u.hp>0)
-		if total==left and armor>0 and not finished and not relay and (not stream or left==0):
+		if total==left and armor>0 and not finished and not relay and not relief and (not stream or left==0):
 			if left>0: _next()
 			elif voyage and not boss:
 				if voyage.endless and voyage.mode!=Voyage.Mode.SURVIVAL: next_endless()

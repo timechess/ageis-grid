@@ -112,8 +112,65 @@ func wave_arena(id: int) -> Sector:
 	var d := Sector.new()
 	d.equip(Sector.Pacts.new())
 	d.arena_size = Vector2(2240,1260)
-	d.setup(Sector.Voyage.new(room.s.wave,room.rng,"",null,0,0,room.s.lanes[id]))
+	d.setup(Sector.Voyage.new(room.s.wave,room.rng,room.head(),null,0,0,room.s.lanes[id]))
 	return d
+
+func personal_entries() -> void:
+	# Clear each ship the instant it lands. Empty space between arrivals
+	# must never advance the batch, create a bounty or expose the boss.
+	var edges := {}
+	for w in range(1,16):
+		start(2,w%2==0)
+		if w==13: room.s.contracts[2] = {"ships":"pN","amount":3}
+		battle(w)
+		var d := wave_arena(2)
+		var ship := Front.Model.new()
+		ship.equip(d.pacts)
+		ship.pos = Vector2(-300,0)
+		var roster := ids(2)
+		var tick := 0
+		var left := d.voyage.total
+		var deadline := room.due
+		for batch: int in R.GROUPS[w].size():
+			var size := d.waves[batch].length()
+			check(not d.relay and not d.boss and d.units.is_empty() and d.wave==batch and d.relief!=null,"guard or personal batch starts offscreen")
+			if not d.relief: return
+			check(d.relief.waiting.size()==size and d.left==left and d.intro==R.FORMATION_TICKS,"one roster, one intro")
+			var launches := 0
+			for age in range(1,R.FORMATION_TICKS+(size-1)*Sector.Relay.GAP+1):
+				tick += 1
+				d.begin(ship,tick,false)
+				if d.relief:
+					for entry in d.relief.flights:
+						if entry.elapsed!=1: continue
+						if entry.slot==0: edges[entry.direction] = true
+						var edge := (entry.entering[0].p.abs()-d.half_size)
+						check(maxf(edge.x,edge.y)>entry.entering[0].radius,"personal hull starts beyond the edge")
+						check(entry.slot==launches and age==R.FORMATION_TICKS-Sector.Light.FLIGHT+1+launches*Sector.Relay.GAP,"one scheduled launch")
+						launches += 1
+				var elapsed := age-R.FORMATION_TICKS
+				if elapsed>=0 and elapsed%Sector.Relay.GAP==0:
+					var slot := floori(elapsed/float(Sector.Relay.GAP))
+					var uid := Room.number(2,batch,slot)
+					check(d.escorts()==1 and not d.boss,"exactly one more ship joins")
+					if d.units.is_empty(): return
+					var u := d.units[0]
+					check(u.fleet_id==uid and u.k==room.s.ships[uid].k and u.prize==room.s.ships[uid].prize,"owner, order and bounty are fixed at dock")
+					check(u.entry_delay>0 and u.wait_for_gap and d.battle==elapsed,"contact grace without restarting opening triggers")
+					if u.k=="N": check(u.cd>=Sector.Shell.LOAD,"last nautilus cannot skip loading")
+					left -= d.voyage.hp(u.k)
+					for part in d.units: d.kill(part)
+				else:
+					check(d.units.is_empty() and not d.finished and d.wave==batch and not d.boss,"no target or premature transition during a gap")
+				d.resolve(ship,ship.pos)
+				check(d.health==left,"reserve and pod HP counted once")
+			check(launches==size and not d.relay,"complete personal formation")
+		check(d.defeated==roster and room.due==deadline,"one defeat per ship, unchanged room deadline")
+		if room.head()!="":
+			check(d.boss and d.boss.core.k==room.head() and not d.relief and not d.finished,"shared boss opens only after the last guard")
+		else:
+			check(d.finished and d.left==0 and not d.relief,"complete only after both batches")
+	check(edges.size()==4,"openings rotate among all four edges")
 
 func arrival_contact() -> void:
 	start(2)
@@ -908,6 +965,7 @@ func _initialize() -> void:
 	boss_batches()
 	shared_parts()
 	voyage()
+	personal_entries()
 	arrival_contact()
 	relay_entries()
 	relay_attacks()

@@ -462,9 +462,9 @@ func _duel(d: Duel) -> void:
 	var target: Vector2 = lab.camera.relative(d.old_sentry.lerp(d.sentry,lab.fraction))
 	var edge := size/2-Vector2(85,175)
 	var factor := maxf(absf(target.x)/edge.x,absf(target.y)/edge.y)
-	# The relay uses an inward marker at each actual lane. Its sentry
-	# is only a combat fallback and can point at an empty edge.
-	if factor>1 and not (lab.sector and lab.sector.relay):
+	# The arrival arrows already show the real lanes. The last combat
+	# target may be gone while its replacement is still inbound.
+	if factor>1 and not (lab.sector and (lab.sector.relay or lab.sector.relief)):
 		var pos := size/2+target/factor
 		var v := target.normalized()*15
 		draw_polyline(PackedVector2Array([pos-v+v.orthogonal()*0.6,pos,pos-v-v.orthogonal()*0.6]),ROSE,3,true)

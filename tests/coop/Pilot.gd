@@ -313,6 +313,11 @@ func enter(now: int) -> void:
 					if not found: end(false,"unclaimed module")
 		if stage in ["boss","battle"]:
 			local_ships = 0
+			if s.pilots[index].life>0 and ui.party.room.playing(index):
+				var field := lab.sector
+				if not field or not field.relief or field.relay or field.boss or not field.units.is_empty():
+					end(false,"personal formation already on the field")
+					return
 			if automatic and not lab.pilot:
 				end(false,"autopilot missing")
 				return
@@ -532,7 +537,16 @@ func enter(now: int) -> void:
 
 func combat(s: Dictionary, age: int, now: int) -> void:
 	var d := lab.sector
+	if d and not d.relay and d.relief and d.intro>0 and d.intro<=22:
+		if d.relief.flights.is_empty() or not d.units.is_empty():
+			end(false,"missing personal fly-in")
+			return
+		if s.wave in [1,4,6,13] and index==1:
+			snap("lane-%02d-%d"%[s.wave,d.wave])
 	if not d or d.intro or d.finished or d.battle<3: return
+	if visual and s.stage=="battle" and s.wave==6 and index==1 and d.relief:
+		if d.escorts()>=2: snap("lane-reinforcements-%d"%d.wave)
+		return
 	# Stationary test pilots must live through phase attacks to deliver
 	# the prescribed ranking split. Real deaths are scripted in lanes and relay.
 	if final_loss and s.stage=="boss" and s.wave==15:

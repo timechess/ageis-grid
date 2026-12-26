@@ -1,7 +1,7 @@
 extends RefCounted
 
-# Only the pilot runs the queue. Spectators reconstruct each short approach
-# from its lane and clock, with no deploy(), encounters or damage callbacks.
+# Personal batches and joint defense share the flight path. Only the pilot
+# advances the queue. Viewers reconstruct a pose without deploying a ship.
 const Light := preload("LightWing.gd")
 const Stats := preload("EnemyStats.gd")
 const Unit := Light.Unit
@@ -90,7 +90,7 @@ class Arrival:
 			u.prev = before+u.offset
 			u.face = axis
 
-	func land(field: Variant) -> void:
+	func land(field: Variant, ship: Ship) -> void:
 		var lead := entering[0]
 		var start: int = field.units.size()
 		var u: Unit = field.deploy(lead.k,destination,slot)
@@ -101,6 +101,11 @@ class Arrival:
 			part.face = direction
 			part.entry_delay = Light.GRACE
 			part.wait_for_gap = true
+		# On the last tick of the opening, steering has not run yet.
+		# Preserve the approach nose until the first combat step.
+		if field.intro and u.k!="B" and u.k not in field.Wing.TYPES:
+			var aim: Vector2 = field.heading_to_pilot(u.k,u.p,ship,field.half_size)
+			if not aim.is_zero_approx(): u.face = aim
 		field.left -= field.voyage.hp(u.k)
 
 static func valid(state: Variant) -> bool:
@@ -119,8 +124,12 @@ func _lane(field: Variant, ship: Ship, slot: int) -> int:
 	var coast := ship.vel.limit_length(900.0)*(Light.FLIGHT/60.0)
 	var best := 0
 	var widest := -INF
+	# Break equal-clearance ties on different edges in successive personal
+	# waves and batches. Do not draw from the pilot's campaign RNG.
+	var first := slot
+	if not field.relay: first += field.level-1+5*field.wave
 	for j in LANES.size():
-		var lane := (slot+j)%LANES.size()
+		var lane := (first+j)%LANES.size()
 		var edge: Vector2 = LANES[lane]
 		var p := Arrival.landing(field.half_size,edge)
 		var room := clearance(p,ship.pos,span)-300.0
@@ -148,6 +157,9 @@ func launch(field: Variant, ship: Ship) -> void:
 	var order: Array = waiting.pop_front()
 	var slot: int = order[3]
 	resume(order[0],order[1],order[2],[slot,_lane(field,ship,slot),0],field.half_size)
+	if opening and flights.size()==1 and not field.relay:
+		field.sentry = flights[0].destination
+		field.old_sentry = field.sentry
 
 func step(field: Variant, ship: Ship) -> void:
 	launch(field,ship)
@@ -159,6 +171,6 @@ func step(field: Variant, ship: Ship) -> void:
 		if flight.elapsed<Light.FLIGHT:
 			flight.pose(flight.elapsed)
 			continue
-		flight.land(field)
+		flight.land(field,ship)
 		opening = false
 		flights.remove_at(i)
