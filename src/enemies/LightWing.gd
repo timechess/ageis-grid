@@ -4,6 +4,7 @@ const Unit := preload("FleetUnit.gd")
 const Ship := preload("res://src/flight/FlightModel.gd")
 const TYPES := ["rank","swarm","orbit"]
 const FLIGHT := 54
+const GRACE := 15
 const ORBIT_RATE := 0.023
 const PURSUIT_SPEED := 320.0
 const MAX_LEADS := 4
@@ -126,7 +127,7 @@ func step(field: Variant) -> void:
 	var lead := entering[0]
 	field.left -= field.voyage.hp(lead.k)
 	for u in entering:
-		u.entry_delay = 15
+		u.entry_delay = GRACE
 		field.units.append(u)
 	entering.clear()
 	next += 1

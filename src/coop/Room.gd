@@ -448,7 +448,7 @@ func _check_battle() -> void:
 	elif s.queue.is_empty(): _resolve("breach")
 	else:
 		# First rotate through the current groups of all owners, then all
-		# unopened groups. The first five IDs are the whole active front.
+		# unopened groups. The first LIMIT IDs include inbound ships.
 		var current := {}
 		var reserve := {}
 		for id: int in active():
@@ -470,6 +470,12 @@ func _save_field(wounds: Dictionary) -> void:
 	for uid: Variant in wounds:
 		if not uid is int or uid not in s.field.slice(0,Rules.LIMIT): continue
 		var a: Variant = wounds[uid]
+		# A shorter record describes an undamaged approach. A later
+		# handoff must never turn a wounded ship back into a fresh one.
+		if Rules.Relay.valid(a):
+			if not s.wounds.has(uid) or Rules.Relay.valid(s.wounds[uid]):
+				s.wounds[uid] = a.duplicate()
+			continue
 		if not a is Array or a.size()!=7: continue
 		var valid := true
 		for n: Variant in a:

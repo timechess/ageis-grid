@@ -42,6 +42,9 @@ func enter(d: Sector, ship: Model, s: Dictionary) -> void:
 	epoch = s.seq
 	sent.clear()
 	d.relay = true
+	d.relief = Sector.Relay.new()
+	d.stream = null
+	d.half_size = d.arena_size/2
 	d.finished = false
 	d.intro = 0
 	d.active.clear()
@@ -59,7 +62,7 @@ func enter(d: Sector, ship: Model, s: Dictionary) -> void:
 	d.waves = PackedStringArray([""])
 	d.total_hull = 0
 	for uid: int in s.field: d.total_hull += d.voyage.hp(s.ships[uid].k)
-	sync(d,ship,s)
+	sync(d,ship,s,true)
 
 func _restore(d: Sector, u: Unit, a: Array) -> void:
 	u.hp = clampi(a[0],1,u.cap)
@@ -77,14 +80,31 @@ func _restore(d: Sector, u: Unit, a: Array) -> void:
 		if part.parent==u:
 			part.hp = clampi(a[1 if part.offset.y>0 else 2],0,part.cap)
 
-func sync(d: Sector, ship: Model, s: Dictionary) -> void:
+# A ship already in combat retains its wounds and firing clock across
+# handoffs. Its replacement pilot never has to wait out another full entry.
+func _take_over(d: Sector, ship: Model, uid: int, k: String, prize: int, index: int, state: Array) -> void:
+	var last := Vector2(state[3],state[4])
+	if absf(last.x)+85>=d.half_size.x or absf(last.y)+115>=d.half_size.y or clearance(ship.pos,last,d.arena_size)<=235:
+		last = spawn(d,ship.pos)
+	var u := d.deploy(k,last,index)
+	u.fleet_id = uid
+	u.prize = prize
+	_restore(d,u,state)
+	d.relief.opening = false
+
+func sync(d: Sector, ship: Model, s: Dictionary, takeover := false) -> void:
 	if not d.relay or epoch!=s.seq: return
+	var relief := d.relief
 	var slots := []
 	d.left = 0
+	relief.reserves = 0
+	relief.waiting.clear()
 	for uid: int in s.field:
-		if sent.has(uid): continue
+		if sent.has(uid) or uid in d.defeated: continue
 		if slots.size()<Rules.LIMIT: slots.append(uid)
-		else: d.left += d.voyage.hp(s.ships[uid].k)
+		else:
+			relief.reserves += 1
+			d.left += d.voyage.hp(s.ships[uid].k)
 	var present := {}
 	# A leaving player's hulls withdraw without triggering kills or prizes.
 	for u in d.units:
@@ -94,30 +114,41 @@ func sync(d: Sector, ship: Model, s: Dictionary) -> void:
 				for x in d.units:
 					if x.owner==u or x.parent==u: x.hp = 0
 			elif u.hp>0: present[u.fleet_id] = true
-	d.units = d.units.filter(func(u: Unit) -> bool: return u.hp>0)
+	var airborne := {}
+	for i in range(relief.flights.size()-1,-1,-1):
+		var uid := relief.flights[i].entering[0].fleet_id
+		if uid in slots: airborne[uid] = true
+		else: relief.flights.remove_at(i)
 	var lineup := ""
-	for uid: int in slots:
+	for index in slots.size():
+		var uid: int = slots[index]
 		var k: String = s.ships[uid].k
+		var prize: int = s.ships[uid].prize
 		lineup += k
 		if present.has(uid): continue
-		var point := spawn(d,ship.pos)
-		var state: Array = s.wounds.get(uid,[])
-		if not state.is_empty():
-			var last := Vector2(state[3],state[4])
-			if absf(last.x)+85<d.half_size.x and absf(last.y)+115<d.half_size.y and clearance(ship.pos,last,d.arena_size)>235:
-				point = last
-		var u := d.deploy(k,point,slots.find(uid))
-		u.fleet_id = uid
-		u.prize = s.ships[uid].prize
-		if not state.is_empty(): _restore(d,u,state)
-		d.style.effect.emit("crack",point,u.face)
+		var state: Array = s.wounds.get(uid,[]) if takeover else []
+		if state.size()==7:
+			_take_over(d,ship,uid,k,prize,index,state)
+			continue
+		# Count all non-combatants until their actual physics handoff. A
+		# cleared screen with another ship on approach is not a victory.
+		d.left += d.voyage.hp(k)
+		if airborne.has(uid): continue
+		if Sector.Relay.valid(state): relief.resume(uid,k,prize,state,d.half_size)
+		else: relief.waiting.append([uid,k,prize,index])
+	# Withdrawals and previously broken carrier pods must disappear before
+	# the very first render or spectator snapshot of a handoff.
+	d.units = d.units.filter(func(u: Unit) -> bool: return u.hp>0)
+	relief.launch(d,ship)
 	d.waves[0] = lineup
 	d.health = d.left
 	for u in d.units:
 		if u.fleet_id>0 or u.parent: d.health += u.hp
 	if not d.units.is_empty():
 		d.sentry = d.units[0].p
-		d.old_sentry = d.sentry
+	elif not relief.flights.is_empty():
+		d.sentry = relief.flights[0].marker
+	d.old_sentry = d.sentry
 
 # A read-only counter for the displayed sample. The captain remains the
 # sole authority on the actual cost and rewards, including any withdrawals.
@@ -132,6 +163,9 @@ func tally(d: Sector, s: Dictionary) -> PackedByteArray:
 
 static func hulls(d: Sector) -> Dictionary:
 	var saved := {}
+	if d.relief:
+		for flight in d.relief.flights:
+			saved[flight.entering[0].fleet_id] = flight.state()
 	for u in d.units:
 		if u.hp<=0 or u.fleet_id==0: continue
 		var state := [u.hp,0,0,roundi(u.p.x),roundi(u.p.y),u.cd,u.age]

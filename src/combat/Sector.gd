@@ -2,6 +2,7 @@ extends "Duel.gd"
 
 
 const Light := preload("res://src/enemies/LightWing.gd")
+const Relay := preload("res://src/enemies/RelayWing.gd")
 const Wing := preload("res://src/enemies/EliteWing.gd")
 const Tactics := preload("res://src/enemies/FleetTactics.gd")
 
@@ -29,6 +30,7 @@ var incoming := ""
 var incoming_at: Array[Vector2] = []
 var batch_id := 0
 var relay := false
+var relief: Relay
 var defeated: Array[int] = []
 var shared_damage := 0
 
@@ -156,8 +158,10 @@ func deploy(k: String, pos: Vector2, index: int) -> Unit:
 	encountered.emit(k)
 	shot = u.attack
 	u.flank = -1 if (index+wave)%2 else 1
-	u.cd = 80+index*29+(78 if k in ["L","E"] else 0)
-	if k=="N": u.cd = 218+index*9
+	# Relay ships have already entered at staggered intervals. Keep the
+	# normal first salvo spacing without delaying the rear ranks twice.
+	u.cd = 80+index*(29-Relay.GAP if relay else 29)+(78 if k in ["L","E"] else 0)
+	if k=="N": u.cd = 218+(0 if relay else index*9)
 	u.cd = voyage.interval(u.cd)
 	u.seq = index%2 if k=="S" else 0
 	if k in BOSSES:
@@ -233,6 +237,7 @@ func next_endless() -> void:
 func outstanding() -> int:
 	var n := escorts()
 	if stream: n += stream.remaining()
+	if relief: n += relief.reserves+relief.flights.size()+relief.waiting.size()
 	for j in range(wave+1,waves.size()): n += waves[j].length()
 	return n
 
@@ -329,10 +334,11 @@ func begin(ship: Model, tick: int, activate: bool, _center := Vector2.ZERO, _hal
 	for f in explosions: f.life -= 1
 	explosions = explosions.filter(func(f: Dictionary) -> bool: return f.life>0)
 	if stream and intro<=Light.FLIGHT: stream.step(self)
+	if relief: relief.step(self,ship)
 	if intro>0:
 		entrance_step()
 		return
-	battle += 1
+	if not relief or not relief.opening: battle += 1
 	if audit: audit.step(boss)
 	reinforce(ship)
 	for victim: Unit in units.duplicate():
@@ -428,14 +434,17 @@ func tender_delay(u: Unit) -> int:
 func cycle(k: String) -> int:
 	return interval(Stats.row(k)[Stats.INTERVAL])
 
-func pilot(u: Unit, ship: Model) -> void:
-	var k := u.k
-	var t := u.age/60.0
-	var dir := u.p.direction_to(ship.pos)
+static func heading_to_pilot(k: String, origin: Vector2, ship: Model, half: Vector2) -> Vector2:
 	if k in ["S","C","V","T","L"]:
 		var lead := 0.24 if k=="C" else (0.32 if k=="L" else 0.16)
 		var prediction := ship.pos+ship.vel.limit_length(1150)*lead
-		dir = u.p.direction_to(prediction.clamp(-half_size,half_size))
+		return origin.direction_to(prediction.clamp(-half,half))
+	return origin.direction_to(ship.pos)
+
+func pilot(u: Unit, ship: Model) -> void:
+	var k := u.k
+	var t := u.age/60.0
+	var dir := heading_to_pilot(k,u.p,ship,half_size)
 	u.cd -= 1
 	if k=="B":
 		u.face = u.face.rotated(clampf(u.face.angle_to(dir),-0.013,0.013)) if u.cd>=LOCK else u.face
@@ -1041,6 +1050,11 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 			var approach := ship.pos-start-(u.p-u.prev)
 			var rush := rushing(ship)
 			var reach := u.radius+contact_radius(rush)
+			# Entry grace may end while the pilot is still crossing a new
+			# hull. Only a new contact can ram or damage either ship.
+			if u.wait_for_gap:
+				if start.distance_squared_to(u.prev)<=reach*reach: continue
+				u.wait_for_gap = false
 			var at := contact(start-u.prev,approach,reach)
 			if at==0 and style.returning() and (start-u.prev).dot(approach)>0: continue
 			if at<=1:

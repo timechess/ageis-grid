@@ -19,6 +19,7 @@ var prize := 0
 var attack := 0.0
 var fraction := 0.0
 var entry_delay := 0
+var wait_for_gap := false
 var cap: int
 var radius: float
 var parent: RefCounted

@@ -108,6 +108,132 @@ func voyage() -> void:
 			timeout()
 	check(rounds==5 and room.s.stage=="end" and room.s.win,"15 waves, five drafts, no endless")
 
+func wave_arena(id: int) -> Sector:
+	var d := Sector.new()
+	d.equip(Sector.Pacts.new())
+	d.arena_size = Vector2(2240,1260)
+	d.setup(Sector.Voyage.new(room.s.wave,room.rng,"",null,0,0,room.s.lanes[id]))
+	return d
+
+func arrival_contact() -> void:
+	start(2)
+	battle(9)
+	var d := wave_arena(2)
+	var ship := Front.Model.new()
+	ship.equip(d.pacts)
+	var state := {"seq":3,"field":[100],"ships":{100:{"owner":1,"k":"C","prize":0}},"wounds":{}}
+	Front.new().enter(d,ship,state)
+	var flight := d.relief.flights[0]
+	# The pilot reverses after the signal and stops on the assigned berth.
+	ship.pos = flight.destination
+	for tick in range(1,Sector.Light.FLIGHT+Sector.Light.GRACE+5):
+		d.begin(ship,tick,false)
+		d.resolve(ship,ship.pos)
+	check(d.taken==0 and d.escorts()==1,"an existing overlap cannot turn into a free hit at activation")
+	var target := d.units[0]
+	ship.pos = target.p+Vector2.RIGHT*(target.radius+d.HIT_RADIUS+24)
+	d.begin(ship,100,false)
+	d.resolve(ship,ship.pos)
+	var start_pos := ship.pos
+	ship.pos = target.p
+	d.begin(ship,101,false)
+	d.resolve(ship,start_pos)
+	check(d.taken>0,"after separating, another contact with the same hull is dangerous")
+
+func relay_entries() -> void:
+	start(4)
+	battle(9)
+	hit(1,[],true)
+	hit(2,[],true)
+	hit(3,ids(3))
+	hit(4,ids(4))
+	timeout()
+	var front := Front.new()
+	var ship := Front.Model.new()
+	var d := wave_arena(3)
+	ship.equip(d.pacts)
+	var field: Array = room.s.field.duplicate()
+	for i in field.size():
+		room.s.ships[field[i]].k = "MgBSVELT"[i%8]
+	d.armor = 43
+	d.shield = 7
+	front.enter(d,ship,room.s)
+	var target := d.health
+	var batch := d.batch_id
+	check(d.units.is_empty() and d.outstanding()==16 and d.left==target and target>0,"queued relay arrival is not a clear")
+	check(d.armor==43 and d.shield==7 and d.relief.flights.size()==1,"no pilot refill on entry")
+	for part in d.relief.flights[0].entering:
+		check(absf(part.p.x)>d.half_size.x+part.radius,"entire carrier outside the edge")
+	for j in 20: front.sync(d,ship,room.s)
+	check(d.relief.flights[0].elapsed==0 and d.relief.waiting.size()==7,"render sync cannot advance a flight")
+	var previous := d.relief.flights[0].entering[0].p
+	var arc := false
+	for tick in range(1,68):
+		d.begin(ship,tick,false)
+		d.resolve(ship,ship.pos)
+		if tick%3: front.sync(d,ship,room.s)
+		if tick<Sector.Light.FLIGHT:
+			var lead := d.relief.flights[0].entering[0]
+			arc = arc or absf(lead.p.y-d.relief.flights[0].marker.y)>40
+			check(lead.p.distance_to(previous)<30 and d.units.is_empty() and d.active.is_empty(),"continuous noncombat arc")
+			previous = lead.p
+		elif tick==Sector.Light.FLIGHT:
+			check(arc and d.escorts()==1 and d.units.size()==3 and d.units[0].p.distance_to(previous)<10,"one arrival with both pods")
+			check(d.units[0].entry_delay==Sector.Light.GRACE-1 and d.units[2].entry_delay==d.units[0].entry_delay,"carrier contact grace")
+		check(not d.finished and d.outstanding()==16 and d.health==target and batch==d.batch_id,"HP transfer, no interrupt")
+	d.apply_damage(d.units[0],19)
+	d.kill(d.units[1])
+	var saved := Front.hulls(d)
+	var position := d.relief.flights[0].entering[0].p
+	check(saved.size()==3 and saved[field[1]][2]==40 and saved[field[2]][2]==13,"two inbound clocks and one live carrier")
+	room.step(room.now+1150)
+	hit(3,[],true,0,saved)
+	check(room.s.pilot==4 and room.remaining()==118850,"handoff during entry preserves relay time")
+	d = wave_arena(4)
+	ship.equip(d.pacts)
+	front.enter(d,ship,room.s)
+	check(d.escorts()==1 and d.units[0].hp==saved[field[0]][0] and d.units.size()==2 and d.live("pod").size()==1,"no restored pod or duplicate carrier")
+	check(d.relief.flights[0].entering[0].p==position and d.relief.flights.size()==2,"inbound ship continues from the same position")
+	for tick in range(68,Sector.Light.FLIGHT+Sector.Relay.GAP*(R.LIMIT-1)+1):
+		d.protected_ticks = 60
+		d.begin(ship,tick,false)
+		d.resolve(ship,ship.pos)
+		if tick%5==0: front.sync(d,ship,room.s)
+		var expected := 1+floori(float(tick-Sector.Light.FLIGHT)/Sector.Relay.GAP)
+		check(d.escorts()==expected and d.escorts()+d.relief.flights.size()<=R.LIMIT,"all eight staggered")
+	check(d.escorts()==8 and d.outstanding()==16 and d.relief.reserves==8,"full relay front")
+	var full := Front.hulls(d)
+	hit(4,[],false,0,full)
+	check(room.s.wounds==full and full.size()==8,"room accepts all eight live clocks")
+	hit(4,[],false,0,{field[1]:[1,2,21]})
+	check(room.s.wounds==full,"late flight cannot reset existing wounds")
+	for u in d.units:
+		if u.fleet_id in [field[0],field[1],field[7]]: d.kill(u)
+	front.sync(d,ship,room.s)
+	check(d.escorts()==5 and d.relief.flights.size()==1 and d.relief.waiting.size()==2,"triple kill never creates a spawn pile")
+	check(front.tally(d,room.s)==PackedByteArray([7,6,0,0]),"in-flight and reserve cost, excluding unacknowledged kills")
+	hit(4,d.defeated.duplicate(),false,0,Front.hulls(d))
+	d.defeated.clear()
+	front.sync(d,ship,room.s)
+	for tick in range(244,280):
+		d.protected_ticks = 60
+		d.begin(ship,tick,false)
+		d.resolve(ship,ship.pos)
+	check(d.relief.flights.size()==2 and d.escorts()==5,"staggered replacements")
+	room.leave(2)
+	front.sync(d,ship,room.s)
+	check(d.relief.flights.size()==1 and d.relief.flights[0].entering[0].fleet_id==field[8],"leaver withdraws only their inbound ship")
+	check(d.outstanding()==7 and d.defeated.is_empty() and room.s.paid.is_empty(),"no free kills or rewards on withdrawal")
+	for tick in range(280,451):
+		d.protected_ticks = 60
+		d.begin(ship,tick,false)
+		d.resolve(ship,ship.pos)
+		front.sync(d,ship,room.s)
+	check(d.escorts()==7 and d.left==0 and Front.hulls(d).size()==7,"survivors refill every slot from remaining owner")
+	var kills := Front.hulls(d).keys()
+	hit(4,kills)
+	check(room.s.stage=="report" and room.s.report.result=="perfect","single final clear")
+
 func relay_attacks() -> void:
 	const Front := preload("res://src/coop/Front.gd")
 	var front := Front.new()
@@ -256,12 +382,11 @@ func four() -> void:
 	check(room.s.pilot==3 and room.s.field.size()==7,"first helper faces both lanes")
 	var field: Array = room.s.field.duplicate()
 	check(not room.apply(4,room.s.seq,100,"combat",[[field[0]],false,0,0,{}]),"inactive helper")
-	check(not room.apply(3,room.s.seq,100,"combat",[[field[6]],false,0,0,{}]),"reserve immune")
 	room.step(room.now+35000)
 	hit(3,[field[0]],true,0,{field[1]:[52,0,0,67,120,55,10]})
 	check(room.s.pilot==4 and room.s.wounds[field[1]][0]==52 and room.remaining()==85000,"handoff hp and clock")
 	while room.count(1) and room.s.stage=="relay":
-		var targets: Array = room.s.field.slice(0,5).filter(func(uid: int) -> bool: return room.s.ships[uid].owner==1)
+		var targets: Array = room.s.field.slice(0,R.LIMIT).filter(func(uid: int) -> bool: return room.s.ships[uid].owner==1)
 		hit(4,targets)
 	check(room.count(1)==0 and room.count(2)==2,"personal leak view includes reserve")
 	timeout()
@@ -273,7 +398,8 @@ func four() -> void:
 	for id in range(1,4): hit(id,[],true)
 	hit(4,ids(4))
 	timeout()
-	check(room.s.field.size()==30,"5 on screen + 25 in reserve")
+	check(room.s.field.size()==30 and R.LIMIT==2*Sector.Light.MAX_LEADS,"8 approaching + 22 in reserve")
+	check(not room.apply(4,room.s.seq,100,"combat",[[room.s.field[R.LIMIT]],false,0,0,{}]),"ninth hull in reserve immune")
 	var wire := preload("res://src/coop/Wire.gd")
 	var packed := wire.pack(["state",room.s,room.remaining(),0,0])
 	check(packed.size()<15000 and wire.unpack(packed)[1]==room.s,"snapshot round trip")
@@ -782,6 +908,8 @@ func _initialize() -> void:
 	boss_batches()
 	shared_parts()
 	voyage()
+	arrival_contact()
+	relay_entries()
 	relay_attacks()
 	relay()
 	bounty()

@@ -87,7 +87,7 @@ func _contacts() -> void:
 func ring(p: Vector2, r: float, ink: Color, w:=2.0, a:=0.0, b:=TAU) -> void:
 	pen.arc(p,r,ink,w,a,b)
 
-func hull(u: Sector.Unit, clock: float, _phase: int) -> void:
+func hull(u: Sector.Unit, clock: float, _phase: int, arriving := false) -> void:
 	var k := u.k
 	pen.halo(Z,117,Color("030719dc"))
 	if k in Sector.Stats.DRILLS:
@@ -110,7 +110,7 @@ func hull(u: Sector.Unit, clock: float, _phase: int) -> void:
 		foundry.c = self
 		foundry.pixel = pen.pixel
 		var slots := 3 if k=="g" else 0
-		if lab and lab.sector and k!="pod": slots = Foundries.sockets(u,lab.sector.units)
+		if lab and lab.sector and k!="pod" and not arriving: slots = Foundries.sockets(u,lab.sector.units)
 		foundry.build(u,clock,slots)
 		foundry.flush()
 
@@ -131,27 +131,55 @@ func light_hull(u: Sector.Unit, here: Vector2, intro: int) -> void:
 		pen.flush()
 	draw_set_transform(Z)
 
-func approach(stream: Sector.Light, t: float) -> void:
-	if stream.entering.is_empty(): return
-	var axis := stream.direction
+# Fade the drive with real speed. Turn into the same lead used by the
+# helm on the first live tick, leaving the slow-turning shield intact.
+func _bank(u: Sector.Unit, here: Vector2, elapsed: int) -> Vector2:
+	var nose := u.face
+	if u.k!="B" and u.k not in Sector.Wing.TYPES:
+		var aim := Sector.heading_to_pilot(u.k,here,lab.ship,lab.sector.half_size)
+		if not aim.is_zero_approx(): nose = nose.slerp(aim,smoothstep(34,53,elapsed))
+	var motion := u.p-u.prev
+	var burn := smoothstep(1.5,14.0,motion.length())
+	if burn>0.01:
+		var lateral := nose.orthogonal()
+		var width := lateral*(3.0+burn*3.5)
+		var exhaust := motion.normalized().lerp(nose,0.3)
+		for side: int in [-1,1]:
+			var root := here-nose*u.radius*0.78+lateral*side*u.radius*0.27
+			var tip := root-exhaust*(u.radius*0.46+burn*64.0)
+			pen.tri(root-width,root+width,tip,Color(BRASS,burn*0.95),Color(COPPER,burn*0.95),Color(COPPER,0))
+			pen.edge(root,root.lerp(tip,0.60),Color(BONE,burn*0.82),2.1)
+	return nose
+
+func approach(entering: Array[Sector.Unit], axis: Vector2, marker: Vector2, elapsed: int, t: float) -> void:
+	if entering.is_empty(): return
 	var across := axis.orthogonal()
-	var point := stream.marker+axis*30
-	var fade := 1.0-smoothstep(20,48,stream.elapsed)
+	var point := marker+axis*30
+	var fade := 1.0-smoothstep(20,48,elapsed)
 	for i in 3:
-		var tip := point+axis*(i*14+stream.elapsed*0.65)
+		var tip := point+axis*(i*14+elapsed*0.65)
 		for side: int in [-1,1]:
 			pen.edge(tip-axis*10+across*side*16,tip,Color(BRASS,fade*(1-i*0.24)),3)
-	for u in stream.entering:
+	for u in entering:
+		if u.parent:
+			var center := (u.parent as Sector.Unit).at(lab.fraction)
+			pen.edge(center,u.at(lab.fraction),IRON,12)
+			pen.edge(center,u.at(lab.fraction),COPPER,3)
+	for u in entering:
 		var here := u.at(lab.fraction)
-		var tail := here-u.face*u.radius
-		var length := minf(u.p.distance_to(u.prev)*3.0,clampf(u.radius,18,48))
-		if length>1.0: pen.edge(tail,tail-u.face*length,Color(COPPER,0.68),2.5)
+		var nose := u.face
+		if u.fleet_id:
+			nose = _bank(u,here,elapsed)
+		else:
+			var tail := here-u.face*u.radius
+			var length := minf(u.p.distance_to(u.prev)*3.0,clampf(u.radius,18,48))
+			if length>1.0: pen.edge(tail,tail-u.face*length,Color(COPPER,0.68),2.5)
 		if u.k in Sector.Light.TYPES:
 			light_hull(u,here,0)
 		else:
 			pen.flush()
-			draw_set_transform(here,u.face.angle(),Vector2.ONE*u.radius/50)
-			hull(u,t,0)
+			draw_set_transform(here,nose.angle(),Vector2.ONE*u.radius/50)
+			hull(u,t,0,true)
 			pen.flush()
 			draw_set_transform(Z)
 
@@ -221,7 +249,10 @@ func paint() -> void:
 		dangers(d)
 		return
 	var t: float = (d.time-1.0+lab.fraction)/60.0
-	if d.stream: approach(d.stream,t)
+	if d.stream: approach(d.stream.entering,d.stream.direction,d.stream.marker,d.stream.elapsed,t)
+	if d.relief:
+		for flight in d.relief.flights:
+			approach(flight.entering,flight.direction,flight.marker,flight.elapsed,t)
 	if d.boss:
 		portraits.draw(self,d,lab.fraction,lab.steady)
 		portraits.flush()
