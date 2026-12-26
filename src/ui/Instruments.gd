@@ -23,6 +23,7 @@ const AQUA := Color("60f1d0")
 const SOFT := Color("95b5d0")
 const INK := Color("0a1526")
 var rail := preload("FlightRail.gd").new()
+var practice := preload("res://src/training/PracticeReadout.gd").new()
 var lab: Node2D
 var cutout := ShaderMaterial.new()
 var seal := preload("res://src/render/bosses/Heraldry.gd").new()
@@ -431,15 +432,9 @@ func _duel(d: Duel) -> void:
 		status_x = shield_x
 	if not d.finished: _status(d,status_x)
 	if lab.training and not lab.sector:
-		var m := d.meter
-		_center(56,L.t("平均秒伤   %.1f      近 3 秒   %.1f")%[m.average(),m.recent()],30,AQUA)
-		_center(97,L.t("累计伤害   %.1f     /     %.2f 秒     /     主炮命中   %d")%[m.total,m.elapsed/60.0,lab.hits],22,WHITE)
-		draw_rect(Rect2(35,126,280,273),Color(INK,0.8))
-		_text(Vector2(54,163),"伤害来源",21,GOLD)
-		for i in 6:
-			_text(Vector2(54,202+i*35),["主炮","副弹","护盾附伤","尾迹","持续伤害","撞击"][i],20,SOFT)
-			_text(Vector2(154,202+i*35),"%.1f"%m.sources[i],20,WHITE,142,HORIZONTAL_ALIGNMENT_RIGHT)
-		if m.events==0: _center(136,"首次命中开始计时",20,SOFT)
+		var upper := visibility_for(Rect2(cx-334,0,668,110))
+		var side := visibility_for(Rect2(28,126,333,337))
+		practice.live(self,d.meter,lab.hits,cx,upper,side)
 	elif lab.sector and lab.sector.boss:
 		_boss(d)
 	elif lab.sector:

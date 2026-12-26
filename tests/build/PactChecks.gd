@@ -37,7 +37,30 @@ func snap(id: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(OS.get_environment("TEMP").path_join("Pacts-"+id+".png"))
 
+const Report := preload("res://src/training/PracticeReadout.gd")
+
+func graph() -> void:
+	var m := P.Meter.new()
+	var graph_ := Report.samples(m)
+	check(graph_.size()==30 and not graph_.has(1.0),"blank history before first hit")
+	m.record(3.0,0)
+	m.record(8.0,1)
+	check(Report.samples(m)[29]==11.0 and m.elapsed==1,"same tick entries share the newest bar")
+	for i in 179: m.step()
+	m.record(9.0,2)
+	graph_=Report.samples(m)
+	check(graph_[0]==11 and graph_[29]==9,"oldest and newest buckets straddle the ring wrap")
+	m.step()
+	check(Report.samples(m)[0]==0 and m.window==9,"expire at exactly 180 ticks")
+	for i in 243:
+		m.step()
+		m.record((i%9)*0.25,i%6)
+	var sum_ := 0.0
+	for v in Report.samples(m): sum_+=v
+	check(is_equal_approx(sum_,m.window) and is_equal_approx(sum_/3,m.recent()),"display matches the full three-second meter")
+
 func _ready() -> void:
+	graph()
 	var mix := P.new()
 	for t: int in [P.TIME,P.AIM,P.VOLLEY,P.HEAT]:
 		mix.pieces[t] = 6
@@ -131,11 +154,13 @@ func _ready() -> void:
 	var stamp := m.elapsed
 	lab.advance(Z,R,true,Z)
 	check(m.elapsed==stamp,"paused")
+	await snap("range-history")
 	key(KEY_ESCAPE)
 	for i in 300: lab.advance(Z,R,false,Z)
 	check(m.recent()<0.01,"rolling expiration")
+	for sample in Report.samples(m): check(sample==0,"no stale chart bars")
 	key(KEY_C)
-	check(lab.duel.meter.total==0,"meter reset")
+	check(lab.duel.meter.total==0 and lab.duel.meter.elapsed==0 and Report.samples(lab.duel.meter)[29]==0,"meter reset")
 	key(KEY_T)
 	desk.run(1)
 	desk.run(2)
