@@ -21,7 +21,6 @@ const BONE := Color("dcbaa1")
 const COPPER := Color("b76750")
 const BRASS := Color("ffc37e")
 const IRON := Color("272034")
-const JADE := Color("ced7a6")
 const FONT := preload("res://assets/fonts/Dock.otf")
 var lab: Node2D
 var top := false
@@ -34,7 +33,11 @@ var trial := preload("res://src/training/TrialArt.gd").new()
 var diagram := preload("res://src/training/TrialSignals.gd").new()
 var sights := Sight.new()
 var rupture := preload("Rupture.gd").new()
-var wing := preload("EliteArt.gd").new()
+const Elite := preload("EliteArt.gd")
+const Foundries := preload("Foundries.gd")
+var foundry := Foundries.new()
+var wing := Elite.new()
+var tells := preload("EliteTells.gd").new()
 var portraits := preload("res://src/render/bosses/Portraits.gd").new()
 var signals := preload("res://src/render/bosses/Signals.gd").new()
 var contact_light: PhaseStrike
@@ -48,6 +51,8 @@ func set_economy(value: bool) -> void:
 	trial.economy = value
 	diagram.economy = value
 	rupture.economy = value
+	tells.economy = value
+	foundry.economy = value
 	wing.economy = value
 	portraits.economy = value
 	signals.economy = value
@@ -100,79 +105,14 @@ func hull(u: Sector.Unit, clock: float, _phase: int) -> void:
 		var delay: int = u.cd if not lab else Sight.delay(lab.sector,u)
 		pen.build(u,clock,delay)
 		return
-	var ready := u.cd<=54 and Sector.Stats.has_cycle(k) and not u.disruption
-	var light := WHITE if u.flash else (HOT if ready else COPPER)
-	var accent := AMBER if k=="g" else ROSE
-	if ready: pen.glow(Z,22,Color(accent,0.25))
-	match k:
-		"N":
-			var shell := Color("259ca1") if not u.flash else WHITE
-			var crest := Color("ffdc90")
-			var open := 1.0 if u.cd>117 else u.cd/117.0
-			for j: int in [-1,1]:
-				for i in 4:
-					var n := Vector2.from_angle(j*(0.36+i*0.29+0.24*open))
-					var root := n*29
-					var tip := root+n.rotated(j*0.75)*(28+10*open+4*sin(clock*3.6+i))
-					pen.lance(tip.lerp(root,0.41),root.angle_to_point(tip),19,6+i,Color("59c9c3"))
-					pen.glow(tip,2.3,crest)
-			pen.disc(Z,44,IRON)
-			for i in 18:
-				var q := (19-i)/19.0
-				var axis := Vector2.from_angle(u.spin*0.39+i*0.54)
-				var back := axis.rotated(0.62)
-				var edge := axis*(15+q*36)
-				var ridge := back*(15+q*34)
-				var base := axis*(12+q*14)
-				pen.plate(edge,base,back*(11+q*14),ridge,shell.darkened(0.12+0.3*(i%2)))
-				pen.edge(edge,ridge,crest,1.6)
-			for i in 5:
-				var v := Vector2.from_angle(TAU*i/5+u.spin)
-				pen.glow(v*27,3.2,crest if i<u.load else Color("35516c"))
-		"E":
-			for i in 6:
-				var a := i*PI/3+clock*0.51
-				var n := Vector2.from_angle(a)
-				var joint := n.rotated(0.31)*(59+9*sin(clock*3.0))
-				var p := n*34
-				pen.edge(p,joint,IRON,10)
-				pen.edge(p,joint,BRASS,2.2)
-				pen.lance(joint,a+2.16,29,10,Color("8456a1"))
-				pen.glow(joint,4,ROSE)
-				ring(Z,46,Color("e7b4ff"),2.0,a,a+0.72)
-				pen.lance(n*28,a+PI/2,20,13,light)
-			ring(Z,25,Color("e76bdb"),4)
-		"g":
-			for j: int in [-1,1]:
-				for i in 3:
-					pen.lance(Vector2(-16,j*(24+i*10)),PI,34-i*5,6,IRON)
-				ring(Z,57,ROSE,1.6,clock+j*PI/2,clock+j*PI/2+1.6)
-			for i in 7:
-				var a := i*TAU/7+clock*1.2
-				var dir := Vector2.from_angle(a)
-				pen.lance(dir*56,a+0.63,22,7,Color("875697"))
-				ring(Z,62,ROSE,2,a,a+0.52)
-			for i in range(-2,3):
-				pen.lance(Vector2(i*15,0),PI/2,49-abs(i)*6,11,BONE if i%2 else light)
-			pen.lance(Z,0,54,18,METAL)
-		"pod":
-			for i in 6:
-				var a := TAU*i/6
-				pen.lance(Vector2.from_angle(a)*35,a+0.55,18,16,light)
-			ring(Z,26,AMBER,3)
-	if k in ["g","N","E"]:
-		for i in 4:
-			var v := Vector2.from_angle(PI*0.25+i*PI/2)
-			var tip := v*32
-			pen.edge(v*18,tip,IRON,5.1)
-			pen.edge(v*18,tip,Color(BRASS,0.85),2.1)
-			pen.glow(tip,2.6,accent)
-	if k in ["g","E"]:
-		for i in 12:
-			var spoke := Vector2.from_angle(TAU*i/12+clock*0.29)
-			pen.edge(spoke*20,spoke*(27 if i%3==0 else 24),BONE,1.5)
-	pen.iris(Z,15,WHITE if u.flash else accent,clock*1.7)
-	if ready: pen.glow(Vector2(22,0),3+(54-u.cd)*0.12,accent)
+	if k in ["g","N","E","pod"]:
+		pen.flush()
+		foundry.c = self
+		foundry.pixel = pen.pixel
+		var slots := 3 if k=="g" else 0
+		if lab and lab.sector and k!="pod": slots = Foundries.sockets(u,lab.sector.units)
+		foundry.build(u,clock,slots)
+		foundry.flush()
 
 func beam(a: Vector2,b: Vector2,ink:=HOT) -> void:
 	pen.edge(a,b,Color(ink,0.16),45)
@@ -219,6 +159,7 @@ func _draw() -> void:
 	if reflections: _contacts()
 	pen.c = self
 	sights.c = self
+	tells.c = self
 	rupture.c = self
 	paint()
 	pen.flush()
@@ -244,11 +185,17 @@ func paint() -> void:
 		if preview in ["M","g"]:
 			var pod := Sector.Unit.new()
 			pod.k = "pod"
+			pod.parent = sample
+			var unit := 50.0/sample.radius
+			var scale_ := Sector.Stats.radius("pod")/sample.radius
 			for side: int in [-1,1]:
-				draw_set_transform(Vector2(-9,75*side))
-				hull(pod,preview_clock,1)
+				var at := Vector2(-9,75*side)*unit
+				pen.edge(Z,at,IRON,13)
+				pen.edge(Z,at,COPPER,4)
 				pen.flush()
-			draw_set_transform(Z)
+				draw_set_transform(at,0,Vector2.ONE*scale_)
+				hull(pod,preview_clock,1)
+				draw_set_transform(Z)
 		hull(sample,preview_clock,1)
 		return
 	var d: Sector = lab.sector
@@ -290,17 +237,9 @@ func paint() -> void:
 			ring(exit,64,BRASS,2)
 		if u.parent:
 			var joint := here.lerp((u.parent as Sector.Unit).at(lab.fraction),0.67)
-			var wing := u.offset.normalized().orthogonal()*15
-			pen.plate(here,joint+wing,(u.parent as Sector.Unit).at(lab.fraction),joint-wing,METAL)
+			var width := u.offset.normalized().orthogonal()*15
+			pen.plate(here,joint+width,(u.parent as Sector.Unit).at(lab.fraction),joint-width,METAL)
 			pen.edge(here,(u.parent as Sector.Unit).at(lab.fraction),COPPER,3)
-		if u.k=="mote" and u.owner:
-			var shell := u.owner as Sector.Unit
-			var ink := Color("66e6c8") if shell.cd>54 else AMBER
-			pen.edge(shell.at(lab.fraction),here,Color(ink,0.3),2.4)
-			if shell.cd<=54:
-				for j: int in [-1,0,1]:
-					var v := u.lock.rotated(j*(0.15 if shell.alarm else 0.32))
-					pen.dash(here,here+v*(390 if shell.alarm else 240),Color(ink,0.56),2.2,14)
 		if u.k=="H" and u.link and u.link.hp>0 and not u.disruption and here.distance_to((u.link as Sector.Unit).at(lab.fraction))<365:
 			var beam_color := Color("e6ef89") if not u.load else ROSE
 			pen.edge(here,(u.link as Sector.Unit).at(lab.fraction),Color(beam_color,0.20),12)
@@ -308,8 +247,11 @@ func paint() -> void:
 			pen.glow(here.lerp((u.link as Sector.Unit).at(lab.fraction),fmod(t*1.5,1)),5,beam_color)
 			for i in 3:
 				pen.disc(here+Vector2((i-1)*13,-64),4,ROSE if u.load>i else BONE)
-		if not d.intro and not d.finished and Sector.Stats.has_cycle(u.k) and u.k not in Sector.Wing.TYPES:
-			sights.warn(d,u,lab.ship.pos,lab.fraction)
+		if not d.intro and not d.finished:
+			tells.warn(d,u,here,lab.fraction)
+			if u.k.length()==1 and (u.k in Sector.Stats.NORMAL or u.k=="g"):
+				sights.warn(d,u,lab.ship.pos,lab.fraction)
+	tells.flush()
 	sights.flush()
 	signals.flush()
 	for u in d.units:
@@ -319,7 +261,7 @@ func paint() -> void:
 		if u.k in Sector.BOSSES or (not Sector.Stats.main_hull(u.k) and not u.parent): continue
 		var r := u.radius
 		var here := u.at(lab.fraction)
-		var a := u.lock.angle() if u.k=="C" and u.ray>0 else u.face.angle()
+		var a := u.lock.angle() if u.k=="C" and u.ray>0 else Elite.bearing(u)
 		var scale_in := 1.0-d.intro/72.0
 		var squash := Vector2.ONE if u.k=="S" else Vector2(1-u.recoil*0.12,1+u.recoil*0.055)
 		pen.flush()
@@ -444,35 +386,16 @@ func dangers(d: Sector) -> void:
 			ring(pos,22,AMBER,2)
 	for u in d.units:
 		var here := u.at(lab.fraction)
-		if u.k=="mote":
-			var shell := u.owner as Sector.Unit
-			var ink := Color("69ffda") if shell.cd>54 else AMBER
-			pen.disc(here,27,IRON)
-			var v := u.lock if shell.cd<=54 else u.face
-			if v.is_zero_approx(): v = X
-			for i in 3:
-				var axis := v.rotated(i*TAU/3)
-				pen.lance(here+axis*16,axis.angle(),13,8,ink)
-			ring(here,32,Color(ink,0.72),2)
-			pen.glow(here,8,WHITE if u.flash else ink)
+		if u.k in ["mote","knot","well"]:
+			tells.attachment(d,u,here)
 		if u.k in ["mirror","buoy"]:
 			pen.flush()
-			wing.relay(self,u,here)
-		if u.k=="knot":
-			pen.flush()
-			portraits.orb(u,ROSE,0.69,lab.fraction)
+			wing.relay(self,u,here,lab.fraction)
 		if u.k=="orb":
 			pen.glow(here,18,HOT)
 			ring(here,25,WHITE,2)
-		if u.k in ["mine","well"]:
-			if u.k=="well":
-				if d.stream and u.age>=Sector.MINE_ARM and u.age<Sector.WELL_BURST:
-					var reach := 50.0+1.8*(u.age-Sector.MINE_ARM)
-					for i in range(-1,2):
-						var axis := u.lock.rotated(i*Sector.SHARD_SPREAD)
-						pen.edge(here+axis*31,here+axis*reach,Color(AMBER,0.84),2)
-				for i in 3: ring(here,310-fposmod(d.time*1.5+i*96,288),Color(ROSE,0.25),2)
-			if u.k=="mine" and u.seq==1:
+		if u.k=="mine":
+			if u.seq==1:
 				var lens := 34.0+sin(d.time*0.13)*3.0
 				for side in 3:
 					var start := d.time*0.042+side*TAU/3
@@ -481,3 +404,4 @@ func dangers(d: Sector) -> void:
 			elif u.age>=36: ring(here,88,Color(HOT,0.48),2)
 			for i in 6: pen.lance(here+Vector2.from_angle(i*PI/3)*16,i*PI/3,13,5,COPPER)
 			pen.glow(here,9,HOT if u.age>=(89 if u.seq==1 else 72) else AMBER)
+	tells.flush()

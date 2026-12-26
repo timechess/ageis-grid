@@ -351,6 +351,88 @@ func sights() -> void:
 		if (j+1)%3==0:
 			check(round_.pos.distance_to(start-trail[(j+1)/3])<0.01,"weave forecaster follows live steering")
 
+# Production parts are sampled before and after destruction. Director clocks,
+# firing solutions and projectile positions remain owned by the encounter.
+class TideProbe extends "res://src/render/bosses/Signals.gd":
+	var sweeps := 0
+	func tide_path(_zone: Zone) -> void: sweeps += 1
+
+func elite_sights() -> void:
+	const Bay := preload("res://src/render/Foundries.gd")
+	const Tells := preload("res://src/render/EliteTells.gd")
+	const Wing := preload("res://src/render/EliteArt.gd")
+	var host := setup("N",118)
+	run(1)
+	var pearls := Sector.Shell.cartridges(d,host)
+	check(pearls.size()==3 and Bay.sockets(host,d.units)==7,"new shells announce three pearls")
+	if pearls.size()==3:
+		d.kill(pearls[1])
+		check(Bay.sockets(host,d.units)==5 and host.load==3,"missing second pearl leaves a dark socket even before sweep")
+		run(Sector.Shell.LOAD-Sector.Shell.AIM)
+		check(Tells.ready(pearls[0])==54 and Tells.ready(pearls[1])<0,"only surviving pearls show lock")
+		d.disrupt(host,68)
+		check(Tells.ready(pearls[2])<0,"interrupted pearls hide their spread")
+	var loom := setup("E",105)
+	run(1)
+	var knots := d.live("knot")
+	check(knots.size()==2 and Bay.sockets(loom,d.units)==3,"thread both live knots")
+	if knots.size()==2:
+		run(84)
+		check(Tells.ready(knots[0])==20,"both knots carry the loom firing clock")
+		d.kill(knots[0])
+		check(Bay.sockets(loom,d.units)==2 and Tells.ready(knots[0])<0,"cut node loses its warning")
+		run(20)
+		check(d.active.size()==6,"one knot gives exactly six rounds")
+
+	var barge := setup("g",99)
+	var well := d.attachment("well",Vector2(430,-320),barge,false)
+	d.stream = Sector.Light.new("SCLVTM",d)
+	well.age = Sector.MINE_ARM-1
+	well.v = Vector2(-471,286)
+	s.pos = Vector2(-520,-90)
+	d.active.clear()
+	var aim := Z
+	while well.age<Sector.WELL_BURST:
+		well.age += 1
+		d.hazard(well,s)
+		if well.age==Sector.MINE_ARM: aim = Tells.burst_center(well)
+		check(Tells.burst_center(well).distance_to(aim)<0.002,"telegraph compensates for gravity mine drift")
+	check(d.active.size()==3,"armed gravity mine shatters into three")
+	for i in d.active.size():
+		var ray := d.active[i]
+		check(ray.pos.distance_to(aim)<0.002 and ray.velocity.normalized().is_equal_approx(well.lock.rotated((i-1)*Sector.SHARD_SPREAD)),"well spawns at the predicted position and angle")
+
+	for k: String in ["r","v","c"]:
+		for wings: bool in [true,false]:
+			for side: int in [-1,1]:
+				var u := setup(k,1)
+				if wings: d.stream = Sector.Light.new("SCLVTM",d)
+				u.face = Vector2.from_angle(2.4)
+				u.lock = Vector2.from_angle(-2.94)
+				u.flank = side
+				var rays := Tells.departures(u,wings)
+				Sector.Wing.steer(d,u,s)
+				check(d.active.size()==rays.size(),k+" exact number of launch marks")
+				for i in mini(rays.size(),d.active.size()):
+					check(d.active[i].velocity.normalized().is_equal_approx(rays[i]),k+" correct muzzle")
+	for k: String in ["p","v","s"]:
+		var u := setup(k,75)
+		s.vel = Vector2(-44,642)
+		Sector.Wing.steer(d,u,s)
+		check(Vector2.from_angle(Wing.bearing(u)).is_equal_approx(u.lock),k+" predicted orientation")
+		if k=="s":
+			check(d.zones.size()==3 and d.zones[2].windup-d.zones[0].windup==42,"sentinel exposes all three times")
+		if k=="v":
+			var probe := TideProbe.new()
+			var plane := Node2D.new()
+			probe.draw(plane,d,false)
+			check(not d.zones.is_empty() and probe.sweeps==0,"sail ripple cannot draw a jellyfish tentacle to map origin")
+			d.zones.clear()
+			d.zone("tide",u,Sector.Zone.Shape.RAIL,Z,R*400,31,95,20)
+			probe.draw(plane,d,false)
+			check(probe.sweeps==1,"jellyfish still shows its sweeping tentacle")
+			plane.free()
+
 const Field := preload("res://src/training/DrillField.gd")
 const Cast := Field.Cast
 const Book := Field.Book
@@ -481,6 +563,7 @@ func drill_timing() -> void:
 func _ready() -> void:
 	drill_geometry()
 	drill_timing()
+	elite_sights()
 	sights()
 	fleet()
 	ambushes()

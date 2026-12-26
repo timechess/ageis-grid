@@ -187,4 +187,3 @@ func warn(d: Sector,u: Sector.Unit,ship: Vector2,fraction: float) -> void:
 					var a := j*TAU/3+progress*0.85
 					arc(at,part.radius+7+15*(1.0-progress),ink,3.2,a,a+1.25)
 		"S": _battery(d,u,p,ink)
-		"N","E": arc(here,u.radius+ticks,ink,2.5)

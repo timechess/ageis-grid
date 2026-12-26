@@ -240,7 +240,7 @@ static func capture(lab: Variant, epoch: int, stamp_ms: int, counts := PackedByt
 		# The spectator has no voyage. Send the actual tender timer in its
 		# unused cooldown slot, leaving the authoritative unit untouched.
 		if u.k=="H": fields[UNIT_FIELDS.find("cd")] = d.tender_delay(u)
-		var link := d.units.find(u.link) if u.k in ["H","L"] else -1
+		var link := d.units.find(u.link) if u.k in ["H","L","r"] else -1
 		entities.append([u.get_instance_id(),u.k,d.units.find(u.parent),d.units.find(u.owner),fields,link])
 	for z: Sector.Zone in d.zones.slice(0,48):
 		var zone := [z.tag,z.shape,z.a,z.b,z.width,z.windup,z.duration,z.age,z.breach,z.reach,z.inward,z.spent,z.visible_from,z.get_instance_id()]
@@ -393,6 +393,9 @@ func decode(a: Array, epoch: int) -> bool:
 			var link := d.units[row[5]]
 			if u.k=="H" and link.k!="H": u.link = link
 			if u.k=="L" and link.k=="orb": u.link = link
+			if u.k=="r" and link.k not in ["r","H"] and link.k.length()==1 \
+					and link.k in (Sector.Stats.NORMAL+Sector.Stats.ELITE):
+				u.link = link
 	for z: Variant in a[10]:
 		if not z is Array or z.size() not in [14,15] or not z[13] is int or not z[0] is String or not z[1] is int or not z[2] is Vector2 or not z[3] is Vector2 or not z[12] is int: return false
 		if not z[4] is float or not z[5] is int or not z[6] is int or not z[7] is int or not z[8] is float or not z[9] is float or not z[10] is bool or not z[11] is bool: return false

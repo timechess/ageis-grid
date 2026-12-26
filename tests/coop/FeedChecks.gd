@@ -369,11 +369,15 @@ func warning_anchor() -> void:
 	var gun := d.make("L",Vector2(340,160),110)
 	var orb := d.attachment("orb",Vector2(233,80),gun,false)
 	gun.link = orb
+	var shepherd := d.make("r",Vector2(125,352),230)
+	var buoy := d.attachment("buoy",Vector2(253,90),shepherd)
+	buoy.solid = false
 	tender.cd = -242
 	d.voyage.difficulty = Voyage.NORMAL
 	tender.age = d.interval(178)-42
 	for linked: bool in [false,true]:
 		tender.link = gun if linked else null
+		shepherd.link = gun if linked else null
 		var frame := Live.Frame.new()
 		var ok := frame.decode(Live.Wire.unpack(Live.capture(lab,706,22600),true),706)
 		check(ok,"decode telegraph anchor")
@@ -381,6 +385,8 @@ func warning_anchor() -> void:
 		var copy := frame.sector
 		check(Sight.delay(copy,copy.units[0])==(-1 if linked else 17),"repair and self-defence match the pilot")
 		check(copy.units[1].link==copy.units[2] and not copy.units[2].owner,"independent orbital lens keeps its gun link")
+		check(copy.units[4].owner==copy.units[3],"relay keeps its shepherd")
+		check(copy.units[3].link==(copy.units[1] if linked else null),"pictured support route matches live target")
 		check(tender.cd==-242,"capturing a timer cannot alter pilot state")
 	lab.sector = saved
 	lab.duel = saved
