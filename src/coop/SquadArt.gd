@@ -671,8 +671,13 @@ func _bar(finished := false) -> void:
 		_text(1740,124,_time(),30,Color(_timer_ink(),fade),114,RIGHT)
 	if relay:
 		var total := 0
-		for id: int in s.order: total += _leaks(id)
-		var panel := Rect2(1495,166,382,131)
+		var leaks := 0
+		for id: int in s.order:
+			var count := _leaks(id)
+			total += count
+			if watching and id==me and me!=s.pilot: leaks = count
+		# A cleared pilot needs only the shared formation readout.
+		var panel := Rect2(1495,166,382,131 if leaks else 53)
 		fade = _visibility(panel,watching)
 		Chart.plate(c,panel,Color(PANEL,0.91*fade),Color(LINE,fade))
 		var field: Variant = c.live.sector if watching else c.lab.sector
@@ -682,12 +687,11 @@ func _bar(finished := false) -> void:
 		# A ship clipping the bottom edge should not erase the entire ledger.
 		fade = _visibility(Rect2(1516,180,336,29),watching)
 		_text(1516,204,line%[engaged,inbound,total-engaged-inbound],21,Color(WHITE,fade),336)
-		fade = _visibility(Rect2(1516,215,336,37),watching)
-		var leaks := _leaks(me)
-		_text(1516,246,tr_("我的防区    残敌 %d 艘","My lane    %d left")%leaks,27,Color(GOLD if leaks else MINT,fade),336)
-		fade = _visibility(Rect2(1516,256,336,26),watching)
-		if not leaks: _text(1516,278,tr_("本波防线未受损","Defense intact"),19,Color(MINT,fade),336)
-		else: _text(1516,278,tr_("若此刻失守，防线强度 −%d","Defense at risk    %d")%mini(s.pilots[me].life,mini(leaks,Rules.LOSS_CAP)),19,Color(ROSE,fade),336)
+		if leaks:
+			fade = _visibility(Rect2(1516,215,336,37),watching)
+			_text(1516,246,tr_("我的防区    残敌 %d 艘","My lane    %d left")%leaks,27,Color(GOLD,fade),336)
+			fade = _visibility(Rect2(1516,256,336,26),watching)
+			_text(1516,278,tr_("若此刻失守，防线强度 −%d","Defense at risk    %d")%mini(s.pilots[me].life,mini(leaks,Rules.LOSS_CAP)),19,Color(ROSE,fade),336)
 		if c.tail_epoch<0 and c.clock-c.since<1.05:
 			_mid(179,tr_("%s 接手联防","%s on defense")%_name(s.pilot),29,GOLD,755)
 	if watching:
