@@ -391,10 +391,17 @@ func language() -> void:
 	var cjk := RegEx.create_from_string("[一-龥{}]")
 	var format := RegEx.create_from_string(r"%[\d.]*[dfs%]|\{\w+\}")
 	var errors := PackedStringArray()
+	# Desktop fallback can hide characters missing from the Web export.
+	var bundled := Text.FONT.get_supported_chars()
+	var missing := ""
 	for original: String in L.EN:
 		var translated: String = L.EN[original]
+		for ch in original+translated:
+			if ch not in bundled and not ch.strip_edges().is_empty() and ch not in missing:
+				missing += ch
 		if format.search_all(original).map(token)!=format.search_all(translated).map(token) or translated.is_empty():
 			errors.append(original)
+	check(missing.is_empty(),"missing bundled UI glyphs: "+missing)
 	check(errors.is_empty(),"translation parameters: "+", ".join(errors))
 	const Files := preload("res://src/enemies/EnemyFiles.gd")
 	for key: String in Files.SKILLS:
