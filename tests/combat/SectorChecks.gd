@@ -85,7 +85,7 @@ func light_wing_checks() -> void:
 			plan.seat = 2 if coop else 0
 			var field := Sector.new()
 			field.arena_size = Vector2(2240,1260)
-			field.setup(plan)
+			field.setup(plan,true)
 			var enabled := not coop and mode!=Sector.Voyage.Mode.SURVIVAL
 			check((field.stream!=null)==enabled,"continuous formation scope")
 			if coop:
@@ -103,7 +103,11 @@ func light_wing_checks() -> void:
 			if not enabled:
 				check(field.waves.size()==2 and field.escorts()==3 and not field.relief,"unchanged solo survival batches")
 				continue
+			check(field.waves==plan.groups and field.stream.roster.length()==3 and not field.wing_salvos(),"regular two-batch voyage")
 			check(field.units.is_empty() and field.outstanding()==6,"reserve counts before contact")
+			# Exercise a synthetic queue longer than the four-ship front.
+			field.waves = PackedStringArray(["".join(plan.groups)])
+			field.stream = Sector.Light.new(field.waves[0],field,true)
 			for u in field.stream.entering:
 				check(not field.inside_arena(u.p,0),"start beyond edge")
 			var front := field.stream.entering.filter(func(u: Sector.Unit) -> bool: return u.k=="rank")[0] as Sector.Unit
@@ -141,6 +145,7 @@ func light_wing_checks() -> void:
 	# An active ram can cross a column without spending its main-hull bounce.
 	lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(6))
 	var field := lab.sector
+	field.setup(field.voyage,true)
 	fly(72)
 	var build := P.new()
 	build.pieces[P.RAM] = P.FIRST[P.RAM]
@@ -164,7 +169,8 @@ func light_wing_checks() -> void:
 func stream_salvos() -> void:
 	var d := Sector.new()
 	d.arena_size = Vector2(2240,1260)
-	d.setup(preload("res://tests/fixtures/BuildFixture.gd").plan(6))
+	d.setup(preload("res://tests/fixtures/BuildFixture.gd").plan(6),true)
+	d.stream.alternate_salvos = true
 	var ship := Sector.Model.new()
 	ship.pos = R*400
 	var guard := d.deploy("B",Z,0)
@@ -202,7 +208,8 @@ func stream_salvos() -> void:
 func missile_checks() -> void:
 	var d := Sector.new()
 	d.arena_size = Vector2(2240,1260)
-	d.setup(preload("res://tests/fixtures/BuildFixture.gd").plan(6))
+	d.setup(preload("res://tests/fixtures/BuildFixture.gd").plan(6),true)
+	d.stream.alternate_salvos = true
 	var ship := Sector.Model.new()
 	ship.pos = Vector2(500,300)
 	var hunter := d.deploy("V",Z,0)
@@ -245,7 +252,7 @@ func missile_checks() -> void:
 	d.active.clear()
 	d.stream = null
 	d.fire(hunter,ship)
-	check(d.active.size()==2 and d.active[0].pattern==Sector.Path.RETURN,"other hunter encounters retain paired return shots")
+	check(d.active.size()==3 and d.active.all(func(b: Sector.Threat) -> bool: return b.seeking),"hunter owns the seeker salvo even without a wing")
 
 func _ready() -> void:
 	survival_checks()
@@ -260,7 +267,7 @@ func _ready() -> void:
 		lab.flow.launch(preload("res://tests/fixtures/BuildFixture.gd").plan(id))
 		var d := lab.sector
 		check(d.health==d.voyage.total,"budget")
-		check(is_equal_approx(d.arena_size.y,1260.0*(1.18 if id==6 else float(Sector.ZOOM.get(id,1.0)))),"camera")
+		check(is_equal_approx(d.arena_size.y,1260.0*float(Sector.ZOOM.get(id,1.0))),"camera")
 		for w in d.waves.size():
 			check(d.wave==w and d.intro==72,"warp")
 			fly(72)

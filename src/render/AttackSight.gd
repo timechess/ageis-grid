@@ -25,10 +25,10 @@ static func shield_fan(load: int,wings: bool) -> PackedFloat32Array:
 	if wings: return PackedFloat32Array([-0.45,-0.225,0,0.225,0.45])
 	return PackedFloat32Array([-0.90,-0.72,-0.54,-0.36,-0.18,0,0.18,0.36,0.54,0.72,0.90])
 
-static func secondary(k: String,wings: bool) -> PackedFloat32Array:
+static func secondary(k: String) -> PackedFloat32Array:
 	if k=="C": return PackedFloat32Array([-0.58,0.58])
 	if k=="H": return PackedFloat32Array([-0.44,0.44])
-	return PackedFloat32Array([-0.68,0,0.68]) if wings else PackedFloat32Array([-0.39,0.39])
+	return PackedFloat32Array([-0.68,0,0.68])
 
 # Match the bounded movement of Sector.move. A shallow approach to a
 # wall can turn into a slide, so clamping only the end point is wrong.
@@ -104,18 +104,16 @@ func _lane(points: PackedVector2Array,r: float,progress: float,ink: Color) -> vo
 
 func _rush(d: Sector,u: Sector.Unit,here: Vector2,p: Vector2,progress: float,ink: Color) -> void:
 	var hunter := u.k=="V"
-	var wings := d.stream!=null
 	_lane(rush(here,u.face,d.half_size,u.radius,hunter),u.radius,progress,ink)
-	if not d.inside_arena(p,-10 if hunter and wings else 0): return
-	for a in secondary(u.k,wings):
+	if not d.inside_arena(p,-10 if hunter else 0): return
+	for a in secondary(u.k):
 		var v := u.face.rotated(a)
-		if hunter and wings:
+		if hunter:
 			# Seekers follow the pilot after ten ticks. Mark just the departure.
 			var tip := p+v*61
 			edge(p+v*9,tip,Color(INK,0.85),7)
 			edge(p+v*9,tip,ink,3)
 			_nose(tip,v,IVORY,16)
-		elif hunter: _trace(p,v,bend(Sector.Path.RETURN,655,-signf(a)*0.028,69),ink)
 		else: _trace(p,v,bend(Sector.Path.ARC,545,-signf(a)*0.017,60),ink)
 
 func _orb(d: Sector,u: Sector.Unit,here: Vector2,ink: Color) -> void:
@@ -160,8 +158,8 @@ func warn(d: Sector,u: Sector.Unit,ship: Vector2,fraction: float) -> void:
 	match u.k:
 		"B":
 			if not d.inside_arena(p,0): return
-			var heavy := u.load>=5 and d.stream!=null
-			for a in shield_fan(u.load,d.stream!=null):
+			var heavy := u.load>=5 and d.wing_salvos()
+			for a in shield_fan(u.load,d.wing_salvos()):
 				_salvo(p,u.face.rotated(a),590 if u.load>=5 else 800,ink,heavy and is_zero_approx(a))
 		"C","V": _rush(d,u,here,p,progress,ink)
 		"T":
@@ -177,7 +175,7 @@ func warn(d: Sector,u: Sector.Unit,ship: Vector2,fraction: float) -> void:
 		"L": _orb(d,u,here,ink)
 		"H":
 			var dir := here.direction_to(ship)
-			for a in secondary("H",false):
+			for a in secondary("H"):
 				_trace(here,dir.rotated(a),bend(Sector.Path.ARC,475,-signf(a)*0.0105,57),ink)
 		"M","g":
 			for part in d.units:

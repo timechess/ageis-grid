@@ -19,11 +19,14 @@ var entering: Array[Unit] = []
 var direction := Vector2.ZERO
 var marker := Vector2.ZERO
 var heavy := 3
+var alternate_salvos := false
 
-func _init(team: String, field: Variant) -> void:
+func _init(team: String, field: Variant, alternate := false) -> void:
+	alternate_salvos = alternate
 	roster = team
-	for i in range(4,team.length()):
-		if field.Stats.radius(team[i])>field.Stats.radius(team[heavy]): heavy = i
+	if alternate:
+		for i in range(4,team.length()):
+			if field.Stats.radius(team[i])>field.Stats.radius(team[heavy]): heavy = i
 	launch(field)
 
 func remaining() -> int:
@@ -37,11 +40,14 @@ func launch(field: Variant) -> void:
 	marker = half*lane
 	var across := direction.orthogonal()
 	var kind := "rank" if next<2 else ("orbit" if next==heavy else "swarm")
+	if not alternate_salvos:
+		# Rotate escort roles across the two original draws without rerolling.
+		kind = TYPES[(next+field.wave)%TYPES.size()]
 	var count := 7 if kind=="rank" else (6 if kind=="orbit" else (10 if next==2 else 5))
 	var center := marker+direction*306.0
 	var start: int = field.units.size()
 	var saved: float = field.shot
-	var lead: Unit = field.deploy(roster[next],center,next%3)
+	var lead: Unit = field.deploy(roster[next],center,next if not alternate_salvos else next%3)
 	field.shot = saved
 	var hp := maxi(1,roundi(lead.cap*0.22/count))
 	for i in count:

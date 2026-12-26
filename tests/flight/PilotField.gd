@@ -20,7 +20,7 @@ var pattern := []
 var deadline := 0
 var battery := Unit.new()
 
-func setup(plan: Voyage) -> void:
+func setup(plan: Voyage, _campaign := false) -> void:
 	voyage = plan
 	level = plan.id
 	single_hull = false

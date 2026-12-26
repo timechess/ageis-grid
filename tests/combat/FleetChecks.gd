@@ -111,7 +111,7 @@ func fleet() -> void:
 	var v := u.face
 	s.pos = UP*450
 	run(48)
-	check(u.lock==v and u.ray==34 and d.active.size()==2,"V cannot change lane after lock")
+	check(u.lock==v and u.ray==34 and d.active.size()==3 and d.active[0].seeking,"V cannot change lane after lock")
 	run(16)
 	check(u.alarm>0,"V gate")
 	s.pos = u.exit_point
@@ -300,15 +300,15 @@ func sights() -> void:
 		for k: String in ["B","C","V"]:
 			for load_: int in ([0,5] if k=="B" else [0]):
 				var u := setup(k,1)
-				if wings: d.stream = Sector.Light.new("SCLVTM",d)
+				if wings: d.stream = Sector.Light.new("SCLVTM",d,true)
 				u.load = load_
 				u.face = Vector2.from_angle(2.96)
-				var rays := Sight.shield_fan(u.load,wings) if k=="B" else Sight.secondary(k,wings)
+				var rays := Sight.shield_fan(u.load,wings) if k=="B" else Sight.secondary(k)
 				d.fire(u,s)
 				var velocities := PackedFloat32Array()
 				for b in d.active:
 					velocities.append(u.face.angle_to(b.velocity))
-					check(b.seeking==(wings and k=="V"),k+" seeker marker matches steering")
+					check(b.seeking==(k=="V"),k+" seeker marker matches steering")
 				velocities.sort()
 				check(velocities.size()==rays.size(),k+" warning counts real projectiles")
 				for j in mini(rays.size(),velocities.size()):
@@ -386,7 +386,7 @@ func elite_sights() -> void:
 
 	var barge := setup("g",99)
 	var well := d.attachment("well",Vector2(430,-320),barge,false)
-	d.stream = Sector.Light.new("SCLVTM",d)
+	d.stream = Sector.Light.new("SCLVTM",d,true)
 	well.age = Sector.MINE_ARM-1
 	well.v = Vector2(-471,286)
 	s.pos = Vector2(-520,-90)
@@ -406,7 +406,7 @@ func elite_sights() -> void:
 		for wings: bool in [true,false]:
 			for side: int in [-1,1]:
 				var u := setup(k,1)
-				if wings: d.stream = Sector.Light.new("SCLVTM",d)
+				if wings: d.stream = Sector.Light.new("SCLVTM",d,true)
 				u.face = Vector2.from_angle(2.4)
 				u.lock = Vector2.from_angle(-2.94)
 				u.flank = side

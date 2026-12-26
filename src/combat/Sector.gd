@@ -82,6 +82,7 @@ const TRAIL_COST := {
 var units: Array[Unit] = []
 var level: int
 var stream: Light
+var formations := false
 var waves: PackedStringArray
 var wave := -1
 var left := 0
@@ -106,7 +107,12 @@ const Voyage := preload("res://src/campaign/Voyage.gd")
 var voyage: Voyage
 signal encountered(key: String)
 
-func setup(plan: Voyage) -> void:
+func wing_salvos() -> bool:
+	return stream!=null and stream.alternate_salvos
+
+func setup(plan: Voyage, campaign := false) -> void:
+	# Standalone encounters and drills supply their own starting positions.
+	formations = campaign
 	voyage = plan
 	style.scoring = not plan.cooperative
 	single_hull = false
@@ -198,6 +204,7 @@ func _next() -> void:
 	half_size = arena_size/2
 	var team := waves[wave]
 	relief = null
+	stream = null
 	if voyage.cooperative and team[0] not in BOSSES:
 		# Keep the room's batch IDs, including the bounty suffix. A guard
 		# squad comes through here too. The shared boss has its own intro.
@@ -208,7 +215,7 @@ func _next() -> void:
 			relief.waiting.append([uid,team[i],prize,i])
 		shot = voyage.damage(team[0])
 		return
-	if voyage.light_wings() and team.length()==6:
+	if formations and voyage.light_wings() and team[0] not in BOSSES:
 		stream = Light.new(team,self)
 		shot = voyage.damage(team[0])
 		sentry = stream.marker
@@ -716,7 +723,7 @@ func fire(u: Unit, ship: Model) -> void:
 			else: bullet(pos,u.face,DIRECT_SPEED)
 		"B":
 			var n := 5 if u.load>=5 else 1
-			if n==5 and stream:
+			if n==5 and wing_salvos():
 				if inside_arena(pos,0):
 					spawn(Kind.DIRECT,pos,u.face*735,18,shot*1.18,200)
 					for i: int in [-2,-1,1,2]:
@@ -726,7 +733,7 @@ func fire(u: Unit, ship: Model) -> void:
 					if n==5: round_at(pos,u.face.rotated(i*0.18),205,Path.IGNITE)
 					else: bullet(pos,u.face.rotated(i*0.145),770)
 			if n==5:
-				if not u.exposed and not voyage.light_wings(): Tactics.counter(self,u)
+				if not u.exposed and not wing_salvos(): Tactics.counter(self,u)
 				u.exposed = 124
 				style.effect.emit("sever",u.p,u.face)
 			u.load = 0
@@ -735,15 +742,11 @@ func fire(u: Unit, ship: Model) -> void:
 			for side: int in [-1,1]: round_at(pos,u.face.rotated(side*0.58),545,Path.ARC,-side*0.017)
 		"V":
 			u.ray = 34
-			if stream:
-				if inside_arena(pos,-10) and not u.face.is_zero_approx():
-					for side: int in [0,-1,1]:
-						var axis := u.face.rotated(side*0.68)
-						var missile := spawn(Kind.DIRECT,pos,axis*315,10,shot*0.72,360,false,TrailRules.SEEKER)
-						missile.seeking = true
-			else:
-				for side: int in [-1,1]:
-					round_at(pos,u.face.rotated(side*0.39),655,Path.RETURN,-side*0.028)
+			if inside_arena(pos,-10) and not u.face.is_zero_approx():
+				for side: int in [0,-1,1]:
+					var axis := u.face.rotated(side*0.68)
+					var missile := spawn(Kind.DIRECT,pos,axis*315,10,shot*0.72,360,false,TrailRules.SEEKER)
+					missile.seeking = true
 		"N": Shell.release(self,u)
 		"E":
 			for post in live("knot"):
@@ -759,7 +762,7 @@ func fire(u: Unit, ship: Model) -> void:
 			for part in pods:
 				var m := attachment("well" if u.k=="g" else "mine",part.p,u,false)
 				m.v = (ship.pos+ship.vel.limit_length(900)*0.42-part.p).limit_length(720)+part.offset*2
-			if u.k=="g" and not voyage.light_wings():
+			if u.k=="g" and not wing_salvos():
 				var ring := zone("gravity",u,Zone.Shape.RIPPLE,u.p,u.face.rotated(0.63*u.flank),10,68,105)
 				ring.reach = 1270
 				ring.breach = 1.07
@@ -817,10 +820,10 @@ func hazard(u: Unit, ship: Model) -> void:
 	var delta := u.p-ship.pos
 	if u.k=="well":
 		if delta.length()<WELL_RANGE: ship.vel += delta.normalized()*WELL_PULL
-		if stream and u.age==MINE_ARM:
+		if wing_salvos() and u.age==MINE_ARM:
 			u.lock = -delta.normalized() if not delta.is_zero_approx() else Vector2.RIGHT
 			cue_at("pin",u.p)
-		if stream and u.age==WELL_BURST:
+		if wing_salvos() and u.age==WELL_BURST:
 			for i in range(-1,2):
 				spawn(Kind.ROW,u.p,u.lock.rotated(i*SHARD_SPREAD)*465,9,shot*0.78,54)
 	if delta.length()<HIT_RADIUS+MINE_RADIUS:
@@ -1102,7 +1105,7 @@ func resolve(ship: Model, start: Vector2, trail_contact := Callable()) -> void:
 				if u.hp>0 and (_main(u) or u.parent): total += u.hp
 		health = total
 		units = units.filter(func(u: Unit) -> bool: return u.hp>0)
-		if total==left and armor>0 and not finished and not relay and not relief and (not stream or left==0):
+		if total==left and armor>0 and not finished and not relay and not relief and (not stream or stream.remaining()==0):
 			if left>0: _next()
 			elif voyage and not boss:
 				if voyage.endless and voyage.mode!=Voyage.Mode.SURVIVAL: next_endless()

@@ -16,19 +16,43 @@ func check(ok: bool, label: String) -> void:
 # Inspect actual spawn coordinates and objective accounting. Advance each
 # batch by removing its objectives directly, never by running a combat bot.
 func deployment(d: Sector, plan: Voyage) -> void:
-	if d.stream:
-		check(d.waves.size()==1 and d.left==plan.total and d.outstanding()==6,"continuous roster and reserve")
-		check(preload("res://tests/fixtures/BuildFixture.gd").clear_stream(d)==6,"all scheduled main hulls")
-		d.intro = 0
-		d.resolve(lab.ship,lab.ship.pos)
-		check(d.health==0 and d.finished and d.left==0,"continuous wave settled once")
-		return
 	var pending := plan.total
 	for index in plan.groups.size():
 		var group := plan.groups[index]
 		var hulls: Array[Sector.Unit] = []
 		var pool := 0
 		check(d.wave==index and d.health==pending,"formation budget")
+		if group[0] not in Voyage.Stats.BOSSES:
+			check(d.stream!=null and d.waves==plan.groups and d.left==pending and d.units.is_empty(),"batch begins offscreen")
+			if not d.stream: return
+			check(d.stream.roster==group and not d.wing_salvos(),"port draw with ordinary attacks")
+			var arrived := 0
+			for tick in 2000:
+				var before := d.stream.next
+				d.stream.step(d)
+				if before==d.stream.next: continue
+				var lead := d.stream.next-1
+				var escort: String = Sector.Light.TYPES[(lead+index)%Sector.Light.TYPES.size()]
+				check(d.live(escort).size()>0 and d.escorts()==1,"one escorted arrival")
+				for u in d.units:
+					if u.hp<=0: continue
+					if d._main(u):
+						check(u.k==group[lead] and d.inside_arena(u.p,0),"ordered landing")
+						hulls.append(u)
+					if d._main(u) or u.parent: pool+=u.hp
+				d.kill(hulls.back())
+				arrived+=1
+				if not d.stream.remaining(): break
+				d.intro=0
+				d.resolve(lab.ship,lab.ship.pos)
+				check(d.wave==index and not d.finished,"reserve prevents early transfer")
+			check(arrived==group.length() and pool==plan.strength(group),"shared durability and all arrivals")
+			pending-=pool
+			d.intro=0
+			d.resolve(lab.ship,lab.ship.pos)
+			check(d.health==pending and d.finished==(pending==0),"batch settles once")
+			continue
+		check(not d.stream and d.boss!=null,"boss keeps dedicated entrance")
 		for u in d.units:
 			if d._main(u):
 				for other in hulls:

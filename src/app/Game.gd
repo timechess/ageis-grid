@@ -216,7 +216,7 @@ func _resize_arena() -> void:
 	_sync(true)
 
 func _frame_arena() -> void:
-	var scale := 1.18 if current_plan and current_plan.light_wings() else float(Sector.ZOOM.get(stage_id,1))
+	var scale := float(Sector.ZOOM.get(stage_id,1))
 	camera.frame_arena(maxf(arena_height*scale,900.0*get_viewport_rect().size.y/get_viewport_rect().size.x))
 	duel.arena_size = get_viewport_rect().size/camera.current_zoom
 
@@ -337,7 +337,7 @@ func restart() -> void:
 				duel.protected_ticks = sortie.transition.protection
 		if flow and campaign and campaign.run_id!="" and not campaign.cooperative:
 			sector.encountered.connect(flow.session.profile(campaign.mode).discover)
-		sector.setup(current_plan)
+		sector.setup(current_plan,sortie!=null and not training)
 		if fx: fx.terminal.start()
 		if sortie and not sortie.cooperative and sortie.uses_defense(): sortie.start_clock(tick,sector.intro)
 		if sortie and sortie.mode==Run.Mode.AUTO: begin_auto_flight()

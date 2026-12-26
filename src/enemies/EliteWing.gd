@@ -26,7 +26,7 @@ static func part(d: Variant, u: Unit, ship: Ship) -> void:
 			host.guard = maxi(host.guard,21)
 		d.cue_at("pin",u.p)
 		var dir := u.p.direction_to(ship.pos)
-		if d.stream:
+		if d.wing_salvos():
 			if dir.is_zero_approx(): dir = Vector2.RIGHT
 			for i in range(-1,2):
 				d.round_at(u.p,dir.rotated(i*0.29),420,d.Path.STRAIGHT)
@@ -90,7 +90,7 @@ static func steer(d: Variant, u: Unit, ship: Ship) -> void:
 					z.anchor = u
 					z.hurt_scale = 1.12
 			"v":
-				if d.voyage.light_wings(): return
+				if d.wing_salvos(): return
 				var inward := u.seq%2==0
 				var ring: Zone = d.zone("tide",u,Zone.Shape.RIPPLE,u.p,u.lock.rotated(u.flank*0.52),17,74,96)
 				ring.reach = 1270
@@ -117,7 +117,7 @@ static func steer(d: Variant, u: Unit, ship: Ship) -> void:
 				u.link = ally
 				var point := u.p.lerp(ally.p,0.78) if ally else (u.p+u.wind*180).clamp(-edge,edge)
 				var beacon := pod(d,"buoy",u,point,173)
-				if d.voyage.light_wings(): return
+				if d.wing_salvos(): return
 				var wave: Zone = d.zone("choir",beacon,Zone.Shape.RIPPLE,point,dir,12,74,77)
 				wave.breach = 1.09
 				wave.reach = 850
@@ -132,7 +132,7 @@ static func steer(d: Variant, u: Unit, ship: Ship) -> void:
 				# an exposed hull before the sniper relocates.
 				u.exposed = 81
 			"v":
-				if d.stream:
+				if d.wing_salvos():
 					# Sweep through the predicted line, then reverse on the next volley.
 					for i in range(-3,4):
 						var aim := u.lock.rotated(i*0.22-0.39*u.flank)

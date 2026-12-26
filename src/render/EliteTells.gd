@@ -44,7 +44,7 @@ func _spread(d: Sector,u: Sector.Unit,p: Vector2) -> void:
 	if u.k=="v" and u.lock.is_zero_approx(): return
 	var q := 1-u.cd/36.0
 	var ink := AMBER.lerp(ROSE,smoothstep(0.45,0.88,q))
-	for v in departures(u,d.stream!=null):
+	for v in departures(u,d.wing_salvos()):
 		var begin := p+v*(u.radius+13)
 		var end := begin+v*(20+q*29 if u.k=="v" else 26+q*50)
 		edge(begin,end,Color(INK,0.78),6)
@@ -110,7 +110,7 @@ func _pull(d: Sector,u: Sector.Unit,here: Vector2,blend: float) -> void:
 			var wing := axis.orthogonal()*11
 			edge(nose,nose+axis*11+wing,ink,3)
 			edge(nose,nose+axis*11-wing,ink,3)
-	if not d.stream or u.age>=Sector.WELL_BURST: return
+	if not d.wing_salvos() or u.age>=Sector.WELL_BURST: return
 	var left := Sector.WELL_BURST-u.age
 	var aim := burst_center(u)
 	var progress := 1-left/float(Sector.WELL_BURST-Sector.MINE_ARM)
@@ -174,5 +174,5 @@ func _well(d: Sector,u: Sector.Unit,p: Vector2) -> void:
 	disc(p,11,INK)
 	arc(p,10,rim,3)
 	if u.flash: disc(p,8,IVORY)
-	if d.stream and primed and u.age<Sector.WELL_BURST:
+	if d.wing_salvos() and primed and u.age<Sector.WELL_BURST:
 		disc(p,5,AMBER)
